@@ -73,7 +73,7 @@ class World {
 
     int add(const Body& b);
     void remove(int i);
-    void clear();
+    void clear();                 // bodies only; the scenery stays
     void advance(float dt);
     // Touching pairs of the last step (bodies only), for social behaviour and support queries.
     struct Touch { int a, b; vec3 n; };

@@ -30,7 +30,7 @@ void World::remove(int i) {
         }
 }
 void World::clear() {
-    bodies.clear(), statics.clear(), man_.clear(), old_.clear(), touches.clear(), hits.clear(), support_.clear();
+    bodies.clear(), man_.clear(), old_.clear(), touches.clear(), hits.clear(), support_.clear();
 }
 
 namespace {

@@ -438,6 +438,11 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
             float w = 2.6f + 3.4f * res;
             want.x += 0.42f * res * noise1(t * w, uint32_t(e.id) + 23), want.y += 0.46f * res * noise1(t * w, uint32_t(e.id) + 24), want.z += 0.75f * res * noise1(t * w * 0.8f, uint32_t(e.id) + 25);
         }
+        // the arms are short: what lies on the ground is reached by bowing to it
+        if (!in.lying && !in.held && in.order.left > 0 && (in.order.act == Act::Eat || in.order.act == Act::Reach || in.order.act == Act::Scratch || in.order.act == Act::Swat) && ol.y < 34) {
+            float l = std::max(std::sqrt(ol.x * ol.x + ol.z * ol.z), 6.f), bow = 0.85f * smooth(34, 4, ol.y) * smooth(75, 45, l);
+            want.x += bow * ol.z / l, want.y += bow * ol.x / l;
+        }
         if (in.lying) want.x *= 0.4f, want.y *= 0.5f;
         if (in.boxed) want = want * 0.45f;
         if (act[0] == Act::Crawl) want.y += 0.12f * std::sin(actT[0] * 0.85f * 2 * PI);

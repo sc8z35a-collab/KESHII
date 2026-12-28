@@ -624,6 +624,15 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if (d < nd) nd = d, near = o.get();
     }
     auto command = [&](Act act, vec3 at, float urge, float secs) { a.order = {act, at, urge, secs}; };
+    // No legs: the only way to get anywhere is to let itself fall and drag itself along. Getting up again is another matter.
+    auto set_out = [&](vec3 goal, float urge, float secs) {
+        if (!a.lying) {
+            vec3 d = goal - f;
+            d.y = 0;
+            if (len2(d) > 1e-6f) b.wake(), b.w += cross(vec3{0, 1, 0}, normalize(d)) * 7.5f, b.v += normalize(d) * 0.05f;
+        }
+        a.order = {Act::Crawl, goal, urge, secs};
+    };
     // flies first
     for (Fly& k : flies)
         if (k.state != Fly::Dead && k.state != Fly::Feign && length(k.p - head) < 0.06f && e.hands() && rng.f() < 0.4f + A) { command(Act::Swat, k.p, 1.0f, rng.range(1, 2.5f)); return; }
@@ -650,7 +659,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         float enemy = 0;
         if (const Relation* r = m.knows(near->e.id)) enemy = -r->like + 0.3f * r->fear * -1;
         float spite = R + 0.8f * A + 0.35f * J + 0.4f * std::max(enemy, 0.f) - 0.5f * m.show(FEAR) - 0.4f * De - 0.5f * m.social;
-        if (spite > 0.75f && rng.f() < spite - 0.4f) {
+        if (spite > 0.62f && rng.f() < 1.2f * (spite - 0.35f)) {
             a.foe = near->e.id, a.peckT = 0.12f;
             command(Act::Punch, head, 1.35f, rng.range(1.2f, 3.5f));
             return;
@@ -690,11 +699,23 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
             return;
         }
     }
+    // a grudge is worth crawling for
+    if (site != FACTORY && e.hands() && R + 0.7f * A > 0.55f && rng.f() < 0.35f * (a.lying ? 1.f : 0.45f)) {
+        Actor* worst = nullptr;
+        float w = 0.12f;
+        for (auto& o : actors) {
+            if (o.get() == &a || o->e.dead || o->held) continue;
+            const Relation* r = m.knows(o->e.id);
+            float d = length(foot(*o) - f), s = (r ? 0.6f * std::max(-r->like, 0.f) + 0.3f * J - 0.4f * r->fear : 0.15f * m.trait[DOMINANT]) + 0.25f * A - 1.2f * d;
+            if (d > 0.055f && d < 0.35f && s > w) w = s, worst = o.get();
+        }
+        if (worst) { set_out(foot(*worst), 1.0f, rng.range(3, 7)); return; }
+    }
     // food in sight
     for (Crumbs& k : crumbs) {
         if (k.ml <= 0.02f) continue;
         float d = length(k.p - f);
-        if (d < 0.05f && e.hands()) {
+        if (d < 0.055f && e.hands()) {
             float bite = std::min(k.ml, 0.35f);
             k.ml -= bite;
             if (k.food == 0) {
@@ -712,7 +733,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         }
         if (d < 0.30f && rng.f() < 0.6f) {
             feel(a, S_CRUMB_SEEN, k.black ? 0.5f : 0.9f, -1, k.p);
-            if (a.lying) command(Act::Crawl, k.p, 0.9f, rng.range(3, 7));
+            if (a.lying || (e.hands() && d > 0.06f && rng.f() < 0.25f + 0.6f * m.emo[CRAVING])) set_out(k.p, 0.9f, rng.range(4, 9));
             else command(Act::Reach, k.p, 0.8f, rng.range(1, 2.5f));
             return;
         }
@@ -747,6 +768,8 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         goal = vmin(vmax(goal, lo), hi), goal.y = f.y;
         command(Act::Crawl, goal, 0.55f, rng.range(2, 6));
     }
+    // panic makes even the standing ones throw themselves away from the hand
+    else if (!a.lying && site != FACTORY && e.hands() && m.emo[PANIC] > 0.6f && length(eye - f) < 0.9f && rng.f() < 0.12f) set_out(f + normalize(f - eye) * 0.2f, 0.9f, 4);
 }
 
 // ---------------------------------------------------------------------------------------------------- bleeding
