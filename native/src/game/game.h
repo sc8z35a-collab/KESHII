@@ -10,7 +10,7 @@ enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
-    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 60, B_PICK = 80, B_WASH = 90
+    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 60, B_PICK = 80, B_HOUSE = 91, B_WASH = 90
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD };
@@ -205,7 +205,7 @@ class Game {
     struct { float fps = 0, gpu = 0, scale = 1; } speed;   // measured by the platform, shown small on the pause screen
     Renderer* R = nullptr;
 
-    Stage& stage() { return view == View::Pit ? pit : view == View::Tank || view == View::Desk ? home : factory; }
+    Stage& stage() { return view == View::Pit ? pit : view == View::Tank || view == View::Desk || view == View::Watch ? home : factory; }
     const Stage& stage() const { return const_cast<Game*>(this)->stage(); }
     float aspect() const { return pw / ph; }
     bool atHome() const { return view == View::Tank || view == View::Desk; }
@@ -233,6 +233,9 @@ class Game {
         a(suspicion)(clock)(look)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
     }
 
+    void jump(Phase p) { go(p); }                          // for scripts
+    std::unique_ptr<Actor> make(float quality, float ageDays);
+
   private:
     struct Region { int id; float x, y, w, h; };           // points: the screen is 1080 high
     struct Slide { int id; vec3 from, to; quat q0, q1; float t, dur; int then; };
@@ -247,7 +250,6 @@ class Game {
     void finishShift();
     void sleep();
     void populatePit();
-    std::unique_ptr<Actor> make(float quality, float ageDays);
     void touchDown(Touch& t, Fx& fx);
     void touchMove(Touch& t, vec2 d, float dt, Fx& fx);
     void touchUp(Touch& t, Fx& fx);
@@ -258,6 +260,7 @@ class Game {
     void edgePan(vec2 p, float dt);
     float armsLength(float share) const;
     float restDist() const;
+    void turnTo(int h, Fx& fx);
     // ---- blade.cpp
     bool aimBlade(vec2 p, int only, Snip& k) const;
     void bladeDown(Touch& t, Fx& fx);
@@ -316,8 +319,14 @@ class Game {
     void moveIn(std::unique_ptr<Actor> a);
     void rebuildTank();
     void toys(int level);
-    vec3 freeSpot(int storey, int except = 0) const;
+    vec3 freeSpot(int storey, int except = 0, int h = 0) const;
+    vec3 binAt() const { return annex ? vec3{-0.60f, DESK_Y, 0.25f} : HOME_BIN; }
+    int roomFor() const { return HOUSE_CAP[house] + (annex ? rules::ANNEX_CAP : 0); }
+    int living(int h) const { return int(std::count_if(home.actors.begin(), home.actors.end(), [&](auto& a) { return !a->e.dead && !a->hidden && (a->held ? 0 : home.houseOf(home.foot(*a))) == h; })); }
     void doors(float dt, Fx& fx);
+    void dishes();
+    void drawTank(SceneView& v, int which);
+    bool noticed(Actor& a, int h, Fx& fx);
     // ---- career.cpp
     void charge(int yen);                                  // fines and refunds never push the purse below nothing
     int boxPay() const;
@@ -399,6 +408,7 @@ class Game {
     bool lean_ = false;                                    // bent down over the blades
     vec2 tapP_;
     vec3 look_, pan_;
+    int here_ = 0;                 // which of the two houses he is busy with
     // line
     float beltRun_ = 0, spawnT_ = 0, spun_ = 0, tableRest_ = 0, boxNudge_ = 0;
     int onTable_ = 0, tableStatic_ = -1, chuteLid_ = -1;

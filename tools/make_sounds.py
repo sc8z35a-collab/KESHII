@@ -263,7 +263,23 @@ def lSuction():      # the hose in the pit
         f = 187 * (1 + 0.012 * np.sin(2 * np.pi * 0.43 * x) + 0.02 * (slow(s, 1.3) - 0.5)); ph = 2 * np.pi * np.cumsum(f) / SR
         return 0.55 * bp(white(s), 260, 1500) * slow(s, 5, 0.7, 1) + 0.30 * bp(pink(s), 1200, 6500) * slow(s, 7, 0.4, 1) + 0.16 * lp(sg.sawtooth(ph) + 0.5 * sg.sawtooth(ph * 2.01), 1100) + 0.20 * lp(brown(s), 140)
     return stereo(ch)
-LOOPS = dict(Line=lLine, Room=lRoom, Pit=lPit, Home=lHome, Belt=lBelt, Hydraulics=lHydraulics, Flies=lFlies, Drone=lDrone, Tension=lTension, Rub=lRub, Lift=lLift, Suction=lSuction)
+def lOutside():      # a road through the fields, early: wind in the grass, birds here and there, nothing else
+    s = L + 1.5; x = t(s)
+    def chirp():
+        f0 = u(2600, 5200); k = int(R.integers(2, 7)); y = np.zeros(n(0.16 * k + 0.2)); up = u(-0.5, 0.6)
+        for i in range(k):
+            d = u(0.05, 0.12); q = t(d); f = f0 * (1 + up * q / d + 0.05 * np.sin(2 * np.pi * u(18, 40) * q)); e = np.sin(np.pi * q / d) ** 1.4
+            y = at(y, i * u(0.11, 0.16), np.sin(2 * np.pi * np.cumsum(f) / SR) * e)
+        return y
+    calls = [(u(0, s - 1.6), chirp(), u(0.05, 0.9), u(0.012, 0.075)) for _ in range(int(s * 0.9))]
+    side = iter((0, 1))
+    def ch():
+        r = next(side); g = slow(s, 0.35, 0.35, 1)
+        y = 0.30 * bp(pink(s), 90, 620) * g + 0.12 * bp(white(s), 2200, 7800) * g ** 2 * slow(s, 2.2, 0.4, 1) + 0.10 * lp(brown(s), 110) * slow(s, 0.2)
+        for a, c, p, v in calls: y = at(y, a + (0.0004 * p if r else 0.0004 * (1 - p)), lp(c, 7000), v * (p if r else 1 - p) ** 0.5)
+        return y
+    return stereo(ch)
+LOOPS = dict(Line=lLine, Room=lRoom, Pit=lPit, Home=lHome, Belt=lBelt, Hydraulics=lHydraulics, Flies=lFlies, Drone=lDrone, Tension=lTension, Rub=lRub, Lift=lLift, Suction=lSuction, Outside=lOutside)
 SHOTS = [k for k, v in list(globals().items()) if callable(v) and k[0].isupper() and k not in ('ProcessPoolExecutor', 'BUMP') and getattr(v, '__module__', '') == __name__]
 
 

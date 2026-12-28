@@ -209,8 +209,11 @@ class Stage {
     std::vector<Fly> flies;
     std::vector<Crumbs> crumbs;
     std::vector<Thing> things;
-    Cage cage;
-    Feeder feeder;
+    Cage cages[2];
+    Cage& cage = cages[0];         // the big house
+    Feeder feeders[2];
+    Feeder& feeder = feeders[0];
+    TankPlan second{};             // the small one beside it; w = 0: there is none
     vec3 shakeTo, shakeP, shakeV, shakeA;        // the whole glass house, shoved about on its stand
     phys::World phys;
     Fluids fluids;
@@ -233,7 +236,7 @@ class Stage {
 
     void build(int site);
     // The tank changes size with its level.
-    void buildHome(int level);
+    void buildHome(int level, bool twin = false);
     Actor* find(int id);
     Actor& spawn(std::unique_ptr<Actor> a, vec3 foot, float yaw, vec3 vel = {});
     std::unique_ptr<Actor> take(int id);        // removes it from this place
@@ -269,12 +272,18 @@ class Stage {
     void repaint(Actor& a, Fx& fx);     // blood and dirt on a skin whose picture was lost
 
     // ---- the glass house
-    const TankPlan& plan() const { return tankPlan(cage.level); }
+    const TankPlan& plan(int h = 0) const { return h == 1 ? second : tankPlan(cage.level); }
+    // which of the two houses that is in; -1: neither
+    int houseOf(vec3 p) const { return site != HOME ? 0 : plan().inside(p) ? 0 : second.w > 0 && second.inside(p) ? 1 : -1; }
+    const TankPlan& planAt(vec3 p) const { return plan(houseOf(p) == 1); }
+    Cage& cageAt(vec3 p) { return cages[houseOf(p) == 1]; }
+    const Cage& cageAt(vec3 p) const { return cages[houseOf(p) == 1]; }
+    Feeder& feederAt(vec3 p) { return feeders[houseOf(p) == 1]; }
     int storeyOf(vec3 p) const;               // -1: outside, on the desk
     float way(vec3 a, vec3 b) const;          // metres to crawl and climb; 9: no way there
-    void openDoor(bool open, Fx& fx);
-    void openWindow(bool open, Fx& fx);
-    void cover(bool on, Fx& fx);
+    void openDoor(bool open, Fx& fx, int h = 0);
+    void openWindow(bool open, Fx& fx, int h = 0);
+    void cover(bool on, Fx& fx, int h = 0);
     void tapGlass(vec3 at, float force, Fx& fx);
     vec3 swayed(vec3 p) const { return p + shakeP * (site == HOME && plan().inside(p, 0.02f) ? 1.f : 0.f); }
     Thing& put(Thing::Kind k, vec3 at, vec3 vel = {});
@@ -298,7 +307,7 @@ class Stage {
     Loose* looseSleeve(int id);
 
     template <class A>
-    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cage)(age)(day)(rng)(fluids.patches); }
+    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(age)(day)(rng)(fluids.patches); }
 
     std::map<int, float> eatenWhite, eatenBlack;      // ml today, by id
 
@@ -350,7 +359,7 @@ class Stage {
     void bite(Actor& a, Crumbs& k, Fx& fx);
     void shaking(float dt, Fx& fx);
     void belongings(float dt);                // things and relics follow the hands that hold them
-    int doorStatic_ = -1, roofStatic_ = -1;
+    int doorStatic_[2] = {-1, -1}, roofStatic_[2] = {-1, -1};
     std::vector<will::Offer> menu_;
     int culprit_ = -1;                        // which of them is wielding the blade; -1: the inspector
     Hand hand_;

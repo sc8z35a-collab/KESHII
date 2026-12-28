@@ -192,7 +192,7 @@ void Game::arrive() {
         for (int& c : cart_) c = 0;
         for (bool& p : pick_) p = false;
         shelfOpen_ = false;
-        if (phase == Phase::Home) orbit_ = 0.45f, tilt_ = -0.30f, dist_ = restDist(), pan_ = {}, look_ = {0, tankSize().y * 0.42f, 0};
+        if (phase == Phase::Home) orbit_ = 0.45f, tilt_ = -0.30f, dist_ = restDist(), pan_ = {}, here_ = 0, look_ = {0, tankSize().y * 0.42f, 0};
     } else view = next_.v;
     viewT_ = 0, tool = T_HAND, toolOn_ = lean_ = false, yawV_ = pitchV_ = orbitV_ = tiltV_ = glide_ = 0;
     if (view == View::Bench && !returning.empty()) bringBack();
@@ -309,12 +309,12 @@ void Game::press(int id, Fx& fx) {
             break;
         case B_GUN: tool = tool == T_PISTOL ? T_HAND : T_PISTOL, trigger_ = false; fx.play(tool ? Snd::Click : Snd::Swish, ear, 0.6f, tool ? 0.7f : 0.9f); break;
         case B_DOOR:                                       // held: shut it and push the lever home; tapped: open it
-            if (latching_) latching_ = false; else if (home.cage.cloth) home.cover(false, fx); else home.openDoor(true, fx);
+            if (latching_) latching_ = false; else if (home.cages[here_].cloth) home.cover(false, fx, here_); else home.openDoor(true, fx, here_);
             break;
-        case B_WINDOW: autoRoof_ = 0; if (home.cage.cloth) home.cover(false, fx); else home.openWindow(!home.cage.window, fx); break;
+        case B_WINDOW: autoRoof_ = 0; if (home.cages[here_].cloth) home.cover(false, fx, here_); else home.openWindow(!home.cages[here_].window, fx, here_); break;
         case B_COVER:
-            if (!home.cage.cloth) home.openWindow(false, fx), home.openDoor(false, fx);
-            home.cover(!home.cage.cloth, fx);
+            if (!home.cages[here_].cloth) home.openWindow(false, fx, here_), home.openDoor(false, fx, here_);
+            home.cover(!home.cages[here_].cloth, fx, here_);
             break;
         case B_MIX_MORE: blend = std::min(1.f, blend + 0.1f), fx.play(Snd::Click, ear, 0.3f, 1.2f); break;
         case B_MIX_LESS: blend = std::max(0.f, blend - 0.1f), fx.play(Snd::Click, ear, 0.3f, 0.9f); break;
@@ -330,6 +330,7 @@ void Game::press(int id, Fx& fx) {
         case B_SHELF: shelfOpen_ = !shelfOpen_, fx.play(Snd::Swish, ear, 0.3f, 1.3f); break;
         case B_WORK: career.off = false, career.extra = true, beginShift(), go(Phase::Work); break;      // on a free day: more pay
         case B_SHOP: go(Phase::Phone); break;
+        case B_HOUSE: turnTo(1 - here_, fx); break;
         case B_DESK: go(view == View::Desk ? View::Tank : View::Desk), pan_ = {}, distTo_ = restDist(), glide_ = 1; break;
         case B_EAT: if (noodles > 0) noodles--, food = std::min(GAUGE_MAX, food + NOODLE_FOOD), fx.play(Snd::Crunch, ear, 0.4f, 0.7f); break;
         case B_SIP: if (drinks > 0) drinks--, drink = std::min(GAUGE_MAX, drink + DRINK_WATER), fx.play(Snd::Pour, ear, 0.5f, 1.1f); break;
@@ -355,7 +356,7 @@ void Game::press(int id, Fx& fx) {
 }
 
 vec3 Game::tankSize() const {
-    return home.plan().size();
+    return home.plan(here_).size();
 }
 
 // ------------------------------------------------------------------------------------------------------ fingers
@@ -393,7 +394,7 @@ vec2 Game::buttonPos(int id) const {
 void Game::touchDown(Touch& t, Fx& fx) {
     if (int b = buttonAt(t.p)) {
         t.role = Touch::Button, t.button = b;
-        if (b == B_DOOR) latching_ = home.cage.door || !home.cage.latched;
+        if (b == B_DOOR) latching_ = home.cages[here_].door || !home.cages[here_].latched;
         return;
     }
     if (phase == Phase::Result && phaseT_ > 0.5f && settled()) { t.role = Touch::Button, t.button = B_NEXT; return; }
@@ -428,11 +429,16 @@ void Game::touchDown(Touch& t, Fx& fx) {
         return;
     }
     t.role = Touch::Look;
-    if (!atHome() || home.cage.cloth) return;
-    // the house itself: a tap knocks on the glass, held a moment it can be shaken
-    const vec3 h = tankSize() * 0.5f;
-    const float g = phys::rayBox(o, d, {{0, h.y, 0}, {}, h});
-    if (g <= 0) return;
+    if (!atHome()) return;
+    // the house itself: a tap knocks on the glass, held a moment it can be shaken; the other one is turned to first
+    float g = -1;
+    int which = 0;
+    for (int n = 0; n < 1 + int(annex); n++) {
+        const vec3 h = home.plan(n).size() * 0.5f;
+        if (float q = phys::rayBox(o, d, {{home.plan(n).x0, h.y, 0}, {}, h}); q > 0 && (g <= 0 || q < g)) g = q, which = n;
+    }
+    if (g <= 0 || home.cages[which].cloth) return;
+    if (which != here_) { turnTo(which, fx); return; }
     for (const vec3& j : {JAR_WHITE, JAR_BLACK}) if (float q = phys::rayBox(o, d, {j + vec3{0, 0.026f, 0}, {}, {0.027f, 0.027f, 0.027f}}); q > 0 && q < g) return;
     t.role = Touch::Glass, t.part = 0, t.hit = o + d * g;
     Stage::Pick behind = home.pick(o, d, 0.0045f);
@@ -516,8 +522,9 @@ void Game::findHand(float dt) {
         }
         h.there = true, h.p = o + d * reach;
         if (!reachable(h.p)) {                             // it stops at the glass
-            const vec3 k = tankSize() * 0.5f;
-            const float g = phys::rayBox(o, d, {{0, k.y, 0}, {}, k});
+            const TankPlan& tp = home.planAt(h.p);
+            const vec3 k = tp.size() * 0.5f;
+            const float g = phys::rayBox(o, d, {{tp.x0, k.y, 0}, {}, k});
             if (g > 0) h.p = o + d * std::max(0.05f, g - 0.015f);
         }
     }

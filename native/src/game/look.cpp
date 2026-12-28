@@ -110,14 +110,21 @@ void Game::edgePan(vec2 p, float dt) {
 
 float Game::restDist() const { return view == View::Desk ? 0.44f : clampf(std::max(0.42f + 0.35f * tankSize().x, tankSize().y / 0.34f), 0.3f, 1.15f); }
 
+void Game::turnTo(int h, Fx& fx) {
+    if (!annex || h == here_) return;
+    if (autoRoof_ > 0) autoRoof_ = 0, home.openWindow(false, fx, here_);
+    here_ = h, latching_ = false, pan_ = {}, distTo_ = restDist(), glide_ = 1;
+    fx.play(Snd::Swish, ear, 0.25f, 1.2f);
+}
+
 void Game::directCamera(float dt) {
     if (view == View::Watch) {
         // the small camera on the shelf: it neither turns nor zooms, and it never blinks
-        const vec3 t = tankSize();
-        const vec3 at{0.30f + 0.5f * t.x, 0.20f + 0.75f * t.y, 0.52f + 0.4f * t.y}, to{-0.02f, t.y * 0.34f, 0.05f}, f = normalize(to - at);
+        const vec3 t = home.plan().size();
+        const vec3 at{0.30f + 0.5f * t.x, 0.20f + 0.75f * t.y, 0.52f + 0.4f * t.y}, to{annex ? 0.45f * home.second.x0 : -0.02f, t.y * 0.34f, 0.05f}, f = normalize(to - at);
         cam.pos = pos_ = at;
         cam.look(std::atan2(f.x, -f.z), std::asin(f.y), 0);
-        cam.tanX = tan_ = 0.62f, focus_ = length(to - at), aperture_ = 0;
+        cam.tanX = tan_ = annex ? 0.80f : 0.62f, focus_ = length(to - at), aperture_ = 0;
         ear = at, earRight = cam.right;
         return;
     }
@@ -135,7 +142,7 @@ void Game::directCamera(float dt) {
             tilt_ = clampf(tilt_ + tiltV_ * dt, -1.48f, 1.05f), tiltV_ = approach(tiltV_, 0, 4.0f, dt);
         }
         if (glide_ > 0) dist_ = approach(dist_, distTo_, 8, dt), glide_ = std::fabs(dist_ - distTo_) < 0.002f ? 0.f : glide_;
-        vec3 at = (view == View::Desk ? vec3{0.05f, DESK_Y + 0.032f, 0.225f} : vec3{0, tankSize().y * 0.42f, 0}) + pan_;
+        vec3 at = (view == View::Desk ? vec3{0.05f, DESK_Y + 0.032f, 0.225f} : vec3{home.plan(here_).x0, tankSize().y * 0.42f, 0}) + pan_;
         look_ = approach(look_, at, looking || held.kind ? 16 : 6, dt);
         vec3 back{std::sin(orbit_) * std::cos(tilt_), -std::sin(tilt_), std::cos(orbit_) * std::cos(tilt_)};
         vec3 want = look_ + back * dist_;

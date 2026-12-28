@@ -220,6 +220,7 @@ void Game::dawn() {
     const uint8_t was = career.wish;
     do career.wish = uint8_t(rng.chance(0.22f) ? int(W_ANY) : 1 + rng.below(int(WISHES) - 1)); while (career.wish == was && was != W_ANY);
     career.off = day % REST_EVERY == 0, career.extra = false;
+    auditIn -= 1;
 }
 
 // ---------------------------------------------------------------------------------------------- shown on screen
@@ -227,7 +228,7 @@ void Game::drawShelf(SceneView& v, float sx, float sy, float sw, float sh, float
     const vec4 ink = fade(INK, up);
     const float cw = (sw - 100 - 4 * 20) / 5, ch = 282, pic = 214;
     auto flat = [&](size_t from) { for (size_t i = from; i < v.ui.size(); i++) v.ui[i].par.x = 0; };       // dark on paper, without a shadow
-    const int room = HOUSE_CAP[std::min(3, house + cart_[I_HOUSE])] - homeCount();
+    const int room = HOUSE_CAP[std::min(3, house + cart_[I_HOUSE])] + (annex || cart_[I_ANNEX] ? ANNEX_CAP : 0) - homeCount();
     int chosen = 0;
     for (bool p : pick_) chosen += p;
     for (size_t i = 0; i < shelf.size(); i++) {

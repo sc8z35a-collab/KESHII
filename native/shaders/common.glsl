@@ -40,7 +40,7 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     uint faceA; uint faceB; uint bodyFilm; uint detailTex;
     uint sleeveTex; uint fleshTex; uint crackTex; uint panoTex;
     float age; float fear; float homeDesk; float seed;
-    FilmPatch film[6];
+    FilmPatch film[8];
     vec4 focus;            // x: focus distance, y: aperture, z: vignette, w: grain
     vec4 haze;             // rgb, density
     uint deskTex; uint deskLg; uint miscTex; uint pad0;

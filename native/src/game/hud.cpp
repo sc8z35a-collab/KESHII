@@ -219,7 +219,7 @@ void Game::hud(SceneView& v, float dt) {
             };
             bar(Icon::Food, sx + 480, food / 100, food < 41 ? RED : vec4{0.86f, 0.45f, 0.10f, 1}), bar(Icon::Drink, sx + 780, drink / 100, drink < 31 ? RED : vec4{0.13f, 0.47f, 0.85f, 1});
             plain(Icon::Rubber, sx + 1080, ty, 42, ink), digits(homeCount(), sx + 1112, ty, 32, ink, 0, 0);
-            float hw = digits(HOUSE_CAP[house], sx + 1112 + 74, ty, 32, fade(ink, 0.55f), 0, 0);
+            float hw = digits(roomFor(), sx + 1112 + 74, ty, 32, fade(ink, 0.55f), 0, 0);
             (void)hw;
             quad(v, 0, sx + 1112 + 34, ty - 24, 48, 48, fade(ink, 0.55f), {0, 0, 0, 0}, uiTex_, cell(int(Icon::Slash)));
             // how long until the rent is due, and which day it is
@@ -428,12 +428,13 @@ void Game::hud(SceneView& v, float dt) {
         button(v, B_CLOTH, Icon::Cloth, M + 8, H - 206, B, tool == T_CLOTH, up);
         gunButton(M + 8, H - 82);
         // the house: hatch, door with its latch, cover
-        const Cage& c = home.cage;
+        const Cage& c = home.cages[here_];
         const float hx = W - M - 8 - 132, blink = doorHint_ > 0 ? 0.5f + 0.5f * std::sin(phaseT_ * 17) : 0.f;
         button(v, B_WINDOW, Icon::Hatch, hx, H - 330, B, c.window, up);
         button(v, B_DOOR, Icon::Door, hx, H - 206, B, c.door, up);
         if (blink > 0) quad(v, 2, hx - 64, H - 270, 128, 128, fade(AMBER, blink * up), {1, 9, 0, 0});
         else if (!c.door && !c.latched) quad(v, 2, hx - 62, H - 268, 124, 124, fade(RED, 0.35f * up), {1, 7, 0, 0}), quad(v, 2, hx - 62, H - 268, 124, 124, fade(AMBER, up), {sat(c.seat), 7, 0, 0});
+        if (annex) button(v, B_HOUSE, Icon::Swap, hx, H - 454, B, false, up), number(v, living(1 - here_), hx + 44, H - 496, 22, fade(DIM, up), 0);
         if (drape) button(v, B_COVER, Icon::Drape, hx, H - 82, B, c.cloth, up);
         if (const Touch* f = held.kind ? finger(held.finger) : nullptr) {
             if (held.zone == Z_GLASS) icon(v, Icon::Lock, f->p.x * 1080, f->p.y * 1080 - 150, 62, fade(RED, up));
@@ -442,7 +443,7 @@ void Game::hud(SceneView& v, float dt) {
             const bool waste = held.kind == 2 || held.kind == 3 || held.kind == 10 || (a && a->e.dead);
             if (waste) button(v, B_BIN, Icon::Bin, M + 8, H - 470, 124, buttonAt(f->p) == B_BIN, up);
             else if (a && !a->e.dead) button(v, B_POCKET, Icon::Pocket, M + 8, H - 470, 124, buttonAt(f->p) == B_POCKET, up);
-            if (vec2 q; waste && project(HOME_BIN + vec3{0, 0.125f, 0}, q)) icon(v, Icon::Bin, q.x * 1080, q.y * 1080, held.zone == Z_SCRAP ? 74.f : 54.f, fade(held.zone == Z_SCRAP ? AMBER : PAPER_, up));
+            if (vec2 q; waste && project(binAt() + vec3{0, 0.125f, 0}, q)) icon(v, Icon::Bin, q.x * 1080, q.y * 1080, held.zone == Z_SCRAP ? 74.f : 54.f, fade(held.zone == Z_SCRAP ? AMBER : PAPER_, up));
         }
         if (!pocket.empty()) {
             // some of them in the pocket; and once all of them are, there is a way out of here
@@ -473,7 +474,7 @@ void Game::hud(SceneView& v, float dt) {
         supply(B_BLADE, Icon::Dagger, blades > 0, blades, PAPER_);
         supply(B_EAT, Icon::Food, noodles > 0, noodles, PAPER_);
         supply(B_SIP, Icon::Drink, drinks > 0, drinks, PAPER_);
-        icon(v, Icon::Rubber, W / 2 - 46, 46, 34, fade(DIM, up)), number(v, homeCount(), W / 2 - 18, 46, 30, fade(homeCount() > HOUSE_CAP[house] ? RED : PAPER_, up), 0);
+        icon(v, Icon::Rubber, W / 2 - 46, 46, 34, fade(DIM, up)), number(v, homeCount(), W / 2 - 18, 46, 30, fade(homeCount() > roomFor() ? RED : PAPER_, up), 0);
         if (feeder) {
             icon(v, Icon::Feeder, W / 2 + 74, 46, 34, fade(DIM, up)), number(v, lround(feederWhite + feederBlack), W / 2 + 102, 46, 30, fade(feederWhite + feederBlack < 20 ? RED : PAPER_, up), 0);
             // how much white, how much black it hands out

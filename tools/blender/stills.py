@@ -213,19 +213,20 @@ def road():
         o = link(bpy.data.objects.new('tree', crown))
         h = rnd.uniform(2.2, 5.2)
         o.location, o.scale, o.rotation_euler = (x, y, lift(y) + h * 0.7), (h * rnd.uniform(0.5, 0.8), h * rnd.uniform(0.5, 0.8), h), (0, 0, rnd.uniform(0, 6))
-    world_hdri(f'{HDRI}/qwantani_dawn_4k.hdr', 1.25, float(os.environ.get('ROT', '0')), 'env')
+    world_hdri(f'{HDRI}/qwantani_dawn_4k.hdr', 1.25, float(os.environ.get('ROT', '40')), 'env')
     # the morning mist lies in the hollows
     m = bpy.data.materials.new('mist')
     m.use_nodes = True
     nt = m.node_tree
     nt.nodes.clear()
     out, vs = nt.nodes.new('ShaderNodeOutputMaterial'), nt.nodes.new('ShaderNodeVolumePrincipled')
-    vs.inputs['Density'].default_value, vs.inputs['Anisotropy'].default_value = 0.0085, 0.55
+    vs.inputs['Density'].default_value, vs.inputs['Anisotropy'].default_value = 0.0075, 0.62
     vs.inputs['Color'].default_value = (0.95, 0.90, 0.86, 1)
     nt.links.new(vs.outputs[0], out.inputs['Volume'])
-    o = box('mist', (240, 290, 9), (0, 130, 1.2), m, 0)
-    camera('cam', (0.35, -3.2, 1.52), -1.2, float(os.environ.get('YAW', '2')), 58)
-    return -0.1
+    o = box('mist', (900, 1200, 9), (0, 560, 1.2), m, 0)
+    box('far', (4000, 4000, 1), (0, 1900, -8.5), earth, 0)
+    camera('cam', (0.35, -3.2, 1.52), -1.2, float(os.environ.get('YAW', '2')), 58).data.clip_end = 4000
+    return 0.15
 
 
 if __name__ == '__main__':

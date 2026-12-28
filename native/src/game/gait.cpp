@@ -61,7 +61,7 @@ vec3 Stage::carried(const Actor& a) const {
 }
 float Stage::headroom(const Actor& a) const {
     if (site == HOME)
-        if (int k = storeyOf(foot(a)); k >= 0 && !(k == plan().floors - 1 && cage.window)) return plan().level(k) + TankPlan::PITCH - TankPlan::SLAB - foot(a).y - a.e.hi.y * 0.001f;
+        if (int k = storeyOf(foot(a)); k >= 0 && !(k == planAt(foot(a)).floors - 1 && cageAt(foot(a)).window)) return planAt(foot(a)).level(k) + TankPlan::PITCH - TankPlan::SLAB - foot(a).y - a.e.hi.y * 0.001f;
     return 0.3f;
 }
 // Nothing tall in the way, that far ahead.
@@ -101,8 +101,8 @@ vec3 Stage::around(const Actor& a, vec3 via, int target) const {
     if (site == FACTORY) avoid({-0.232f, 0, -0.004f}, 0.064f), avoid({-0.135f, 0, -0.345f}, 0.062f);
     else if (site == PIT) avoid({-0.455f, 0, -0.235f}, 0.080f), avoid({0.470f, 0, -0.300f}, 0.055f);
     else if (const int k = storeyOf(f); k > 0)
-        for (const struct Ladder& l : plan().ladders)
-            if (l.from == k - 1) avoid({l.x, f.y, -plan().d / 2 + TankPlan::HOLE_D * 0.5f}, 0.030f);
+        for (const struct Ladder& l : planAt(f).ladders)
+            if (l.from == k - 1) avoid({l.x, f.y, -planAt(f).d / 2 + TankPlan::HOLE_D * 0.5f}, 0.030f);
     return best;
 }
 

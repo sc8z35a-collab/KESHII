@@ -82,6 +82,7 @@ struct SceneView {
     std::vector<BoxGpu> extraBoxes;
     vec4 lamp{0, 0, 0, 0};         // the inspector's own light: position, strength
     vec3 shove;                    // how far the glass house has been pushed about, with the stains on its floors
+    float beside = 0;              // where the second house stands; 0: there is none
     int handBox = -1;              // which of them is the hand; it does not darken what it holds
     std::vector<PropDraw> props;
     std::vector<Splat> splats;

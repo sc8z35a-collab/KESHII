@@ -117,37 +117,41 @@ void Stage::build(int s) {
     }
 }
 
-void Stage::buildHome(int level) {
+void Stage::buildHome(int level, bool twin) {
     using namespace phys;
     site = HOME, cage.level = level;
-    const TankPlan& tp = plan();
+    second = twin ? annexPlan(level) : TankPlan{};
     phys.statics.clear();
     lo = {-0.70f, -0.125f, -0.40f}, hi = {0.70f, 0.6f, 0.44f};
-    const float w = tp.w / 2, d = tp.d / 2, H = tp.h(), t = TankPlan::SLAB / 2, HD = TankPlan::HOLE_D, HW = TankPlan::HOLE_W;
-    addStatic({0, -0.0025f, 0}, {w + 0.003f, 0.0025f, d + 0.003f}, M_PLASTIC, ST_FLOOR);
-    addStatic({-w - 0.0015f, H / 2, 0}, {0.0015f, H / 2, d}, M_PLASTIC, ST_GLASS), addStatic({w + 0.0015f, H / 2, 0}, {0.0015f, H / 2, d}, M_PLASTIC, ST_GLASS);
-    addStatic({0, H / 2, -d - 0.0015f}, {w, H / 2, 0.0015f}, M_PLASTIC, ST_GLASS);
-    for (int k = 1; k < tp.floors; k++) {
-        float y = tp.level(k) - t, z = -d + HD, x = -w;
-        addStatic({0, y, (z + d) / 2}, {w, t, (d - z) / 2}, M_PLASTIC, ST_STOREY);
-        auto back = [&](float a, float b) { if (b - a > 0.002f) addStatic({(a + b) / 2, y, -d + HD / 2}, {(b - a) / 2, t, HD / 2}, M_PLASTIC, ST_STOREY); };
-        for (const struct Ladder& l : tp.ladders) if (l.from == k - 1) back(x, l.x - HW / 2), x = l.x + HW / 2;
-        back(x, w);
+    for (int n = 0; n < 1 + int(twin); n++) {
+        const TankPlan& tp = plan(n);
+        const float o = tp.x0, w = tp.w / 2, d = tp.d / 2, H = tp.h(), t = TankPlan::SLAB / 2, HD = TankPlan::HOLE_D, HW = TankPlan::HOLE_W;
+        addStatic({o, -0.0025f, 0}, {w + 0.003f, 0.0025f, d + 0.003f}, M_PLASTIC, ST_FLOOR);
+        addStatic({o - w - 0.0015f, H / 2, 0}, {0.0015f, H / 2, d}, M_PLASTIC, ST_GLASS), addStatic({o + w + 0.0015f, H / 2, 0}, {0.0015f, H / 2, d}, M_PLASTIC, ST_GLASS);
+        addStatic({o, H / 2, -d - 0.0015f}, {w, H / 2, 0.0015f}, M_PLASTIC, ST_GLASS);
+        for (int k = 1; k < tp.floors; k++) {
+            float y = tp.level(k) - t, z = -d + HD, x = o - w;
+            addStatic({o, y, (z + d) / 2}, {w, t, (d - z) / 2}, M_PLASTIC, ST_STOREY);
+            auto back = [&](float a, float b) { if (b - a > 0.002f) addStatic({(a + b) / 2, y, -d + HD / 2}, {(b - a) / 2, t, HD / 2}, M_PLASTIC, ST_STOREY); };
+            for (const struct Ladder& l : tp.ladders) if (l.from == k - 1) back(x, l.x - HW / 2), x = l.x + HW / 2;
+            back(x, o + w);
+        }
+        for (const struct Ladder& l : tp.ladders) addStatic({l.x, tp.level(l.from) + TankPlan::PITCH / 2, -d + 0.002f}, {TankPlan::LADDER_W / 2, TankPlan::PITCH / 2, 0.002f}, M_PLASTIC, ST_GLASS);
+        if (tp.rooms) for (float k : {-1.f, 1.f}) addStatic({k * (w - TankPlan::ROOM), tp.level(tp.floors - 1) + TankPlan::PITCH / 2, -TankPlan::GAP / 2}, {0.0012f, TankPlan::PITCH / 2, d - TankPlan::GAP / 2}, M_PLASTIC, ST_GLASS);
+        doorStatic_[n] = int(phys.statics.size()), addStatic({o, H / 2, d + 0.0015f}, {w, H / 2, 0.0015f}, M_PLASTIC, ST_GLASS);
+        roofStatic_[n] = int(phys.statics.size()), addStatic({o, H + 0.0015f, 0}, {w + 0.003f, 0.0015f, d + 0.003f}, M_PLASTIC, ST_GLASS);
     }
-    for (const struct Ladder& l : tp.ladders) addStatic({l.x, tp.level(l.from) + TankPlan::PITCH / 2, -d + 0.002f}, {TankPlan::LADDER_W / 2, TankPlan::PITCH / 2, 0.002f}, M_PLASTIC, ST_GLASS);
-    if (tp.rooms) for (float k : {-1.f, 1.f}) addStatic({k * (w - TankPlan::ROOM), tp.level(tp.floors - 1) + TankPlan::PITCH / 2, -TankPlan::GAP / 2}, {0.0012f, TankPlan::PITCH / 2, d - TankPlan::GAP / 2}, M_PLASTIC, ST_GLASS);
-    doorStatic_ = int(phys.statics.size()), addStatic({0, H / 2, d + 0.0015f}, {w, H / 2, 0.0015f}, M_PLASTIC, ST_GLASS);
-    roofStatic_ = int(phys.statics.size()), addStatic({0, H + 0.0015f, 0}, {w + 0.003f, 0.0015f, d + 0.003f}, M_PLASTIC, ST_GLASS);
     for (Static& g : phys.statics) g.open = true;
     addStatic({0, -0.145f, 0}, {0.75f, 0.02f, 0.46f}, M_WOOD, ST_DESK);
     addStatic({0.0f, 0.3f, 0.50f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL), addStatic({0, 0.3f, -0.46f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL);
     addStatic({-0.79f, 0.3f, 0}, {0.04f, 0.5f, 0.5f}, M_WOOD, ST_WALL), addStatic({0.79f, 0.3f, 0}, {0.04f, 0.5f, 0.5f}, M_WOOD, ST_WALL);
     exitDir = {0, 0.2f, 1};
-    // what stains: the four floors there can be, and the desk in front
+    // what stains: the four floors there can be, the desk in front, the two floors of the small house
     std::vector<Patch> old = std::move(fluids.patches);
     fluids.patches.clear();
-    for (int k = 0; k < 4; k++) fluids.patches.push_back(patch({-0.29f, k < tp.floors ? tp.level(k) : -50.f, -0.09f}, {1, 0, 0}, 0.58f, {0, 0, 1}, 0.18f, {0, 1, 0}));
+    for (int k = 0; k < 4; k++) fluids.patches.push_back(patch({-0.29f, k < plan().floors ? plan().level(k) : -50.f, -0.09f}, {1, 0, 0}, 0.58f, {0, 0, 1}, 0.18f, {0, 1, 0}));
     fluids.patches.push_back(patch({-0.45f, -0.125f, 0.10f}, {1, 0, 0}, 0.90f, {0, 0, 1}, 0.34f, {0, 1, 0}));
+    for (int k = 0; k < 2; k++) fluids.patches.push_back(patch({(twin ? second.x0 : -0.4f) - 0.155f, twin ? second.level(k) : -50.f, -0.09f}, {1, 0, 0}, 0.31f, {0, 0, 1}, 0.18f, {0, 1, 0}));
     if (old.size() == fluids.patches.size())
         for (size_t i = 0; i < old.size(); i++) memcpy(fluids.patches[i].wet, old[i].wet, sizeof old[i].wet), memcpy(fluids.patches[i].dried, old[i].dried, sizeof old[i].dried), memcpy(fluids.patches[i].grime, old[i].grime, sizeof old[i].grime);
 }
@@ -304,7 +308,7 @@ void Stage::restore() {
     }
     for (Thing& t : things) t.body = -1, t.held = false;
     belongings(0);
-    cage.doorA = cage.door, cage.windowA = cage.window, cage.clothA = cage.cloth;
+    for (Cage& c : cages) c.doorA = c.door, c.windowA = c.window, c.clothA = c.cloth;
 }
 
 void Stage::repaint(Actor& a, Fx& fx) {
@@ -865,7 +869,7 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
     if (f.held) return;
     if (f.state == Fly::Dead || f.state == Fly::Feign) {
         f.v += g * dt, f.v *= std::exp(-1.5f * dt), f.p += f.v * dt;
-        float floorY = site == PIT ? -0.004f : site == HOME ? (storeyOf(f.p) >= 0 ? plan().level(storeyOf(f.p)) : lo.y) : 0.f;
+        float floorY = site == PIT ? -0.004f : site == HOME ? (storeyOf(f.p) >= 0 ? planAt(f.p).level(storeyOf(f.p)) : lo.y) : 0.f;
         if (f.p.y < floorY + 0.0022f) f.p.y = floorY + 0.0022f, f.v = f.v * 0.2f;
         f.p = vmin(vmax(f.p, lo), hi);
         f.q = slerp(f.q, axisAngle(normalize(vec3{0, 0, 1}), PI * 0.96f), 1 - std::exp(-9 * dt));
@@ -964,12 +968,17 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     if (belt >= 0 && site == FACTORY) phys.statics[size_t(belt)].surfaceVel = vec3{0.8f, 0, 0.6f} * beltSpeed;
     hand_ = hand;
     if (site == HOME) {
-        if (doorStatic_ >= 0) phys.statics[size_t(doorStatic_)].on = !cage.door, phys.statics[size_t(roofStatic_)].on = !cage.window;
-        cage.doorA = approach(cage.doorA, cage.door ? 1.f : 0.f, 6, dt), cage.windowA = approach(cage.windowA, cage.window ? 1.f : 0.f, 6, dt), cage.clothA = approach(cage.clothA, cage.cloth ? 1.f : 0.f, 7, dt);
+        for (int h = 0; h < 2; h++) {
+            Cage& c = cages[h];
+            if ((h ? second.w > 0 : true) && doorStatic_[h] >= 0) phys.statics[size_t(doorStatic_[h])].on = !c.door, phys.statics[size_t(roofStatic_[h])].on = !c.window;
+            c.doorA = approach(c.doorA, c.door ? 1.f : 0.f, 6, dt), c.windowA = approach(c.windowA, c.window ? 1.f : 0.f, 6, dt), c.clothA = approach(c.clothA, c.cloth ? 1.f : 0.f, 7, dt);
+        }
         shaking(dt, fx);
         for (int& o : cage.owner) if (o >= 0) if (Actor* k = find(o); !k || k->e.dead || storeyOf(foot(*k)) < 0) o = -1;
-        if (cage.hoarder >= 0) if (Actor* k = find(cage.hoarder); !k || k->e.dead || !feeder.there || length(foot(*k) - feeder.at) > 0.16f) cage.hoarder = -1;
-        feeder.wait = std::max(0.f, feeder.wait - dt);
+        for (int h = 0; h < 2; h++) {
+            if (int& o = cages[h].hoarder; o >= 0) if (Actor* k = find(o); !k || k->e.dead || !feeders[h].there || length(foot(*k) - feeders[h].at) > 0.16f) o = -1;
+            feeders[h].wait = std::max(0.f, feeders[h].wait - dt);
+        }
     }
     belongings(dt);
 
@@ -1009,7 +1018,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         c.asleep = a.will.nap > 0 && a.lying;
         // a room with a door of one's own, or at least a cloth between oneself and the giant
         bool own = site == HOME && ((cage.owner[0] == e.id && plan().room(foot(a)) == 1) || (cage.owner[1] == e.id && plan().room(foot(a)) == 2));
-        c.privacy = site != HOME ? 0.f : (own ? 0.75f : 0.f) + (cage.cloth ? (own ? 0.25f : 0.5f) : 0.f);
+        c.privacy = site != HOME ? 0.f : (own ? 0.75f : 0.f) + (cageAt(foot(a)).cloth ? (own ? 0.25f : 0.5f) : 0.f);
         c.handDistance = a.held ? 0 : hand.there ? length(hand.p - (foot(a) + a.upAxis * 0.045f)) : 10, c.handPos = hand.p;
         if (!e.dead) e.mind.tick(c);
         society(a, dt, fx);

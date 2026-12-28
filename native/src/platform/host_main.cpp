@@ -606,6 +606,19 @@ struct Player {
                 else if (x == "house") { int n = 5; s >> n; G.furnish(int(t), n); }
                 else if (x == "suspicion") G.suspicion = t;
                 else if (x == "clock") G.clock = t;
+                else if (x == "food") G.food = t;
+                else if (x == "drink") G.drink = t;
+                else if (x == "day") G.day = int(t);
+                else if (x == "merit") G.career.merit = t;
+                else if (x == "rank") G.career.rank = int(t);
+                else if (x == "wish") G.career.wish = uint8_t(t);
+                else if (x == "boom") G.career.boom = t;
+                else if (x == "glove") G.glove = t;
+                else if (x == "audit") G.auditIn = t;
+                else if (x == "camera") G.camera = t > 0;
+                else if (x == "annex") G.annex = t > 0;
+                else if (x == "steal") { for (int i = 0; i < int(t); i++) { auto a = G.make(0.6f, 300); if (a) G.pocket.push_back(std::move(a)); } }
+                else if (x == "phase") G.jump(Phase(int(t)));
             } else if (c == "save") ok &= G.save();
             else if (c == "load") { bool r = G.load(); logf("load: %d", r), ok &= r; }
             else logf("unknown command %s", c.c_str());

@@ -13,37 +13,43 @@ static float flat(vec3 d) { return std::sqrt(d.x * d.x + d.z * d.z); }
 static float worth(vec2 purse, float rate) { return purse.x * rate + purse.y; }
 
 // ----------------------------------------------------------------------------------------------- the building
-int Stage::storeyOf(vec3 p) const { return site != HOME ? 0 : plan().inside(p) ? plan().storey(p.y) : -1; }
+int Stage::storeyOf(vec3 p) const {
+    if (site != HOME) return 0;
+    const int h = houseOf(p);
+    return h < 0 ? -1 : plan(h).storey(p.y);
+}
 float Stage::way(vec3 a, vec3 b) const {
     float l = flat(b - a);
     if (site != HOME) return l;
     int s = storeyOf(a), t = storeyOf(b);
     if (s < 0) return t < 0 ? l : 9;                             // the tank stands on legs: nobody climbs back in
-    if (t < 0) return cage.door ? l : 9;                         // over the sill
+    if (t < 0) return cageAt(a).door ? l : 9;                    // over the sill
+    if (houseOf(a) != houseOf(b)) return 9;                      // two walls of glass between them
     if (s == t) return l + (plan().room(a) != plan().room(b) ? 0.08f : 0.f);
     return l + 0.30f * float(std::abs(s - t));
 }
-void Stage::openDoor(bool open, Fx& fx) {
-    if (cage.door == open) return;
-    cage.door = open, cage.latched = false, cage.seat = 0;
-    vec3 at{0, plan().h() * 0.5f, plan().d / 2};
+void Stage::openDoor(bool open, Fx& fx, int h) {
+    Cage& c = cages[h];
+    if (c.door == open) return;
+    c.door = open, c.latched = false, c.seat = 0;
+    vec3 at{plan(h).x0, plan(h).h() * 0.5f, plan(h).d / 2};
     if (open) fx.play(Snd::Latch, at, 0.8f, 1.05f);
     else fx.play(Snd::GlassKnock, at, 0.35f, 1.15f), fx.play(Snd::Door, at, 0.12f, 1.7f);
     fx.haptic(0.5f, 1);
-    if (open) for (auto& a : actors) feel(*a, S_DOOR_OPEN, storeyOf(foot(*a)) >= 0 ? 0.9f : 0.3f, -1, {foot(*a).x, foot(*a).y + 0.03f, plan().d / 2});
+    if (open) for (auto& a : actors) feel(*a, S_DOOR_OPEN, houseOf(foot(*a)) == h ? 0.9f : 0.3f, -1, houseOf(foot(*a)) == h ? vec3{foot(*a).x, foot(*a).y + 0.03f, plan(h).d / 2} : at);
 }
-void Stage::openWindow(bool open, Fx& fx) {
-    if (cage.window == open) return;
-    cage.window = open;
-    vec3 at{0, plan().h(), 0};
+void Stage::openWindow(bool open, Fx& fx, int h) {
+    if (cages[h].window == open) return;
+    cages[h].window = open;
+    vec3 at{plan(h).x0, plan(h).h(), 0};
     fx.play(Snd::Latch, at, 0.6f, open ? 1.12f : 1), fx.haptic(0.4f, 1);
-    if (open) for (auto& a : actors) if (int s = storeyOf(foot(*a)); s >= 0) feel(*a, S_DOOR_OPEN, s == plan().floors - 1 ? 0.8f : 0.35f, -1, at);
+    if (open) for (auto& a : actors) if (int s = storeyOf(foot(*a)); houseOf(foot(*a)) == h) feel(*a, S_DOOR_OPEN, s == plan(h).floors - 1 ? 0.8f : 0.35f, -1, at);
 }
-void Stage::cover(bool on, Fx& fx) {
-    if (cage.cloth == on) return;
-    cage.cloth = on;
-    fx.play(Snd::Cloth, {0, plan().h(), 0}, 0.8f, on ? 0.95f : 1.05f), fx.haptic(0.4f, 1);
-    if (on) for (auto& a : actors) if (storeyOf(foot(*a)) >= 0) feel(*a, S_COVERED, 0.8f);
+void Stage::cover(bool on, Fx& fx, int h) {
+    if (cages[h].cloth == on) return;
+    cages[h].cloth = on;
+    fx.play(Snd::Cloth, {plan(h).x0, plan(h).h(), 0}, 0.8f, on ? 0.95f : 1.05f), fx.haptic(0.4f, 1);
+    if (on) for (auto& a : actors) if (houseOf(foot(*a)) == h) feel(*a, S_COVERED, 0.8f);
 }
 void Stage::tapGlass(vec3 at, float force, Fx& fx) {
     fx.play(force > 0.6f ? Snd::GlassKnock : Snd::GlassTap, at, 0.35f + 0.5f * force, rng.range(0.94f, 1.06f)), fx.haptic(0.25f + 0.4f * force, 1);
@@ -203,8 +209,9 @@ bool Stage::travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float has
     vec3 f = foot(a), s = shoulder(a);
     Body& b_ = phys.bodies[size_t(a.body)];
     int my = storeyOf(f), to = storeyOf(goal);
-    const TankPlan& tp = plan();
+    const TankPlan& tp = planAt(f);
     bool tank = site == HOME && my >= 0;
+    if (tank && to >= 0 && houseOf(goal) != houseOf(f)) { a.will.stuck += dt; return false; }
     int r0 = tank ? tp.room(vec3{s.x, f.y, s.z}) : 0, r1 = tank && to == my ? tp.room(goal) : 0;
     if ((!tank || my == to || to < 0) && r0 == r1 && flat(goal - s) < reach) return faces(a, goal, dt, fx);
     const bool walks = corners(a) > 0 && able(a);
@@ -307,10 +314,10 @@ void Stage::letGo(Actor& a) {
     if (site == HOME && storeyOf(foot(a)) >= 0) {                  // no part of it may stick in the glass when the walls count again
         mat3 r = toMat(b.q);
         vec3 half{std::fabs(r.c[0].x) * b.h.x + std::fabs(r.c[1].x) * b.h.y + std::fabs(r.c[2].x) * b.h.z, 0, std::fabs(r.c[0].z) * b.h.x + std::fabs(r.c[1].z) * b.h.y + std::fabs(r.c[2].z) * b.h.z};
-        const TankPlan& tp = plan();
-        b.p.x = clampf(b.p.x, -tp.w / 2 + half.x, tp.w / 2 - half.x);
+        const TankPlan& tp = planAt(b.p);
+        b.p.x = clampf(b.p.x, tp.x0 - tp.w / 2 + half.x, tp.x0 + tp.w / 2 - half.x);
         float z0 = -tp.d / 2 + half.z, z1 = tp.d / 2 - half.z;
-        if (z0 < z1) b.p.z = cage.door ? std::max(b.p.z, z0) : clampf(b.p.z, z0, z1);
+        if (z0 < z1) b.p.z = cageAt(b.p).door ? std::max(b.p.z, z0) : clampf(b.p.z, z0, z1);
         transform(a);
     }
 }
@@ -340,7 +347,7 @@ void Stage::guided(Actor& a, float dt, Fx& fx) {
         if (u >= 1) letGo(a);
         return;
     }
-    const TankPlan& tp = plan();
+    const TankPlan& tp = planAt(foot(a));
     if (site != HOME || g.ladder < 0 || g.ladder >= int(tp.ladders.size())) { letGo(a); return; }
     const struct Ladder& l = tp.ladders[size_t(g.ladder)];
     const float bottom = tp.level(l.from), top = tp.level(l.from + 1), z = tp.foot(l).z;
@@ -411,11 +418,11 @@ vec3 Stage::refuge(const Actor& a, vec3 from) const {
         if (s > top) top = s, best = p;
     };
     if (site == HOME) {
-        const TankPlan& tp = plan();
+        const TankPlan& tp = planAt(f);
         if (storeyOf(f) >= 0) {
             for (int k = 0; k < tp.floors; k++)
                 for (int c = 0; c < 4; c++) {
-                    vec3 p{(c & 1 ? 1.f : -1.f) * (tp.w / 2 - 0.030f), tp.level(k), c & 2 ? tp.d / 2 - 0.022f : -tp.d / 2 + 0.045f};
+                    vec3 p{tp.x0 + (c & 1 ? 1.f : -1.f) * (tp.w / 2 - 0.030f), tp.level(k), c & 2 ? tp.d / 2 - 0.022f : -tp.d / 2 + 0.045f};
                     int r = tp.room(p);
                     if (r && cage.owner[r - 1] != a.e.id) continue;
                     if (feeder.there && k == 0 && c == 1) continue;
@@ -436,9 +443,9 @@ int Stage::pitfalls(vec3 from, Pitfall* out) const {
     if (site == FACTORY) out[n++] = {{-0.232f, 0.018f, -0.004f}, 0.036f};
     else if (site == PIT) out[n++] = {{-0.455f, 0.048f, -0.235f}, 0.056f};
     else if (const int k = storeyOf(from); k >= 0) {
-        const TankPlan& tp = plan();
+        const TankPlan& tp = planAt(from);
         for (const Ladder& l : tp.ladders) if (l.from == k - 1 && n < 10) out[n++] = {{l.x, tp.level(k), -tp.d / 2 + TankPlan::HOLE_D / 2}, 0.017f};
-        if (cage.door) out[n++] = {{from.x, from.y, tp.d / 2 + 0.040f}, 0.030f};
+        if (cageAt(from).door) out[n++] = {{from.x, from.y, tp.d / 2 + 0.040f}, 0.030f};
     }
     return n;
 }
@@ -465,7 +472,9 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
     const bool tank = site == HOME, line = site == FACTORY && a.place != AT_LOOSE;
     Pitfall pit[12];
     const int pits = pitfalls(f, pit);
-    const TankPlan& tp = plan();
+    const TankPlan& tp = planAt(f);
+    Cage& here = cageAt(f);
+    const Feeder& dish = feederAt(f);
     const int my = storeyOf(f), room = tank && my >= 0 ? tp.room(vec3{s.x, f.y, s.z}) : 0;
     auto offer = [&](Deed d, vec3 at, float reach, float value, int who = -1, int thg = -1, float odds = 1, float risk = 0) {
         Offer o;
@@ -492,7 +501,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
             int here = 0, there = 0;
             for (auto& o : actors) if (int l = storeyOf(foot(*o)); l == my) here++; else if (l == k) there++;
             if (k != my) lure = sat(0.16f * float(k > my) + 0.045f * float(here - there) + 0.30f * a.waitUp);
-            p = {rng.range(-tp.w / 2 + 0.03f, tp.w / 2 - 0.03f), tp.level(k), rng.range(-tp.d / 2 + 0.045f, tp.d / 2 - 0.02f)};
+            p = {tp.x0 + rng.range(-tp.w / 2 + 0.03f, tp.w / 2 - 0.03f), tp.level(k), rng.range(-tp.d / 2 + 0.045f, tp.d / 2 - 0.02f)};
             if (int r = tp.room(p); r && cage.owner[r - 1] != e.id) p.x *= 0.45f;
         } else p = vmin(vmax(f + rng.dir() * 0.22f, lo + vec3{0.04f, 0, 0.04f}), hi - vec3{0.04f, 0, 0.04f}), p.y = f.y;
         offer(D_WANDER, p, 0.03f, lure);
@@ -563,7 +572,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         }
         if (hands) {
             bool mine = room && cage.owner[room - 1] == e.id;                     // an intruder
-            bool rival = tank && ((mine && tp.room(p) == room) || (cage.hoarder == e.id && length(p - feeder.at) < 0.09f));
+            bool rival = tank && ((mine && tp.room(p) == room) || (here.hoarder == e.id && length(p - dish.at) < 0.09f));
             if (!o.lying) offer(D_SHOVE, c, 0.040f, rival ? 0.7f : line ? 0.25f : 0.1f, o.e.id, -1, odds, 0.15f);
             offer(D_FIGHT, c, 0.034f, after ? 0.75f : rival ? 0.8f : 0, o.e.id, -1, odds, 0.4f);
             if (!line) {
@@ -595,9 +604,9 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
     if (a.speaking <= 1)
         for (const Crumbs& k : crumbs)
             if (k.ml > 0.02f && length(k.p - s) < (k.food || k.black ? 0.45f : 0.7f)) offer(D_EAT, k.p, 0.042f, k.food ? 0.65f : k.black ? 0.65f : 1.f);
-    if (tank && feeder.there && my >= 0 && feeder.white && *feeder.white + *feeder.black > 0.4f) {
-        offer(D_SEEK, feeder.at + vec3{-0.004f, 0, 0.012f}, 0.040f, 0.4f);
-        if (hands && (cage.hoarder < 0 || cage.hoarder == e.id)) offer(D_HOARD, feeder.at + vec3{-0.012f, 0, 0.022f}, 0.045f, 0);
+    if (tank && dish.there && my >= 0 && dish.white && *dish.white + *dish.black > 0.4f) {
+        offer(D_SEEK, dish.at + vec3{-0.004f, 0, 0.012f}, 0.040f, 0.4f);
+        if (hands && (here.hoarder < 0 || here.hoarder == e.id)) offer(D_HOARD, dish.at + vec3{-0.012f, 0, 0.022f}, 0.045f, 0);
     }
     // ---- a place of its own
     if (tank && tp.rooms && my >= 0)
@@ -618,7 +627,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
     }
     // ---- out of here
     if (tank && my >= 0) {
-        if (cage.door) {
+        if (here.door) {
             offer(D_ESCAPE, {f.x, f.y, tp.d / 2 + 0.05f}, 0.012f, 0.75f);
             if (flat(vec3{0, 0, tp.d / 2 - f.z}) > 0.05f) offer(D_WANDER, {f.x, f.y, tp.d / 2 - 0.022f}, 0.03f, 0.4f);
         } else if (hands) offer(D_KNOCK, {f.x, f.y, tp.d / 2 - 0.004f}, 0.030f, 0);
@@ -629,7 +638,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         vec2 uv;
         if (fluids.patches[0].at(f, 0.05f, uv)) offer(D_SCRUB, f, 1, fluids.patches[0].soiled(uv));
     } else if (tank && my < 0) offer(D_ESCAPE, refuge(a, eye), 0.03f, 0.4f);
-    if (tank && hands && my >= 0 && !cage.door) offer(D_WALL, {f.x, f.y, f.z > 0 ? tp.d / 2 : -tp.d / 2}, 0.034f, 0);
+    if (tank && hands && my >= 0 && !here.door) offer(D_WALL, {f.x, f.y, f.z > 0 ? tp.d / 2 : -tp.d / 2}, 0.034f, 0);
     // ---- the inspector
     if (hands && hd < 0.20f) offer(D_BEG, f, 1, sat(1.2f - hd / 0.2f));
     if (hands && hd < 0.045f) offer(D_STRIKE, f, 1, 0.5f);
@@ -749,7 +758,7 @@ void Stage::yield(Actor& l, Actor& w, Fx& fx) {
         cage.owner[room - 1] = w.e.id;
         feel(w, S_ROOM_GOT, 1), feel(l, S_ROOM_LOST, 1, w.e.id);
     }
-    if (cage.hoarder == l.e.id && length(foot(l) - feeder.at) < 0.1f) cage.hoarder = w.e.id;
+    if (Cage& c = cageAt(foot(l)); c.hoarder == l.e.id && length(foot(l) - feederAt(foot(l)).at) < 0.1f) c.hoarder = w.e.id;
     if (l.will.busy && l.will.now.who == w.e.id) l.will.finish(l.e.mind, -1);
     w.gloat = 1;
     if (w.e.mind.trait[EMPATHY] > 0.55f || (w.e.mind.quiet && !w.e.mind.snapped)) w.guilt = 1, w.gloat = 0;
@@ -1014,7 +1023,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 if (o->guide.kind == Guide::None && o->lying) {
                     vec3 c = boxOf(*o).c, look = normalize(vec3{o->g.r2.x, 0, o->g.r2.z} + vec3{0, 0, 0.25f});
                     o->guide = Guide{}, o->guide.kind = Guide::Raise, o->guide.at = {c.x, foot(*o).y, c.z}, o->guide.yaw = std::atan2(look.x, look.z);
-                    if (site == HOME) o->guide.at.y = plan().level(std::max(storeyOf(foot(*o)), 0)) + 0.0006f + (storeyOf(foot(*o)) < 0 ? lo.y : 0.f);
+                    if (site == HOME) o->guide.at.y = planAt(foot(*o)).level(std::max(storeyOf(foot(*o)), 0)) + 0.0006f + (storeyOf(foot(*o)) < 0 ? lo.y : 0.f);
                     else o->guide.at.y = std::max(0.f, boxOf(*o).c.y - 0.012f);
                     o->will.drop(), o->think = 3;
                 }
@@ -1045,11 +1054,13 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         }
         case D_SEEK: {
+            Feeder& dish = feederAt(f);
+            Cage& here = cageAt(f);
             if (w.step > 0) { if (w.t > 1.9f) end(0.9f); break; }
-            if (!feeder.there || !feeder.white) { end(-0.3f); break; }
-            Actor* boss = cage.hoarder >= 0 && cage.hoarder != e.id ? find(cage.hoarder) : nullptr;
-            bool guarded = boss && !boss->e.dead && length(shoulder(*boss) - feeder.at) < 0.075f && boss->e.hands();
-            if (guarded && flat(feeder.at - s) < 0.085f) {
+            if (!dish.there || !dish.white) { end(-0.3f); break; }
+            Actor* boss = here.hoarder >= 0 && here.hoarder != e.id ? find(here.hoarder) : nullptr;
+            bool guarded = boss && !boss->e.dead && length(shoulder(*boss) - dish.at) < 0.075f && boss->e.hands();
+            if (guarded && flat(dish.at - s) < 0.085f) {
                 // pays, pleads or fights for it
                 float price = 0.45f;
                 boss->regard = restToWorld(a, {0, 55, 8}), boss->regardT = 2;
@@ -1058,20 +1069,20 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 else { feel(a, S_ROBBED, 0.5f, boss->e.id, shoulder(*boss)), act(*boss, Act::PushAway, shoulder(a), 1.1f, 0.8f), end(-0.6f); break; }
             }
             if (!go(now.at, now.reach, haste + 0.3f * m.need[N_FOOD])) break;
-            act(a, Act::Reach, feeder.at + vec3{0, 0.02f, 0}, 1.2f, 0.4f);
-            if (feeder.wait > 0) break;
-            bool black = rng.f() > feeder.mix;
-            if ((black ? *feeder.black : *feeder.white) < 0.35f) black = !black;
-            float& from = black ? *feeder.black : *feeder.white;
+            act(a, Act::Reach, dish.at + vec3{0, 0.02f, 0}, 1.2f, 0.4f);
+            if (dish.wait > 0) break;
+            bool black = rng.f() > dish.mix;
+            if ((black ? *dish.black : *dish.white) < 0.35f) black = !black;
+            float& from = black ? *dish.black : *dish.white;
             if (from < 0.35f) { end(-0.5f); break; }
-            from -= 0.35f, feeder.wait = 1.4f;
-            fx.play(Snd::Rub, feeder.at, 0.18f, 1.6f);
-            Crumbs k{feeder.at, 0.35f, black, 0};
+            from -= 0.35f, dish.wait = 1.4f;
+            fx.play(Snd::Rub, dish.at, 0.18f, 1.6f);
+            Crumbs k{dish.at, 0.35f, black, 0};
             bite(a, k, fx), next();
             break;
         }
         case D_HOARD:
-            if (w.step == 0) { if (go(now.at, now.reach, haste)) cage.hoarder = e.id, talk(a, Topic::Feeder, 0.4f, fx), next(); break; }
+            if (w.step == 0) { if (go(now.at, now.reach, haste)) cageAt(f).hoarder = e.id, talk(a, Topic::Feeder, 0.4f, fx), next(); break; }
             if (rng.f() < dt * 0.15f) act(a, Act::Crossed, f, 0.8f, 3);
             if (w.t > 14 + 14 * m.trait[GREED]) end(0.3f);
             break;
@@ -1133,7 +1144,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         case D_ESCAPE:
             if (site == HOME) {
-                if (storeyOf(f) >= 0 && !cage.door) { end(-0.5f); break; }
+                if (storeyOf(f) >= 0 && !cageAt(f).door) { end(-0.5f); break; }
                 if (w.step == 0 && rng.chance(0.4f)) talk(a, Topic::Run, 0.4f, fx);
                 w.step = 1;
                 bool out = storeyOf(f) < 0 && now.value > 0.5f;
@@ -1148,7 +1159,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         case D_PLOT:
             if (w.step == 0) {
-                a.regard = site == HOME ? vec3{0, plan().h(), 0} : rng.chance(0.5f) ? vec3{0, 0.24f, -0.6f} : vec3{0.47f, 0.35f, -0.3f}, a.regardT = 5;
+                a.regard = site == HOME ? vec3{planAt(f).x0, planAt(f).h(), 0} : rng.chance(0.5f) ? vec3{0, 0.24f, -0.6f} : vec3{0.47f, 0.35f, -0.3f}, a.regardT = 5;
                 if (e.hands()) act(a, rng.chance(0.5f) ? Act::Crossed : Act::CoverMouth, a.regard, 0.9f, 4);
                 next();
             } else if (w.t > 2.5f && w.step == 1) talk(a, Topic::Plot, 0.22f, fx), w.step = 2;

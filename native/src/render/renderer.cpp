@@ -603,12 +603,13 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     F->occTex = occ_.id;
     F->faceA = faceA_.id, F->faceB = faceB_.id;
     F->bodyFilm = bodyFilm_[0].id;
-    F->nFilm = int32_t(std::min<size_t>(sc.film.size(), 6));
+    F->nFilm = int32_t(std::min<size_t>(sc.film.size(), sc.around && s.beside == 0 ? 5 : 8));
     for (int i = 0; i < F->nFilm; i++) {
         F->film[i] = sc.film[size_t(i)];
         vec4& r = F->film[i].rect;
         r = {r.x / float(sc.filmW), r.y / float(sc.filmH), r.z / float(sc.filmW), r.w / float(sc.filmH)};
         if (sc.around && i < 4) F->film[i].o += s.shove;
+        if (sc.around && i > 4) F->film[i].o.x += s.beside;
     }
     F->filmTex = sc.film.empty() ? 0 : film_[s.scene][0].id;
     F->miscTex = miscTex_;

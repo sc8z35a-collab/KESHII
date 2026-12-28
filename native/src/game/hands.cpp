@@ -17,8 +17,8 @@ float Game::floorAt(vec3 p) const {
         return -0.010f + 0.0238f * sat(length(vec2{p.x - 0.02f, p.z + 0.24f}));
     }
     if (atHome()) {
-        const TankPlan& tp = home.plan();
-        return tp.inside(p, 0) ? tp.level(tp.storey(p.y)) : DESK_Y;
+        const int k = home.storeyOf(p);
+        return k >= 0 ? home.planAt(p).level(k) : DESK_Y;
     }
     if (p.x * p.x + p.z * p.z < 0.07f * 0.07f) return 0.036f;
     if (std::fabs(p.x - TRAY.x) < 0.098f && std::fabs(p.z - TRAY.z) < 0.070f) return 0.007f;
@@ -30,25 +30,29 @@ float Game::floorAt(vec3 p) const {
 // The glass house. Closed glass stops the finger; through the open door it reaches every storey, through the open roof only
 // the topmost one.
 int Game::houseZone(vec3 o, vec3 d, float& t, vec3& foot) const {
-    const TankPlan& tp = home.plan();
-    const vec3 h = tp.size() * 0.5f;
-    const float k = phys::rayBox(o, d, {{0, h.y, 0}, {}, h});
+    int which = 0;
+    float k = -1;
+    for (int n = 0; n < 1 + int(annex); n++) {
+        const vec3 q = home.plan(n).size() * 0.5f;
+        if (float g = phys::rayBox(o, d, {{home.plan(n).x0, q.y, 0}, {}, q}); g > 0 && (k <= 0 || g < k)) k = g, which = n;
+    }
     if (k <= 0) return Z_AIR;
-    const vec3 in = o + d * k;
-    const Cage& c = home.cage;
+    const TankPlan& tp = home.plan(which);
+    const vec3 h = tp.size() * 0.5f, in = o + d * k;
+    const Cage& c = home.cages[which];
     if (c.cloth || (!c.door && !c.window)) { t = std::max(0.10f, k - 0.035f), foot = in; return Z_GLASS; }
     const int storey = c.door ? tp.storey(in.y) : tp.floors - 1;
     const float y = tp.level(storey), over = hitPlane(o, d, {0, y + 0.036f, 0}, {0, 1, 0});
     vec3 at = over > 0 ? o + d * over : in + normalize(vec3{d.x, 0, d.z} + vec3{0, 0, -1e-4f}) * (0.5f * std::min(h.x, h.z));
     if (over > 0 && !tp.inside(at, 0.03f)) at = in + normalize(vec3{d.x, 0, d.z} + vec3{0, 0, -1e-4f}) * h.z;
-    foot = {clampf(at.x, -h.x + 0.019f, h.x - 0.019f), y, clampf(at.z, storey ? -h.z + TankPlan::HOLE_D + 0.012f : -h.z + 0.014f, h.z - 0.014f)};
+    foot = {tp.x0 + clampf(at.x - tp.x0, -h.x + 0.019f, h.x - 0.019f), y, clampf(at.z, storey ? -h.z + TankPlan::HOLE_D + 0.012f : -h.z + 0.014f, h.z - 0.014f)};
     t = std::max(0.10f, dot(foot + vec3{0, 0.036f, 0} - o, d));
     return Z_TANK;
 }
 bool Game::reachable(vec3 p) const {
     if (!atHome() || home.storeyOf(p) < 0) return true;
-    const Cage& c = home.cage;
-    return !c.cloth && (c.door || (c.window && home.plan().storey(p.y) == home.plan().floors - 1));
+    const Cage& c = home.cageAt(p);
+    return !c.cloth && (c.door || (c.window && home.storeyOf(p) == home.planAt(p).floors - 1));
 }
 Stage::Pick Game::pickAt(vec3 o, vec3 d, float slack) const {
     return stage().pick(o, d, slack, [this](vec3 p) { return reachable(p); });
@@ -78,7 +82,7 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
         if (int z = houseZone(o, d, t, foot)) return z;
         if (on(SHEET, Y, 0.004f, 0.150f, 0.106f, at, k)) { t = k, foot = at; return Z_PAPER; }
         if (on(JAR_WHITE, Y, 0.03f, 0.03f, 0.03f, at, k) || on(JAR_BLACK, Y, 0.03f, 0.03f, 0.03f, at, k)) { t = k, foot = at; return Z_JAR; }
-        if ((k = phys::rayBox(o, d, {HOME_BIN + vec3{0, 0.075f, 0}, {}, {0.058f, 0.075f, 0.058f}})) > 0) { t = k + 0.03f, foot = HOME_BIN; return Z_SCRAP; }
+        if ((k = phys::rayBox(o, d, {binAt() + vec3{0, 0.075f, 0}, {}, {0.058f, 0.075f, 0.058f}})) > 0) { t = k + 0.03f, foot = binAt(); return Z_SCRAP; }
         return Z_AIR;
     }
     if (on(STAND_AT, STAND.c[1], 0.012f, 0.10f, 0.085f, at, k)) {
@@ -262,8 +266,8 @@ void Game::carry(float dt, Fx& fx) {
     if (zone != held.zone) { held.zone = zone; if (zone != Z_AIR) fx.haptic(0.12f); }
     const bool home_ = atHome();
     // over the icon of the other place the hand goes there with what it holds
-    if (!home_ || buttonAt(p) != B_DESK) hover_ = 0;
-    else if (hover_ += dt; hover_ > 0.30f && hover_ - dt <= 0.30f) press(B_DESK, fx);
+    if (const int over = buttonAt(p); !home_ || (over != B_DESK && over != B_HOUSE)) hover_ = 0;
+    else if (hover_ += dt; hover_ > 0.30f && hover_ - dt <= 0.30f) press(over, fx);
     // It stays where it was taken hold of: never drawn toward the eye, only kept from sinking into what lies below.
     float near = held.reach;
     if (d.y < -0.02f) {
@@ -647,11 +651,12 @@ void Game::release(vec2 v, Fx& fx) {
                 held = {};
                 return;
             }
-        } else if (z == Z_TANK || (z == Z_GLASS && !home.cage.cloth)) {
-            const TankPlan& tp = home.plan();
+        } else if (z == Z_TANK || (z == Z_GLASS && !home.cageAt(foot).cloth)) {
+            const TankPlan& tp = home.planAt(foot);
+            const int which = home.houseOf(foot) == 1;
             if (z == Z_GLASS) {                         // the hatch in the roof goes up by itself: it lands on the top storey
-                foot = {clampf(foot.x, -tp.w / 2 + 0.02f, tp.w / 2 - 0.02f), tp.level(tp.floors - 1), clampf(foot.z, -tp.d / 2 + 0.045f, tp.d / 2 - 0.02f)};
-                home.openWindow(true, fx), autoRoof_ = 1.1f;
+                foot = {tp.x0 + clampf(foot.x - tp.x0, -tp.w / 2 + 0.02f, tp.w / 2 - 0.02f), tp.level(tp.floors - 1), clampf(foot.z, -tp.d / 2 + 0.045f, tp.d / 2 - 0.02f)};
+                here_ = which, home.openWindow(true, fx, which), autoRoof_ = 1.1f;
             } else if (autoRoof_ > 0) autoRoof_ = 1.1f;
             Crumbs c;
             c.p = foot, c.ml = h.ml, c.black = h.kind == 6, c.food = h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0;
@@ -918,7 +923,7 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
     Stage& s = stage();
     vec3 o, d;
     ray(t.p, o, d);
-    Stage::Pick k = s.pick(o, d, 0.001f, [this](vec3 p) { return !atHome() || !home.cage.cloth || home.storeyOf(p) < 0; });
+    Stage::Pick k = s.pick(o, d, 0.001f, [this](vec3 p) { return !atHome() || home.storeyOf(p) < 0 || !home.cageAt(p).cloth; });
     float speed = length(t.v);
     {
         // the nearest wall or floor under the finger
@@ -930,13 +935,14 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
             float q = hitPlane(o, d, p.o, p.n);
             if (q <= 0 || q > best || dot(d, p.n) > 0) continue;
             vec2 w;
-            if (s.site == HOME && i < 4 && (home.cage.cloth || !home.plan().inside(o + d * q, 0))) continue;      // the floors of the glass house
+            if (s.site == HOME && i != 4 && (home.houseOf(o + d * q) != int(i > 4) || home.cages[i > 4].cloth)) continue;      // the floors of the glass houses
             if (p.at(o + d * q, 0.01f, w)) best = q, hit = int(i), uv = w;
         }
         wipeT_ = std::max(0.f, wipeT_ - dt);
         // nothing is open: the hatch in the roof goes up for the hand and comes down behind it
-        if (s.site == HOME && ((hit >= 0 && hit < 4) || (k.kind == 1 && home.storeyOf(k.p) >= 0))) {
-            if (!home.cage.door && !home.cage.window) home.openWindow(true, fx), autoRoof_ = 0.9f;
+        if (s.site == HOME && ((hit >= 0 && hit != 4) || (k.kind == 1 && home.storeyOf(k.p) >= 0))) {
+            const int which = k.kind == 1 && home.storeyOf(k.p) >= 0 ? home.houseOf(k.p) == 1 : hit > 4;
+            if (Cage& c = home.cages[which]; !c.door && !c.window) here_ = which, home.openWindow(true, fx, which), autoRoof_ = 0.9f;
             else if (autoRoof_ > 0) autoRoof_ = 0.9f;
         }
         if (k.kind == 1 && k.t < best - 0.01f) {           // washing one of them
