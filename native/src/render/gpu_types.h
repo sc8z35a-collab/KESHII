@@ -1,0 +1,92 @@
+// CPU mirrors of the scalar-layout structs in shaders/*.glsl. Sizes are asserted; keep both sides in step.
+#pragma once
+#include <cstdint>
+
+#include "core/math.h"
+
+struct uvec4 { uint32_t x = 0, y = 0, z = 0, w = 0; };
+
+struct RectLightGpu { vec3 p; float key; vec3 ux; float hx; vec3 uy; float hy; vec3 n; float pad; vec3 rad; float pad2; };
+struct FilmPatchGpu { vec3 o; float w; vec3 u; float h; vec3 v; float thick; vec4 rect; };
+struct BoxGpu { vec3 c; float pad = 0; vec3 ax{1, 0, 0}; float hx = 0; vec3 ay{0, 1, 0}; float hy = 0; vec3 az{0, 0, 1}; float hz = 0; };
+
+struct FrameGpu {
+    mat4 vp, ivp, view;
+    vec3 cam; float time;
+    vec4 res;
+    vec3 camR; float tanX;
+    vec3 camU; float aspect;
+    vec3 camF; float dt;
+    mat4 plateVP[2];
+    uvec4 plateTex[2];
+    vec3 gain; float exposure;
+    int32_t nRect, nPoint, nFilm, nPlate;
+    RectLightGpu rect[6];
+    vec4 ptPos[4];
+    vec4 ptCol[4];
+    vec4 sh[9];
+    uint32_t envCube; float envGain; uint32_t occTex; uint32_t filmTex;
+    uint32_t faceA, faceB, bodyFilm, detailTex;
+    uint32_t sleeveTex, fleshTex, crackTex, panoTex;
+    float age, fear, homeDesk, seed;
+    FilmPatchGpu film[6];
+    vec4 focus;
+    vec4 haze;
+    uint32_t deskTex, deskLg, miscTex, pad0;
+};
+static_assert(sizeof(RectLightGpu) == 80 && sizeof(FilmPatchGpu) == 64 && sizeof(BoxGpu) == 64);
+static_assert(sizeof(FrameGpu) == 192 + 16 + 16 + 48 + 128 + 32 + 16 + 16 + 480 + 128 + 144 + 64 + 384 + 48);
+
+struct EraserGpu {
+    vec3 r0; float tx; vec3 r1; float ty; vec3 r2; float tz;
+    vec4 def0;
+    vec4 cut[4];
+    vec4 cutI[4];
+    vec4 bite[6];
+    vec4 biteI[6];
+    vec4 pose0, pose1;
+    vec4 press[2];
+    vec4 pressN[2];
+    vec4 skinA, skinB, tint, faceRect, filmRect;
+    float seed; float faceTexel; uint32_t flags; uint32_t nBox;
+    vec4 sleeve, sleeveB;
+    uint32_t boxIdx[4];
+    vec3 heart; float beat;
+};
+static_assert(sizeof(EraserGpu) == 48 + 16 + 128 + 192 + 32 + 64 + 80 + 16 + 32 + 16 + 16);
+
+struct FaceGpu {
+    vec2 gaze[2];
+    vec4 lid[2];
+    vec4 brow[2];
+    vec4 eye[2];
+    vec4 mouth0, mouth1, mouth2;
+    vec4 skin0, skin1;
+    vec4 iris;
+    vec4 geo, geo2;
+    vec3 view; float time;
+    vec3 tint; float seed;
+    vec4 mark;
+};
+static_assert(sizeof(FaceGpu) == 16 + 96 + 48 + 32 + 48 + 48);
+
+struct ArmGpu {
+    vec3 s; float r = 1;
+    vec3 e; float cut = 1;
+    vec3 w; float from = 0;
+    vec3 hx; float side = 1;
+    vec3 hy; float len = 1;
+    vec3 hz; float fresh = 1;
+    float curl[5] = {}; float spread = 0; float grip = 0; float healed = 0;
+    vec4 tint{1, 1, 1, 0};
+    vec4 mark;
+    float seed = 0; uint32_t boxIdx = 0; uint32_t nBox = 0; float rot = 0;
+};
+static_assert(sizeof(ArmGpu) == 96 + 32 + 32 + 16);
+
+struct UiQuad {
+    vec4 rect, uv, col, par;
+    uint32_t tex = 0, mode = 0;
+    float rot = 0, pad = 0;
+};
+static_assert(sizeof(UiQuad) == 80);

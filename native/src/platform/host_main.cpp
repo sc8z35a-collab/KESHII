@@ -1,0 +1,209 @@
+// Headless build for development: same engine, frames written as PNG, validation layer on.
+#include <sys/stat.h>
+
+#include <cstdlib>
+#include <cstring>
+
+#include "render/renderer.h"
+#include "sim/body.h"
+
+static std::string assetDir = "../assets";
+
+static EraserDraw makeEraser(vec3 pos, float yaw, uint32_t seed, int pattern) {
+    Rng r(seed);
+    EraserDraw d;
+    EraserGpu& g = d.g;
+    mat3 m = toMat(axisAngle({0, 1, 0}, yaw));
+    g.r0 = m.c[0], g.r1 = m.c[1], g.r2 = m.c[2];
+    g.tx = pos.x, g.ty = pos.y, g.tz = pos.z;
+    for (auto& c : g.cut) c = {0, 1, 0, 1000};
+    g.tint = {1, 1, 1, 0};
+    g.def0 = {0.25f, 0.01f, 0, 0};
+    g.seed = r.f();
+    g.flags = 1;
+    g.sleeve = {0, 0.2f, 0, float(pattern)};
+    d.showSleeve = pattern >= 0;
+    FaceGpu& f = d.face;
+    for (int s = 0; s < 2; s++) {
+        f.lid[s] = {0.75f, 0.1f, 0, 0};
+        f.brow[s] = {0, 0, 0, 0.4f};
+        f.eye[s] = {0.4f, 0.1f, 0, 0};
+    }
+    f.mouth0 = {0, 0.6f, 0, 0};
+    f.iris = {0.13f, 0.065f, 0.03f, r.f()};
+    f.geo = {6.2f, 1, -6.5f, 0};
+    f.geo2 = {0.8f, 0.5f, 0.3f, 0.7f};
+    f.tint = {1, 1, 1};
+    f.seed = g.seed;
+    d.showFace = true;
+    d.box.c = pos + vec3{0, 0.035f, 0};
+    d.box.ax = g.r0, d.box.ay = g.r1, d.box.az = g.r2;
+    d.box.hx = 0.0155f, d.box.hy = 0.035f, d.box.hz = 0.0085f;
+    return d;
+}
+
+static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char* out, uint32_t w, uint32_t h) {
+    SceneView s;
+    s.scene = !strcmp(mode, "pit") ? 1 : 0;
+    s.cam.pos = {0, 0.2f, 0.47f};
+    s.cam.look(0, -12 * PI / 180, 0);
+    s.cam.tanX = std::tan(27.f * PI / 180);
+    s.time = 1.3f;
+    float y = 0.036f;
+    if (!strcmp(mode, "blood")) s.cam.pos = {0.02f, 0.19f, 0.36f}, s.cam.look(0, -17 * PI / 180, 0);
+    if (s.scene == 1) {
+        s.cam.pos = {0, 0.34f, 0.46f};
+        s.cam.look(0, -23 * PI / 180, 0);
+        s.cam.tanX = std::tan(30.f * PI / 180);
+        y = 0;
+    }
+    bool close = !strcmp(mode, "face");
+    if (close) {
+        // six expressions side by side, held close to the eye
+        for (int i = 0; i < 6; i++) {
+            float x = (float(i % 3) - 1) * 0.040f, yy = i < 3 ? 0.128f : 0.088f;
+            auto e = makeEraser({x, yy, 0.255f + (i < 3 ? 0.f : 0.03f)}, x * 2.f, 11 + uint32_t(i) * 7, i);
+            FaceGpu& f = e.face;
+            auto lids = [&](float o, float lo, float t, float q) { for (auto& l : f.lid) l = {o, lo, t, q}; };
+            auto brows = [&](float a, float b, float c, float d) { for (auto& l : f.brow) l = {a, b, c, d}; };
+            if (i == 1) lids(1.05f, 0.1f, 0, 0), brows(0.8f, 0.9f, 0.2f, 0.2f), f.mouth0 = {0.65f, 0.75f, -0.6f, 0}, f.eye[0].x = f.eye[1].x = 0.2f, f.eye[0].z = f.eye[1].z = 0.8f, f.eye[0].y = f.eye[1].y = 0.5f, f.skin0 = {0, 0.5f, 0.7f, 0.5f};
+            if (i == 2) lids(0.62f, 0.45f, 0.6f, 0.2f), brows(-0.6f, -0.9f, 1, 0.2f), f.mouth0 = {0.3f, 0.9f, -0.3f, 0}, f.mouth1 = {0.8f, 0.7f, 1, 0}, f.skin0 = {0.4f, 0, 0, 0.3f}, f.eye[0].y = f.eye[1].y = 0.4f;
+            if (i == 3) lids(0.55f, 0.65f, 0, 0.35f), brows(0.4f, 0, 0, 0.6f), f.mouth0 = {0.35f, 1, 0.9f, 0};
+            if (i == 4) lids(0.5f, 0.4f, -0.4f, 0.3f), brows(0.1f, 0.8f, 0.4f, 0), f.mouth0 = {0.05f, 0.5f, -0.4f, 0.5f}, f.skin0 = {1, 0, 0.2f, 0.4f}, f.gaze[0] = f.gaze[1] = {0.6f, -0.5f}, f.eye[0].z = f.eye[1].z = 0.5f;
+            if (i == 5) lids(0.25f, 0.2f, -0.3f, 0), brows(-0.1f, 0.3f, 0, 0), f.mouth0 = {0.02f, 0.3f, -0.3f, 0}, f.skin1 = {1, 0.6f, 0.4f, 0.8f}, f.iris = {0.09f, 0.12f, 0.13f, 0.3f}, f.eye[0].y = f.eye[1].y = 0.7f;
+            s.erasers.push_back(e);
+            // gestures: hanging, covering, fists, rubbing, hiding, limp
+            body::HandPose h[2];
+            using HP = body::HandPose;
+            if (i == 1) h[0] = HP{{8, 47, 18}, {-0.35f, 0.9f, 0.15f}, {0.2f, -0.1f, 1}, {0.2f, 0.15f, 0.15f, 0.2f, 0.1f}, 0.5f, {1, -0.6f, 0.3f}};
+            if (i == 2) h[0] = HP{{19, 55, 14}, {-0.1f, 0.9f, 0.2f}, {0.6f, 0.1f, -0.6f}, {1, 1, 1, 1, 0.9f}, 0, {1, -0.5f, 0}};
+            if (i == 3) h[0] = HP{{4.5f, 45, 17}, {-0.75f, 0.5f, 0.1f}, {0.2f, 0.4f, 1}, {0.35f, 0.4f, 0.45f, 0.5f, 0.2f}, 0.1f, {1, -0.5f, 0.2f}};
+            if (i == 4) h[0] = HP{{8, 30, 13}, {-0.95f, 0.1f, 0.05f}, {0, 0.1f, 1}, {0.25f, 0.2f, 0.2f, 0.25f, 0.1f}, 0.25f, {1, -0.6f, 0}};
+            if (i == 0) h[0] = HP{{16, 56, 21}, {0.1f, 0.95f, 0.25f}, {0.1f, 0.2f, -1}, {0.12f, 0.08f, 0.1f, 0.15f, 0.1f}, 0.8f, {1, -0.6f, 0}};
+            h[1] = h[0].mirrored();
+            if (i == 4) h[1].wrist.y -= 9;
+            if (i == 3) h[1].wrist.y -= 2, h[1].wrist.z += 3;
+            for (int k = 0; k < 2; k++) {
+                ArmDraw a;
+                a.owner = i;
+                a.g.seed = float(i) * 0.13f + float(k) * 0.07f;
+                body::solveArm(e.g, k ? -1.f : 1.f, h[k], a.g);
+                if (i == 5 && k == 0) a.g.cut = 0.62f;
+                if (i == 2) a.g.mark = {0, 0.8f, 0, 0.6f};
+                s.arms.push_back(a);
+            }
+        }
+        s.focus = 0.19f;
+    } else {
+        for (int i = 0; i < 5; i++) {
+            auto e = makeEraser({(float(i) - 2) * 0.047f, y, 0.015f * float(i % 2)}, (float(i) - 2) * -0.12f, 3 + uint32_t(i), i * 4 + 1);
+            if (i == 3) {
+                e.showSleeve = false;
+                e.g.cut[0] = {0.10f, 0.98f, 0.12f, 52};
+                e.g.cutI[0] = {1.6f, 0, 0, 1};
+            }
+            if (i == 4) {
+                e.g.bite[0] = {15, 60, 8, 9};
+                e.g.biteI[0] = {1, 0, 0, 1};
+            }
+            s.erasers.push_back(e);
+        }
+        s.focus = 0.47f;
+    }
+    s.focusPoint = {0, 0.1f, 0};
+
+    gfx::Image img = dev.image({w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT});
+    R.resize(w, h);
+    const float rot[4] = {1, 0, 0, 1};
+    double t0 = nowSeconds();
+    bool blood = !strcmp(mode, "blood") || s.scene == 1;
+    int frames = blood ? 110 : 2;
+    Rng rng(5);
+    if (blood) {
+        for (size_t i = 0; i < s.erasers.size(); i++) {
+            s.erasers[i].filmTile = int(i) + 3;
+            s.clearTiles.push_back(int(i) + 3);
+            s.tileFlow.push_back({int(i) + 3, {0, -1, 0}, float(i)});
+        }
+        s.sceneFlow = true;
+        s.filmDt = 1.f / 60;
+        // airborne: a jet breaking into drops
+        for (int i = 0; i < 60; i++) {
+            float t = float(i) * 0.0035f;
+            vec3 v{0.55f + 0.10f * rng.normal(), 0.75f + 0.12f * rng.normal(), 0.25f + 0.1f * rng.normal()};
+            vec3 p = vec3{0.047f, 0.092f, 0.01f} + v * t + vec3{0, -4.9f * t * t, 0};
+            vec3 q = p + (v + vec3{0, -9.8f * t, 0}) * (0.0016f + 0.004f * rng.f());
+            float r = 0.0004f + 0.0011f * rng.f() * rng.f();
+            s.strands.push_back({p, r, q, r * 0.6f, rng.chance(0.2f) ? 1.f : 0.f, rng.f()});
+        }
+    }
+    for (int f = 0; f < frames; f++) {
+        s.splats.clear();
+        if (blood && f > 0) s.clearTiles.clear();
+        if (blood && f < 60) {
+            for (int k = 0; k < 5; k++) {
+                Splat w;
+                w.tile = k + 3;
+                w.uv = {(17.f + 5 * rng.normal()) / 96, (k == 3 ? 20.f : k == 4 ? 14.f : 24.f) / 88};
+                if (k == 4) w.uv.x = 27.f / 96;
+                w.size = {2.2f / 96, 1.6f / 96};
+                w.kind = 5;
+                w.amount = {k == 0 ? 0 : 0.035f, k == 0 ? 0.03f : 0, 0, 0};
+                w.seed = rng.f();
+                if (k != 1) s.splats.push_back(w);
+            }
+        }
+        if (blood && f == 1) {
+            for (int k = 0; k < 26; k++) {
+                Splat w;
+                w.patch = k < 12 ? 0 : k < 18 ? 1 : s.scene == 1 ? 1 : 3;
+                w.uv = {rng.f(), 0.25f + 0.7f * rng.f()};
+                if (w.patch == 0) w.uv = {0.45f + 0.16f * rng.normal(), 0.5f + 0.2f * rng.normal()};
+                float z = 0.004f + 0.012f * rng.f() * rng.f();
+                w.size = {z * (w.patch == 1 ? 4.f : 1.f), z * (w.patch == 1 ? 4.f : 1.f)};
+                w.kind = 0;
+                w.amount = {0.12f + 0.2f * rng.f(), 0, 0, 0};
+                w.seed = rng.f();
+                s.splats.push_back(w);
+            }
+            auto one = [&](int patch, vec2 uv, float sz, int kind, vec4 am, float rot) {
+                Splat w;
+                w.patch = patch, w.uv = uv, w.size = {sz, sz * (kind == 1 ? 0.25f : 1)}, w.kind = kind, w.amount = am, w.rot = rot, w.seed = rng.f();
+                s.splats.push_back(w);
+            };
+            int wall = s.scene == 1 ? 1 : 3;
+            one(wall, {0.30f, 0.55f}, 0.035f, 4, {0.10f, 0, 0.5f, 0}, 0.3f);
+            one(wall, {0.62f, 0.45f}, 0.09f, 2, {0.16f, 0, 0, 0}, -0.4f);
+            one(wall, {0.75f, 0.60f}, 0.03f, 3, {0.03f, 0, 0.7f, 0}, 0.1f);
+            one(0, {0.72f, 0.65f}, 0.07f, 1, {0.05f, 0, 0.6f, 0}, 0.2f);
+            one(0, {0.30f, 0.80f}, 0.05f, 5, {0.9f, 0, 0, 0}, 0);
+        }
+        s.filmOnly = f + 1 < frames;
+        dev.begin();
+        R.draw(s, img.view, img.h, {w, h}, rot, img.fmt);
+        dev.end();
+    }
+    dev.waitIdle();
+    img.layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    Bytes px = dev.readImage(img, 4);
+    writePng(out, int(w), int(h), px.data());
+    logf("wrote %s in %.1f s, validation errors: %d", out, nowSeconds() - t0, dev.validationErrors);
+    dev.destroyImage(img);
+}
+
+int main(int argc, char** argv) {
+    if (const char* a = getenv("KESHII_ASSETS")) assetDir = a;
+    g_dataDir = getenv("KESHII_DATA") ? getenv("KESHII_DATA") : ".";
+    g_readAsset = [](const char* n, Bytes& o) { return readFile(assetDir + "/" + n, o); };
+    gfx::Device dev;
+    dev.init(true, !getenv("KESHII_NOVALIDATE"));
+    Renderer r;
+    r.init(dev);
+    const char* mode = argc > 1 ? argv[1] : "table";
+    uint32_t w = argc > 3 ? uint32_t(atoi(argv[3])) : 1386, h = argc > 4 ? uint32_t(atoi(argv[4])) : 640;
+    lookdev(dev, r, mode, argc > 2 ? argv[2] : "out.png", w, h);
+    r.destroy();
+    int bad = dev.validationErrors;
+    dev.destroy();
+    return bad ? 3 : 0;
+}

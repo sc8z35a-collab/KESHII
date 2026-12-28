@@ -1,0 +1,713 @@
+#include "render/renderer.h"
+
+#include <cstring>
+#include <sstream>
+
+#include "render/shaders.h"
+
+using namespace gfx;
+
+static const VkFormat HDR = VK_FORMAT_B10G11R11_UFLOAT_PACK32, DEP = VK_FORMAT_D32_SFLOAT;
+static const VkSampleCountFlagBits MS = VK_SAMPLE_COUNT_4_BIT;
+static const char* SCENES[3] = {"factory", "pit", "home"};
+static const VkFormat FILM = VK_FORMAT_R16G16B16A16_SFLOAT;
+static const VkImageUsageFlags FILM_USE =
+    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+constexpr uint32_t FACE_ATLAS = 2048;
+constexpr uint32_t TILE_W = 192, TILE_H = 176, TILES_X = 10, TILES_Y = 10;
+
+VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
+    auto v = shaderCode(vs);
+    p.vs = v.first, p.vsBytes = v.second;
+    if (fs) {
+        auto f = shaderCode(fs);
+        p.fs = f.first, p.fsBytes = f.second;
+    }
+    VkPipeline r = d_->graphics(p);
+    all_.push_back(r);
+    return r;
+}
+
+void Renderer::init(Device& dev) {
+    d_ = &dev;
+    buildMeshes();
+    ImageDesc a{FACE_ATLAS, FACE_ATLAS, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT};
+    faceA_ = dev.image(a);
+    a.fmt = VK_FORMAT_R16G16B16A16_SFLOAT;
+    faceB_ = dev.image(a);
+    ImageDesc f{TILE_W * TILES_X, TILE_H * TILES_Y, FILM, FILM_USE};
+    for (auto& i : bodyFilm_) i = dev.image(f);
+    dev.immediate([&](VkCommandBuffer c) {
+        for (Image* i : {&bodyFilm_[0], &bodyFilm_[1]}) {
+            toColor(c, *i);
+            { auto p = beginPass(c, i->w, i->hgt, {{i, VK_ATTACHMENT_LOAD_OP_CLEAR}}); }
+            toRead(c, *i);
+        }
+        for (Image* i : {&faceA_, &faceB_}) {
+            toColor(c, *i);
+            { auto p = beginPass(c, i->w, i->hgt, {{i, VK_ATTACHMENT_LOAD_OP_CLEAR}}); }
+            toRead(c, *i);
+        }
+    });
+}
+
+uint32_t Renderer::texture(const std::string& name) {
+    auto it = tex_.find(name);
+    if (it == tex_.end()) it = tex_.emplace(name, loadKtex(*d_, readAsset((name + ".ktex").c_str()))).first;
+    return it->second.id;
+}
+
+void Renderer::loadScene(int idx) {
+    ScenePlates& s = scenes_[idx];
+    if (s.loaded) return;
+    s.name = SCENES[idx];
+    Bytes t = readAsset((s.name + ".scene").c_str());
+    std::istringstream in(std::string(t.begin(), t.end()));
+    std::string line, k;
+    auto group = [](const std::string& g) { return g == "key" ? 0 : g == "env" ? 1 : 2; };
+    auto v3 = [](std::istringstream& l) {
+        vec3 v;
+        l >> v.x >> v.y >> v.z;
+        return v;
+    };
+    while (std::getline(in, line)) {
+        std::istringstream l(line);
+        l >> k;
+        std::string n, g;
+        if (k == "plate") {
+            l >> n;
+            vec3 p = v3(l), r = v3(l), u = v3(l), f = v3(l);
+            float tx, as;
+            l >> tx >> as;
+            s.eye = p;
+            s.vp[s.plates] = projection(tx, as, 0.01f) * viewMatrix(p, r, u, f);
+            std::string v = "_v" + std::to_string(s.plates + 1);
+            const char* suf[4] = {"_a0", "_a0", "_a1", "_a1"};
+            for (int q = 0; q < 4; q++) s.img[s.plates][q] = loadKtex(*d_, readAsset((s.name + suf[q] + v + (q & 1 ? "_lg" : "") + ".ktex").c_str()));
+            s.plates++;
+        } else if (k == "rect") {
+            l >> n >> g;
+            RectLightGpu r{};
+            r.p = v3(l), r.ux = v3(l), r.uy = v3(l), r.n = v3(l), r.rad = v3(l);
+            r.hx = length(r.ux), r.hy = length(r.uy);
+            s.rects.push_back(r), s.rectGroup.push_back(group(g));
+        } else if (k == "point") {
+            l >> n >> g;
+            vec3 p = v3(l);
+            float rad;
+            l >> rad;
+            s.ptPos.push_back({p, rad}), s.ptCol.push_back({v3(l), 0}), s.ptGroup.push_back(group(g));
+        } else if (k == "probe") {
+            ScenePlates::Probe p;
+            l >> p.name;
+            p.pos = v3(l);
+            p.cube = loadKtex(*d_, readAsset(("env_" + p.name + ".ktex").c_str()));
+            s.probes.push_back(p);
+        } else if (k == "sh") {
+            l >> g;
+            for (float& x : s.probes.back().sh[group(g)]) l >> x;
+        } else if (k == "filmsize") {
+            l >> s.filmW >> s.filmH;
+        } else if (k == "film") {
+            // film origin  u w  v h  thickness  texel rect  gravity(u,v)  sink(u,v; -9 none)
+            FilmPatchGpu f{};
+            ScenePlates::Flow w;
+            f.o = v3(l), f.u = v3(l);
+            l >> f.w;
+            f.v = v3(l);
+            l >> f.h >> f.thick >> f.rect.x >> f.rect.y >> f.rect.z >> f.rect.w >> w.g.x >> w.g.y >> w.sink.x >> w.sink.y;
+            s.film.push_back(f), s.flow.push_back(w);
+        }
+    }
+    makeSceneFilm(idx);
+    Bytes px = readAsset((s.name + ".kprx").c_str());
+    uint32_t h[3];
+    memcpy(h, px.data(), 12);
+    std::vector<vec3> pv(h[1]);
+    std::vector<uint32_t> pi(h[2]);
+    memcpy(static_cast<void*>(pv.data()), px.data() + 12, h[1] * 12);
+    memcpy(pi.data(), px.data() + 12 + h[1] * 12, h[2] * 4);
+    // everything beyond the modelled surroundings: a distant box that still receives the plates
+    for (int i = 0; i < 8; i++) pv.push_back(s.eye + vec3{i & 1 ? 40.f : -40.f, i & 2 ? 40.f : -40.f, i & 4 ? 40.f : -40.f});
+    for (int q : {0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6}) pi.push_back(h[1] + uint32_t(q));
+    s.proxy.v = d_->buffer(pv.size() * 12, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+    s.proxy.i = d_->buffer(pi.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, false);
+    d_->uploadBuffer(s.proxy.v, pv.data(), pv.size() * 12);
+    d_->uploadBuffer(s.proxy.i, pi.data(), pi.size() * 4);
+    s.proxy.count = uint32_t(pi.size());
+    s.loaded = true;
+    logf("scene %s: %d plates, %zu lights, %zu probes, %u triangles", s.name.c_str(), s.plates, s.rects.size(), s.probes.size(), s.proxy.count / 3);
+}
+
+void Renderer::makeSceneFilm(int idx) {
+    ScenePlates& s = scenes_[idx];
+    if (s.film.empty()) return;
+    for (auto& i : film_[idx]) i = d_->image({s.filmW, s.filmH, FILM, FILM_USE});
+    resetFilm(idx, 0);
+}
+
+void Renderer::resetFilm(int idx, float age) {
+    ScenePlates& s = scenes_[idx];
+    if (s.film.empty()) return;
+    d_->waitIdle();
+    d_->immediate([&](VkCommandBuffer c) {
+        for (auto& i : film_[idx]) {
+            toColor(c, i);
+            VkClearValue v{};
+            v.color = {{0, 0, 0, age}};
+            { auto p = beginPass(c, i.w, i.hgt, {{&i, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, v}}); }
+            toRead(c, i);
+        }
+    });
+}
+
+static float unhalf(uint16_t h) {
+    int e = (h >> 10) & 31, m = h & 1023;
+    float f = e == 0 ? std::ldexp(float(m), -24) : std::ldexp(float(m + 1024), e - 25);
+    return h & 0x8000 ? -f : f;
+}
+static uint16_t half(float f) {
+    if (!(f > 6e-5f)) return 0;
+    int e;
+    float m = std::frexp(std::min(f, 60000.f), &e);
+    return uint16_t(((e + 14) << 10) | int((m * 2 - 1) * 1023.5f));
+}
+static const float FILM_SCALE[4] = {1.f, 1.f, 1.5f, 2.f};
+
+Bytes Renderer::saveFilm(int idx) {
+    ScenePlates& s = scenes_[idx];
+    if (!s.loaded || s.film.empty()) return {};
+    d_->waitIdle();
+    Bytes raw = d_->readImage(film_[idx][0], 8), o(raw.size() / 2);
+    const auto* h = reinterpret_cast<const uint16_t*>(raw.data());
+    for (size_t i = 0; i < o.size(); i++) o[i] = uint8_t(sat(std::sqrt(std::max(unhalf(h[i]), 0.f) / FILM_SCALE[i & 3])) * 255.f + 0.5f);
+    return o;
+}
+
+void Renderer::restoreFilm(int idx, const Bytes& b) {
+    loadScene(idx);
+    ScenePlates& s = scenes_[idx];
+    if (s.film.empty() || b.size() != size_t(s.filmW) * s.filmH * 4) return;
+    std::vector<uint16_t> h(b.size());
+    for (size_t i = 0; i < b.size(); i++) h[i] = half(sq(float(b[i]) / 255.f) * FILM_SCALE[i & 3]);
+    VkBufferImageCopy r{};
+    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    r.imageExtent = {s.filmW, s.filmH, 1};
+    d_->waitIdle();
+    d_->uploadImage(film_[idx][0], h.data(), h.size() * 2, {r});
+}
+
+// Liquids: new splashes and wiping first, then one flow step on every tile that is still wet.
+void Renderer::drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress frame) {
+    ScenePlates& sc = scenes_[s.scene];
+    struct SplatGpu { vec4 rect, q, amt; float rot; int32_t kind; float seed, asp; };
+    static_assert(sizeof(SplatGpu) == 64);
+    std::vector<SplatGpu> add[2], mul[2];
+    for (const Splat& x : s.splats) {
+        SplatGpu g{};
+        int b = x.tile >= 0 ? 0 : 1;
+        if (b == 0) {
+            g.rect = {float(uint32_t(x.tile) % TILES_X) / TILES_X, float(uint32_t(x.tile) / TILES_X) / TILES_Y, 1.f / TILES_X, 1.f / TILES_Y};
+            g.asp = 96.f / 88.f;
+        } else {
+            if (x.patch < 0 || size_t(x.patch) >= sc.film.size()) continue;
+            const auto& f = sc.film[size_t(x.patch)];
+            g.rect = {f.rect.x / float(sc.filmW), f.rect.y / float(sc.filmH), f.rect.z / float(sc.filmW), f.rect.w / float(sc.filmH)};
+            g.asp = f.w / f.h;
+        }
+        g.q = {x.uv.x, x.uv.y, x.size.x, x.size.y};
+        g.amt = x.amount, g.rot = x.rot, g.kind = x.kind, g.seed = x.seed;
+        (x.kind >= 8 ? mul : add)[b].push_back(g);
+    }
+    auto pc = [&](const void* p, uint32_t n) { vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, 0, n, p); };
+    Image* img[2] = {&bodyFilm_[0], sc.film.empty() ? nullptr : &film_[s.scene][0]};
+    for (int b = 0; b < 2; b++) {
+        if (!img[b] || (add[b].empty() && mul[b].empty() && (b || s.clearTiles.empty()))) continue;
+        toColor(c, *img[b], false);
+        {
+            auto p = beginPass(c, img[b]->w, img[b]->hgt, {{img[b], VK_ATTACHMENT_LOAD_OP_LOAD}});
+            if (!b)
+                for (int t : s.clearTiles) {
+                    VkClearAttachment a{VK_IMAGE_ASPECT_COLOR_BIT, 0, {}};
+                    VkClearRect r{{{int32_t(uint32_t(t) % TILES_X * TILE_W), int32_t(uint32_t(t) / TILES_X * TILE_H)}, {TILE_W, TILE_H}}, 0, 1};
+                    vkCmdClearAttachments(c, 1, &a, 1, &r);
+                }
+            for (int m = 0; m < 2; m++) {
+                const auto& v = m ? mul[b] : add[b];
+                if (v.empty()) continue;
+                vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, m ? pWipe_ : pSplat_);
+                VkDeviceAddress k[2] = {frame, d_->push(v.data(), v.size() * sizeof(SplatGpu))};
+                pc(k, sizeof k);
+                vkCmdDraw(c, 4, uint32_t(v.size()), 0, 0);
+            }
+        }
+        toRead(c, *img[b]);
+    }
+    filmAcc_ = std::min(filmAcc_ + double(s.filmDt), 1.0 / 20);
+    if (filmAcc_ < 1.0 / 75) return;
+    float dt = float(filmAcc_);
+    filmAcc_ = 0;
+    for (int b = 0; b < 2; b++) {
+        if (!img[b] || (b ? !s.sceneFlow : s.tileFlow.empty())) continue;
+        Image& src = *img[b];
+        Image& tmp = b ? film_[s.scene][1] : bodyFilm_[1];
+        std::vector<VkImageCopy> rg;
+        toColor(c, tmp);
+        {
+            auto p = beginPass(c, tmp.w, tmp.hgt, {{&tmp}});
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pFilm_);
+            struct K { VkDeviceAddress f; uint32_t src; int32_t mode; vec4 rect; vec2 g, sink; float dt, dry, seed, pad; vec3 lg; } k{};
+            k.f = frame, k.src = src.id, k.mode = b, k.dt = dt, k.dry = s.dryRate;
+            size_t n = b ? sc.film.size() : s.tileFlow.size();
+            for (size_t i = 0; i < n; i++) {
+                VkOffset3D o;
+                VkExtent3D e;
+                if (b) {
+                    vec4 r = sc.film[i].rect;
+                    o = {int32_t(r.x), int32_t(r.y), 0}, e = {uint32_t(r.z), uint32_t(r.w), 1};
+                    k.g = sc.flow[i].g, k.sink = sc.flow[i].sink, k.seed = float(i);
+                } else {
+                    uint32_t t = uint32_t(s.tileFlow[i].tile);
+                    o = {int32_t(t % TILES_X * TILE_W), int32_t(t / TILES_X * TILE_H), 0}, e = {TILE_W, TILE_H, 1};
+                    k.lg = s.tileFlow[i].down, k.seed = s.tileFlow[i].seed;
+                }
+                k.rect = {float(o.x) / float(src.w), float(o.y) / float(src.hgt), float(e.width) / float(src.w), float(e.height) / float(src.hgt)};
+                pc(&k, sizeof k);
+                vkCmdDraw(c, 4, 1, 0, 0);
+                rg.push_back({{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, o, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, o, e});
+            }
+        }
+        barrier(c, tmp, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        barrier(c, src, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        vkCmdCopyImage(c, tmp.h, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, src.h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, uint32_t(rg.size()), rg.data());
+        barrier(c, src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
+}
+
+void Renderer::buildPipelines(VkFormat out) {
+    outFmt_ = out;
+    PipeDesc m;
+    m.color = {HDR};
+    m.depth = DEP;
+    m.samples = MS;
+    m.depthTest = m.depthWrite = true;
+    pPlate_ = pipe("plate.vert", "plate.frag", m);
+    pBody_ = pipe("body.vert", "body.frag", m);
+    pSleeve_ = pipe("sleeve.vert", "sleeve.frag", m);
+    pArm_ = pipe("arm.vert", "arm.frag", m);
+    PipeDesc dr = m;
+    dr.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    pDrop_ = pipe("drop.vert", "drop.frag", dr);
+    PipeDesc fl;
+    fl.color = {FILM};
+    fl.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    pFilm_ = pipe("quad.vert", "film.frag", fl);
+    fl.blend = {Blend::Add};
+    pSplat_ = pipe("splat.vert", "splat.frag", fl);
+    fl.blend = {Blend::Mul};
+    pWipe_ = pipe("splat.vert", "splat.frag", fl);
+    PipeDesc p;
+    p.color = {VK_FORMAT_R8G8B8A8_UNORM};
+    p.depth = DEP;
+    p.depthTest = p.depthWrite = true;
+    pPre_ = pipe("plate.vert", "pre.frag", p);
+    PipeDesc q;
+    q.color = {VK_FORMAT_R8G8_UNORM};
+    q.blend = {Blend::Mul};
+    q.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    pOcc_ = pipe("occ.vert", "occ.frag", q);
+    PipeDesc f;
+    f.color = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT};
+    f.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    pFace_ = pipe("quad.vert", "face.frag", f);
+    PipeDesc b;
+    b.color = {HDR};
+    pBloomD_ = pipe("full.vert", "bloom.frag", b);
+    b.blend = {Blend::Add};
+    pBloomU_ = pipe("full.vert", "bloom.frag", b);
+    PipeDesc df;
+    df.color = {VK_FORMAT_R16G16B16A16_SFLOAT};
+    pDof_ = pipe("full.vert", "dof.frag", df);
+    PipeDesc o;
+    o.color = {out};
+    pPost_ = pipe("post.vert", "post.frag", o);
+    o.blend = {Blend::Alpha};
+    o.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    pUi_ = pipe("ui.vert", "ui.frag", o);
+}
+
+void Renderer::resize(uint32_t w, uint32_t h) {
+    if (w == w_ && h == h_) return;
+    d_->waitIdle();
+    for (Image* i : {&colorMs_, &depthMs_, &color_, &depth_, &preN_, &preD_, &occ_, &dof_}) d_->destroyImage(*i);
+    for (auto& i : bloom_) d_->destroyImage(i);
+    w_ = w, h_ = h;
+    const VkImageUsageFlags CA = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, DA = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, SA = VK_IMAGE_USAGE_SAMPLED_BIT;
+    ImageDesc c{w, h, HDR, CA};
+    c.samples = MS, c.transient = true;
+    colorMs_ = d_->image(c);
+    ImageDesc z{w, h, DEP, DA};
+    z.samples = MS, z.transient = true;
+    depthMs_ = d_->image(z);
+    color_ = d_->image({w, h, HDR, CA | SA});
+    depth_ = d_->image({w, h, DEP, DA | SA});
+    uint32_t hw = (w + 1) / 2, hh = (h + 1) / 2;
+    preN_ = d_->image({hw, hh, VK_FORMAT_R8G8B8A8_UNORM, CA | SA});
+    preD_ = d_->image({hw, hh, DEP, DA | SA});
+    occ_ = d_->image({hw, hh, VK_FORMAT_R8G8_UNORM, CA | SA});
+    dof_ = d_->image({hw, hh, VK_FORMAT_R16G16B16A16_SFLOAT, CA | SA});
+    for (int i = 0; i < 6; i++) {
+        hw = std::max(1u, w >> (i + 1)), hh = std::max(1u, h >> (i + 1));
+        bloom_[i] = d_->image({hw, hh, HDR, CA | SA});
+    }
+    logf("render size %ux%u", w, h);
+}
+
+void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage, VkExtent2D ext, const float rot[4], VkFormat fmt) {
+    if (outFmt_ == VK_FORMAT_UNDEFINED) buildPipelines(fmt);
+    loadScene(s.scene);
+    ScenePlates& sc = scenes_[s.scene];
+    VkCommandBuffer c = d_->cur().cmd;
+
+    // ---- frame constants
+    VkDeviceAddress fa;
+    auto* F = static_cast<FrameGpu*>(d_->alloc(sizeof(FrameGpu), fa));
+    memset(static_cast<void*>(F), 0, sizeof *F);
+    float aspect = float(w_) / float(h_);
+    F->view = viewMatrix(s.cam.pos, s.cam.right, s.cam.up, s.cam.fwd);
+    F->vp = projection(s.cam.tanX, aspect, 0.01f) * F->view;
+    F->ivp = inverse(F->vp);
+    F->cam = s.cam.pos, F->time = s.time;
+    F->res = {float(w_), float(h_), 1.f / float(w_), 1.f / float(h_)};
+    F->camR = s.cam.right, F->tanX = s.cam.tanX, F->camU = s.cam.up, F->aspect = aspect, F->camF = s.cam.fwd, F->dt = s.dt;
+    F->nPlate = sc.plates;
+    for (int i = 0; i < sc.plates; i++) {
+        F->plateVP[i] = sc.vp[i];
+        F->plateTex[i] = {sc.img[i][0].id, sc.img[i][1].id, sc.img[i][2].id, sc.img[i][3].id};
+    }
+    F->gain = s.gain, F->exposure = s.exposure;
+    const float g[3] = {s.gain.x, s.gain.y, s.gain.z};
+    for (size_t i = 0; i < sc.rects.size() && F->nRect < 6; i++) {
+        RectLightGpu r = sc.rects[i];
+        r.rad = r.rad * g[sc.rectGroup[i]];
+        r.key = sc.rectGroup[i] == 0 ? 1.f : 0.f;
+        F->rect[F->nRect++] = r;
+    }
+    for (size_t i = 0; i < sc.ptPos.size() && F->nPoint < 4; i++) {
+        F->ptPos[F->nPoint] = sc.ptPos[i];
+        F->ptCol[F->nPoint++] = {sc.ptCol[i].xyz() * g[sc.ptGroup[i]], 0};
+    }
+    // Nearest light probe to what the player is looking at, blended by inverse distance for the diffuse part.
+    float wsum = 0;
+    int best = 0;
+    float bd = 1e9f;
+    for (size_t i = 0; i < sc.probes.size(); i++) {
+        float d2 = len2(sc.probes[i].pos - s.focusPoint) + 1e-4f, w = 1.f / (d2 * d2);
+        if (d2 < bd) bd = d2, best = int(i);
+        wsum += w;
+        for (int k = 0; k < 9; k++)
+            for (int q = 0; q < 3; q++) {
+                vec3 v{sc.probes[i].sh[q][k * 3], sc.probes[i].sh[q][k * 3 + 1], sc.probes[i].sh[q][k * 3 + 2]};
+                v = v * (g[q] * w);
+                F->sh[k] = {F->sh[k].xyz() + v, 0};
+            }
+    }
+    for (auto& k : F->sh) k = {k.xyz() / std::max(wsum, 1e-9f), 0};
+    if (!sc.probes.empty()) F->envCube = sc.probes[size_t(best)].cube.id;
+    F->envGain = 0.25f * s.gain.x + 0.5f * s.gain.y + 0.25f * s.gain.z;
+    F->occTex = occ_.id;
+    F->faceA = faceA_.id, F->faceB = faceB_.id;
+    F->bodyFilm = bodyFilm_[0].id;
+    F->nFilm = int32_t(std::min<size_t>(sc.film.size(), 6));
+    for (int i = 0; i < F->nFilm; i++) {
+        F->film[i] = sc.film[size_t(i)];
+        vec4& r = F->film[i].rect;
+        r = {r.x / float(sc.filmW), r.y / float(sc.filmH), r.z / float(sc.filmW), r.w / float(sc.filmH)};
+    }
+    F->filmTex = sc.film.empty() ? 0 : film_[s.scene][0].id;
+    F->detailTex = texture("detail");
+    F->sleeveTex = texture("sleeves");
+    F->age = s.age, F->fear = s.fear;
+    F->focus = {s.focus, s.aperture, s.vignette, s.grain};
+    F->haze = s.haze;
+
+    // ---- occluder boxes: one per eraser, then the scene's extras
+    uint32_t nb = uint32_t(s.erasers.size() + s.extraBoxes.size());
+    VkDeviceAddress ba;
+    auto* B = static_cast<BoxGpu*>(d_->alloc(std::max(1u, nb) * sizeof(BoxGpu), ba));
+    for (size_t i = 0; i < s.erasers.size(); i++) B[i] = s.erasers[i].box;
+    for (size_t i = 0; i < s.extraBoxes.size(); i++) B[s.erasers.size() + i] = s.extraBoxes[i];
+
+    // ---- erasers, ordered by how large their face appears
+    struct Item { uint32_t src; float px; };
+    std::vector<Item> vis;
+    for (size_t i = 0; i < s.erasers.size(); i++) {
+        const auto& e = s.erasers[i];
+        vec3 ctr = e.box.c;
+        float z = dot(ctr - s.cam.pos, s.cam.fwd);
+        float px = 0.030f / (std::max(z, 0.05f) * s.cam.tanX) * 0.5f * float(w_);
+        vec4 q = F->vp * vec4(ctr, 1);
+        float m = 0.09f / (std::max(z, 0.05f) * s.cam.tanX);
+        if (z < -0.05f || std::fabs(q.x) > (1 + m) * std::max(q.w, 0.02f) || std::fabs(q.y) > (1 + m * aspect) * std::max(q.w, 0.02f)) continue;
+        vis.push_back({uint32_t(i), px});
+    }
+    std::sort(vis.begin(), vis.end(), [](const Item& a, const Item& b) { return a.px > b.px; });
+    VkDeviceAddress ea, faceAddr;
+    size_t ne = vis.size();
+    auto* E = static_cast<EraserGpu*>(d_->alloc(std::max<size_t>(1, ne) * sizeof(EraserGpu), ea));
+    auto* FG = static_cast<FaceGpu*>(d_->alloc(std::max<size_t>(1, ne) * sizeof(FaceGpu), faceAddr));
+    struct FaceTile { uint32_t idx; vec4 rect; };
+    std::vector<FaceTile> tiles;
+    float sx = 0, sy = 0, rowH = 0;
+    size_t nHi = 0;
+    std::vector<uint32_t> bodyHi, bodyLo, sleeveHi, sleeveLo;
+    std::vector<int> slot(s.erasers.size(), -1);
+    for (size_t k = 0; k < ne; k++) {
+        const auto& src = s.erasers[vis[k].src];
+        slot[vis[k].src] = int(k);
+        EraserGpu e = src.g;
+        FaceGpu fg = src.face;
+        vec3 toEye = s.cam.pos - (src.box.c + src.g.r1 * 0.021f);
+        fg.view = {dot(toEye, src.g.r0), dot(toEye, src.g.r1), dot(toEye, src.g.r2)};
+        fg.time = s.time;
+        FG[k] = fg;
+        e.faceRect = {0, 0, 0, 0};
+        if (src.showFace && src.showBody) {
+            // texels ~ 1.25 per pixel, in powers of two
+            float want = vis[k].px * 1.25f;
+            float tw = want > 620 ? 1024.f : want > 300 ? 512.f : want > 130 ? 256.f : 128.f;
+            float th = std::floor(tw * 28.f / 30.f);
+            if (sx + tw > FACE_ATLAS) sx = 0, sy += rowH, rowH = 0;
+            while (tw > 64 && sy + th > FACE_ATLAS) tw *= 0.5f, th = std::floor(tw * 28.f / 30.f);
+            if (sy + th <= FACE_ATLAS) {
+                e.faceRect = {sx / FACE_ATLAS, sy / FACE_ATLAS, tw / FACE_ATLAS, th / FACE_ATLAS};
+                e.faceTexel = 1.f / FACE_ATLAS;
+                tiles.push_back({uint32_t(k), e.faceRect});
+                sx += tw, rowH = std::max(rowH, th);
+            }
+        }
+        if (src.filmTile >= 0) {
+            uint32_t t = uint32_t(src.filmTile);
+            e.filmRect = {float(t % TILES_X) / TILES_X, float(t / TILES_X) / TILES_Y, 1.f / TILES_X, 1.f / TILES_Y};
+        } else
+            e.filmRect = {0, 0, 0, 0};
+        // four nearest occluders
+        float dist[4] = {1e9f, 1e9f, 1e9f, 1e9f};
+        e.nBox = 0;
+        for (uint32_t i = 0; i < nb; i++) {
+            if (i == vis[k].src) continue;
+            if (i < s.erasers.size() && s.erasers[i].box.hx <= 0) continue;
+            float d2 = len2(B[i].c - src.box.c);
+            if (d2 > 0.16f * 0.16f) continue;
+            for (int j = 0; j < 4; j++)
+                if (d2 < dist[j]) {
+                    for (int q = 3; q > j; q--) dist[q] = dist[q - 1], e.boxIdx[q] = e.boxIdx[q - 1];
+                    dist[j] = d2, e.boxIdx[j] = i;
+                    e.nBox = std::min(e.nBox + 1, 4u);
+                    break;
+                }
+        }
+        if (!src.showSleeve && !(e.flags & 8u)) e.sleeve.w = -1;
+        E[k] = e;
+        bool hi = vis[k].px > 90 && nHi < 10;
+        if (hi) nHi++;
+        if (src.showBody) (hi ? bodyHi : bodyLo).push_back(uint32_t(k));
+        if (src.showSleeve) (hi ? sleeveHi : sleeveLo).push_back(uint32_t(k));
+    }
+    VkDeviceAddress aa;
+    std::vector<ArmGpu> ag;
+    for (const auto& a : s.arms) {
+        if (a.owner >= 0 && slot[size_t(a.owner)] < 0) continue;
+        ArmGpu q = a.g;
+        q.boxIdx = a.owner >= 0 ? uint32_t(a.owner) : 0;
+        q.nBox = a.owner >= 0 && s.erasers[size_t(a.owner)].box.hx > 0 ? 1 : 0;
+        ag.push_back(q);
+    }
+    aa = d_->push(ag.data(), ag.size() * sizeof(ArmGpu));
+
+    auto pc = [&](const void* p, uint32_t n, uint32_t off = 0) { vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, off, n, p); };
+    auto bind = [&](VkPipeline p) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p); };
+
+    drawFilm(c, s, fa);
+    d_->timestamp("film");
+    if (s.filmOnly) return;
+
+    // ---- faces
+    toColor(c, faceA_, false), toColor(c, faceB_, false);
+    if (!tiles.empty()) {
+        auto p = beginPass(c, FACE_ATLAS, FACE_ATLAS, {{&faceA_, VK_ATTACHMENT_LOAD_OP_DONT_CARE}, {&faceB_, VK_ATTACHMENT_LOAD_OP_DONT_CARE}});
+        bind(pFace_);
+        for (auto& t : tiles) {
+            struct { VkDeviceAddress f, r; vec4 rect; uint32_t idx, pad; } k{fa, faceAddr, t.rect, t.idx, 0};
+            pc(&k, sizeof k);
+            vkCmdDraw(c, 4, 1, 0, 0);
+        }
+    }
+    toRead(c, faceA_), toRead(c, faceB_);
+    d_->timestamp("faces");
+
+    // ---- half-resolution shadows and occlusion on the plate
+    toColor(c, preN_), toDepth(c, preD_);
+    {
+        auto p = beginPass(c, preN_.w, preN_.hgt, {{&preN_, VK_ATTACHMENT_LOAD_OP_CLEAR}}, {&preD_, VK_ATTACHMENT_LOAD_OP_CLEAR});
+        bind(pPre_);
+        VkDeviceAddress k[2] = {fa, sc.proxy.v.addr};
+        pc(k, sizeof k);
+        bindIndex(c, sc.proxy);
+        vkCmdDrawIndexed(c, sc.proxy.count, 1, 0, 0, 0);
+    }
+    toRead(c, preN_), toRead(c, preD_);
+    toColor(c, occ_);
+    {
+        VkClearValue one{};
+        one.color = {{1, 1, 1, 1}};
+        auto p = beginPass(c, occ_.w, occ_.hgt, {{&occ_, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, one}});
+        if (nb) {
+            bind(pOcc_);
+            struct { VkDeviceAddress f, b; uint32_t d, n; } k{fa, ba, preD_.id, preN_.id};
+            pc(&k, sizeof k);
+            vkCmdDraw(c, 4, nb, 0, 0);
+        }
+    }
+    toRead(c, occ_);
+    d_->timestamp("occlusion");
+
+    // ---- main pass
+    toColor(c, colorMs_), toDepth(c, depthMs_), toColor(c, color_), toDepth(c, depth_);
+    {
+        Target ct{&colorMs_, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE};
+        ct.resolve = &color_;
+        Target dt{&depthMs_, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE};
+        dt.resolve = &depth_;
+        auto p = beginPass(c, w_, h_, {ct}, dt);
+        auto drawSet = [&](VkPipeline pl, Mesh* m, const std::vector<uint32_t>& hi, const std::vector<uint32_t>& lo) {
+            if (hi.empty() && lo.empty()) return;
+            bind(pl);
+            for (int l = 0; l < 2; l++) {
+                const auto& set = l ? lo : hi;
+                if (set.empty()) continue;
+                bindIndex(c, m[l]);
+                for (size_t a = 0; a < set.size();) {
+                    size_t b = a + 1;
+                    while (b < set.size() && set[b] == set[b - 1] + 1) b++;
+                    struct { VkDeviceAddress f, e, v, b; uint32_t first, pad; } k{fa, ea, m[l].v.addr, ba, set[a], 0};
+                    pc(&k, sizeof k);
+                    vkCmdDrawIndexed(c, m[l].count, uint32_t(b - a), 0, 0, 0);
+                    a = b;
+                }
+            }
+        };
+        drawSet(pBody_, body_, bodyHi, bodyLo);
+        drawSet(pSleeve_, sleeve_, sleeveHi, sleeveLo);
+        if (!ag.empty()) {
+            bind(pArm_);
+            int l = ag.size() > 24 ? 1 : 0;
+            bindIndex(c, arm_[l]);
+            struct { VkDeviceAddress f, a, v, b; uint32_t first, pad; } k{fa, aa, arm_[l].v.addr, ba, 0, 0};
+            pc(&k, sizeof k);
+            vkCmdDrawIndexed(c, arm_[l].count, uint32_t(ag.size()), 0, 0, 0);
+        }
+        if (!s.strands.empty()) {
+            bind(pDrop_);
+            VkDeviceAddress k[2] = {fa, d_->push(s.strands.data(), s.strands.size() * sizeof(Strand))};
+            pc(k, sizeof k);
+            vkCmdDraw(c, 4, uint32_t(s.strands.size()), 0, 0);
+        }
+        // the plate last: most of its pixels are then rejected early where something stands in front
+        bind(pPlate_);
+        VkDeviceAddress k[2] = {fa, sc.proxy.v.addr};
+        pc(k, sizeof k);
+        bindIndex(c, sc.proxy);
+        vkCmdDrawIndexed(c, sc.proxy.count, 1, 0, 0, 0);
+    }
+    toRead(c, color_), toRead(c, depth_);
+    d_->timestamp("main");
+
+    // ---- bloom
+    for (int i = 0; i < 6; i++) {
+        toColor(c, bloom_[i]);
+        {
+            auto p = beginPass(c, bloom_[i].w, bloom_[i].hgt, {{&bloom_[i]}});
+            bind(pBloomD_);
+            const Image& src = i ? bloom_[i - 1] : color_;
+            struct { VkDeviceAddress f; uint32_t src; int32_t mode; vec2 t; } k{fa, src.id, i ? 1 : 0, {1.f / float(src.w), 1.f / float(src.hgt)}};
+            pc(&k, sizeof k);
+            vkCmdDraw(c, 3, 1, 0, 0);
+        }
+        toRead(c, bloom_[i]);
+    }
+    for (int i = 4; i >= 0; i--) {
+        toColor(c, bloom_[i], false);
+        {
+            auto p = beginPass(c, bloom_[i].w, bloom_[i].hgt, {{&bloom_[i], VK_ATTACHMENT_LOAD_OP_LOAD}});
+            bind(pBloomU_);
+            const Image& src = bloom_[i + 1];
+            struct { VkDeviceAddress f; uint32_t src; int32_t mode; vec2 t; } k{fa, src.id, 2, {1.f / float(src.w), 1.f / float(src.hgt)}};
+            pc(&k, sizeof k);
+            vkCmdDraw(c, 3, 1, 0, 0);
+        }
+        toRead(c, bloom_[i]);
+    }
+    bool useDof = s.aperture > 0.0005f;
+    toColor(c, dof_);
+    if (useDof) {
+        auto p = beginPass(c, dof_.w, dof_.hgt, {{&dof_}});
+        bind(pDof_);
+        struct { VkDeviceAddress f; uint32_t src, depth; vec2 t; float maxR, pad; } k{fa, color_.id, depth_.id, {1.f / float(w_), 1.f / float(h_)}, 0.013f * float(w_), 0};
+        pc(&k, sizeof k);
+        vkCmdDraw(c, 3, 1, 0, 0);
+    }
+    toRead(c, dof_);
+    d_->timestamp("post");
+
+    // ---- tone mapping and symbols, straight into the output
+    Image out;
+    out.h = targetImage, out.fmt = fmt;
+    barrier(c, out, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT, true);
+    {
+        Target t;
+        t.view = target;
+        auto p = beginPass(c, ext.width, ext.height, {t});
+        bind(pPost_);
+        struct { VkDeviceAddress f; uint32_t src, bloom, dof, pad; vec4 fade; float amt, useDof; vec2 pad2; vec4 rot; } k{
+            fa, color_.id, bloom_[0].id, dof_.id, 0, s.fade, s.bloom, useDof ? 1.f : 0.f, {}, {rot[0], rot[1], rot[2], rot[3]}};
+        pc(&k, sizeof k);
+        vkCmdDraw(c, 3, 1, 0, 0);
+        if (!s.ui.empty()) {
+            bind(pUi_);
+            bool turned = rot[0] == 0;
+            struct { VkDeviceAddress q; vec2 size; vec4 rot; } u{d_->push(s.ui.data(), s.ui.size() * sizeof(UiQuad)),
+                                                                 {float(turned ? ext.height : ext.width), float(turned ? ext.width : ext.height)},
+                                                                 {rot[0], rot[1], rot[2], rot[3]}};
+            pc(&u, sizeof u);
+            vkCmdDraw(c, 4, uint32_t(s.ui.size()), 0, 0);
+        }
+    }
+    barrier(c, out, d_->swap ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, d_->swap ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            d_->swap ? 0 : VK_ACCESS_2_MEMORY_READ_BIT);
+}
+
+void Renderer::destroy() {
+    d_->waitIdle();
+    for (auto p : all_) vkDestroyPipeline(d_->dev, p, nullptr);
+    all_.clear();
+    for (Image* i : {&colorMs_, &depthMs_, &color_, &depth_, &preN_, &preD_, &occ_, &dof_, &faceA_, &faceB_, &bodyFilm_[0], &bodyFilm_[1]}) d_->destroyImage(*i);
+    for (auto& i : bloom_) d_->destroyImage(i);
+    for (auto& f : film_)
+        for (auto& i : f) d_->destroyImage(i);
+    for (auto& t : tex_) d_->destroyImage(t.second);
+    tex_.clear();
+    auto kill = [&](Mesh& m) { d_->destroyBuffer(m.v), d_->destroyBuffer(m.i); };
+    for (int l = 0; l < 2; l++) kill(body_[l]), kill(sleeve_[l]), kill(arm_[l]);
+    for (auto& s : scenes_) {
+        for (auto& a : s.img)
+            for (auto& i : a) d_->destroyImage(i);
+        for (auto& p : s.probes) d_->destroyImage(p.cube);
+        kill(s.proxy);
+    }
+}

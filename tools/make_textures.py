@@ -1,0 +1,189 @@
+"""Procedural textures: vinyl grain normal map and the 20 original sleeve prints."""
+import os, sys
+import numpy as np
+from scipy.ndimage import gaussian_filter
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib'))
+from texio import write_tex
+
+A = os.environ.get('KESHII_ASSETS', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets'))
+rs = np.random.RandomState(7)
+
+
+def detail():
+    n = 512
+    h = np.zeros((n, n), np.float32)
+    for s, a in ((0.8, 0.35), (1.8, 0.6), (5, 0.9), (14, 1.2)):
+        x = gaussian_filter(rs.randn(n, n), s, mode='wrap')
+        h += a * x / x.std() * min(1.0, s / 3)
+    # a few scratches and pits
+    img = Image.new('L', (n * 2, n * 2), 0)
+    d = ImageDraw.Draw(img)
+    for _ in range(26):
+        x, y, a, l = rs.rand() * n * 2, rs.rand() * n * 2, rs.rand() * np.pi, 40 + rs.rand() * 180
+        for ox in (-2 * n, 0, 2 * n):
+            for oy in (-2 * n, 0, 2 * n):
+                d.line([x + ox, y + oy, x + ox + np.cos(a) * l, y + oy + np.sin(a) * l], fill=int(60 + rs.rand() * 130), width=1)
+    h -= np.asarray(img.resize((n, n), Image.LANCZOS), np.float32) / 255 * 5
+    gx = np.roll(h, -1, 1) - np.roll(h, 1, 1)
+    gy = np.roll(h, -1, 0) - np.roll(h, 1, 0)
+    k = 0.35
+    l = np.sqrt((gx * k) ** 2 + (gy * k) ** 2 + 1)
+    nm = np.stack([-gx * k / l, -gy * k / l], -1) * 0.5 + 0.5
+    write_tex(f'{A}/detail.ktex', nm, 'bc5')
+
+
+W, H = 1024, 440          # one sleeve, unrolled: 95.6 x 41 mm
+SS = 2
+
+
+def canvas(bg):
+    im = Image.new('RGB', (W * SS, H * SS), bg)
+    return im, ImageDraw.Draw(im), W * SS, H * SS
+
+
+def c(h):
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def band(d, y0, y1, col, w):
+    d.rectangle([0, y0 * SS, w, y1 * SS], fill=col)
+
+
+def sleeves():
+    out = []
+
+    def add(im):
+        out.append(np.asarray(im.resize((512, 256), Image.LANCZOS)))
+    # 0 brick red with a cream window band
+    im, d, w, h = canvas(c('8f2f2a')); band(d, 60, 118, c('ece2cc'), w); band(d, 128, 136, c('ece2cc'), w); band(d, 400, 440, c('5d1b1a'), w); add(im)
+    # 1 teal, diagonal pinstripes
+    im, d, w, h = canvas(c('1f5b5e'))
+    for x in range(-h, w + h, 64): d.line([x, h, x + h, 0], fill=c('78aaa3'), width=6)
+    band(d, 0, 46, c('e8e4d6'), w); add(im)
+    # 2 mustard, large dots
+    im, d, w, h = canvas(c('c9962c'))
+    for j in range(6):
+        for i in range(17):
+            x, y, r = i * 128 + (j % 2) * 64, 60 + j * 160, 38
+            d.ellipse([x - r, y - r, x + r, y + r], fill=c('f3ead2'))
+    add(im)
+    # 3 charcoal, thin grid
+    im, d, w, h = canvas(c('2b2d30'))
+    for x in range(0, w, 64): d.line([x, 0, x, h], fill=c('4c5157'), width=3)
+    for y in range(0, h, 64): d.line([0, y, w, y], fill=c('4c5157'), width=3)
+    band(d, 300, 330, c('d6542c'), w); add(im)
+    # 4 olive camouflage
+    n = [gaussian_filter(rs.randn(H * SS, W * SS), 34, mode='wrap') for _ in range(3)]
+    a = np.empty((H * SS, W * SS, 3), np.uint8); a[:] = c('6b6a45')
+    for q, col, t in zip(n, ('3d4430', '8d8560', '23261d'), (0.35, 0.6, 1.1)): a[q > t * q.std()] = c(col)
+    add(Image.fromarray(a))
+    # 5 cream with arrow feathers
+    im, d, w, h = canvas(c('efe6d3'))
+    for i in range(16):
+        for j in range(-1, 6):
+            x, y = i * 128, j * 176 + (i % 2) * 88
+            col = c('5b2d55')
+            d.polygon([(x, y), (x + 64, y + 56), (x + 64, y + 144), (x, y + 88)], fill=col)
+            d.polygon([(x + 128, y), (x + 64, y + 56), (x + 64, y + 144), (x + 128, y + 88)], fill=c('8b5a86'))
+    add(im)
+    # 6 waves of overlapping arcs
+    im, d, w, h = canvas(c('16324a'))
+    for j in range(-1, 12):
+        for i in range(-1, 14):
+            x, y = i * 160 + (j % 2) * 80, h - j * 80
+            for r, col in ((78, 'cfdbe0'), (70, '16324a'), (54, 'cfdbe0'), (46, '16324a'), (28, 'cfdbe0'), (20, '16324a')):
+                d.pieslice([x - r, y - r, x + r, y + r], 180, 360, fill=c(col))
+    add(im)
+    # 7 sage plaid
+    a = np.empty((H * SS, W * SS, 3), np.float32); a[:] = c('93a58b')
+    xx, yy = np.arange(W * SS), np.arange(H * SS)
+    for per, wd, col, al in ((256, 90, '3f5a47', .55), (256, 14, 'e9e2c8', .7), (256, 40, 'a34b3a', .35)):
+        off = {90: 0, 14: 150, 40: 190}[wd]
+        a[:, ((xx - off) % per) < wd] += (np.array(c(col)) - a[:, ((xx - off) % per) < wd]) * al
+        a[((yy - off) % per) < wd] += (np.array(c(col)) - a[((yy - off) % per) < wd]) * al
+    add(Image.fromarray(a.clip(0, 255).astype(np.uint8)))
+    # 8 night sky
+    im, d, w, h = canvas(c('141a33'))
+    for _ in range(420):
+        x, y, r = rs.rand() * w, rs.rand() * h, 1.5 + rs.rand() ** 4 * 9
+        d.ellipse([x - r, y - r, x + r, y + r], fill=c('e9e6d0') if rs.rand() < .7 else c('8fa6d8'))
+    band(d, 392, 440, c('c8b060'), w); add(im)
+    # 9 terrazzo
+    im, d, w, h = canvas(c('ddd7cb'))
+    for _ in range(520):
+        x, y, r, m = rs.rand() * w, rs.rand() * h, 10 + rs.rand() * 34, rs.randint(5, 8)
+        t = np.sort(rs.rand(m)) * 2 * np.pi
+        d.polygon([(x + np.cos(q) * r * (0.6 + rs.rand() * .5), y + np.sin(q) * r * (0.6 + rs.rand() * .5)) for q in t], fill=c(['b05a45', '3e5a63', 'd3a45a', '6f7a5c', '2f2c2a'][rs.randint(5)]))
+    add(im)
+    # 10 orange with a white wedge
+    im, d, w, h = canvas(c('d5622a'))
+    for k in (0, 1): d.polygon([(k * w // 2, h), (k * w // 2 + 420, 0), (k * w // 2 + 600, 0), (k * w // 2 + 180, h)], fill=c('f2ede2'))
+    band(d, 0, 22, c('26221f'), w); add(im)
+    # 11 honeycomb
+    im, d, w, h = canvas(c('e2b13c'))
+    R = 58
+    for j in range(-1, 12):
+        for i in range(-1, 24):
+            x, y = i * R * 1.7320508 + (j % 2) * R * .8660254, j * R * 1.5
+            d.polygon([(x + (R - 6) * np.sin(k * np.pi / 3), y + (R - 6) * np.cos(k * np.pi / 3)) for k in range(6)], fill=c('3a2a17') if (i * 7 + j * 3) % 5 else c('f0d489'))
+    add(im)
+    # 12 rose stripes, uneven
+    im, d, w, h = canvas(c('e9c9c4')); y = 0
+    for t, col in ((36, 'b8656a'), (22, 'e9c9c4'), (90, '7d2f43'), (18, 'f6ece6'), (60, 'b8656a'), (70, 'e9c9c4'), (26, '7d2f43'), (118, 'd99a98')):
+        band(d, y, y + t, c(col), w); y += t
+    add(im)
+    # 13 hemp-leaf lattice
+    im, d, w, h = canvas(c('274a37'))
+    s = 150.0; ht = s * .8660254; ln = c('d9d6bd')
+    for j in range(-1, 8):
+        for i in range(-1, 16):
+            ox, oy = i * s + (j % 2) * s / 2, j * ht
+            for tri in (((0, 0), (s, 0), (s / 2, ht)), ((s, 0), (s / 2, ht), (1.5 * s, ht))):
+                p = [(ox + q[0], oy + q[1]) for q in tri]; m = (sum(q[0] for q in p) / 3, sum(q[1] for q in p) / 3)
+                for q in p: d.line([q, m], fill=ln, width=5)
+                d.line(p + [p[0]], fill=ln, width=5)
+    add(im)
+    # 14 slate with a coral circle on each face
+    im, d, w, h = canvas(c('5a6773'))
+    for x in (330, 1330): d.ellipse([x - 190, h * .5 - 190, x + 190, h * .5 + 190], fill=c('d9705a'))
+    band(d, 404, 412, c('e6e2d8'), w); add(im)
+    # 15 aqua ripples
+    y, x = np.mgrid[0:H * SS, 0:W * SS]
+    v = np.sin(y / 17 + 2.6 * np.sin(x * 2 * np.pi * 3 / (W * SS)) + 1.4 * np.sin(x * 2 * np.pi * 7 / (W * SS) + 1))
+    a = np.where((v > .1)[..., None], np.array(c('9fd0cf')), np.array(c('2e7f8c'))).astype(np.uint8); add(Image.fromarray(a))
+    # 16 kraft with ink blots
+    a = np.empty((H * SS, W * SS, 3), np.uint8); a[:] = c('b08d62')
+    q = gaussian_filter(rs.randn(H * SS, W * SS), 22, mode='wrap'); a[q > 1.25 * q.std()] = c('1c1a1b')
+    q2 = gaussian_filter(rs.randn(H * SS, W * SS), 5, mode='wrap'); a[q2 > 3.0 * q2.std()] = c('1c1a1b'); add(Image.fromarray(a))
+    # 17 violet triangles
+    im, d, w, h = canvas(c('4a3a78'))
+    for j in range(5):
+        for i in range(12):
+            x, y = i * 172, j * 176
+            d.polygon([(x, y + 176), (x + 172, y + 176), (x + 86, y)], fill=c(['8f7bc4', 'e7dff2', '6a55a5'][(i + j * 2) % 3]))
+    add(im)
+    # 18 white with a barcode-like run of bars (no digits)
+    im, d, w, h = canvas(c('eeece6')); band(d, 0, 90, c('3b7a57'), w); band(d, 98, 104, c('3b7a57'), w)
+    x = 260
+    while x < 760:
+        t = rs.randint(4, 18); d.rectangle([x, 520, x + t, 760], fill=c('1d1d1d')); x += t + rs.randint(5, 20)
+    add(im)
+    # 19 worn denim blue, stitched
+    a = np.empty((H * SS, W * SS, 3), np.float32); a[:] = c('3a5478')
+    tw = ((np.add.outer(np.arange(H * SS), np.arange(W * SS)) // 3) % 2)[..., None]
+    a += tw * 22 + gaussian_filter(rs.randn(H * SS, W * SS), 40, mode='wrap')[..., None] * 900
+    im = Image.fromarray(a.clip(0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    for yy_ in (70, 90, 790, 810):
+        for x in range(0, W * SS, 44): d.line([x, yy_, x + 27, yy_], fill=c('d6a24e'), width=6)
+    add(im)
+    g = np.vstack([np.hstack(out[i * 5:i * 5 + 5]) for i in range(4)])
+    Image.fromarray(g).save(os.path.join(os.environ.get('KESHII_TMP', '/tmp'), 'sleeves.png'))
+    write_tex(f'{A}/sleeves.ktex', g, 'bc7_srgb')
+    print('sleeves', len(out), g.shape)
+
+
+if __name__ == '__main__':
+    detail()
+    sleeves()

@@ -1,0 +1,446 @@
+#include "sim/physics.h"
+
+namespace phys {
+void Body::mass(float m) {
+    invM = m > 0 ? 1 / m : 0;
+    if (m <= 0) {
+        invI = {};
+        return;
+    }
+    vec3 s{h.x * h.x, h.y * h.y, h.z * h.z};
+    invI = {3 * invM / (s.y + s.z), 3 * invM / (s.x + s.z), 3 * invM / (s.x + s.y)};
+}
+int World::add(const Body& b) {
+    size_t i = 0;
+    while (i < bodies.size() && bodies[i].on) i++;
+    if (i == bodies.size()) bodies.push_back(b);
+    else bodies[i] = b;
+    bodies[i].on = true;
+    return int(i);
+}
+void World::remove(int i) {
+    if (i < 0 || i >= int(bodies.size())) return;
+    bodies[size_t(i)].on = false;
+    auto gone = [&](const Manifold& m) { return m.a == i || m.b == i; };
+    man_.erase(std::remove_if(man_.begin(), man_.end(), gone), man_.end());
+    for (auto& t : touches)
+        if (t.a == i || t.b == i) {
+            int o = t.a == i ? t.b : t.a;
+            if (o >= 0 && o < int(bodies.size())) bodies[size_t(o)].wake();
+        }
+}
+void World::clear() {
+    bodies.clear(), statics.clear(), man_.clear(), old_.clear(), touches.clear(), hits.clear(), support_.clear();
+}
+
+namespace {
+struct Poly {
+    vec3 v[16];
+    int n = 0;
+};
+// Keeps the part of the polygon with dot(nrm, p) <= d.
+void clip(Poly& p, vec3 nrm, float d) {
+    Poly o;
+    for (int i = 0; i < p.n && o.n < 15; i++) {
+        vec3 a = p.v[i], b = p.v[(i + 1) % p.n];
+        float da = dot(nrm, a) - d, db = dot(nrm, b) - d;
+        if (da <= 0) o.v[o.n++] = a;
+        if ((da < 0) != (db < 0) && da != db && o.n < 16) o.v[o.n++] = a + (b - a) * (da / (da - db));
+    }
+    p = o;
+}
+Poly face(const Box& b, vec3 toward) {  // the face whose normal points most along `toward`
+    int k = 0;
+    float best = -1;
+    for (int i = 0; i < 3; i++) {
+        float d = std::fabs(dot(b.r.c[i], toward));
+        if (d > best) best = d, k = i;
+    }
+    float s = sgn(dot(b.r.c[k], toward));
+    int i1 = (k + 1) % 3, i2 = (k + 2) % 3;
+    vec3 c = b.c + b.r.c[k] * (s * b.h[k]), u = b.r.c[i1] * b.h[i1], v = b.r.c[i2] * b.h[i2];
+    Poly p;
+    p.n = 4;
+    p.v[0] = c - u - v, p.v[1] = c + u - v, p.v[2] = c + u + v, p.v[3] = c - u + v;
+    return p;
+}
+int reduce(vec3* pts, float* depth, int n, vec3 nrm) {
+    // merge near-duplicates left by clipping almost parallel edges
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        int j = 0;
+        while (j < k && len2(pts[j] - pts[i]) > 2.5e-6f) j++;
+        if (j == k) pts[k] = pts[i], depth[k++] = depth[i];
+        else depth[j] = std::max(depth[j], depth[i]);
+    }
+    n = k;
+    if (n <= 4) return n;
+    // deepest, farthest from it, then the two extremes across that line
+    int a = 0, b = 0, c = 0, d = 0;
+    for (int i = 1; i < n; i++)
+        if (depth[i] > depth[a]) a = i;
+    float best = -1;
+    for (int i = 0; i < n; i++)
+        if (float l = len2(pts[i] - pts[a]); l > best) best = l, b = i;
+    vec3 e = cross(nrm, pts[b] - pts[a]);
+    float hi = 0, lo = 0;
+    c = a, d = b;
+    for (int i = 0; i < n; i++) {
+        float s = dot(e, pts[i] - pts[a]);
+        if (s > hi) hi = s, c = i;
+        if (s < lo) lo = s, d = i;
+    }
+    int id[4] = {a, b, c, d}, m = 0;
+    vec3 q[4];
+    float z[4];
+    for (int i = 0; i < 4; i++) {
+        bool dup = false;
+        for (int j = 0; j < i; j++) dup |= id[j] == id[i];
+        if (!dup) q[m] = pts[id[i]], z[m++] = depth[id[i]];
+    }
+    for (int i = 0; i < m; i++) pts[i] = q[i], depth[i] = z[i];
+    return m;
+}
+}  // namespace
+
+int boxBox(const Box& a, const Box& b, float margin, vec3& n, vec3* pts, float* depth) {
+    vec3 t = a.c - b.c;
+    float R[3][3], Q[3][3];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) R[i][j] = dot(a.r.c[i], b.r.c[j]), Q[i][j] = std::fabs(R[i][j]) + 1e-6f;
+    float best = -1e9f;
+    int kind = -1;
+    vec3 axis;
+    for (int i = 0; i < 3; i++) {
+        float p = dot(t, a.r.c[i]), s = std::fabs(p) - (a.h[i] + b.h.x * Q[i][0] + b.h.y * Q[i][1] + b.h.z * Q[i][2]);
+        if (s > margin) return 0;
+        if (s > best) best = s, kind = 0, axis = a.r.c[i] * sgn(p);
+    }
+    for (int j = 0; j < 3; j++) {
+        float p = dot(t, b.r.c[j]), s = std::fabs(p) - (b.h[j] + a.h.x * Q[0][j] + a.h.y * Q[1][j] + a.h.z * Q[2][j]);
+        if (s > margin) return 0;
+        if (s > best + 1e-5f) best = s, kind = 1, axis = b.r.c[j] * sgn(p);
+    }
+    int ei = 0, ej = 0;
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            vec3 l = cross(a.r.c[i], b.r.c[j]);
+            float m = length(l);
+            if (m < 1e-3f) continue;
+            l = l * (1 / m);
+            float p = dot(t, l), ra = 0, rb = 0;
+            for (int k = 0; k < 3; k++) ra += a.h[k] * std::fabs(dot(a.r.c[k], l)), rb += b.h[k] * std::fabs(dot(b.r.c[k], l));
+            float s = std::fabs(p) - ra - rb;
+            if (s > margin) return 0;
+            if (s * 0.95f > best + 4e-4f) best = s, kind = 2, axis = l * sgn(p), ei = i, ej = j;
+        }
+    n = axis;
+    if (kind == 2) {
+        vec3 pa = a.c, pb = b.c;
+        for (int k = 0; k < 3; k++) {
+            if (k != ei) pa -= a.r.c[k] * (a.h[k] * sgn(dot(a.r.c[k], n)));
+            if (k != ej) pb += b.r.c[k] * (b.h[k] * sgn(dot(b.r.c[k], n)));
+        }
+        vec3 ua = a.r.c[ei], ub = b.r.c[ej], d = pb - pa;
+        float ab = dot(ua, ub), da = dot(ua, d), db = dot(ub, d), den = 1 - ab * ab;
+        float s = den > 1e-6f ? (da - ab * db) / den : 0, u = den > 1e-6f ? (ab * da - db) / den : 0;
+        s = clampf(s, -a.h[ei], a.h[ei]), u = clampf(u, -b.h[ej], b.h[ej]);
+        pts[0] = (pa + ua * s + pb + ub * u) * 0.5f;
+        depth[0] = -best;
+        return 1;
+    }
+    const Box &ref = kind == 0 ? a : b, &inc = kind == 0 ? b : a;
+    vec3 rn = kind == 0 ? -n : n;  // outward normal of the reference face, toward the other box
+    Poly p = face(inc, -rn);
+    int rk = 0;
+    float bd = -1;
+    for (int i = 0; i < 3; i++)
+        if (float d = std::fabs(dot(ref.r.c[i], rn)); d > bd) bd = d, rk = i;
+    for (int i = 0; i < 3; i++) {
+        if (i == rk) continue;
+        clip(p, ref.r.c[i], dot(ref.r.c[i], ref.c) + ref.h[i]);
+        clip(p, -ref.r.c[i], -dot(ref.r.c[i], ref.c) + ref.h[i]);
+    }
+    float top = dot(rn, ref.c) + ref.h[rk];
+    int c = 0;
+    for (int i = 0; i < p.n && c < 8; i++) {
+        float d = top - dot(rn, p.v[i]);
+        if (d < -margin) continue;
+        pts[c] = p.v[i] + rn * (d * 0.5f);
+        depth[c++] = d;
+    }
+    return reduce(pts, depth, c, n);
+}
+
+static int boxDisc(const Box& a, const Static& s, float margin, vec3& n, vec3* pts, float* depth) {
+    float top = s.c.y + s.h.y, r = s.h.x;
+    vec3 d = a.c - s.c;
+    float reach = length(a.h);
+    if (d.x * d.x + d.z * d.z > (r + reach) * (r + reach) || a.c.y - reach > top + margin || a.c.y + reach < s.c.y - s.h.y) return 0;
+    Poly p = face(a, {0, -1, 0});
+    float lowest = 1e9f;
+    for (int i = 0; i < 8; i++)
+        lowest = std::min(lowest, a.c.y + (i & 1 ? 1 : -1) * a.r.c[0].y * a.h.x + (i & 2 ? 1 : -1) * a.r.c[1].y * a.h.y + (i & 4 ? 1 : -1) * a.r.c[2].y * a.h.z);
+    if (lowest > top + margin) return 0;
+    for (int i = 0; i < 12 && p.n; i++) {
+        float an = float(i) * PI / 6;
+        vec3 m{std::cos(an), 0, std::sin(an)};
+        clip(p, m, dot(m, s.c) + r * 0.985f);
+    }
+    int c = 0;
+    n = {0, 1, 0};
+    for (int i = 0; i < p.n && c < 8; i++) {
+        float z = top - p.v[i].y;
+        if (z < -margin || z > 0.014f) continue;
+        pts[c] = p.v[i], pts[c].y += z * 0.5f;
+        depth[c++] = z;
+    }
+    if (c) return reduce(pts, depth, c, n);
+    Box q{s.c, s.r, {r * 0.86f, s.h.y, r * 0.86f}};
+    return boxBox(a, q, margin, n, pts, depth);
+}
+
+float rayBox(vec3 o, vec3 d, const Box& b, vec3* n) {
+    vec3 t = o - b.c;
+    float t0 = -1e9f, t1 = 1e9f;
+    int ax = 0;
+    float sg = 1;
+    for (int i = 0; i < 3; i++) {
+        float e = dot(b.r.c[i], t), f = dot(b.r.c[i], d);
+        if (std::fabs(f) < 1e-9f) {
+            if (std::fabs(e) > b.h[i]) return -1;
+            continue;
+        }
+        float a = (-b.h[i] - e) / f, c = (b.h[i] - e) / f, s = -1;
+        if (a > c) std::swap(a, c), s = 1;
+        if (a > t0) t0 = a, ax = i, sg = s;
+        t1 = std::min(t1, c);
+        if (t0 > t1) return -1;
+    }
+    if (t1 < 0) return -1;
+    if (n) *n = b.r.c[ax] * sg;
+    return std::max(t0, 0.f);
+}
+
+void World::collide() {
+    std::swap(old_, man_);
+    man_.clear();
+    const float margin = 0.0012f;
+    size_t n = bodies.size();
+    support_.assign(n, 0);
+    std::vector<Box> box(n);
+    std::vector<float> rad(n);
+    for (size_t i = 0; i < n; i++)
+        if (bodies[i].on) box[i] = {bodies[i].p, toMat(bodies[i].q), bodies[i].h}, rad[i] = length(bodies[i].h);
+    auto finish = [&](Manifold& m, const vec3* p, const float* d) {
+        m.t1 = normalize(std::fabs(m.n.x) < 0.7f ? cross(m.n, vec3{1, 0, 0}) : cross(m.n, vec3{0, 0, 1}));
+        m.t2 = cross(m.n, m.t1);
+        const Manifold* o = nullptr;
+        for (const auto& q : old_)
+            if (q.a == m.a && q.b == m.b) {
+                o = &q;
+                break;
+            }
+        unsigned used = 0;  // an old impulse is handed on once
+        for (int i = 0; i < m.count; i++) {
+            Contact& c = m.c[i];
+            c.p = p[i], c.depth = d[i];
+            if (!o || dot(o->n, m.n) < 0.95f) continue;
+            int best = -1;
+            float bd = 1.4e-4f;
+            for (int k = 0; k < o->count; k++)
+                if (float l = len2(o->c[k].p - c.p); !(used >> k & 1) && l < bd) bd = l, best = k;
+            if (best < 0) continue;
+            used |= 1u << best;
+            const Contact& q = o->c[best];
+            c.pn = q.pn;
+            vec3 t = o->t1 * q.pt1 + o->t2 * q.pt2;
+            c.pt1 = dot(t, m.t1), c.pt2 = dot(t, m.t2);
+        }
+        man_.push_back(m);
+    };
+    vec3 pts[8];
+    float dep[8];
+    for (size_t i = 0; i < n; i++) {
+        const Body& a = bodies[i];
+        if (!a.on) continue;
+        for (size_t k = 0; k < statics.size(); k++) {
+            const Static& s = statics[k];
+            if (!s.on || a.asleep) continue;
+            float r = rad[i] + (s.disc ? length(vec3{s.h.x, s.h.y, 0}) : length(s.h)) + margin;
+            if (len2(a.p - s.c) > r * r) continue;
+            Manifold m;
+            m.count = s.disc ? boxDisc(box[i], s, margin, m.n, pts, dep) : boxBox(box[i], {s.c, s.r, s.h}, margin, m.n, pts, dep);
+            if (!m.count) continue;
+            m.a = int(i), m.b = ~int(k);
+            m.fric = std::sqrt(a.friction * s.friction), m.rest = std::max(a.restitution, s.restitution);
+            m.surf = s.surfaceVel;
+            if (m.n.y > 0.5f) support_[i] = 1;
+            finish(m, pts, dep);
+        }
+        for (size_t j = i + 1; j < n; j++) {
+            const Body& b = bodies[j];
+            if (!b.on || (a.asleep && b.asleep) || !(a.mask & b.layer) || !(b.mask & a.layer)) continue;
+            float r = rad[i] + rad[j] + margin;
+            if (len2(a.p - b.p) > r * r) continue;
+            Manifold m;
+            m.count = boxBox(box[i], box[j], margin, m.n, pts, dep);
+            if (!m.count) continue;
+            m.a = int(i), m.b = int(j);
+            m.fric = std::sqrt(a.friction * b.friction), m.rest = std::max(a.restitution, b.restitution);
+            if (m.n.y > 0.5f) support_[i] = 1;
+            if (m.n.y < -0.5f) support_[j] = 1;
+            finish(m, pts, dep);
+        }
+    }
+}
+
+void World::prepare(Manifold& m, float h) {
+    Body& a = bodies[size_t(m.a)];
+    Body* b = m.b >= 0 ? &bodies[size_t(m.b)] : nullptr;
+    const Static* s = m.b < 0 ? &statics[size_t(~m.b)] : nullptr;
+    auto k = [&](const Contact& c, vec3 d) {
+        float r = a.invM + dot(d, cross(a.angular(cross(c.ra, d)), c.ra));
+        if (b) r += b->invM + dot(d, cross(b->angular(cross(c.rb, d)), c.rb));
+        return r > 0 ? 1 / r : 0;
+    };
+    for (int i = 0; i < m.count; i++) {
+        Contact& c = m.c[i];
+        c.ra = c.p - a.p;
+        c.rb = b ? c.p - b->p : vec3{};
+        c.mn = k(c, m.n), c.mt1 = k(c, m.t1), c.mt2 = k(c, m.t2);
+        vec3 rv = a.v + cross(a.w, c.ra) - (b ? b->v + cross(b->w, c.rb) : s && s->spin != 0 ? cross(vec3{0, s->spin, 0}, c.p - s->c) : vec3{});
+        c.vn0 = dot(rv, m.n);
+        // Penetration is pushed out at a limited rate (removed again by the relaxation pass);
+        // a gap only limits the approach speed.
+        c.bias = c.depth <= 0 ? c.depth / h : std::min(0.18f / h * std::max(c.depth - 0.0001f, 0.f), 0.6f);
+    }
+}
+
+void World::warmStart(Manifold& m) {
+    Body& a = bodies[size_t(m.a)];
+    Body* b = m.b >= 0 ? &bodies[size_t(m.b)] : nullptr;
+    for (int i = 0; i < m.count; i++) {
+        const Contact& c = m.c[i];
+        vec3 j = m.n * c.pn + m.t1 * c.pt1 + m.t2 * c.pt2;
+        a.v += j * a.invM, a.w += a.angular(cross(c.ra, j));
+        if (b) b->v -= j * b->invM, b->w -= b->angular(cross(c.rb, j));
+    }
+}
+
+void World::solve(Manifold& m, bool relax) {
+    Body& a = bodies[size_t(m.a)];
+    Body* b = m.b >= 0 ? &bodies[size_t(m.b)] : nullptr;
+    const Static* s = m.b < 0 ? &statics[size_t(~m.b)] : nullptr;
+    auto push = [&](const Contact& c, vec3 j) {
+        a.v += j * a.invM, a.w += a.angular(cross(c.ra, j));
+        if (b) b->v -= j * b->invM, b->w -= b->angular(cross(c.rb, j));
+    };
+    for (int i = 0; i < m.count; i++) {
+        Contact& c = m.c[i];
+        auto rel = [&] {
+            vec3 r = a.v + cross(a.w, c.ra);
+            if (b) r -= b->v + cross(b->w, c.rb);
+            else if (s->spin != 0) r -= cross(vec3{0, s->spin, 0}, c.p - s->c);
+            return r - m.surf;
+        };
+        float vn = dot(rel(), m.n), bias = relax && c.depth > 0 ? 0 : c.bias;
+        float pn = std::max(c.pn + (bias - vn) * c.mn, 0.f);
+        push(c, m.n * (pn - c.pn));
+        c.pn = pn, c.top = std::max(c.top, pn);
+        vec3 rv = rel();
+        float mx = m.fric * c.pn, p1 = c.pt1 - dot(rv, m.t1) * c.mt1, p2 = c.pt2 - dot(rv, m.t2) * c.mt2, l = std::sqrt(p1 * p1 + p2 * p2);
+        if (l > mx) p1 *= mx / l, p2 *= mx / l;
+        push(c, m.t1 * (p1 - c.pt1) + m.t2 * (p2 - c.pt2));
+        c.pt1 = p1, c.pt2 = p2;
+    }
+}
+
+void World::step(float h) {
+    for (Body& b : bodies) {
+        if (!b.on || b.asleep || b.invM == 0) continue;
+        b.v += gravity * (h * b.gravity);
+        b.v *= 1 / (1 + b.linDamp * h);
+        b.w *= 1 / (1 + b.angDamp * h);
+        if (b.held) {
+            // fingers: pull the grip point toward the target with limited force, turn the body with limited torque
+            vec3 r = rotate(b.q, b.grip), pt = b.p + r;
+            vec3 want = (b.target - pt) * b.holdRate, dv = want - b.velAt(pt);
+            vec3 K = cross(r, vec3{1, 0, 0});
+            float ang = std::max({dot(K, b.angular(K)), dot(cross(r, vec3{0, 1, 0}), b.angular(cross(r, vec3{0, 1, 0}))), dot(cross(r, vec3{0, 0, 1}), b.angular(cross(r, vec3{0, 0, 1})))});
+            vec3 j = dv * (1 / (b.invM + ang));
+            float mx = b.holdForce * h, l = length(j);
+            if (l > mx) j = j * (mx / l);
+            b.v += j * b.invM, b.w += b.angular(cross(r, j));
+            vec3 wq = toRotVec(b.targetQ * conj(b.q)) * b.holdRateQ - b.w;
+            vec3 loc = rotate(conj(b.q), wq);
+            vec3 t{loc.x / std::max(b.invI.x, 1e-3f), loc.y / std::max(b.invI.y, 1e-3f), loc.z / std::max(b.invI.z, 1e-3f)};
+            float tl = length(t), tm = b.holdTorque * h;
+            if (tl > tm) t = t * (tm / tl);
+            b.w += rotate(b.q, vec3{t.x * b.invI.x, t.y * b.invI.y, t.z * b.invI.z});
+        }
+    }
+    collide();
+    for (Manifold& m : man_) prepare(m, h);     // closing speeds are measured before any impulse
+    for (Manifold& m : man_) warmStart(m);
+    for (int it = 0; it < 8; it++)
+        for (Manifold& m : man_) solve(m, false);
+    for (Body& b : bodies) {
+        if (!b.on || b.asleep || b.invM == 0) continue;
+        float sp = length(b.v);
+        if (sp > 14) b.v = b.v * (14 / sp);
+        b.p += b.v * h;
+        b.q = normalize(fromRotVec(b.w * h) * b.q);
+    }
+    for (int it = 0; it < 4; it++)
+        for (Manifold& m : man_) solve(m, true);
+    for (Manifold& m : man_) {
+        float j = 0, sp = 0;
+        vec3 at;
+        for (int i = 0; i < m.count; i++) j += m.c[i].top, sp = std::max(sp, -m.c[i].vn0), at += m.c[i].p * m.c[i].top;
+        if (sp < 0.18f || j <= 0) continue;
+        hits.push_back({m.a, m.b, at * (1 / j), m.n, sp, j});
+        // bounce
+        Body& a = bodies[size_t(m.a)];
+        Body* b = m.b >= 0 ? &bodies[size_t(m.b)] : nullptr;
+        for (int i = 0; i < m.count; i++) {
+            Contact& c = m.c[i];
+            if (c.vn0 > -0.25f || c.top <= 0) continue;
+            float vn = dot(a.v + cross(a.w, c.ra) - (b ? b->v + cross(b->w, c.rb) : vec3{}), m.n);
+            float pn = std::max(c.pn - (vn + m.rest * c.vn0) * c.mn, 0.f);
+            vec3 k = m.n * (pn - c.pn);
+            c.pn = pn;
+            a.v += k * a.invM, a.w += a.angular(cross(c.ra, k));
+            if (b) b->v -= k * b->invM, b->w -= b->angular(cross(c.rb, k));
+        }
+    }
+}
+
+void World::advance(float dt) {
+    const float h = 1.f / 240;
+    hits.clear();
+    acc_ = std::min(acc_ + dt, 0.05f);
+    int n = 0;
+    while (acc_ >= h) step(h), acc_ -= h, n++;
+    if (!n) return;
+    touches.clear();
+    for (const auto& m : man_)
+        if (m.b >= 0) touches.push_back({m.a, m.b, m.n});
+    // sleeping: a body rests only when everything it touches is calm too
+    for (Body& b : bodies) {
+        if (!b.on || b.asleep) continue;
+        bool calm = !b.held && len2(b.v) < 0.00035f && len2(b.w) < 0.06f;
+        b.idle = calm ? b.idle + float(n) * h : 0;
+    }
+    for (const auto& t : touches) {
+        Body &a = bodies[size_t(t.a)], &b = bodies[size_t(t.b)];
+        if (a.asleep != b.asleep) {
+            Body& up = a.asleep ? b : a;
+            if (up.idle < 0.05f && (len2(up.v) > 0.0025f || up.held)) a.wake(), b.wake();
+        }
+        if (!a.asleep && !b.asleep) a.idle = b.idle = std::min(a.idle, b.idle);
+    }
+    for (Body& b : bodies)
+        if (b.on && !b.asleep && b.idle > 0.6f) b.asleep = true, b.v = b.w = {};
+}
+}  // namespace phys

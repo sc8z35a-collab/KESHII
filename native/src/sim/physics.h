@@ -1,0 +1,111 @@
+// Rigid bodies: boxes against boxes and against the fixed parts of a scene.
+// Fixed 240 Hz steps, sequential impulses with warm starting, Coulomb friction, sleeping.
+#pragma once
+#include <vector>
+
+#include "core/math.h"
+
+namespace phys {
+enum Material : uint8_t { M_RUBBER, M_METAL, M_CONCRETE, M_MAT, M_PLASTIC, M_CARD, M_WOOD, M_FLESH, M_COUNT };
+
+struct Body {
+    bool on = false;
+    vec3 p;            // centre of the box
+    quat q;
+    vec3 v, w;
+    vec3 h{0.015f, 0.035f, 0.008f};
+    float invM = 0;
+    vec3 invI;
+    float friction = 0.75f, restitution = 0.28f;
+    float linDamp = 0.05f, angDamp = 0.35f;
+    float gravity = 1;
+    Material mat = M_RUBBER;
+    uint32_t mask = 1, layer = 1;  // collide when a.mask & b.layer and the reverse
+    int user = -1;
+    float idle = 0;
+    bool asleep = false;
+    // soft drive toward a target (the player's fingers, a mechanism)
+    bool held = false;
+    vec3 grip;         // local, m
+    vec3 target;
+    quat targetQ;
+    float holdForce = 3.f, holdTorque = 0.12f, holdRate = 26, holdRateQ = 14;
+    void mass(float m);
+    void wake() { asleep = false, idle = 0; }
+    vec3 point(vec3 local) const { return p + rotate(q, local); }
+    vec3 local(vec3 world) const { return rotate(conj(q), world - p); }
+    vec3 velAt(vec3 world) const { return v + cross(w, world - p); }
+    void impulse(vec3 j, vec3 at) {
+        wake();
+        v += j * invM;
+        w += angular(cross(at - p, j));
+    }
+    vec3 angular(vec3 t) const {
+        vec3 l = rotate(conj(q), t);
+        return rotate(q, vec3{l.x * invI.x, l.y * invI.y, l.z * invI.z});
+    }
+};
+struct Static {
+    vec3 c;
+    mat3 r{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    vec3 h;
+    Material mat = M_METAL;
+    int id = 0;             // meaning given by the scene
+    float friction = 0.7f, restitution = 0.25f;
+    bool disc = false;      // vertical cylinder: h.x radius, h.y half height
+    bool on = true;
+    vec3 surfaceVel;        // conveyors
+    float spin = 0;         // turntable, rad/s about y
+};
+struct Hit {
+    int a, b;               // body index; b: other body, or ~static
+    vec3 p, n;              // n points from b toward a
+    float speed;            // closing speed along the normal, m/s
+    float impulse;          // N s
+};
+
+class World {
+  public:
+    std::vector<Body> bodies;
+    std::vector<Static> statics;
+    std::vector<Hit> hits;  // of the last advance()
+    vec3 gravity{0, -9.81f, 0};
+
+    int add(const Body& b);
+    void remove(int i);
+    void clear();
+    void advance(float dt);
+    // Touching pairs of the last step (bodies only), for social behaviour and support queries.
+    struct Touch { int a, b; vec3 n; };
+    std::vector<Touch> touches;
+    bool supported(int i) const { return i < int(support_.size()) && support_[size_t(i)]; }
+
+  private:
+    struct Contact {
+        vec3 p, ra, rb;
+        float depth, pn = 0, pt1 = 0, pt2 = 0, mn, mt1, mt2, bias, vn0, top = 0;
+    };
+    struct Manifold {
+        int a, b;
+        vec3 n, t1, t2;
+        int count = 0;
+        Contact c[8];
+        float fric, rest;
+        vec3 surf;
+    };
+    void collide();
+    void step(float h);
+    void prepare(Manifold& m, float h);
+    void warmStart(Manifold& m);
+    void solve(Manifold& m, bool relax);
+    std::vector<Manifold> man_, old_;
+    std::vector<uint8_t> support_;
+    float acc_ = 0;
+};
+
+// Manifold between two boxes; returns the number of points. n points from B to A.
+struct Box { vec3 c; mat3 r; vec3 h; };
+int boxBox(const Box& a, const Box& b, float margin, vec3& n, vec3* pts, float* depth);
+// Ray against a box, returns distance or -1.
+float rayBox(vec3 o, vec3 d, const Box& b, vec3* n = nullptr);
+}  // namespace phys

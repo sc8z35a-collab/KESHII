@@ -50,7 +50,8 @@ def reset(samples=64, w=960, h=406, groups=('key', 'env', 'prac')):
     return s
 
 
-def world_hdri(path, strength=1.0, rot=0.0, group='env', tint=(1, 1, 1)):
+def world_hdri(path, strength=1.0, rot=0.0, group='env', tint=(1, 1, 1), cam=None, cam_tint=None):
+    """cam: separate brightness for what the camera sees directly (background plate) versus what lights the set."""
     w = bpy.context.scene.world
     nt = w.node_tree
     nt.nodes.clear()
@@ -59,17 +60,30 @@ def world_hdri(path, strength=1.0, rot=0.0, group='env', tint=(1, 1, 1)):
     mp.inputs['Rotation'].default_value[2] = math.radians(rot)
     im = nt.nodes.new('ShaderNodeTexEnvironment')
     im.image = bpy.data.images.load(path, check_existing=True)
-    mul = nt.nodes.new('ShaderNodeVectorMath')
-    mul.operation = 'MULTIPLY'
-    mul.inputs[1].default_value = tint
-    bg = nt.nodes.new('ShaderNodeBackground')
-    bg.inputs['Strength'].default_value = strength
-    out = nt.nodes.new('ShaderNodeOutputWorld')
     nt.links.new(tc.outputs['Generated'], mp.inputs['Vector'])
     nt.links.new(mp.outputs['Vector'], im.inputs['Vector'])
-    nt.links.new(im.outputs['Color'], mul.inputs[0])
-    nt.links.new(mul.outputs[0], bg.inputs['Color'])
-    nt.links.new(bg.outputs[0], out.inputs['Surface'])
+
+    def bg(st, ti):
+        mul = nt.nodes.new('ShaderNodeVectorMath')
+        mul.operation = 'MULTIPLY'
+        mul.inputs[1].default_value = ti
+        nt.links.new(im.outputs['Color'], mul.inputs[0])
+        n = nt.nodes.new('ShaderNodeBackground')
+        n.inputs['Strength'].default_value = st
+        nt.links.new(mul.outputs[0], n.inputs['Color'])
+        return n
+    out = nt.nodes.new('ShaderNodeOutputWorld')
+    lit = bg(strength, tint)
+    if cam is None:
+        nt.links.new(lit.outputs[0], out.inputs['Surface'])
+    else:
+        seen = bg(cam, cam_tint or tint)
+        lp = nt.nodes.new('ShaderNodeLightPath')
+        mx = nt.nodes.new('ShaderNodeMixShader')
+        nt.links.new(lp.outputs['Is Camera Ray'], mx.inputs[0])
+        nt.links.new(lit.outputs[0], mx.inputs[1])
+        nt.links.new(seen.outputs[0], mx.inputs[2])
+        nt.links.new(mx.outputs[0], out.inputs['Surface'])
     w.lightgroup = group
 
 
@@ -379,6 +393,8 @@ def box_uv(o, offset=(0.0, 0.0)):
 
 
 def box(name, size, loc, mat, bevel=0.002, seg=2, rot=(0, 0, 0), uvoff=None):
+    if PROXY:
+        bevel = 0
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:
@@ -402,12 +418,40 @@ def box(name, size, loc, mat, bevel=0.002, seg=2, rot=(0, 0, 0), uvoff=None):
     return o
 
 
+def cut_box(o, size, loc):
+    """Boolean a box-shaped hole through an object."""
+    me = bpy.data.meshes.new('cutter')
+    c = bpy.data.objects.new('cutter', me)
+    bpy.context.scene.collection.objects.link(c)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    bm.to_mesh(me)
+    bm.free()
+    c.location = loc
+    md = o.modifiers.new('hole', 'BOOLEAN')
+    md.operation = 'DIFFERENCE'
+    md.object = c
+    md.solver = 'EXACT'
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    new = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+    o.modifiers.clear()
+    o.data = new
+    bpy.data.objects.remove(c)
+    box_uv(o)
+    return o
+
+
 def smooth(o, ang=35):
     o.data.set_sharp_from_angle(angle=math.radians(ang)) if hasattr(o.data, 'set_sharp_from_angle') else None
     return o
 
 
 def cyl(name, r, h, loc, mat, rot=(0, 0, 0), seg=48, bevel=0.001, r2=None):
+    if PROXY:
+        bevel, seg = 0, min(seg, 40 if r > 0.03 else 14)
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=h)
     if bevel > 0:
@@ -431,8 +475,8 @@ def tube(name, pts, r, mat, seg=20, cyclic=False, bez=True):
     cu = bpy.data.curves.new(name, 'CURVE')
     cu.dimensions = '3D'
     cu.bevel_depth = r
-    cu.bevel_resolution = max(2, seg // 6)
-    cu.resolution_u = 10
+    cu.bevel_resolution = 1 if PROXY else max(2, seg // 6)
+    cu.resolution_u = 4 if PROXY else 10
     if bez:
         sp = cu.splines.new('BEZIER')
         sp.bezier_points.add(len(pts) - 1)
@@ -503,6 +547,8 @@ def bounds(objs):
 
 # ---------------------------------------------------------------- lights and cameras
 AREAS = []
+POINTS = []
+PROXY = False      # True: build plain, unbevelled stand-ins for the engine's projection mesh
 
 
 def area(name, sx, sy, loc, target, power, col, group, visible=False, spread=180):
@@ -530,6 +576,7 @@ def point(name, loc, power, col, group, radius=0.02):
     o = link(bpy.data.objects.new(name, ld))
     o.location = loc
     o.lightgroup = group
+    POINTS.append(o)
     return o
 
 
@@ -599,6 +646,21 @@ def render_exr(path, w, h, samples, passes=True):
     bpy.ops.render.render(write_still=True)
 
 
+def pano_exr(path, loc, w, h, samples):
+    """Equirectangular light probe (all light groups). Image centre looks along +Y, right of centre is +X."""
+    cd = bpy.data.cameras.new('pano')
+    cd.type = 'PANO'
+    cd.panorama_type = 'EQUIRECTANGULAR'
+    cd.clip_start = 0.002
+    o = link(bpy.data.objects.new('pano', cd))
+    o.location = loc
+    o.rotation_euler = Euler((math.radians(90), 0, 0), 'XYZ')
+    old = bpy.context.scene.camera
+    bpy.context.scene.camera = o
+    render_exr(path, w, h, samples)
+    bpy.context.scene.camera = old
+
+
 def export_meta(path, cam, extra=None):
     """Camera and rectangular lights in game space."""
     bpy.context.view_layer.update()
@@ -626,7 +688,172 @@ def export_meta(path, cam, extra=None):
             'n': g(m.to_3x3() @ Vector((0, 0, -1))),
             'radiance': [rad * c for c in ld.color],
         })
+    r['points'] = [{'name': o.name, 'group': o.lightgroup, 'pos': g(o.matrix_world.translation), 'radius': o.data.shadow_soft_size,
+                    # radiant intensity (W/sr), checked against a Cycles render
+                    'intensity': [o.data.energy / (4 * math.pi) * c for c in o.data.color]} for o in POINTS]
     if extra:
         r.update(extra)
     json.dump(r, open(path, 'w'), indent=1)
     return r
+
+
+def export_proxy(path, eye, near=1.9, min_size=0.007, skip=()):
+    """Triangles of everything close to the player, for projecting the plate and for depth."""
+    import struct
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    V, I = [], []
+    for o in bpy.context.scene.objects:
+        if o.type not in ('MESH', 'CURVE') or o.name.split('.')[0] in skip:
+            continue
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        if me is None or not me.vertices:
+            continue
+        co = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get('co', co)
+        co = co.reshape(-1, 3)
+        mw = np.array(o.matrix_world)
+        co = co @ mw[:3, :3].T + mw[:3, 3]
+        lo, hi = co.min(0), co.max(0)
+        if sorted(hi - lo)[1] < min_size or np.linalg.norm(np.clip(eye, lo, hi) - eye) > near:
+            ev.to_mesh_clear()
+            continue
+        me.calc_loop_triangles()
+        t = np.empty(len(me.loop_triangles) * 3, np.int32)
+        me.loop_triangles.foreach_get('vertices', t)
+        base = sum(len(v) for v in V)
+        V.append(np.stack([co[:, 0], co[:, 2], -co[:, 1]], 1).astype(np.float32))
+        I.append(t.astype(np.uint32) + base)
+        ev.to_mesh_clear()
+    v, i = np.concatenate(V), np.concatenate(I)
+    with open(path, 'wb') as f:
+        f.write(struct.pack('<4sII', b'KPRX', len(v), len(i)) + v.astype('<f4').tobytes() + i.astype('<u4').tobytes())
+    print('proxy', path, len(v), 'verts', len(i) // 3, 'tris')
+
+
+# ---------------------------------------------------------------- ageing
+def aged(m, col, r, mt, age, scale=1.0, mold=0.0, stain=0.0, rust=0.0, dust=0.0, grime=0.0, rust_src='rusty_metal_05',
+         seed=0.0, stain_center=None, stain_radius=0.3):
+    """Layer wear on top of an existing (colour, roughness, metalness) triple. Returns the new triple."""
+    if age <= 0:
+        return col, r, mt
+    tc = m.n('ShaderNodeNewGeometry').outputs['Position']
+    ofs = m.n('ShaderNodeVectorMath', operation='ADD')
+    m.link(tc, ofs.inputs[0])
+    ofs.inputs[1].default_value = (seed * 3.7, seed * 1.9, seed * 2.3)
+    p = ofs.outputs[0]
+    cav = m.math('SUBTRACT', 1.0, m.ao(0.05))
+    if grime > 0:
+        nz = m.noise(p, scale=14 * scale, detail=9, rough=0.62)
+        g_ = m.ramp(m.math('ADD', nz, m.math('MULTIPLY', cav, 0.55)), 0.86 - 0.42 * grime * age, 1.12 - 0.42 * grime * age)
+        col = m.mix(m.math('MULTIPLY', g_, 0.85), col, (0.045, 0.034, 0.022))
+        r = m.mixf(m.math('MULTIPLY', g_, 0.7), r, 0.72)
+        mt = m.mixf(m.math('MULTIPLY', g_, 0.8), mt, 0.0)
+    if rust > 0:
+        v2 = m.uv(2.1, 23)
+        rc = m.tex(ph(rust_src, 'diff'), v2, True)
+        rr = m.gray(m.tex(ph(rust_src, 'rough'), v2))
+        nz = m.noise(p, scale=7.5 * scale, detail=11, rough=0.66, dist=0.35)
+        k = m.ramp(m.math('ADD', nz, m.math('MULTIPLY', cav, 0.5)), 0.83 - 0.38 * rust * age, 0.95 - 0.38 * rust * age)
+        halo = m.ramp(m.math('ADD', nz, m.math('MULTIPLY', cav, 0.5)), 0.72 - 0.38 * rust * age, 0.95 - 0.38 * rust * age)
+        col = m.mix(m.math('MULTIPLY', halo, 0.55), col, (0.16, 0.065, 0.02))
+        col = m.mix(k, col, rc)
+        r = m.mixf(halo, r, rr)
+        mt = m.mixf(k, mt, 0.0)
+    if stain > 0:
+        nz = m.noise(p, scale=9 * scale, detail=8, rough=0.6, dist=1.2)
+        s_ = m.ramp(nz, 0.66 - 0.18 * stain * age, 0.72 - 0.18 * stain * age)
+        if stain_center is not None:
+            d = m.n('ShaderNodeVectorMath', operation='DISTANCE')
+            m.link(tc, d.inputs[0])
+            d.inputs[1].default_value = stain_center
+            s_ = m.math('MULTIPLY', s_, m.ramp(d.outputs['Value'], stain_radius, stain_radius * 0.25))
+        col = m.mix(m.math('MULTIPLY', s_, 0.88), col, (0.045, 0.008, 0.004))
+        r = m.mixf(m.math('MULTIPLY', s_, 0.6), r, 0.45)
+        mt = m.mixf(s_, mt, 0.0)
+    if mold > 0:
+        nz = m.noise(p, scale=5.5 * scale, detail=5, rough=0.5)
+        fine = m.noise(p, scale=95 * scale, detail=6, rough=0.7)
+        k = m.math('MULTIPLY', m.ramp(m.math('ADD', nz, m.math('MULTIPLY', cav, 0.35)), 0.66 - 0.2 * mold * age, 0.86 - 0.2 * mold * age),
+                   m.ramp(fine, 0.42, 0.62))
+        col = m.mix(m.math('MULTIPLY', k, 0.9), col, (0.022, 0.036, 0.016))
+        r = m.mixf(k, r, 0.95)
+        mt = m.mixf(k, mt, 0.0)
+    if dust > 0:
+        nz = m.noise(p, scale=38 * scale, detail=9, rough=0.7)
+        d = m.math('MULTIPLY', m.ramp(m.up(), 0.45, 0.95), m.ramp(nz, 0.62 - 0.4 * dust * age, 0.86 - 0.3 * dust * age))
+        d = m.math('MULTIPLY', d, min(1.0, 0.95 * dust * age))
+        col = m.mix(d, col, (0.27, 0.245, 0.21))
+        r = m.mixf(d, r, 0.97)
+        mt = m.mixf(d, mt, 0.0)
+    return col, r, mt
+
+
+def surf(name, src, kind='ph', scale=1.0, tint=(1, 1, 1), bright=1.0, rough_mul=1.0, rough_add=0.0, metal=None, nstr=1.0,
+         rot=0.0, spec=0.5, coat=0.0, age=0.0, scratches=0.0, prints=0.0, sat=1.0, post=None, **wear):
+    """Main look-dev material: scanned PBR set, handling marks, then ageing layers."""
+    m = Mat(name)
+    v = m.uv(scale, rot)
+    parts = {'diff': 'Color', 'nor': 'NormalGL', 'rough': 'Roughness', 'metal': 'Metalness'}
+    f = (lambda p: ph(src, p)) if kind == 'ph' else (lambda p: acg(src, parts[p]))
+    col = m.tex(f('diff'), v, True)
+    if sat != 1.0:
+        hs = m.n('ShaderNodeHueSaturation')
+        hs.inputs['Saturation'].default_value = sat
+        m.link(col, hs.inputs['Color'])
+        col = hs.outputs[0]
+    col = m.mix(1.0, col, tuple(t * bright for t in tint), 'MULTIPLY')
+    try:
+        r = m.gray(m.tex(f('rough'), v))
+    except FileNotFoundError:
+        r = 0.5
+    r = m.math('ADD', m.math('MULTIPLY', r, rough_mul), rough_add, clamp=True)
+    try:
+        n = m.normal_map(m.tex(f('nor'), v), nstr)
+    except FileNotFoundError:
+        n = None
+    if metal is None:
+        try:
+            mt = m.gray(m.tex(f('metal'), v))
+        except FileNotFoundError:
+            mt = 0.0
+    else:
+        mt = metal
+    if scratches > 0:
+        sc = m.gray(m.tex(acg('Scratches005', 'Color'), m.uv(2.6, rot + 12)))
+        r = m.math('ADD', r, m.math('MULTIPLY', sc, 0.35 * scratches), clamp=True)
+    if prints > 0:
+        fp = m.gray(m.tex(acg('Fingerprints002', 'Color'), m.uv(3.1, rot + 61)))
+        sm = m.gray(m.tex(acg('Smear005', 'Color'), m.uv(1.2, rot + 8)))
+        r = m.math('ADD', r, m.math('MULTIPLY', m.math('ADD', fp, m.math('MULTIPLY', sm, 0.7)), 0.22 * prints), clamp=True)
+    col, r, mt = aged(m, col, r, mt, age, **wear)
+    if post is not None:
+        col, r, mt, n = post(m, col, r, mt, n)
+    m.bsdf(col, r, mt, n, spec=spec, coat=coat)
+    return m.m
+
+
+def puddle(cx, cy, radius, squash=1.5, tint=0.30):
+    """post hook: standing water inside a noisy blob, darker, mirror smooth and flat."""
+    def f(m, col, r, mt, n):
+        x, y, z = m.pos()
+        dx, dy = m.math('SUBTRACT', x, cx), m.math('MULTIPLY', m.math('SUBTRACT', y, cy), squash)
+        d = m.math('SQRT', m.math('ADD', m.math('MULTIPLY', dx, dx), m.math('MULTIPLY', dy, dy)))
+        nz = m.math('SUBTRACT', m.noise(scale=9, detail=6), 0.5)
+        e = m.math('ADD', d, m.math('MULTIPLY', nz, radius * 1.5))
+        k = m.ramp(e, radius * 1.03, radius * 0.97)
+        damp = m.ramp(e, radius * 1.45, radius * 0.95)
+        dark = m.mix(1.0, col, (tint, tint * 0.93, tint * 0.84), 'MULTIPLY')
+        col = m.mix(m.math('MULTIPLY', damp, 0.75), col, dark)
+        r = m.mixf(m.math('MULTIPLY', damp, 0.5), r, 0.35)
+        r = m.mixf(k, r, 0.015)
+        g_ = m.n('ShaderNodeNewGeometry').outputs['Normal']
+        if n is not None:
+            mx = m.n('ShaderNodeMix', data_type='VECTOR')
+            m.link(k, mx.inputs[0])
+            m.link(n, mx.inputs[4])
+            m.link(g_, mx.inputs[5])
+            n = mx.outputs[1]
+        return col, r, mt, n
+    return f

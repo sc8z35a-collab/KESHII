@@ -1,0 +1,90 @@
+#version 460
+#include "common.glsl"
+#include "eraser.glsl"
+#include "shade.glsl"
+layout(push_constant, scalar) uniform PC { FrameRef F; EraserRef E; uvec2 pad0; BoxRef B; uint first; };
+layout(location = 0) in vec3 P;
+layout(location = 1) in vec3 N;
+layout(location = 2) in vec3 rest;
+layout(location = 3) in vec3 kF;
+layout(location = 4) in vec3 fF;
+layout(location = 5) in vec3 fC;
+layout(location = 6) flat in uint I;
+layout(location = 7) in float part;
+layout(location = 8) flat in vec3 restN;
+layout(location = 0) out vec4 o;
+void main() {
+    Eraser e = E.e[I];
+    // cut away together with the body
+    if (e.flags == 0u || (e.flags & 8u) == 0u)
+        for (int i = 0; i < 4; i++)
+            if (e.cut[i].w < 900.0 && dot(e.cut[i].xyz, rest) - e.cut[i].w + rag(rest * 0.8, e.seed + float(i)) * e.cutI[i].x * 0.8 > 0.0) discard;
+    vec3 n = normalize(N), v = normalize(F.cam - P);
+    bool inner = part > 0.5;
+    float wear = e.sleeveB.x, dirt = e.sleeveB.y, wetp = e.sleeveB.z;
+    vec3 an = abs(restN);
+    float s;
+    if (an.z >= an.x) s = restN.z > 0.0 ? rest.x + 15.6 : 47.8 + (15.6 - rest.x);
+    else s = restN.x > 0.0 ? 31.2 + (8.3 - rest.z) : 79.0 + (rest.z + 8.3);
+    float pt = e.sleeve.w;
+    vec2 cell = vec2(mod(pt, 5.0), floor(pt / 5.0));
+    vec2 uv = vec2(fract(s / 95.6), clamp((42.0 - rest.y) / 41.0, 0.0, 1.0));
+    vec2 auv = (cell + clamp(uv, vec2(0.004, 0.010), vec2(0.996, 0.990))) / vec2(5.0, 4.0);
+    vec2 gx = dFdx(vec2(s, rest.y)) / vec2(95.6 * 5.0, 41.0 * 4.0), gy = dFdy(vec2(s, rest.y)) / vec2(95.6 * 5.0, 41.0 * 4.0);
+    vec3 print = textureGrad(sampler2D(T2[nonuniformEXT(F.sleeveTex)], SM[1]), auv, gx, gy).rgb;
+    float fib = fbm(vec2(s, rest.y) * 1.7 + e.seed * 40.0), fine = vnoise(vec2(s * 9.0, rest.y * 2.6));
+    vec3 paper = vec3(0.72, 0.70, 0.655) * (0.90 + 0.14 * fine);
+    vec3 alb = print * (0.96 + 0.06 * fine);
+    float rough = 0.30, cav = 1.0;
+    // worn edges and corners show the board underneath
+    float edgeD = min(min(rest.y - 1.0, 42.0 - rest.y), 60.0);
+    float corner = smoothstep(2.0, 0.2, min(abs(15.0 - abs(rest.x)) + (an.z > 0.5 ? 0.0 : 0.0), 9.0) * step(an.x, an.z) + min(abs(7.8 - abs(rest.z)), 9.0) * step(an.z, an.x));
+    float w = smoothstep(1.22 - 0.95 * wear, 1.32 - 0.88 * wear, fib + 0.30 * corner + 0.34 * smoothstep(3.0, 0.0, edgeD));
+    alb = mix(alb, paper, w);
+    rough = mix(rough, 0.75, w);
+    if (inner) { alb = paper * vec3(0.90, 0.86, 0.78); rough = 0.85; cav = mix(0.35, 1.0, smoothstep(6.0, 0.0, edgeD)); }
+    // glued overlap down the back
+    float lap = s - 63.0;
+    cav *= inner ? 1.0 : 1.0 - 0.35 * smoothstep(0.35, 0.0, abs(lap));
+    float cr = e.sleeve.z;
+    float crease = smoothstep(0.10, 0.0, abs(vnoise(vec2(s, rest.y) * 0.17 + e.seed * 17.0) - 0.5)) * cr;
+    alb = mix(alb, paper, crease * 0.6);
+    alb = mix(alb, alb * vec3(0.42, 0.36, 0.29), smoothstep(0.35, 0.85, fib + dirt * 0.4 - 0.1) * sat(dirt * 1.4));
+    alb *= mix(1.0, 0.60, wetp);
+    Surf S;
+    S.eye = 0.0;
+    S.p = P; S.v = v; S.metal = 0.0; S.f0 = 0.045; S.wet = wetp * 0.5; S.cav = cav;
+    S.wrap = vec3(0.08); S.trans = vec3(0.02);
+    // liquid on the outside
+    if (!inner && e.filmRect.z > 0.0 && (e.flags & 8u) == 0u) {
+        vec2 fu = e.filmRect.xy + filmUv(rest, restN) * e.filmRect.zw;
+        vec4 film = texCL(F.bodyFilm, fu, 0.0);
+        float blot = 0.75 + 0.5 * vnoise(rest * 3.0);
+        alb = driedOver(alb, film.b * 1.25 * blot);
+        alb = bloodOver(alb, film.r * blot);
+        alb = mix(alb, alb * 0.72, sat(film.g * 5.0));
+        alb = mix(alb, vec3(0.115, 0.09, 0.065), sat(film.a) * 0.72);
+        S.wet = max(S.wet, sat(film.r * 14.0 + film.g * 7.0));
+        vec2 tx = 1.0 / vec2(textureSize(sampler2D(T2[nonuniformEXT(F.bodyFilm)], SM[0]), 0));
+        vec2 g = vec2(texCL(F.bodyFilm, fu + vec2(tx.x, 0), 0.0).r - film.r, film.r - texCL(F.bodyFilm, fu + vec2(0, tx.y), 0.0).r) * 2.0;
+        vec3 uy = normalize(dirWorld(e, vec3(0, 1, 0))), ux = normalize(cross(uy, n));
+        n = normalize(n - (ux * g.x + uy * g.y) * 1.4 * S.wet);
+    }
+    vec2 dn = texR(F.detailTex, vec2(s, rest.y) / 9.0).rg * 2.0 - 1.0;
+    vec3 t = normalize(cross(n, vec3(0.31, 0.9, 0.2)));
+    n = normalize(n + (t * dn.x + cross(n, t) * dn.y) * mix(0.03, 0.16, w));
+    if (dot(n, v) < 0.0) n = inner ? -n : normalize(n - v * dot(n, v) * 1.05);
+    S.n = n; S.alb = alb; S.rough = rough;
+    S.ao = 1.0;
+    float shadow = 1.0;
+    vec3 L = normalize(kF + vec3(1e-6));
+    for (uint i = 0; i < e.nBox; i++) {
+        Box b = B.b[e.boxIdx[i]];
+        shadow *= boxShadow(P + n * 0.0006, L, b, 0.26);
+        S.ao *= 1.0 - boxOcc(P, n, b);
+    }
+    if (inner) shadow *= 0.35;
+    vec3 c = shade(F, S, kF, fF, fC, keyColor(F), shadow);
+    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(P - F.cam)));
+    o = vec4(pack(c, F.exposure), 1.0);
+}
