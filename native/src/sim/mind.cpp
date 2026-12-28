@@ -89,6 +89,24 @@ static const Appraisal TABLE[] = {
     {S_HOME, .20f, 0, 0, -.3f, 0, 0, .35f, -.1f, 0, .9f, .5f, 2.4f, 3, -1, -1, 5, false},
     {S_SLEEP, 0, 0, 0, 0, 0, 0, .2f, 0, 0, 0, -.5f, 1, 0, -1, -1, 5, false},
     {S_ESCAPED, .25f, 0, 0, 0, 0, 0, .5f, -.2f, 0, .9f, .9f, 1.6f, 3, -1, -1, 3, false},
+    {S_TALKED, 0, 0, 0, 0, 0, 0, .16f, 0, .6f, .25f, .05f, .9f, 1, -1, -1, 1, false},
+    {S_HEARD, .05f, 0, 0, .05f, 0, 0, .05f, 0, .4f, .55f, .15f, 1.1f, 1, -1, -1, 1.5f, false},
+    {S_GANG, 0, 0, 0, 0, 0, 0, .35f, 0, .8f, .4f, .3f, 1.2f, 2, -1, -1, 2, false},
+    {S_PAID, 0, 0, 0, 0, 0, 0, .55f, 0, .2f, .2f, .25f, 1, 1, -1, -1, 1, false},
+    {S_ROOM_GOT, 0, 0, 0, 0, 0, 0, .90f, 0, 0, .4f, .5f, 1.6f, 2, -1, -1, 3, false},
+    {S_ROOM_LOST, .20f, 0, .15f, 0, .8f, .75f, 0, 0, -.3f, .2f, .6f, 1.6f, 2, -1, -1, 2, false},
+    {S_CANT_CLIMB, .15f, 0, .15f, 0, .55f, .40f, 0, 0, -.1f, 0, .4f, 1.4f, 2, -1, -1, 6, false},
+    {S_PLAYED, 0, 0, 0, 0, 0, 0, .45f, 0, .15f, .5f, .35f, 1, 1, -1, -1, 1, false},
+    {S_ARMED, .75f, 0, 0, 0, 0, .1f, 0, 0, -.2f, .6f, .8f, 1, 3, C_KNIFE, -1, 2.5f, false},
+    {S_GOT_BLADE, 0, 0, 0, 0, 0, 0, .70f, 0, 0, .7f, .6f, 1.4f, 2, -1, -1, 3, false},
+    {S_STABBED, 1, 1, 0, .2f, .6f, .75f, 0, 0, -.6f, .7f, 1, 1.2f, 3, C_KNIFE, O_PAIN, .2f, true},
+    {S_MEMENTO, 0, 0, 0, 0, .25f, 0, .30f, 0, .3f, .2f, .1f, 1.8f, 2, -1, -1, 3, false},
+    {S_GLASS_TAP, .20f, 0, 0, 0, 0, .15f, 0, 0, .05f, .45f, .35f, .6f, 1, C_HAND, -1, 1.6f, false},
+    {S_DOOR_OPEN, .10f, 0, 0, 0, 0, 0, .30f, 0, 0, .9f, .5f, 1.6f, 2, -1, -1, 6, false},
+    {S_COVERED, .06f, 0, 0, -.1f, 0, 0, .45f, 0, 0, .4f, .05f, 1.4f, 2, -1, O_CARE, 6, false},
+    {S_YOUR_TURN, .55f, 0, 0, 0, 0, 0, 0, .1f, 0, .2f, .6f, .9f, 2, C_HAND, -1, 2.5f, false},
+    {S_UNSOLD, .50f, 0, .6f, .2f, 1, .9f, 0, -1, -.1f, .8f, .8f, 2.6f, 3, -1, O_PIT, 6, false},
+    {S_BLACKOUT, .55f, 0, 0, 0, 0, 0, 0, 0, 0, .8f, .7f, 1.5f, 3, C_DARK, -1, 6, false},
 };
 static_assert(sizeof(TABLE) / sizeof(TABLE[0]) == STIM_COUNT);
 const Appraisal& appraisal(Stim s) { return TABLE[s < STIM_COUNT ? s : 0]; }
@@ -364,9 +382,11 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
         Relation& r = relation(e.source);
         r.known = sat(r.known + 0.05f * w);
         bond = r.like;
-        if (e.type == S_PUNCHED || e.type == S_PUSHED || e.type == S_MOCKED || e.type == S_ROBBED)
+        if (e.type == S_PUNCHED || e.type == S_PUSHED || e.type == S_MOCKED || e.type == S_ROBBED || e.type == S_STABBED || e.type == S_ROOM_LOST)
             r.like = clampf(r.like - 0.30f * s * (0.5f + trait[GRUDGE]), -1, 1), r.fear = sat(r.fear + 0.2f * s * trait[COWARD]), anger *= 1.25f;
-        if (e.type == S_HELPED || e.type == S_COMFORTED) r.like = clampf(r.like + 0.22f * s * (0.5f + trait[SOCIAL] + social), -1, 1), r.respect = sat(r.respect + 0.1f * s);
+        if (e.type == S_ARMED || e.type == S_STABBED) r.fear = sat(r.fear + 0.35f * s * (0.4f + trait[COWARD]));
+        if (e.type == S_TALKED || e.type == S_PLAYED || e.type == S_PAID) r.like = clampf(r.like + 0.05f * s * (0.5f + trait[SOCIAL] + social), -1, 1);
+        if (e.type == S_HELPED || e.type == S_COMFORTED || e.type == S_GANG) r.like = clampf(r.like + 0.22f * s * (0.5f + trait[SOCIAL] + social), -1, 1), r.respect = sat(r.respect + 0.1f * s);
     }
     float care = trait[EMPATHY] * 0.6f + social * 0.5f + 0.4f * std::max(bond, 0.f);
     bool witness = e.type >= S_SEE_THROWN && e.type <= S_SEE_DEATH;
@@ -526,6 +546,7 @@ void Mind::tick(const Context& c) {
     float faint = sat((loss - 0.45f) * 3) + sat(phys[SHOCK] - 0.75f) * 1.5f;
     float target = sat(1 - faint - 0.35f * phys[INFECTION] - 0.3f * phys[FATIGUE] * (1 - phys[ADRENALINE]) - 0.25f * phys[DEMENTIA]);
     if (traffic.flow() == Flow::Dissociated) target = std::min(target, 0.45f);
+    if (c.asleep) target = std::min(target, 0.10f), phys[FATIGUE] = std::max(0.f, phys[FATIGUE] - dt * 0.012f), phys[SLEEPDEBT] = std::max(0.f, phys[SLEEPDEBT] - dt * 0.006f);
     phys[AWAKE] = approach(awake, target, 0.6f, dt);
     static const float HEAL[PART_COUNT] = {.05f, .05f, .06f, .05f, .05f, .06f, .05f, .05f, .05f, .06f, .06f, .03f};
     for (size_t i = 0; i < PART_COUNT; i++) {

@@ -5,7 +5,7 @@
 
 enum class Act : uint8_t {
     Hang, Shield, CoverMouth, CoverEyes, Beg, PushAway, Cling, Punch, Fists, RubHands, HideBody, HoldSleeve, HoldWound, WipeTears, Point, Cheer,
-    Reach, Crawl, Brace, Flail, Limp, Scratch, Eat, Swat, Hug, HeadInHands, Crossed, Count
+    Reach, Crawl, Brace, Flail, Limp, Scratch, Eat, Swat, Hug, HeadInHands, Crossed, Climb, Stab, Wave, Clutch, Count
 };
 
 // What it wants to utter; the audio side picks a recording that fits its throat.
@@ -19,6 +19,8 @@ struct Order {                     // something deliberate the world has decided
     vec3 target;                   // world
     float urge = 0;                // against its feelings, 0..1.5
     float left = 0;                // seconds
+    vec3 target2;                  // for the other hand, when `two`
+    bool two = false;
 };
 
 struct Anim {
@@ -43,7 +45,11 @@ struct Anim {
     Topic about = Topic::Count;    // the same in words, if it has any
     float sayForce = 0, words = 0; // how loud; how likely it finds words
     float reel = 0;                // shaken after an impact
-    float chew = 0;
+    float chew = 0, lick = 0;
+    // the hands have weight: they are pulled to where they want to be, lag behind, swing past, and dangle when let go
+    body::HandPose shown[2];
+    vec3 wristP[2], wristV[2];
+    bool wristOn = false;
     float wiggle = 0;              // external: joy bounce, struggling
     int glance = 0;                // what the eyes are after: 0 idle, 1 threat, 2 person of interest
     Rng rng;
@@ -62,6 +68,8 @@ struct Anim {
         float neckY = 42, neck = 0;
         Order order;
         bool quietTime = false;    // asleep
+        int armed = -1;            // the hand that holds a blade
+        float floor = -1e9f;       // height of whatever it stands or lies on
         bool talking = false;      // in the middle of a sentence
         mind::Place place = mind::AT_BELT;
     };
@@ -77,6 +85,7 @@ struct Anim {
 
   private:
     void chooseActs(const Eraser& e, const EraserGpu& g, const In& in);
+    void swing(const Eraser& e, const EraserGpu& g, const In& in);
     void faceTargets(const Eraser& e, const In& in, FaceGpu& f) const;
     void speak(const Eraser& e, const In& in);
 };

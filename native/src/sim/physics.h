@@ -24,8 +24,11 @@ struct Body {
     int user = -1;
     float idle = 0;
     bool asleep = false;
+    bool ball = false; // a sphere of radius h.x
+    vec3 push;         // extra acceleration: the floor under it is being shaken
     // soft drive toward a target (the player's fingers, a mechanism)
     bool held = false;
+    bool through = true;   // while held it passes whatever is `open`
     vec3 grip;         // local, m
     vec3 target;
     quat targetQ;
@@ -54,7 +57,7 @@ struct Static {
     float friction = 0.7f, restitution = 0.25f;
     bool disc = false;      // vertical cylinder: h.x radius, h.y half height
     bool on = true;
-    bool open = false;      // a hand holding something reaches through (or over) it
+    bool open = false;      // whatever is held (and `through`) passes it
     vec3 surfaceVel;        // conveyors
     float spin = 0;         // turntable, rad/s about y
 };

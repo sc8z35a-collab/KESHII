@@ -73,6 +73,9 @@ enum Stim : uint8_t {
     S_FLY_NEAR, S_FLY_PECK, S_FLY_KILLED, S_FLY_EATEN, S_CRUMB_SEEN, S_ATE_WHITE, S_ATE_BLACK, S_ATE_JUNK, S_ATE_SELF,
     // own body
     S_NAKED, S_PART_LOST, S_PART_BINNED, S_PART_RETURNED, S_WOUND_THROB, S_SICK, S_AGED, S_HOME, S_SLEEP, S_ESCAPED,
+    // living together: talk, territory, weapons, toys, the glass around them
+    S_TALKED, S_HEARD, S_GANG, S_PAID, S_ROOM_GOT, S_ROOM_LOST, S_CANT_CLIMB, S_PLAYED, S_ARMED, S_GOT_BLADE, S_STABBED, S_MEMENTO,
+    S_GLASS_TAP, S_DOOR_OPEN, S_COVERED, S_YOUR_TURN, S_UNSOLD, S_BLACKOUT,
     STIM_COUNT
 };
 
@@ -149,7 +152,7 @@ class Traffic {
 };
 
 struct Memory { Stim what = S_NONE; int8_t valence = 0; uint8_t weight = 0; int16_t who = -1; int32_t day = 0; };
-struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0; };
+struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0; };      // owes: ml of crumbs lent to it
 
 enum Place : uint8_t { AT_BELT, AT_TABLE, AT_TRAY, AT_BOX, AT_HAND, AT_POCKET, AT_PIT, AT_PRESS, AT_GATE, AT_HOME, AT_LOOSE };
 
@@ -169,6 +172,7 @@ struct Context {                     // what the world tells the mind every tick
     float months = 0;                // time spent living in a group
     float blood = 1, volume = 1;     // remaining fraction
     float openWounds = 0;            // bleeding strength 0..1
+    bool asleep = false;             // has lain down to sleep
     float privacy = 0;               // 0 seen from all sides .. 1 a place of its own with a wall around it
 };
 
@@ -227,11 +231,11 @@ class Mind {
         traffic.io(a);
     }
 
+    void add(Emo e, float x) { emo[e] = sat(emo[e] + x * (1 - 0.55f * emo[e])); }
   private:
     void appraise(const Traffic::Episode& e, float w);
     void learn(int outcome, float amount);
     void remember(const Event& e, float valence, float weight);
-    void add(Emo e, float x) { emo[e] = sat(emo[e] + x * (1 - 0.55f * emo[e])); }
     Context ctx_;
 };
 }  // namespace mind

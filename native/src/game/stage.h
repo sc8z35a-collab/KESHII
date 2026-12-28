@@ -7,11 +7,23 @@
 
 #include "audio/bank.h"
 #include "audio/sounds.h"
+#include "game/tank.h"
 #include "sim/anim.h"
 #include "sim/fluids.h"
+#include "sim/will.h"
 
 enum Site : int { FACTORY = 0, PIT = 1, HOME = 2 };
-enum StaticId : int { ST_FLOOR = 1, ST_WALL, ST_BELT, ST_TABLE, ST_THROW_FLOOR, ST_THROW_WALL, ST_TRAY, ST_BIN, ST_PRESS, ST_LIFT, ST_DESK, ST_PAPER, ST_FEEDER };
+enum StaticId : int { ST_FLOOR = 1, ST_WALL, ST_BELT, ST_TABLE, ST_THROW_FLOOR, ST_THROW_WALL, ST_TRAY, ST_BIN, ST_PRESS, ST_LIFT, ST_DESK, ST_PAPER, ST_FEEDER, ST_GLASS, ST_STOREY };
+
+// Moved by its own arms or by somebody else's, not free: on a ladder, being pulled upright, letting itself through a hole.
+struct Guide {
+    enum Kind : uint8_t { None, Ladder, Raise, Over } kind = None;      // Over: across somebody who lies in the way
+    int ladder = -1, dir = 0, phase = 0;
+    float t = 0, y = 0, stroke = 0, yaw = 0;
+    vec3 at, along;
+    quat q;
+};
+struct Tale { mind::Stim what = mind::S_NONE; int about = -1; float charge = 0; int hops = 0; };      // hearsay; about -1: the inspector
 
 struct Actor {
     Eraser e;
@@ -39,6 +51,19 @@ struct Actor {
     float speaking = 0;            // seconds until its sentence is over
     int clip = -1;                 // the last recording it used
     Topic said = Topic::Count;
+    // ---- among the others
+    will::Will will;
+    Guide guide;
+    Tale tale;
+    int item = -1;                 // what it holds in its hand (Thing::id)
+    int gang = -1;                 // whom it follows; itself: the leader
+    int ward = -1;                 // whom it protects for pay
+    float wardT = 0;
+    vec2 purse;                    // ml of white and black crumbs it carries
+    int relic = 0;                 // a dead one's sleeve it keeps (Loose::id)
+    bool bolted = false;           // ran away from the line
+    vec3 regard;                   // what it has decided to look at
+    float regardT = 0, waitT = 0, waitUp = 0;
     vec3 restP;                    // saved pose
     quat restQ;
     // this frame's picture
@@ -47,7 +72,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(restP)(restQ); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(restP)(restQ); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -61,11 +86,39 @@ struct Bit {                       // a severed part
 struct Loose {                     // a sleeve without its owner
     Sleeve s;
     int body = -1, id = 0, owner = -1;
+    int keeper = -1;               // somebody holds on to it
     uint64_t seed = 0;
     bool held = false;
     vec3 restP; quat restQ;
     template <class A>
     void io(A& a) { a(s)(id)(owner)(seed)(restP)(restQ); }
+};
+struct Thing {                     // toys and weapons
+    enum Kind : uint8_t { Ball, Block, Needle, Blade } kind = Ball;
+    int id = 0, body = -1;
+    int holder = -1, side = 0;     // an eraser's hand
+    bool held = false;             // the inspector's
+    float seed = 0, blood = 0;
+    vec3 restP; quat restQ;
+    bool sharp() const { return kind >= Needle; }
+    template <class A>
+    void io(A& a) { a(kind)(id)(holder)(side)(seed)(blood)(restP)(restQ); }
+};
+struct Cage {                      // the state of the glass house
+    int level = 0;
+    bool door = false, window = false, cloth = false;
+    float doorA = 0, windowA = 0;  // how far they have swung, 0..1
+    int owner[2] = {-1, -1};       // private rooms
+    int hoarder = -1;              // who sits on the feeder
+    template <class A>
+    void io(A& a) { a(level)(door)(window)(cloth)(owner)(hoarder); }
+};
+struct Feeder {                    // white and black crumbs, handed out one mouthful at a time
+    bool there = false;
+    vec3 at;                       // the dish
+    float *white = nullptr, *black = nullptr;
+    float mix = 0.7f;              // share of white
+    float wait = 0;
 };
 struct Fly {
     enum State : uint8_t { Roam, Land, Peck, Flee, Feign, Dead } state = Roam;
@@ -116,6 +169,10 @@ class Stage {
     std::vector<Loose> loose;
     std::vector<Fly> flies;
     std::vector<Crumbs> crumbs;
+    std::vector<Thing> things;
+    Cage cage;
+    Feeder feeder;
+    vec3 shakeTo, shakeP, shakeV, shakeA;        // the whole glass house, shoved about on its stand
     phys::World phys;
     Fluids fluids;
     std::vector<Misdeed> misdeeds;
@@ -161,6 +218,7 @@ class Stage {
     void kill(Actor& a, Fx& fx);
     void putAt(Actor& a, vec3 foot, float yaw);               // stands it down
     vec3 foot(const Actor& a) const;
+    vec3 shoulder(const Actor& a) const { return foot(a) + a.upAxis * 0.045f; }
     vec3 restToWorld(const Actor& a, vec3 mm) const;
     vec3 worldToRest(const Actor& a, vec3 w) const;
     phys::Box boxOf(const Actor& a) const;
@@ -170,14 +228,30 @@ class Stage {
     void refit(Actor& a);          // body shape after a loss
     void repaint(Actor& a, Fx& fx);     // blood and dirt on a skin whose picture was lost
 
-    // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly
+    // ---- the glass house
+    const TankPlan& plan() const { return tankPlan(cage.level); }
+    int storeyOf(vec3 p) const;               // -1: outside, on the desk
+    float way(vec3 a, vec3 b) const;          // metres to crawl and climb; 9: no way there
+    void openDoor(bool open, Fx& fx);
+    void openWindow(bool open, Fx& fx);
+    void cover(bool on, Fx& fx);
+    void tapGlass(vec3 at, float force, Fx& fx);
+    vec3 swayed(vec3 p) const { return p + shakeP * (site == HOME && plan().inside(p, 0.02f) ? 1.f : 0.f); }
+    Thing& put(Thing::Kind k, vec3 at, vec3 vel = {});
+    Thing* thing(int id);
+    void letGo(Actor& a);                     // off the ladder, out of the helper's hands
+    void dropItem(Actor& a, vec3 vel = {});
+    void stab(Actor& a, Actor& victim, Fx& fx);
+    int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
+
+    // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly, 10 toy or weapon
     struct Pick { int kind = 0, id = 0; float t = 1e9f; vec3 p; };
     Pick pick(vec3 o, vec3 d, float slack) const;
     Bit* bit(int id);
     Loose* looseSleeve(int id);
 
     template <class A>
-    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(age)(day)(rng)(fluids.patches); }
+    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cage)(age)(day)(rng)(fluids.patches); }
 
     std::map<int, float> eatenWhite, eatenBlack;      // ml today, by id
 
@@ -192,7 +266,28 @@ class Stage {
     void voice(Actor& a, int clip, float gain, Fx& fx);
     std::vector<Target> targets_;
     void impacts(Fx& fx);
+    // ---- society.cpp
     void society(Actor& a, float dt, Fx& fx);
+    void offers(Actor& a, std::vector<will::Offer>& out);
+    void pursue(Actor& a, float dt, Fx& fx);
+    bool travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float haste);
+    void crawl(Actor& a, vec3 goal, float dt, float haste, Fx& fx);
+    void guided(Actor& a, float dt, Fx& fx);
+    float might(const Actor& a) const;
+    float chance(const Actor& a, const Actor& o) const;
+    bool talk(Actor& a, Topic t, float force, Fx& fx, int to = -1);
+    void act(Actor& a, Act k, vec3 at, float urge, float secs);
+    bool strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx);      // one more blow if it is time; true: it landed
+    void yield(Actor& loser, Actor& winner, Fx& fx);
+    bool beaten(const Actor& a) const;
+    void bite(Actor& a, Crumbs& k, Fx& fx);
+    vec3 refuge(const Actor& a, vec3 from) const;
+    void shaking(float dt, Fx& fx);
+    void belongings(float dt);                // things and relics follow the hands that hold them
+    int doorStatic_ = -1, roofStatic_ = -1;
+    std::vector<will::Offer> menu_;
+    int culprit_ = -1;                        // which of them is wielding the blade; -1: the inspector
+    Hand hand_;
     void perceive(Actor& a, float dt, const Hand& hand, Fx& fx);
     void bleeding(Actor& a, float dt, Fx& fx);
     void flyTick(Fly& f, float dt, const Hand& hand, Fx& fx);

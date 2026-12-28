@@ -36,16 +36,25 @@ static void run(Stage& s, float secs, Tally& t, Hand h = {}) {
     }
 }
 static void print(const char* n, const Tally& t) {
-    static const char* AN[] = {"Hang", "Shield", "CoverMouth", "CoverEyes", "Beg", "PushAway", "Cling", "Punch", "Fists", "RubHands", "HideBody", "HoldSleeve", "HoldWound", "WipeTears", "Point", "Cheer", "Reach", "Crawl", "Brace", "Flail", "Limp", "Scratch", "Eat", "Swat", "Hug", "HeadInHands", "Crossed"};
+    static const char* AN[] = {"Hang", "Shield", "CoverMouth", "CoverEyes", "Beg", "PushAway", "Cling", "Punch", "Fists", "RubHands", "HideBody", "HoldSleeve", "HoldWound", "WipeTears", "Point", "Cheer", "Reach", "Crawl", "Brace", "Flail", "Limp", "Scratch", "Eat", "Swat", "Hug", "HeadInHands", "Crossed", "Climb", "Stab", "Wave", "Clutch"};
+    static_assert(sizeof(AN) / sizeof(AN[0]) == size_t(Act::Count));
     printf("%-10s voices %4d thud %3d slap %3d crunch %3d squish %3d drops %3d | ", n, t.sounds[int(Snd::Count)], t.sounds[int(Snd::Thud)], t.sounds[int(Snd::Slap)], t.sounds[int(Snd::Crunch)], t.sounds[int(Snd::Squish)], t.drops);
     for (int i = 0; i < int(Act::Count); i++) if (t.acts[i]) printf("%s %d  ", AN[i], t.acts[i]);
     printf("| lying %.1f\n", double(t.lying) / t.frames);
 }
-int main() {
+static void deeds(const Stage& s) {
+    printf("  deeds: ");
+    for (int d = 0; d < will::DEED_COUNT; d++) if (s.counts[d]) printf("%s %d (%d/%d)  ", will::name(will::Deed(d)), s.counts[d], s.came[d][1], s.came[d][0]);
+    printf("\n");
+}
+int main(int argc, char** argv) {
+    // without an argument everything, otherwise one part: 0 line and pit, 1 the small houses, 2 the big one, 3 the third
+    const int part = argc > 1 ? atoi(argv[1]) : -1;
+    auto on = [&](int k) { return part < 0 || part == k; };
     TilePool pool;
     int next = 1;
     auto t0 = std::chrono::steady_clock::now();
-    {   // factory: standing erasers on the belt, one is torn, one thrown
+    if (on(0)) {   // factory: standing erasers on the belt, one is torn, one thrown
         Stage s;
         s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.eye = {0, 0.2f, 0.47f};
         s.build(FACTORY);
@@ -72,7 +81,7 @@ int main() {
         print("factory", t);
         CHECK(t.drops > 10, "no blood flew");
     }
-    for (int young = 1; young >= 0; young--) {   // the pit, full of quarrelling residents
+    if (on(0)) for (int young = 1; young >= 0; young--) {   // the pit, full of quarrelling residents
         Stage s;
         s.tiles = &pool, s.nextId = &next, s.rng = Rng(9), s.eye = {0, 0.34f, 0.46f}, s.age = 0.7f, s.dark = 0.6f;
         s.build(PIT);
@@ -101,7 +110,7 @@ int main() {
         print("  crumbs", u);
         CHECK(!s.eatenWhite.empty(), "nobody ate");
     }
-    {   // the tank: calm, fed and clean
+    if (on(1)) {   // the tank: calm, fed and clean
         Stage s;
         s.tiles = &pool, s.nextId = &next, s.rng = Rng(3), s.eye = {0, 0.2f, 0.5f};
         s.buildHome(0);
@@ -113,11 +122,58 @@ int main() {
         Tally t;
         run(s, 60, t);
         print("home", t);
-        for (auto& a : s.actors) CHECK(std::fabs(s.foot(*a).x) < 0.14f && std::fabs(s.foot(*a).z) < 0.1f, "%d left the tank", a->e.id);
+        deeds(s);
+        for (auto& a : s.actors) CHECK(s.plan().inside(s.foot(*a), 0.006f), "%d left the tank: %.3f %.3f %.3f", a->e.id, s.foot(*a).x, s.foot(*a).y, s.foot(*a).z);
         for (int d = 0; d < 30; d++) s.night(1.6f, 0);
         CHECK(s.actors[0]->e.age > 29, "no ageing");
         s.settle(), s.restore();
         run(s, 3, t);
+    }
+    for (int lv = 0; lv < 4; lv++) if (on(lv == 3 ? 2 : lv == 2 ? 3 : 1)) {   // life in the four houses: ladders, private rooms, the feeder, toys, blades
+        static const int CAP[4] = {7, 9, 15, 24};
+        Stage s;
+        s.tiles = &pool, s.nextId = &next, s.rng = Rng(30 + uint64_t(lv)), s.eye = {0, 0.2f, 0.6f};
+        s.buildHome(lv);
+        const TankPlan& tp = s.plan();
+        float white = 400, black = 200;
+        s.feeder = {true, {tp.w / 2 - 0.028f, 0.002f, -tp.d / 2 + 0.052f}, &white, &black, 0.7f, 0};
+        for (int i = 0; i < CAP[lv]; i++) {
+            auto a = make(next++, 1500 + 40 * uint64_t(lv) + uint64_t(i), i % 5 ? 30 : 6);
+            a->place = mind::AT_HOME;
+            if (i == 3) { Severed x; a->e.severArm(0, 0.1f, x), a->e.severArm(1, 0.1f, x); }          // no hands, no ladders
+            int cols = std::max(1, int((tp.w - 0.05f) / 0.045f));
+            s.spawn(std::move(a), {-tp.w / 2 + 0.030f + 0.045f * float(i % cols), 0.002f, 0.010f + 0.030f * float(i / cols) - 0.02f}, 0);
+        }
+        s.put(Thing::Ball, {0, 0.05f, 0.03f}), s.put(Thing::Ball, {0.05f, tp.level(1) + 0.05f, 0.03f}), s.put(Thing::Block, {-0.05f, 0.05f, 0.04f});
+        if (lv == 3) s.put(Thing::Needle, {0.02f, tp.level(3) + 0.03f, 0.03f}), s.put(Thing::Blade, {-0.03f, tp.level(2) + 0.03f, 0.03f});
+        Tally t;
+        int climbs = 0, moves = 0, owner[2] = {-1, -1}, seen[4] = {};
+        auto a0 = std::chrono::steady_clock::now();
+        for (int sec = 0; sec < (lv == 3 ? 90 : 75); sec++) {
+            std::vector<int> was;
+            for (auto& a : s.actors) was.push_back(s.storeyOf(s.foot(*a)));
+            run(s, 1, t);
+            for (size_t i = 0; i < s.actors.size() && i < was.size(); i++) if (int k = s.storeyOf(s.foot(*s.actors[i])); k >= 0) climbs += k > was[i], seen[k]++;
+            for (int k = 0; k < 2; k++) if (s.cage.owner[k] != owner[k]) moves++, owner[k] = s.cage.owner[k];
+        }
+        double each = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a0).count() / t.frames;
+        int naked = 0, dead = 0, out = 0, armed = 0;
+        for (auto& a : s.actors) naked += a->e.naked(), dead += a->e.dead, out += s.storeyOf(s.foot(*a)) < 0, armed += a->item >= 0;
+        printf("house %d: %.2f ms a frame, went up %d, per storey %d/%d/%d/%d, rooms changed hands %d, dead %d, naked %d, armed %d, eaten %.1f ml\n", lv + 1, each, climbs, seen[0], seen[1], seen[2], seen[3], moves, dead, naked, armed, 600 - white - black);
+        print("", t), deeds(s);
+        CHECK(climbs > 0, "nobody went upstairs in house %d", lv + 1);
+        CHECK(out == 0, "%d got out of the closed house %d", out, lv + 1);
+        for (auto& a : s.actors) if (!a->e.hands()) CHECK(s.storeyOf(s.foot(*a)) == 0, "went upstairs without hands");
+        // the door opens: some of them will want to know what is out there
+        Fx fx;
+        s.openDoor(true, fx);
+        run(s, 25, t);
+        out = 0;
+        for (auto& a : s.actors) out += s.storeyOf(s.foot(*a)) < 0;
+        printf("  door open for 25 s: %d outside\n", out);
+        s.shakeTo = {0.02f, 0, 0}, run(s, 0.3f, t), s.shakeTo = {-0.02f, 0, 0}, run(s, 0.3f, t), s.shakeTo = {}, run(s, 1, t);
+        CHECK(length(s.shakeP) < 0.002f, "the house does not come to rest: %.4f", length(s.shakeP));
+        s.settle(), s.restore(), run(s, 1, t);
     }
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     printf("stage: %s, %.0f ms\n", bad ? "FAILED" : "ok", ms);

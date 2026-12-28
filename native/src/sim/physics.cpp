@@ -200,6 +200,41 @@ static int boxDisc(const Box& a, const Static& s, float margin, vec3& n, vec3* p
     return boxBox(a, q, margin, n, pts, depth);
 }
 
+// Sphere against box; n points from the box to the sphere.
+static int ballBox(vec3 c, float r, const Box& b, float margin, vec3& n, vec3* pts, float* depth) {
+    vec3 d = c - b.c, l{dot(b.r.c[0], d), dot(b.r.c[1], d), dot(b.r.c[2], d)};
+    vec3 q{clampf(l.x, -b.h.x, b.h.x), clampf(l.y, -b.h.y, b.h.y), clampf(l.z, -b.h.z, b.h.z)}, e = l - q;
+    float m = length(e);
+    if (m > r + margin) return 0;
+    if (m > 1e-5f) {
+        e = e * (1 / m);
+        n = b.r.c[0] * e.x + b.r.c[1] * e.y + b.r.c[2] * e.z;
+        depth[0] = r - m;
+    } else {                                    // its centre is inside: out through the nearest side
+        int k = 0;
+        float best = 1e9f;
+        for (int i = 0; i < 3; i++)
+            if (float s = b.h[i] - std::fabs(l[i]); s < best) best = s, k = i;
+        n = b.r.c[k] * sgn(l[k]), depth[0] = r + best;
+    }
+    pts[0] = c - n * (r - depth[0] * 0.5f);
+    return 1;
+}
+static int touch(const Body& a, const Box& ba, const Body& b, const Box& bb, float margin, vec3& n, vec3* pts, float* depth) {
+    if (!a.ball && !b.ball) return boxBox(ba, bb, margin, n, pts, depth);
+    if (a.ball && b.ball) {
+        vec3 d = a.p - b.p;
+        float l = length(d), r = a.h.x + b.h.x;
+        if (l > r + margin) return 0;
+        n = l > 1e-6f ? d * (1 / l) : vec3{0, 1, 0}, depth[0] = r - l, pts[0] = b.p + n * (b.h.x - depth[0] * 0.5f);
+        return 1;
+    }
+    if (a.ball) return ballBox(a.p, a.h.x, bb, margin, n, pts, depth);
+    int c = ballBox(b.p, b.h.x, ba, margin, n, pts, depth);
+    n = -n;
+    return c;
+}
+
 float rayBox(vec3 o, vec3 d, const Box& b, vec3* n) {
     vec3 t = o - b.c;
     float t0 = -1e9f, t1 = 1e9f;
@@ -266,11 +301,12 @@ void World::collide() {
         if (!a.on) continue;
         for (size_t k = 0; k < statics.size(); k++) {
             const Static& s = statics[k];
-            if (!s.on || a.asleep || (s.open && a.held)) continue;
+            if (!s.on || a.asleep || (s.open && a.held && a.through)) continue;
             float r = rad[i] + (s.disc ? length(vec3{s.h.x, s.h.y, 0}) : length(s.h)) + margin;
             if (len2(a.p - s.c) > r * r) continue;
             Manifold m;
-            m.count = s.disc ? boxDisc(box[i], s, margin, m.n, pts, dep) : boxBox(box[i], {s.c, s.r, s.h}, margin, m.n, pts, dep);
+            if (a.ball) m.count = ballBox(a.p, a.h.x, s.disc ? Box{s.c, s.r, {s.h.x * 0.86f, s.h.y, s.h.x * 0.86f}} : Box{s.c, s.r, s.h}, margin, m.n, pts, dep);
+            else m.count = s.disc ? boxDisc(box[i], s, margin, m.n, pts, dep) : boxBox(box[i], {s.c, s.r, s.h}, margin, m.n, pts, dep);
             if (!m.count) continue;
             m.a = int(i), m.b = ~int(k);
             m.fric = std::sqrt(a.friction * s.friction), m.rest = std::max(a.restitution, s.restitution);
@@ -284,7 +320,7 @@ void World::collide() {
             float r = rad[i] + rad[j] + margin;
             if (len2(a.p - b.p) > r * r) continue;
             Manifold m;
-            m.count = boxBox(box[i], box[j], margin, m.n, pts, dep);
+            m.count = touch(a, box[i], b, box[j], margin, m.n, pts, dep);
             if (!m.count) continue;
             m.a = int(i), m.b = int(j);
             m.fric = std::sqrt(a.friction * b.friction), m.rest = std::max(a.restitution, b.restitution);
@@ -359,7 +395,7 @@ void World::solve(Manifold& m, bool relax) {
 void World::step(float h) {
     for (Body& b : bodies) {
         if (!b.on || b.asleep || b.invM == 0) continue;
-        b.v += gravity * (h * b.gravity);
+        b.v += (gravity * b.gravity + b.push) * h;
         b.v *= 1 / (1 + b.linDamp * h);
         b.w *= 1 / (1 + b.angDamp * h);
         if (b.held) {
