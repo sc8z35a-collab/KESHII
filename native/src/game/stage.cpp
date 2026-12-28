@@ -357,9 +357,54 @@ void Stage::kill(Actor& a, Fx& fx) {
     if (a.e.dead) return;
     a.e.dead = true;
     a.order = {};
-    fx.sounds.push_back({Snd::Count, uint8_t(Voice::Death), foot(a), 0.8f, a.e.look.voice, a.e.id, a.e.look.throat, a.e.look.rasp});
+    cry(a, Voice::Death, 0.8f, fx);
     tell(S_SEE_DEATH, foot(a), 0.7f, 1, a.e.id, a.e.id);
 }
+// ------------------------------------------------------------------------------------------------ voices
+void Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
+    const Look& l = a.e.look;
+    SoundReq r;
+    r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain, r.who = a.e.id, r.rasp = l.rasp * 0.5f;
+    // small throats: a little higher than people, the old ones deeper and rougher again
+    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * rng.range(0.98f, 1.02f);
+    r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
+    r.gain *= a.held ? 1.1f : 0.72f;
+    a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch;
+    voicesUp_ += 1;
+    fx.sounds.push_back(r);
+}
+// A crowd takes turns, more or less: whoever hurts or shouts is heard, small talk waits for a gap.
+bool Stage::mayTalk(const Actor& a, Topic t, float force) {
+    float need = 0.22f * std::max(voicesUp_ - 1.2f, 0.f) + (t != Topic::Count && lately_[size_t(t)] > 0 ? 0.45f : 0.f);
+    return force + (a.held ? 0.4f : 0.f) + 0.12f * rng.f() > need;
+}
+float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
+    if (v == Voice::None) return 0;
+    if (v == Voice::Chew) { fx.play(Snd::Crunch, restToWorld(a, {0, 50, 8}), 0.12f + 0.2f * force, 1.5f); return 0; }
+    int c = bank && bank->ready() ? bank->pick(audio::CRY, int(v), a.e.look.throat & 1, nullptr, rng, a.clip) : -1;
+    if (c >= 0) { voice(a, c, 0.30f + 0.75f * std::min(force, 1.1f), fx); return a.speaking; }
+    // no wordless recording: it finds words after all
+    static const std::pair<Voice, Topic> WORDS[] = {{Voice::Plead, Topic::Plead}, {Voice::Beg, Topic::Plead}, {Voice::Shy, Topic::Shy}, {Voice::Mutter, Topic::Mutter}, {Voice::Hum, Topic::Hum}, {Voice::Boast, Topic::Boast}, {Voice::Effort, Topic::Effort}};
+    for (auto& [k, t] : WORDS) if (k == v) return say(a, t, force, fx);
+    a.speaking = 0.6f;
+    return a.speaking;
+}
+float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to) {
+    if (t == Topic::Count) return 0;
+    a.said = t, lately_[size_t(t)] = rng.range(3.5f, 9);
+    float w[audio::PERSONAS];
+    a.e.mind.persona(w);
+    int c = bank && bank->ready() ? bank->pick(audio::SPOKEN, int(t), a.e.look.throat & 1, w, rng, a.clip) : -1;
+    if (c >= 0) voice(a, c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
+    else a.speaking = 1.2f;
+    // whoever is spoken to may have something to say to that
+    static const std::pair<Topic, Topic> REPLY[] = {{Topic::Greet, Topic::GreetBack}, {Topic::Chat, Topic::ChatBack}, {Topic::Rumour, Topic::RumourBack}, {Topic::Insult, Topic::InsultBack}, {Topic::Help, Topic::HelpBack},
+                                                    {Topic::Comfort, Topic::HelpBack}, {Topic::Rent, Topic::RentBack}, {Topic::Bully, Topic::Bullied}, {Topic::Threaten, Topic::Disarm}, {Topic::Mine, Topic::InsultBack}};
+    if (to >= 0)
+        for (auto& [k, r] : REPLY) if (k == t) answers_.push_back({a.speaking + rng.range(0.10f, 0.55f), to, a.e.id, r, clampf(force * rng.range(0.7f, 1.1f), 0.15f, 0.8f)});
+    return a.speaking;
+}
+
 static Part partAt(vec3 r) {
     if (r.y > 62) return P_HEAD;
     if (r.y > 44) return r.z > 4 ? P_FACE : P_HEAD;
@@ -978,6 +1023,18 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
             later_[i] = later_.back(), later_.pop_back();
         } else i++;
     }
+    float up = 0;
+    for (auto& a : actors) up += a->speaking > 0 && !a->hidden;
+    voicesUp_ = approach(voicesUp_, up, 5, dt);
+    for (float& t : lately_) t = std::max(0.f, t - dt);
+    for (size_t i = 0; i < answers_.size();) {
+        answers_[i].t -= dt;
+        if (answers_[i].t <= 0) {
+            Answer k = answers_[i];
+            answers_[i] = answers_.back(), answers_.pop_back();
+            if (Actor* a = find(k.who); a && !a->e.dead && a->speaking <= 0 && a->e.mind.phys[AWAKE] > 0.3f && !a->held) say(*a, k.topic, k.force, fx, k.to);
+        } else i++;
+    }
     // ---- the conveyor starts and stops gently
     if (belt >= 0 && site == FACTORY) phys.statics[size_t(belt)].surfaceVel = vec3{0.8f, 0, 0.6f} * beltSpeed;
 
@@ -1036,7 +1093,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         in.vel = b.v;
         in.stretch = a.stretch, in.neckY = a.neckY, in.neck = a.neck;
         in.sleeveTug = a.tug;
-        in.order = a.order;
+        in.order = a.order, in.talking = a.speaking > 0, in.place = a.place;
         // attention: the focus of the mind decides where the eyes go
         const Traffic::Episode& fo = e.mind.traffic.focus();
         in.look = eye, in.lookPull = 0.35f;
@@ -1050,9 +1107,16 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         if (a.squash > 0) a.a.pose0.x = -0.93f * a.squash, a.a.pose0.y *= 1 - a.squash, a.a.pose0.z *= 1 - a.squash;
         a.a.finish(e, a.g, a.arms);
         if (a.a.say != Voice::None && !e.dead) {
-            fx.sounds.push_back({Snd::Count, uint8_t(a.a.say), restToWorld(a, {0, 52, 9}), a.a.sayForce * (a.place == AT_BOX ? 0.6f : 1.f), e.look.voice, e.id, e.look.throat, e.look.rasp});
-            if (a.a.say == Voice::Scream && a.a.sayForce > 0.6f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * a.a.sayForce, e.id, e.id);
+            // a sentence is only broken off by something that hurts
+            float f = a.a.sayForce;
+            bool words = a.a.about != Topic::Count && rng.f() < a.a.words;
+            if ((a.speaking <= 0.05f || f > 0.55f) && mayTalk(a, words ? a.a.about : Topic::Count, f)) {
+                if (words) say(a, a.a.about, f, fx);
+                else cry(a, a.a.say, f, fx);
+                if (a.a.say == Voice::Scream && f > 0.6f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * f, e.id, e.id);
+            }
         }
+        a.speaking = std::max(0.f, a.speaking - dt);
         a.a.say = Voice::None, a.a.sayForce = 0;
         a.tug = std::max(0.f, a.tug - dt * 3);
     }

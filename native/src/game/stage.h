@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 
+#include "audio/bank.h"
 #include "audio/sounds.h"
 #include "sim/anim.h"
 #include "sim/fluids.h"
@@ -35,6 +36,9 @@ struct Actor {
     int visits = 0;                // came back from the pit
     bool passed = false, escapee = false, homeOwned = false;
     bool hidden = false;           // under a lid
+    float speaking = 0;            // seconds until its sentence is over
+    int clip = -1;                 // the last recording it used
+    Topic said = Topic::Count;
     vec3 restP;                    // saved pose
     quat restQ;
     // this frame's picture
@@ -81,7 +85,7 @@ struct Fx {
     float buzz = 0;                // haptic strength wanted this frame
     int buzzKind = 0;              // 0 tick, 1 thud, 2 heavy
     std::vector<int> clearTiles;
-    void play(Snd s, vec3 at, float gain = 1, float pitch = 1) { sounds.push_back({s, 0, at, gain, pitch, -1, 0, 0}); }
+    void play(Snd s, vec3 at, float gain = 1, float pitch = 1) { sounds.push_back({s, -1, at, gain, pitch, -1, 0, 0}); }
     void haptic(float s, int kind = 0) { if (s > buzz) buzz = s, buzzKind = kind; }
 };
 // Something the employer would object to.
@@ -123,6 +127,8 @@ class Stage {
     int day = 0;
     vec3 eye;
     int* nextId = nullptr;
+    const audio::Bank* bank = nullptr;           // their voices; without them they only move their lips
+    float wall = 0;                // what stands between them and the listener: 1 glass, 1.5 glass under a cloth
     // layout
     int belt = -1;                 // static index
     float beltSpeed = 0;
@@ -149,6 +155,9 @@ class Stage {
     bool sever(Actor& a, vec3 n, float d, int kind, Fx& fx);
     bool severArm(Actor& a, int side, float at, int kind, Fx& fx);
     void hurt(Actor& a, vec3 rest, float force, Fx& fx);      // a blow
+    // Words and wordless sounds. `to`: whom it speaks to, who may answer. Returns the length in seconds.
+    float say(Actor& a, Topic t, float force, Fx& fx, int to = -1);
+    float cry(Actor& a, Voice v, float force, Fx& fx);
     void kill(Actor& a, Fx& fx);
     void putAt(Actor& a, vec3 foot, float yaw);               // stands it down
     vec3 foot(const Actor& a) const;
@@ -175,6 +184,12 @@ class Stage {
   private:
     struct Later { float t; int to; mind::Event ev; };
     std::vector<Later> later_;
+    struct Answer { float t; int who, to; Topic topic; float force; };
+    std::vector<Answer> answers_;
+    float lately_[size_t(Topic::Count)] = {};         // seconds for which nobody else brings this up again
+    float voicesUp_ = 0;                              // how many are speaking, smoothed
+    bool mayTalk(const Actor& a, Topic t, float force);
+    void voice(Actor& a, int clip, float gain, Fx& fx);
     std::vector<Target> targets_;
     void impacts(Fx& fx);
     void society(Actor& a, float dt, Fx& fx);

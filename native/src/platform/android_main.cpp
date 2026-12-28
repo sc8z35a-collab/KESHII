@@ -9,12 +9,12 @@
 
 #include <algorithm>
 #include <condition_variable>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
 
 #include "game/game.h"
+#include "platform/speaker.h"
 
 namespace {
 struct Finger { int id, phase; float x, y; };
@@ -83,9 +83,10 @@ void App::run() {
     gfx::Device dev;
     Renderer R;
     std::unique_ptr<Game> G;
+    audio::Mixer mixer;
+    Speaker speaker(mixer);
     Governor gov;
     SceneView v;
-    std::map<int, float> voices;
     ANativeWindow* cur = nullptr;
     int cw = 0, ch = 0;
     bool resize = false;
@@ -110,6 +111,7 @@ void App::run() {
             } else if (!active || !cur) {
                 if (!asleep) {
                     l.unlock();
+                    speaker.stop();
                     if (G) G->suspend(), R.settle(), dev.saveCache();
                     l.lock();
                     asleep = true;
@@ -130,6 +132,7 @@ void App::run() {
             G = std::make_unique<Game>();
             G->init(&R, uint64_t(t0 * 1e6) ^ uint64_t(getpid()) << 32);
             G->begin();
+            if (G->bank.ready()) mixer.open(&G->bank, true);
             logf("ready after %.2f s", nowSeconds() - t0);
         }
         if (!dev.surface) dev.createSurface(cur);
@@ -173,9 +176,9 @@ void App::run() {
         for (const Finger& f : in) G->touch(f.id, f.phase, f.x, f.y);
         while (back-- > 0) G->back();
         Fx fx;
-        G->frame(float(dt), v, fx, [&](int id) { auto k = voices.find(id); return k == voices.end() ? 0.f : sat(k->second * 3) * (0.6f + 0.4f * std::sin(k->second * 31)); });
-        std::erase_if(voices, [&](auto& k) { return (k.second -= float(dt)) <= 0; });
-        for (const SoundReq& s : fx.sounds) if (s.id == Snd::Count) voices[s.who] = 0.9f;
+        G->frame(float(dt), v, fx, [&](int id) { return mixer.level(id); });
+        mixer.frame(fx.sounds, G->hearing());
+        if (G->bank.ready()) speaker.start(now), speaker.keep(now);
 
         R.draw(v, dev.swapViews[dev.swapIndex], dev.swapImages[dev.swapIndex], dev.swapExtent, rot, dev.swapFmt);
         double cpu = nowSeconds() - now;

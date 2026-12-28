@@ -255,6 +255,18 @@ void Mind::birth(uint64_t seed, bool rareQuiet) {
     assoc[C_LIFTED][O_PAIN] = 0.2f, assoc[C_CLOTH][O_CARE] = 0.25f, assoc[C_CRUMB][O_CARE] = 0.4f, assoc[C_STROKE][O_CARE] = 0.2f;
     for (auto& n : need) n = rng.range(0.1f, 0.3f);
     need[N_SHIPPING] = 0.6f + 0.35f * trait[GREED];
+    need[N_PRIVACY] = 0.35f + 0.3f * trait[TOUCHY];
+}
+void Mind::persona(float w[5]) const {
+    auto sharp = [](float x) { return x * x * x * 2.2f; };
+    w[0] = 0.55f;
+    w[1] = sharp(0.40f * trait[DECEIT] + 0.35f * trait[HUMOUR] + 0.35f * trait[GREED]);
+    w[2] = sharp(0.50f * trait[COWARD] + 0.55f * trait[TEARFUL]);
+    w[3] = sharp(0.45f * trait[TEMPER] + 0.35f * trait[BRAVADO] + 0.30f * trait[DOMINANT]);
+    w[4] = sharp(1.3f * std::max(trait[POLITE] - 0.25f, 0.f));
+    if (quiet && !snapped) w[1] *= 0.05f, w[3] *= 0.03f, w[4] = 3;
+    else if (quiet) w[4] = 0, w[3] = 2.5f;                     // the good manners are gone for good
+    if (emo[FEAR] + emo[PANIC] > 0.7f) w[2] *= 1.8f, w[3] *= 0.5f + 0.5f * trait[BRAVADO];
 }
 
 Relation& Mind::relation(int id) {
@@ -495,7 +507,7 @@ void Mind::tick(const Context& c) {
     float pt = painTotal();
     float drive = sat(0.75f * emo[PANIC] + 0.55f * emo[FEAR] + 0.75f * emo[RAGE] + 0.3f * emo[ANGER] + 0.45f * pt + 0.25f * emo[JOY] + 0.3f * emo[SHAME]);
     phys[ADRENALINE] = approach(phys[ADRENALINE], drive * 0.75f, phys[ADRENALINE] > drive ? 0.12f : 0.9f, dt);
-    phys[CORTISOL] = approach(phys[CORTISOL], 0.12f + 0.35f * traffic.debt() * 0.33f, 0.004f, dt);
+    phys[CORTISOL] = approach(phys[CORTISOL], 0.08f + 0.35f * traffic.debt() * 0.33f + 0.34f * need[N_PRIVACY], 0.004f, dt);
     phys[BLOOD] = c.blood;
     float loss = 1 - c.blood;
     phys[SHOCK] = approach(phys[SHOCK], sat((loss - 0.28f) * 2.2f + (pt - 0.8f) * 0.6f), 0.25f, dt);
@@ -534,6 +546,9 @@ void Mind::tick(const Context& c) {
     grow(N_STATUS, 0.7f * trait[DOMINANT] * (1 - belief[B_WORTH]) + 0.4f * emo[ENVY], 0.03f);
     grow(N_NOVELTY, emo[BOREDOM] * 0.8f + 0.3f * trait[CURIOUS], 0.03f);
     grow(N_FOOD, (1 - belief[B_FED]) * (0.3f + 0.5f * trait[GREED]) + 0.5f * emo[CRAVING], 0.05f);
+    // everybody wants a corner of its own; glass on all sides means there is none
+    float exposed = (0.40f + 0.35f * trait[TOUCHY] + 0.15f * trait[SHAMEFUL] + 0.10f * trait[CLAUSTRO]) * (0.65f + 0.35f * sat(c.company * 0.12f) + (c.watched ? 0.15f : 0.f)) * (1 - 0.6f * trait[SOCIAL] * social);
+    grow(N_PRIVACY, exposed * (1 - c.privacy), c.privacy > 0.3f ? 0.06f : 0.02f);
     grow(N_FREEDOM, (0.5f * trait[STUBBORN] + 0.4f * trait[CLAUSTRO]) * (c.held ? 1.2f : 0.5f), 0.1f);
 
     // moods follow emotions over many minutes

@@ -44,8 +44,8 @@ enum Belief : uint8_t {
 };
 static_assert(BELIEF_COUNT == 16);
 
-enum Need : uint8_t { N_SAFETY, N_SHIPPING, N_CLEAN, N_COVER, N_REST, N_COMPANY, N_STATUS, N_NOVELTY, N_FOOD, N_FREEDOM, NEED_COUNT };
-static_assert(NEED_COUNT == 10);
+enum Need : uint8_t { N_SAFETY, N_SHIPPING, N_CLEAN, N_COVER, N_REST, N_COMPANY, N_STATUS, N_NOVELTY, N_FOOD, N_FREEDOM, N_PRIVACY, NEED_COUNT };
+static_assert(NEED_COUNT == 11);
 
 // Small habits that leak out when idle or tense.
 enum Quirk : uint8_t {
@@ -169,6 +169,7 @@ struct Context {                     // what the world tells the mind every tick
     float months = 0;                // time spent living in a group
     float blood = 1, volume = 1;     // remaining fraction
     float openWounds = 0;            // bleeding strength 0..1
+    float privacy = 0;               // 0 seen from all sides .. 1 a place of its own with a wall around it
 };
 
 class Mind {
@@ -215,6 +216,8 @@ class Mind {
     Relation& relation(int id);
     const Relation* knows(int id) const;
     float stiff() const { return phys[STIFFNESS]; }
+    // Whose lines suit it: anyone's, a cheeky one's, a weeper's, a tough one's, a polite one's.
+    void persona(float w[5]) const;
     // Consistency guard, also used by the tests.
     bool sane() const;
 

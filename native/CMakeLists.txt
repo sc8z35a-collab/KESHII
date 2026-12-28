@@ -36,7 +36,8 @@ file(GENERATE OUTPUT ${GEN}/shaders.cpp CONTENT "#include <cstring>\n#include \"
 add_custom_target(shaders DEPENDS ${OUTS})
 set_source_files_properties(${GEN}/shaders.cpp PROPERTIES OBJECT_DEPENDS "${OUTS}")
 
-file(GLOB SRC CONFIGURE_DEPENDS src/core/*.cpp src/gfx/*.cpp src/render/*.cpp src/sim/*.cpp src/game/*.cpp src/audio/*.cpp)
+file(GLOB SRC CONFIGURE_DEPENDS src/core/*.cpp src/gfx/*.cpp src/render/*.cpp src/sim/*.cpp src/game/*.cpp src/audio/*.cpp third_party/*.c)
+set_source_files_properties(third_party/stb_vorbis.c PROPERTIES COMPILE_OPTIONS "-w;-O3")
 if(ANDROID)
   add_library(keshii SHARED ${SRC} ${GEN}/shaders.cpp src/platform/android_main.cpp)
   target_compile_options(keshii PRIVATE -O3 -flto=thin -fvisibility=hidden -ffunction-sections -fdata-sections -g1)

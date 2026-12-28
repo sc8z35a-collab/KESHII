@@ -4,7 +4,7 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 4;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 5;
 constexpr float DEG = PI / 180;
 
 void Game::init(Renderer* r, uint64_t seed) {
@@ -14,7 +14,9 @@ void Game::init(Renderer* r, uint64_t seed) {
     for (int i = 0; i < MESHES; i++) mesh_[i] = R ? R->mesh(NAMES[i]) : -1;
     if (R) uiTex_ = R->texture("ui"), shopTex_ = R->texture("shop");
     rng = Rng(seed);
-    for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->nextId = &nextId, s->rng = Rng(rng.u32());
+    Bytes pack;
+    if (!g_readAsset || !g_readAsset("sounds.pack", pack) || !bank.open(std::move(pack))) logf("no sounds");
+    for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank;
     factory.build(FACTORY), pit.build(PIT), home.buildHome(0);
     for (size_t i = 0; i < factory.phys.statics.size(); i++)
         if (factory.phys.statics[i].id == ST_TABLE) tableStatic_ = int(i);
@@ -608,6 +610,13 @@ void Game::compose(SceneView& v, float dt, Fx& fx) {
     hud(v, dt);
 }
 
+audio::Scene Game::hearing() const {
+    audio::Scene s;
+    for (int i = 0; i < int(Loop::Count); i++) s.loops[i] = loops[i];
+    s.ear = ear, s.right = earRight, s.muffle = muffle, s.gain = soundOn ? 1.f : 0.f;
+    s.site = phase == Phase::Work ? (view == View::Pit ? PIT : FACTORY) : phase == Phase::Home ? HOME : 3;
+    return s;
+}
 void Game::mix(float dt) {
     float to[int(Loop::Count)] = {};
     auto L = [&](Loop l) -> float& { return to[int(l)]; };

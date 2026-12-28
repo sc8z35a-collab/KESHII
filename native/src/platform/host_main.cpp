@@ -308,7 +308,10 @@ struct Player {
     gfx::Image img;
     Game G;
     SceneView v;
-    std::map<int, float> voices;
+    audio::Mixer mixer;
+    std::vector<float> heardL;                   // everything that came out of the loudspeakers, for a look at the levels
+    float loud = 0, peak = 0;
+    double energy = 0;
     std::map<int, vec2> fingers;
     double cpu = 0, worst = 0, simulated = 0;
     int frames = 0, said = 0, noises = 0;
@@ -321,6 +324,24 @@ struct Player {
         G.init(&R, seed);
         G.resize(float(w), float(h));
         G.begin();
+        if (G.bank.ready()) mixer.open(&G.bank, false);
+    }
+    void listen(const Fx& fx) {
+        if (!G.bank.ready()) return;
+        mixer.frame(fx.sounds, G.hearing());
+        float buf[1600];
+        mixer.render(buf, 800);
+        for (float x : buf) peak = std::max(peak, std::fabs(x)), energy += double(x) * double(x);
+        if (getenv("KESHII_WAV")) heardL.insert(heardL.end(), buf, buf + 1600);
+    }
+    void saveSound(const char* path) {
+        if (heardL.empty()) return;
+        std::ofstream f(path, std::ios::binary);
+        auto u32 = [&](uint32_t x) { f.write(reinterpret_cast<char*>(&x), 4); };
+        auto u16 = [&](uint16_t x) { f.write(reinterpret_cast<char*>(&x), 2); };
+        uint32_t n = uint32_t(heardL.size() * 2);
+        f << "RIFF", u32(36 + n), f << "WAVEfmt ", u32(16), u16(1), u16(2), u32(48000), u32(192000), u16(4), u16(16), f << "data", u32(n);
+        for (float x : heardL) u16(uint16_t(int16_t(x * 32767)));
     }
     void draw(bool full) {
         const float rot[4] = {1, 0, 0, 1};
@@ -333,14 +354,17 @@ struct Player {
         Fx fx;
         const float dt = 1.f / 60;
         double t0 = nowSeconds();
-        G.frame(dt, v, fx, [&](int id) { auto k = voices.find(id); return k == voices.end() ? 0.f : sat(k->second * 3) * (0.6f + 0.4f * std::sin(k->second * 31)); });
+        G.frame(dt, v, fx, [&](int id) { return mixer.level(id); });
         double t = nowSeconds() - t0;
         cpu += t, worst = std::max(worst, t), frames++, simulated += dt;
-        for (auto& k : voices) k.second -= dt;
         for (const SoundReq& s : fx.sounds) {
-            if (s.id == Snd::Count) voices[s.who] = 0.9f, said++;
-            else noises++, heard[int(s.id)]++;
+            if (s.id == Snd::Count) {
+                said++;
+                const audio::Clip& c = G.bank[s.clip];
+                if (getenv("KESHII_TALK")) logf("  %6.1f s  %3d %s %d gain %.2f pitch %.2f %.1f s", simulated, s.who, c.kind == audio::CRY ? "cries" : "says", c.id, s.gain, s.pitch, c.sec);
+            } else noises++, heard[int(s.id)]++;
         }
+        listen(fx);
         if (full || !v.splats.empty() || !v.clearTiles.empty() || !v.tileFlow.empty() || v.sceneFlow) draw(full);
     }
     void wait(float s) { for (int n = std::max(1, int(s * 60)); n > 0; n--) step(); }
@@ -413,7 +437,8 @@ struct Player {
         logf("            %s", G.inside().c_str());
         for (const Crumbs& c : G.stage().crumbs) logf("            crumbs %.2f ml at %.3f %.3f %.3f %s", c.ml, c.p.x, c.p.y, c.p.z, c.food ? "food" : c.black ? "black" : "white");
         if (G.jarWhite + G.jarBlack + G.feederWhite + G.feederBlack > 0) logf("            jars %.2f %.2f feeder %.2f %.2f", G.jarWhite, G.jarBlack, G.feederWhite, G.feederBlack);
-        worst = cpu = 0, frames = 0;
+        logf("            sound peak %.2f rms %.3f", peak, std::sqrt(energy / std::max(frames, 1) / 1600));
+        worst = cpu = 0, frames = 0, peak = 0, energy = 0;
     }
     void who() {
         Stage& s = G.stage();
@@ -491,6 +516,7 @@ static bool play(gfx::Device& dev, Renderer& R, const char* script, const char* 
     if (!strcmp(script, "-")) p->run(std::cin, dir);
     else { std::ifstream f(script); p->run(f, dir); }
     p->state();
+    if (const char* f = getenv("KESHII_WAV")) p->saveSound(f);
     dev.waitIdle();
     logf("validation errors: %d", dev.validationErrors);
     bool ok = p->ok;

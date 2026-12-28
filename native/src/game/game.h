@@ -1,5 +1,6 @@
 // The game: one inspector, a line, a pit, a room with a tank. Rules live in rules.h, minds in sim/.
 #pragma once
+#include "audio/mixer.h"
 #include "game/icons.h"
 #include "game/stage.h"
 
@@ -95,6 +96,8 @@ class Game {
     float loops[int(Loop::Count)] = {};
     vec3 ear, earRight{1, 0, 0};
     float muffle = 0;                                      // 0 open air .. 1 behind walls
+    audio::Bank bank;
+    audio::Scene hearing() const;                          // what the mixer has to know about this moment
     bool soundOn = true, buzzOn = true;
 
     // ---- stored

@@ -236,9 +236,14 @@ void Game::rollers(float dt, Fx& fx) {
                 p.knock = p.wild ? rng.range(0.25f, 0.9f) : rng.range(1.5f, 4);
                 p.shake = 0.35f + 0.65f * mood, p.bulgeTo = 0.4f + 0.6f * mood, p.at = {rng.range(-0.06f, 0.06f), rng.range(-0.05f, 0.05f)};
                 fx.play(Snd::Knock, at, 0.18f + 0.6f * mood, rng.range(0.85f, 1.2f));
-                const Actor& a = *p.in[size_t(rng.below(int(p.in.size())))];
-                if (rng.f() < 0.4f + 0.4f * mood)
-                    fx.sounds.push_back({Snd::Count, uint8_t(p.wild ? (rng.chance(0.5f) ? Voice::Angry : Voice::Effort) : Voice::Happy), at, 0.16f + 0.18f * mood, a.e.look.voice, a.e.id, a.e.look.throat, a.e.look.rasp});
+                Actor& a = *p.in[size_t(rng.below(int(p.in.size())))];
+                if (rng.f() < 0.4f + 0.4f * mood) {
+                    // nobody can be seen in there, only heard through the cardboard
+                    size_t n = fx.sounds.size();
+                    if (rng.chance(0.6f)) factory.say(a, p.wild ? Topic::Panic : Topic::Boxed, 0.35f + 0.4f * mood, fx);
+                    else factory.cry(a, p.wild ? (rng.chance(0.5f) ? Voice::Angry : Voice::Scream) : Voice::Happy, 0.3f + 0.4f * mood, fx);
+                    for (; n < fx.sounds.size(); n++) fx.sounds[n].at = at, fx.sounds[n].wall = 2;
+                }
                 if (p.wild) p.whole -= rng.range(0.03f, 0.09f), fx.haptic(0.25f, 1);
             }
         }

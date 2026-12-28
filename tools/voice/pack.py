@@ -1,0 +1,109 @@
+# Cleans the voices, cuts the wordless cries out of the JVNV corpus and packs every sound of the game into one file.
+#   pack.py <voice wavs> <effects> <jvnv_v1 dir> <out dir>       writes sounds.pack; also src/audio/topics.h (without arguments: only that)
+import csv, os, re, struct, subprocess, sys, wave
+from concurrent.futures import ProcessPoolExecutor
+import numpy as np
+from scipy import signal as sg
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..', 'native', 'src')
+sys.path.insert(0, HERE)
+from lines import T
+
+VSR = 32000
+SHOUT = {'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
+HUSH = {'Rumour', 'RumourBack', 'Plot', 'Pocket', 'Mutter', 'Hum', 'GaveUp', 'Alone', 'Sleepy', 'Dark', 'Calm', 'Boss', 'Old', 'Muddled', 'Lick', 'Queue', 'Memento'}
+# what the corpus says -> what an eraser means by it
+CRY = dict(Scream='ぎゃあ きゃあ うわあ うおー うぉー わあ', Yelp='ひえ わお あっ おっと うわ', Whimper='うう ぐすん ひい', Sob='えーん うう ぐすん うわあ', Angry='このー おのれ こら おい ああ？ なに', Taunt='ふん はぁ？ へへ',
+           Laugh='あはは うふふ えへへ はは ふふ へへ', Happy='わーい やった イエーイ よっしゃ わぁ ヤッホー よし', Sigh='はぁー あーあ', Gasp='ひっ えっ あっ', Disgust='うぇ おえ げっ', Moan='うあ あぁ うう', Death='はぁー うう')
+MOOD = dict(Scream=('fear', 'surprise', 'sad'), Yelp=('fear', 'surprise'), Whimper=('sad', 'fear'), Sob=('sad',), Angry=('anger',), Taunt=('anger', 'happy'), Laugh=('happy',), Happy=('happy',), Sigh=('sad',), Gasp=('fear', 'surprise'),
+            Disgust=('disgust',), Moan=('disgust', 'sad'), Death=('sad',))
+LEVEL = dict(Scream=0.17, Yelp=0.13, Angry=0.13, Happy=0.12, Sob=0.10, Laugh=0.10, Whimper=0.06, Sigh=0.05, Moan=0.07, Death=0.06, Gasp=0.08)
+
+
+def names(enum):
+    src = open(os.path.join(ROOT, 'audio', 'sounds.h')).read() + open(os.path.join(ROOT, 'sim', 'anim.h')).read()
+    body = re.search(r'enum class ' + enum + r' : uint8_t \{(.*?)\}', src, re.S).group(1)
+    return [x.strip() for x in re.sub(r'//.*', '', body).split(',') if x.strip()]
+
+
+def read(path):
+    with wave.open(path) as w:
+        d, k = w.readframes(w.getnframes()), w.getsampwidth()
+        if k == 3: b = np.frombuffer(d[:len(d) // 3 * 3], np.uint8).reshape(-1, 3).astype(np.int32); x = ((b[:, 0] << 8 | b[:, 1] << 16 | b[:, 2] << 24) >> 16).astype(np.float32)
+        else: x = np.frombuffer(d, '<i2').astype(np.float32)
+        return x.reshape(-1, w.getnchannels()) / 32768, w.getframerate()
+
+
+def voice(x, sr, level):
+    x = x.mean(1); g = np.gcd(sr, VSR); x = sg.resample_poly(x, VSR // g, sr // g)
+    x = sg.sosfilt(sg.butter(2, 130, 'high', fs=VSR, output='sos'), x)
+    e = np.sqrt(np.convolve(x ** 2, np.ones(640) / 640, 'same')); on = np.where(e > max(0.012 * 1.0, e.max() * 0.03))[0]
+    if len(on) < 320: return None
+    x = x[max(0, on[0] - 480):on[-1] + 1600]; e = np.sqrt(np.convolve(x ** 2, np.ones(960) / 960, 'same')) + 1e-4
+    x = x * (e / e.max()) ** -0.35                                    # a little closer to the microphone
+    e = np.sqrt((x ** 2)[np.abs(x) > np.abs(x).max() * 0.05].mean()); x = np.tanh(x * level / e * 1.1) / 1.1
+    k = 160; x[:k] *= np.linspace(0, 1, k); x[-k * 3:] *= np.linspace(1, 0, k * 3); return x
+
+
+def ogg(a):
+    x, sr, q = a; ch = 1 if x.ndim == 1 else x.shape[1]
+    p = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', str(ch), '-i', '-', '-c:a', 'libvorbis', '-q:a', str(q), '-map_metadata', '-1', '-fflags', '+bitexact', '-f', 'ogg', '-'],
+                       input=np.clip(x, -0.99, 0.99).astype('<f4').tobytes(), stdout=subprocess.PIPE, check=True); return p.stdout
+
+
+def one(j):
+    kind, id_, fam, who, path, cut, level, q = j
+    x, sr = read(path)
+    if cut: x = x[int(cut[0] * sr):int(cut[1] * sr)]
+    if kind >= 2:
+        x = voice(x, sr, level); sr = VSR
+        if x is None: return None
+    elif x.shape[1] == 1: x = x[:, 0]
+    return (kind, id_, fam, who, len(x) / sr, ogg((x, sr, q)))
+
+
+def topics():
+    with open(os.path.join(ROOT, 'audio', 'topics.h'), 'w') as f:
+        k = list(T); f.write('// Written by tools/voice/pack.py: everything they have words for, in the order of tools/voice/lines.py.\n#pragma once\n#include <cstdint>\n\nenum class Topic : uint8_t {\n')
+        for i in range(0, len(k), 10): f.write('    ' + ', '.join(k[i:i + 10]) + ',\n')
+        f.write('    Count\n};\n')
+
+
+if __name__ == '__main__':
+    topics()
+    if len(sys.argv) < 5: sys.exit()
+    raw, sfx, corpus, out = sys.argv[1:5]; jobs = []
+    for i, k in enumerate(names('Snd')):
+        if k == 'Count': continue
+        f = [p for p in (f'{sfx}/{k}_{v}.wav' for v in range(9)) if os.path.exists(p)]
+        if not f: print('no sound for', k)
+        jobs += [(0, i, 255, 0, p, None, 1, 5) for p in f]
+    for i, k in enumerate(names('Loop')):
+        if os.path.exists(f'{sfx}/loop_{k}.wav'): jobs.append((1, i, 255, 0, f'{sfx}/loop_{k}.wav', None, 1, 4))
+        elif k not in ('Count', 'Heart'): print('no layer for', k)
+    lost = 0
+    for i, (k, (style, weight, pace, lines)) in enumerate(T.items()):
+        for j, (who, text) in enumerate(lines):
+            for f, m in enumerate(('M1', 'M2')):
+                p = f'{raw}/{k}_{j:02d}_{m}.wav'
+                if os.path.exists(p): jobs.append((2, i, f, '.cwtp'.index(who), p, None, 0.15 if k in SHOUT else 0.055 if k in HUSH else 0.09, 2))
+                else: lost += 1
+    if lost: print(lost, 'lines have no recording yet')
+    said = {r[0]: r[1] for r in csv.reader(open(f'{corpus}/transcription.csv', encoding='utf-8'), delimiter='|')}
+    for i, k in enumerate(names('Voice')):
+        if k not in CRY: continue
+        for f, m in enumerate(('M1', 'M2')):
+            for key, what in said.items():
+                mood, typ, num = key.split('_')
+                if mood not in MOOD[k] or what not in CRY[k].split(): continue
+                a, b = f'{corpus}/nv_label/{m}/{m}_{key}.txt', f'{corpus}/{m}/{mood}/{typ}/{m}_{key}.wav'
+                if not (os.path.exists(a) and os.path.exists(b)): continue
+                for line in open(a):
+                    c = line.split()
+                    if len(c) >= 2 and 0.12 < float(c[1]) - float(c[0]) < 4: jobs.append((3, i, f, 0, b, (float(c[0]), float(c[1])), LEVEL.get(k, 0.09), 3))
+    with ProcessPoolExecutor(4) as p: clips = [c for c in p.map(one, jobs, chunksize=8) if c]
+    head = struct.pack('<4sI', b'KSN1', len(clips)); pos = 8 + 20 * len(clips); idx = blob = b''; parts = []
+    for kind, id_, fam, who, sec, data in clips:
+        idx += struct.pack('<IIfBBBBf', pos, len(data), sec, kind, id_, fam, who, 1.0); parts.append(data); pos += len(data)
+    os.makedirs(out, exist_ok=True); open(f'{out}/sounds.pack', 'wb').write(head + idx + b''.join(parts))
+    cnt = lambda q: sum(c[0] == q for c in clips)
+    print(f'{cnt(0)} effects, {cnt(1)} layers, {cnt(2)} spoken, {cnt(3)} cries, {sum(c[4] for c in clips):.0f} s, {pos / 1e6:.1f} MB')

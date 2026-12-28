@@ -1,5 +1,6 @@
 // From an inner state to a visible one: face, gaze, arms, posture, voice.
 #pragma once
+#include "audio/topics.h"
 #include "sim/eraser.h"
 
 enum class Act : uint8_t {
@@ -39,7 +40,8 @@ struct Anim {
     float voiceLevel = 0;          // mouth follows the sound actually played
     float voiceWait = 0.5f;
     Voice say = Voice::None;       // request, consumed by the world each frame
-    float sayForce = 0;
+    Topic about = Topic::Count;    // the same in words, if it has any
+    float sayForce = 0, words = 0; // how loud; how likely it finds words
     float reel = 0;                // shaken after an impact
     float chew = 0;
     float wiggle = 0;              // external: joy bounce, struggling
@@ -60,13 +62,15 @@ struct Anim {
         float neckY = 42, neck = 0;
         Order order;
         bool quietTime = false;    // asleep
+        bool talking = false;      // in the middle of a sentence
+        mind::Place place = mind::AT_BELT;
     };
     void start(const Eraser& e);
     // g must already hold the transform and the static shape (Eraser::toGpu).
     void update(Eraser& e, EraserGpu& g, const In& in);
     void finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2]) const;
-    void utter(Voice v, float force) {
-        if (force > sayForce) say = v, sayForce = force;
+    void utter(Voice v, float force, Topic t = Topic::Count, float w = 0.6f) {
+        if (force > sayForce) say = v, sayForce = force, about = t, words = t == Topic::Count ? 0.f : w;
     }
     // Immediate, unconsidered reactions to an event.
     void jolt(const Eraser& e, const mind::Event& ev);
