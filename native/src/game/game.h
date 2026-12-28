@@ -6,18 +6,19 @@
 
 enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital };
 enum class View : uint8_t { Bench, Pit, Tank, Desk };
-enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE };
+enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
-    B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 60
+    B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
+    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 60
 };
 // Where the finger points while something is held.
-enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET };
+enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD };
 // Things that react to a finger without being picked up.
 enum Spot : int { P_NONE, P_LID, P_TAPE, P_RAM, P_PARCEL, P_LIFT };
 
 struct Touch {
-    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part };
+    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part, Glass };
     int id = -1;
     Role role = Idle;
     int button = 0, part = 0;
@@ -69,7 +70,7 @@ struct Tally {                     // one day's books
 
 struct Held {
     enum Mode : uint8_t { None, Coat, Pull, Arm, Stroke };
-    int kind = 0;                  // Stage::Pick kinds, then 5 white crumbs 6 black crumbs 7 noodles 8 drink 9 new sleeve
+    int kind = 0;                  // Stage::Pick kinds (10: thing), then 5 white crumbs 6 black crumbs 7 noodles 8 drink 9 new sleeve 11 needle 12 blade
     int id = 0, finger = -1, second = -1;
     int zone = 0, pattern = -1;
     float dist = 0.3f, reach = 0.6f, t = 0, ml = 0;      // reach: how far away it may be held
@@ -90,10 +91,16 @@ struct Held {
 
 enum MeshId : int {
     M_CARTON, M_LID, M_TAPE, M_LABEL, M_SCISSOR_A, M_SCISSOR_B, M_KNIFE_, M_CLOTH, M_RAM, M_CAGE, M_FLY, M_WING, M_BIN, M_SHEET, M_HEAP, M_NOODLE, M_FEEDER, M_HOPPER, M_JAR, M_CAMERA, M_LED,
-    M_CAMARM, M_ROD, M_SLAB, M_BLOCK, MESHES
+    M_CAMARM, M_ROD, M_SLAB, M_BLOCK,
+    M_LADDER, M_BALL, M_TOYBLOCK, M_NEEDLE, M_BLADE_, M_CLASP, M_CATCH, M_LEVER, M_KNOB, M_DRAPE, M_PISTOL, M_GUNSLIDE, M_BOARD, M_NOZZLE, M_HOSE, MESHES
 };
-enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER };
-constexpr int ITEMS = 6;
+enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS };
+constexpr int ITEMS = 10;
+inline int priceOf(int item, int house) {
+    using namespace rules;
+    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE};
+    return P[item];
+}
 
 class Game {
   public:
@@ -108,6 +115,7 @@ class Game {
     bool load();
     void newGame();
     void begin();                                          // straight to where it was left, or to the first morning
+    void furnish(int level, int residents);                // for the scripted runs: at home, with company
 
     float loops[int(Loop::Count)] = {};
     vec3 ear, earRight{1, 0, 0};
@@ -123,6 +131,9 @@ class Game {
     bool feeder = false;
     float feederWhite = 0, feederBlack = 0, jarWhite = 0, jarBlack = 0;
     int noodles = 0, drinks = 0;
+    int needles = 0, blades = 0, pellets = rules::PELLETS_START;
+    bool drape = false;                                    // owns the cloth for the glass house
+    float blend = 0.7f;                                    // share of white crumbs the feeder hands out
     std::vector<int> coats;                                // sleeves bought, by pattern
     std::vector<std::unique_ptr<Actor>> pocket, returning; // stolen today; on their way back from the pit
     std::vector<Parcel> parcels;
@@ -166,13 +177,14 @@ class Game {
     vec3 tankSize() const;
     vec2 buttonPos(int id) const;                          // screen heights, for the bot; x < 0: not on screen
     int buttonAt(vec2 p) const;
+    bool board(const Stage& s, vec3& at, quat& q) const;    // where the mounting board stands
     vec3 bladeSpot_, bladeGrip_;                           // where the blades lie, where they are held
     int homeCount() const { return int(std::count_if(home.actors.begin(), home.actors.end(), [](auto& a) { return !a->e.dead; })); }      // the living
     std::string inside() const;                            // machine states, for the log
 
     template <class A>
     void io(A& a) {
-        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(coats)(pocket)(returning)(parcels)(tally)(carton);
+        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(pellets)(drape)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton);
         a(suspicion)(clock)(look)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
     }
 
@@ -248,12 +260,29 @@ class Game {
     void useTool(Touch& t, float dt, Fx& fx);
     void rubbing(Actor& a, float dt, Fx& fx);
     int zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const;
+    int houseZone(vec3 o, vec3 d, float& t, vec3& foot) const;
+    bool reachable(vec3 p) const;                          // not behind closed glass
+    Stage::Pick pickAt(vec3 o, vec3 d, float slack) const;
+    void give(int thing, Actor& to, Fx& fx);
     float floorAt(vec3 p) const;
     // ---- living.cpp
     void living(float dt, Fx& fx);
     void drawHome(SceneView& v);
     void moveIn(std::unique_ptr<Actor> a);
     void rebuildTank();
+    void toys(int level);
+    vec3 freeSpot(int storey, int except = 0) const;
+    void doors(float dt, Fx& fx);
+    // ---- range.cpp
+    void boardStatics(Stage& s);
+    Actor* onBoard(Stage& s) const;
+    void pin(Actor& a, Fx& fx);
+    void unpin(Actor& a, Fx& fx);
+    void shoot(Fx& fx);
+    void range(float dt, Fx& fx);
+    void drawRange(SceneView& v);
+    void sweep(float dt, Fx& fx);
+    void drawSweep(SceneView& v);
     // ---- hud.cpp
     void hud(SceneView& v, float dt);
     void results(SceneView& v, const Actor& a, vec2 at, float alpha);
@@ -311,13 +340,25 @@ class Game {
     float bladeK_ = 1;                                     // drawn at this size
     int wipePatch_ = -1;
     bool toolOn_ = false;
+    // the pistol
+    vec2 aim_{0.9f, 0.5f};
+    vec3 aimAt_, streakA_, streakB_, gunP_;
+    quat gunQ_;
+    float shotWait_ = 0, gunKick_ = 0, gunKickV_ = 0, streak_ = 0, gunShow_ = 0, aimT_ = 0, triggerT_ = 0;
+    bool trigger_ = false;
+    // the hose that empties the pit
+    struct { bool on = false; float t = 0, low = 0, idle = 0; vec3 at; int prey = 0, kind = 0; float stuck = 0; } sweep_;
+    // the glass house
+    float doorHint_ = 0, latchT_ = 0, autoRoof_ = 0;
+    float hover_ = 0;                                      // how long something is carried over an icon
+    bool latching_ = false;
     // screens
     int cart_[ITEMS] = {};
     float moneyShown_ = 0, pocketFlash_ = 0;
     int mesh_[MESHES];
     uint32_t uiTex_ = 0, shopTex_ = 0;
 };
-constexpr float RESTART_HOLD = 1.8f;
+constexpr float RESTART_HOLD = 1.8f, SWEEP_HOLD = 0.7f;
 constexpr float CRUMB_BULK = 8;                            // loose crumbs take this many times the room of solid rubber
 const mat3 STAND{{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}};
 const vec3 STAND_AT{0.49085f, 0.05759f, -0.00059f};        // floor of the carton

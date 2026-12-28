@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 from common import *
 from mathutils.bvhtree import BVHTree
+from mathutils import Matrix
 
 MATS = ['card', 'edge', 'steel', 'steel2', 'red', 'plastic', 'cloth', 'paper', 'rust', 'green', 'sheet', 'crumb', 'fly', 'dark', 'tape', 'glow', 'noodle']
 M = {}
@@ -483,6 +484,95 @@ def build():
     group('watchcam_led')
     C(0.0009, 0.0012, (0.0082, -0.0160, 0.0310), mat('glow', (0.1, 1.0, 0.25), 1.0), (90, 0, 0), 12, 0.0002)
 
+    # ---- the durability test: a small gas pistol (origin in the grip, the barrel along +y), its slide, the board they are pinned to
+    gun, rough, grey = mat('steel2', (0.115, 0.118, 0.128)), mat('dark', (0.85, 0.85, 0.88)), mat('steel2', (0.42, 0.43, 0.45))
+    side = lambda pts, th, m, bev, x=0.0, seg=3: poly(pts, th, m, bev, (x, 0, 0), (0, 0, 90), seg)      # outline in the y-z plane
+    group('pistol')
+    side([(-0.030, 0.036), (0.022, 0.036), (0.016, 0.012), (0.004, -0.055), (-0.040, -0.052), (-0.033, 0.000), (-0.036, 0.022)], 0.0262, rough, 0.0052, seg=4)
+    for s in (-1, 1):
+        side([(-0.027, 0.022), (0.012, 0.022), (-0.001, -0.046), (-0.034, -0.044)], 0.0030, mat('dark', (0.55, 0.55, 0.57)), 0.0008, s * 0.0128)
+        for i in range(11):
+            z = 0.016 - 0.0055 * i
+            B((0.0012, 0.030, 0.0016), (s * 0.0146, -0.008 - 0.0018 * i, z), rough, 0.0003, rot=(11, 0, 0))
+        C(0.0024, 0.0012, (s * 0.0139, -0.010, 0.0285), grey, (0, 90, 0), 24, 0.0003)
+    side([(-0.034, 0.030), (0.100, 0.030), (0.103, 0.034), (0.103, 0.041), (-0.034, 0.041)], 0.0208, rough, 0.0012)
+    for i in range(3):
+        B((0.0236, 0.0042, 0.0050), (0, 0.066 + 0.0095 * i, 0.0318), rough, 0.0006)
+    T([(0, 0.019, 0.030), (0, 0.0205, 0.010), (0, 0.027, 0.0055), (0, 0.044, 0.0060), (0, 0.0515, 0.0140), (0, 0.054, 0.030)], 0.0027, rough, 12)
+    T([(0, 0.0285, 0.030), (0, 0.0300, 0.0215), (0, 0.0352, 0.0135)], 0.0021, grey, 10)
+    C(0.0046, 0.020, (0, 0.109, 0.0505), gun, (90, 0, 0), 28, 0.0005)
+    C(0.0052, 0.0050, (0, 0.1185, 0.0505), mat('plastic', (0.82, 0.24, 0.02)), (90, 0, 0), 28, 0.0008)
+    C(0.0013, 0.0060, (0, 0.1235, 0.0505), steel, (90, 0, 0), 16, 0.0002)
+    B((0.0255, 0.0420, 0.0060), (0, -0.0195, -0.0572), rough, 0.0020, 3, rot=(4, 0, 0))
+    B((0.0060, 0.0100, 0.0075), (0, -0.0385, 0.0470), grey, 0.0016, 3, rot=(-24, 0, 0))
+    for s in (-1, 1):
+        B((0.0022, 0.0200, 0.0030), (s * 0.0112, 0.0060, 0.0372), grey, 0.0008, 2)
+    group('gunslide')
+    side([(-0.034, 0.0412), (0.112, 0.0412), (0.112, 0.0560), (0.108, 0.0610), (-0.030, 0.0610), (-0.034, 0.0570)], 0.0232, gun, 0.0022, seg=4)
+    for s in (-1, 1):
+        for i in range(8):
+            B((0.0011, 0.0011, 0.0140), (s * 0.0117, -0.0290 + 0.0030 * i, 0.0505), rough, 0.0002, rot=(-12, 0, 0))
+    B((0.0016, 0.0280, 0.0088), (0.0112, 0.0340, 0.0545), mat('dark', (0.18, 0.18, 0.19)), 0.0004)
+    B((0.0009, 0.0240, 0.0060), (0.0116, 0.0340, 0.0540), steel2, 0.0003)
+    B((0.0030, 0.0056, 0.0044), (0, 0.1045, 0.0628), rough, 0.0006)
+    for s in (-1, 1):
+        B((0.0052, 0.0072, 0.0050), (s * 0.0052, -0.0265, 0.0630), rough, 0.0006)
+        C(0.0009, 0.0004, (s * 0.0050, -0.0302, 0.0636), mat('paper'), (90, 0, 0), 14, 0)
+    C(0.0009, 0.0004, (0, 0.1016, 0.0634), mat('paper'), (90, 0, 0), 14, 0)
+    group('board')          # origin at the foot of its face; leans back by 6 degrees
+    lean = math.radians(6)
+    up = lambda h, off=0.0: (off * math.cos(lean) + h * math.sin(lean), 0.0045 + h * math.cos(lean) - off * math.sin(lean))
+    B((0.136, 0.092, 0.0045), (0, 0.016, 0.00225), steel2, 0.0010)
+    cork, gr = mat('paper', (0.62, 0.40, 0.215)), mat('green', (0.9, 0.95, 0.9))
+    y, z = up(0.060, 0.0050)
+    B((0.106, 0.010, 0.120), (0, y, z), cork, 0.0005, rot=(-6, 0, 0))
+    for s in (-1, 1):
+        y, z = up(0.060, 0.0045)
+        B((0.0075, 0.0150, 0.1275), (s * 0.0565, y, z), gr, 0.0012, 3, rot=(-6, 0, 0))
+        T([(s * 0.050, 0.055, 0.0045), (s * 0.050, up(0.098, 0.012)[0], up(0.098, 0.012)[1])], 0.0030, steel2, 12, bez=False)
+        for y in (-0.022, 0.054):
+            C(0.0042, 0.0026, (s * 0.060, y, 0.0056), steel, seg=6, bevel=0.0004)
+        for h in (0.004, 0.118):
+            y, z = up(h, -0.0036)
+            C(0.0020, 0.0014, (s * 0.0565, y, z), steel, (84, 0, 0), 18, 0.0003)
+    y, z = up(0.1235, 0.0045)
+    B((0.1205, 0.0150, 0.0075), (0, y, z), gr, 0.0012, 3, rot=(-6, 0, 0))
+    for r_ in (0.0235, 0.0365):
+        y0, z0 = up(0.047, -0.0002)
+        T([(r_ * math.cos(a), y0 + r_ * math.sin(a) * math.sin(lean), z0 + r_ * math.sin(a) * math.cos(lean)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], 0.0007, mat('plastic', (0.55, 0.035, 0.025)), 6, True)
+    for i in range(46):
+        x, h = rnd.gauss(0, 0.024), 0.050 + rnd.gauss(0, 0.026)
+        if abs(x) < 0.050 and 0.006 < h < 0.116:
+            y, z = up(h, -0.0001)
+            C(rnd.uniform(0.0003, 0.0007), 0.0004, (x, y, z), mat('dark', (0.25, 0.2, 0.16)), (84, 0, 0), 8, 0)
+
+    # ---- the pit is cleared by suction: a mouth on a ribbed hose that comes down from above
+    def lathe(prof, m, seg=64, uv=(6, 1)):
+        ln = [0.0]
+        for (r0, z0), (r1, z1) in zip(prof, prof[1:]):
+            ln.append(ln[-1] + math.hypot(r1 - r0, z1 - z0))
+
+        def f(u, v):
+            t = v * ln[-1]
+            i = max(0, min(len(prof) - 2, next((k for k in range(1, len(ln)) if ln[k] >= t - 1e-9), len(ln) - 1) - 1))
+            k = (t - ln[i]) / max(ln[i + 1] - ln[i], 1e-9)
+            r, z = prof[i][0] + (prof[i + 1][0] - prof[i][0]) * k, prof[i][1] + (prof[i + 1][1] - prof[i][1]) * k
+            return (r * math.cos(2 * math.pi * u), r * math.sin(2 * math.pi * u), z)
+        return grid(seg, 3 * (len(prof) - 1), f, m, uv)
+    rub = mat('dark', (1.25, 1.2, 1.15))
+    group('nozzle')         # origin in the middle of its mouth
+    lathe([(0.0540, 0.0), (0.0600, 0.0), (0.0590, 0.006), (0.0530, 0.022), (0.0490, 0.034), (0.0490, 0.040)], rub)
+    lathe([(0.0440, 0.060), (0.0450, 0.034), (0.0500, 0.018), (0.0540, 0.0)], mat('dark', (0.35, 0.33, 0.32)))
+    C(0.0520, 0.0240, (0, 0, 0.0510), steel2, seg=64, bevel=0.0016)
+    C(0.0528, 0.0060, (0, 0, 0.0480), mat('plastic', (0.80, 0.48, 0.03)), seg=64, bevel=0.0010)
+    for i in range(8):
+        a = i / 8 * 2 * math.pi
+        C(0.0026, 0.0020, (0.0526 * math.cos(a), 0.0526 * math.sin(a), 0.0580), steel, (0, 90, math.degrees(a)), 6, 0.0003)
+    for s in (-1, 1):
+        T([(s * 0.050, 0, 0.044), (s * 0.074, 0, 0.046), (s * 0.074, 0, 0.066), (s * 0.050, 0, 0.068)], 0.0034, steel2, 12)
+    group('hose')           # 30 mm of it, going up
+    lathe([(0.0415 + 0.0042 * (0.5 - 0.5 * math.cos(2 * math.pi * k / 8)), 0.030 * k / 24) for k in range(25)], rub, 48, (6, 1))
+
     # ---- simple building blocks
     group('rod')            # radius 1, height 1, along z
     C(1.0, 1.0, (0, 0, 0.5), steel2, seg=20, bevel=0)
@@ -745,6 +835,32 @@ def pics(which):
                 x, y = (i - (m - 1) / 2) * w * 0.82 / m + rnd.uniform(-0.02, 0.02), rnd.uniform(-0.35, -0.05) * d
                 box('body', (0.030, 0.016, 0.070), (x, y, 0.088 * k + 0.0365), white, 0.0016, 4, (0, 0, rnd.uniform(-25, 25)))
         studio(0.58, (0, 0, 0.174), 22, -14)
+    elif which == 'pellets':
+        # a pinch of steel dust in a vial: a thousand of them
+        tube_, st, cap = clear('vial', (0.97, 1.0, 1.0), 0.01), plain('st', (0.66, 0.67, 0.69), 0.22, 1.0), plain('cap', (0.80, 0.22, 0.02), 0.4)
+        cyl('vial', 0.0070, 0.0300, (0, 0, 0.0155), tube_, seg=72, bevel=0.0010)
+        cyl('air', 0.0060, 0.0262, (0, 0, 0.0160), tube_, seg=72, bevel=0.0006)
+        cyl('cap', 0.0076, 0.0085, (0, 0, 0.0345), cap, seg=72, bevel=0.0009)
+        for i in range(30):
+            a = i / 30 * 2 * math.pi
+            box('rib', (0.0006, 0.0006, 0.0068), (0.0077 * math.cos(a), 0.0077 * math.sin(a), 0.0342), cap, 0, rot=(0, 0, math.degrees(a)))
+        rnd = random.Random(5)
+        import bmesh as bm_
+        b = bm_.new()
+        for i in range(1000):
+            if i < 880:
+                r, a = 0.0055 * math.sqrt(rnd.random()), rnd.random() * 2 * math.pi
+                p = (r * math.cos(a), r * math.sin(a), 0.0036 + rnd.random() * 0.0040 * (1.15 - r / 0.0055))
+            else:
+                p = (rnd.gauss(0.0085, 0.0062), rnd.gauss(-0.0135, 0.0030), 0.0004)
+            bm_.ops.create_icosphere(b, subdivisions=1, radius=0.00042, matrix=Matrix.Translation(p))
+        me = bpy.data.meshes.new('beads')
+        b.to_mesh(me)
+        for q in me.polygons:
+            q.use_smooth = True
+        me.materials.append(st)
+        link(bpy.data.objects.new('beads', me))
+        studio(0.0345, (0.002, 0, 0.0185), 18, -20)
     elif which == 'needles':
         st = plain('st', (0.62, 0.63, 0.65), 0.18, 1.0)
         for i in range(10):

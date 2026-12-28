@@ -1,63 +1,125 @@
-// The room: the tank, the desk in front of it, and those who live there.
+// The room: the glass house, the desk in front of it, and those who live there.
 #include "game/game.h"
 
 using namespace mind;
 using namespace rules;
 
+// The dispenser stands in the back right corner of the ground floor, a little smaller than the shop's picture of it.
+constexpr float DISPENSER_K = 0.84f;
+static vec3 dispenserAt(const TankPlan& tp) { return {tp.w / 2 - 0.0245f, 0.0004f, -tp.d / 2 + 0.0185f}; }
+
 void Game::rebuildTank() {
+    const bool grown = home.cage.level != house;
     home.buildHome(house);
+    const TankPlan& tp = home.plan();
     if (feeder) {
-        vec3 s = tankSize();
         phys::Static f;
-        f.c = {s.x / 2 - 0.028f, 0.045f, -s.z / 2 + 0.024f}, f.h = {0.025f, 0.045f, 0.019f}, f.mat = phys::M_PLASTIC, f.id = ST_FEEDER;
+        f.c = dispenserAt(tp) + vec3{0, 0.041f, 0}, f.h = {0.0205f, 0.041f, 0.0150f}, f.mat = phys::M_PLASTIC, f.id = ST_FEEDER;
         home.phys.statics.push_back(f);
     }
     phys::Static b;
     b.c = HOME_BIN + vec3{0, 0.05f, 0}, b.h = {0.05f, 0.05f, 0}, b.disc = true, b.id = ST_BIN;
     home.phys.statics.push_back(b);
     for (const vec3& j : {JAR_WHITE, JAR_BLACK}) b.c = j + vec3{0, 0.026f, 0}, b.h = {0.0265f, 0.026f, 0}, b.id = ST_WALL, home.phys.statics.push_back(b);
+    boardStatics(home);
+    if (!grown) return;
+    // a bigger house: nobody is left standing over a hole or inside a wall
+    for (auto& a : home.actors) {
+        if (a->body < 0 || a->held || home.storeyOf(home.foot(*a)) < 0) continue;
+        const vec3 f = home.foot(*a);
+        const int k = tp.storey(f.y);
+        if ((k && f.z < -tp.d / 2 + TankPlan::HOLE_D + 0.012f) || (feeder && !k && length(f - dispenserAt(tp)) < 0.045f)) home.putAt(*a, freeSpot(k, a->e.id), rng.range(-1, 1));
+    }
+    toys(house);
 }
-void Game::moveIn(std::unique_ptr<Actor> a) {
-    vec3 s = tankSize();
-    // the least crowded spot
-    vec3 best{};
+// What they get to play with; a bigger house comes with more of it.
+void Game::toys(int level) {
+    const int BALLS[4] = {1, 1, 2, 2}, BLOCKS[4] = {1, 2, 2, 3};
+    int have[2] = {};
+    for (const Thing& t : home.things) if (!t.sharp()) have[t.kind == Thing::Block]++;
+    for (int k = 0; k < 2; k++)
+        for (int n = have[k]; n < (k ? BLOCKS : BALLS)[std::clamp(level, 0, 3)]; n++) {
+            vec3 at = freeSpot(rng.below(home.plan().floors)) + vec3{0, 0.012f, 0};
+            home.put(k ? Thing::Block : Thing::Ball, at);
+        }
+}
+// Somewhere to stand: away from the others, from the holes over the ladders, out of private rooms and the dispenser's corner.
+vec3 Game::freeSpot(int storey, int except) const {
+    const TankPlan& tp = home.plan();
+    Rng r(uint64_t(nextId) * 7919 + uint64_t(except) * 104729 + uint64_t(day) * 31 + uint64_t(home.actors.size()) * 613 + uint64_t(home.things.size()));
+    vec3 best{0, tp.level(std::max(storey, 0)), 0.02f};
     float far = -1;
-    for (int i = 0; i < 60; i++) {
-        vec3 p{rng.range(-s.x / 2 + 0.022f, s.x / 2 - 0.022f), 0, rng.range(-s.z / 2 + 0.016f, s.z / 2 - 0.016f)};
-        if (feeder && p.x > s.x / 2 - 0.070f && p.z < -s.z / 2 + 0.056f) continue;
+    for (int i = 0; i < 90; i++) {
+        const int k = storey < 0 ? r.below(tp.floors) : storey;
+        vec3 p{r.range(-tp.w / 2 + 0.022f, tp.w / 2 - 0.022f), tp.level(k), r.range(k ? -tp.d / 2 + TankPlan::HOLE_D + 0.012f : -tp.d / 2 + 0.034f, tp.d / 2 - 0.018f)};
+        if (feeder && !k && p.x > tp.w / 2 - 0.066f && p.z < -tp.d / 2 + 0.060f) continue;
+        if (tp.rooms && k == tp.floors - 1 && std::fabs(p.x) > tp.w / 2 - TankPlan::ROOM - 0.02f) continue;
         float d = 1;
-        for (auto& o : home.actors) d = std::min(d, length(vec3{home.boxOf(*o).c.x, 0, home.boxOf(*o).c.z} - p));
+        for (auto& o : home.actors) if (o->e.id != except && o->body >= 0) d = std::min(d, length((home.boxOf(*o).c - p) * vec3{1, 0.5f, 1}));
         if (d > far) far = d, best = p;
     }
-    bool thrown = homeCount() >= HOUSE_CAP[house];                 // no room: it has to live on the desk
-    if (thrown) best = {rng.range(-0.3f, -0.18f), DESK_Y, rng.range(0.18f, 0.36f)};
+    return best;
+}
+void Game::moveIn(std::unique_ptr<Actor> a) {
+    vec3 best = freeSpot(-1);
+    if (homeCount() >= HOUSE_CAP[house]) best = {rng.range(-0.3f, -0.18f), DESK_Y, rng.range(0.18f, 0.36f)};       // no room: it has to live on the desk
     a->place = AT_HOME, a->homeOwned = true, a->escapee = a->passed = false, a->slot = -1, a->order = {};
     a->e.joined = day;
-    int id = a->e.id;
     Actor& b = home.spawn(std::move(a), best + vec3{0, 0.001f, 0}, rng.range(-0.7f, 0.7f));
     home.feel(b, S_HOME, 1);
-    (void)id;
+}
+
+void Game::furnish(int level, int residents) {
+    house = std::clamp(level, 0, 3), feeder = true, feederWhite = 300, feederBlack = 120, jarWhite = 60, jarBlack = 25;
+    needles = 9, blades = 2, drape = true, noodles = 2, drinks = 2;
+    rebuildTank();
+    for (int i = 0; i < residents; i++) moveIn(make(rng.range(0.55f, 0.9f), rng.range(60, 900)));
+    go(Phase::Home);
+}
+
+// The door only stays shut when the lever has been pushed home until it clicks. Until then it merely looks shut.
+void Game::doors(float dt, Fx& fx) {
+    Cage& c = home.cage;
+    doorHint_ = std::max(0.f, doorHint_ - dt);
+    const TankPlan& tp = home.plan();
+    const vec3 clasp{0, tp.h() * 0.5f, tp.d / 2};
+    bool pushing = false;
+    for (const Touch& t : touches) pushing |= t.role == Touch::Button && t.button == B_DOOR && !t.up && latching_;
+    if (pushing && c.door) home.openDoor(false, fx);
+    else if (pushing && !c.latched && c.doorA < 0.05f) {
+        const float was = c.seat;
+        c.seat = std::min(1.f, c.seat + dt / 0.45f);
+        if (int(was * 6) != int(c.seat * 6)) fx.haptic(0.16f + 0.34f * c.seat), fx.play(Snd::Click, clasp, 0.10f + 0.12f * c.seat, 0.7f + 0.3f * c.seat);
+        if (c.seat >= 1) c.latched = true, fx.play(Snd::Latch, clasp, 1, 1), fx.haptic(1, 1);
+    } else if (!c.latched && !c.door) {
+        c.seat = std::max(0.f, c.seat - dt * 0.25f);
+        // somebody by the glass finds out sooner or later
+        for (auto& a : home.actors) {
+            if (a->e.dead || a->held || a->lying || home.storeyOf(home.foot(*a)) < 0 || a->e.mind.phys[AWAKE] < 0.4f) continue;
+            const Mind& m = a->e.mind;
+            const float near = sat(1.4f - (tp.d / 2 - home.foot(*a).z) / 0.045f) * sat(1.6f - std::fabs(home.foot(*a).x) / 0.09f);
+            if (rng.f() < dt * near * (0.03f + 0.10f * m.trait[CURIOUS] + 0.12f * m.belief[B_ESCAPE]) * (0.4f + 0.6f * float(a->e.hands() > 0))) {
+                a->regard = clasp, a->regardT = 2;
+                home.openDoor(true, fx);
+                break;
+            }
+        }
+        if (length(home.shakeA) > 9 && rng.f() < dt * 1.5f) home.openDoor(true, fx);
+    }
+    // the hatch the inspector's hand goes in through while it feeds or wipes
+    if (autoRoof_ > 0 && (autoRoof_ -= dt) <= 0) autoRoof_ = 0, home.openWindow(false, fx);
 }
 
 void Game::living(float dt, Fx& fx) {
     slides(dt, fx);
     carry(dt, fx);
+    doors(dt, fx);
     home.age = std::min(home.age, 0.6f), home.dark = 0.25f;
-    // the crumbs that fall into the feeder's dish
-    if (feeder && feederWhite + feederBlack > 0.05f) {
-        vec3 s = tankSize(), at{s.x / 2 - 0.028f, 0.002f, -s.z / 2 + 0.052f};
-        bool there = false;
-        for (Crumbs& c : home.crumbs) there |= length(c.p - at) < 0.012f && !c.food;
-        // a mouthful now and then, never more: one litre has to last
-        if (!there && rng.f() < dt * 0.10f) {
-            bool black = feederBlack > feederWhite;
-            float& from = black ? feederBlack : feederWhite;
-            float ml = std::min(0.35f, from);
-            from -= ml;
-            home.crumbs.push_back({at, ml + 0.021f, black, 0});
-            fx.play(Snd::Rub, at, 0.12f, 1.6f);
-        }
-    }
+    home.wall = home.cage.cloth ? 1.5f : home.cage.door ? 0.4f : home.cage.window ? 0.7f : 1.f;
+    home.feeder.there = feeder, home.feeder.at = dispenserAt(home.plan()) + vec3{0, 0.0025f, 0.0105f}, home.feeder.white = &feederWhite, home.feeder.black = &feederBlack, home.feeder.mix = blend;
+    bool shoved = false;
+    for (const Touch& t : touches) shoved |= t.role == Touch::Glass && t.part && !t.up;
+    if (!shoved) home.shakeTo = {};
     // heaps on the desk are brushed into the jars by a tap, or when the desk is left alone
     bool rubbingNow = held.kind == 1 && held.turnT > -1.5f;
     for (Crumbs& c : home.crumbs) {
@@ -82,7 +144,6 @@ void Game::living(float dt, Fx& fx) {
             t.role = Touch::Idle;
         }
     }
-    // smears on the glass of the tank follow the liquids of the floor; nobody leaves the desk
     home.tick(dt, hand_, fx, level_);
     home.misdeeds.clear();
     // those who look on when one of them is taken to the desk
@@ -90,53 +151,95 @@ void Game::living(float dt, Fx& fx) {
 }
 
 void Game::drawHome(SceneView& v) {
-    vec3 s = tankSize();
-    const float t = 0.003f, w = s.x / 2, d = s.z / 2;
-    auto slab = [&](vec3 c, vec3 size) {
-        PropDraw& p = prop(v, M_SLAB, trs(c, {}, size));
-        p.clear = true;
+    const TankPlan& tp = home.plan();
+    const Cage& c = home.cage;
+    const vec3 S = home.shakeP, X{1, 0, 0}, Y{0, 1, 0};
+    const float t = TankPlan::SLAB, w = tp.w / 2, d = tp.d / 2, H = tp.h(), HD = TankPlan::HOLE_D, HW = TankPlan::HOLE_W;
+    v.shove = S;
+    auto slab = [&](vec3 at, vec3 size, int joined = 0, int type = 0) {
+        PropDraw& p = prop(v, M_SLAB, trs(at + S, {}, size));
+        p.clear = true, p.ext.x = float(joined), p.par.w = float(type);
     };
-    slab({0, -t / 2, 0}, {s.x + 2 * t, t, s.z + 2 * t});
-    slab({-w - t / 2, s.y / 2, 0}, {t, s.y, s.z}), slab({w + t / 2, s.y / 2, 0}, {t, s.y, s.z});
-    slab({0, s.y / 2, -d - t / 2}, {s.x + 2 * t, s.y, t}), slab({0, s.y / 2, d + t / 2}, {s.x + 2 * t, s.y, t});
-    // a wire stand carries it above the desk
+    auto part = [&](int mesh, vec3 at, quat q = {}, vec3 size = {1, 1, 1}) -> PropDraw& { return prop(v, mesh, trs(at + S, q, size)); };
+    // ---- the shell
+    slab({0, -t / 2, 0}, {2 * w + 2 * t, t, 2 * d + 2 * t});
+    slab({-w - t / 2, H / 2, 0}, {t, H, 2 * d}), slab({w + t / 2, H / 2, 0}, {t, H, 2 * d});
+    slab({0, H / 2, -d - t / 2}, {2 * w + 2 * t, H, t});
+    // ---- storeys with their holes, ladders, the two rooms at the top
+    for (int k = 1; k < tp.floors; k++) {
+        const float y = tp.level(k) - t / 2;
+        slab({0, y, HD / 2}, {2 * w, t, 2 * d - HD}, 4);
+        float x = -w;
+        auto back = [&](float a, float b) { if (b - a > 0.002f) slab({(a + b) / 2, y, -d + HD / 2}, {b - a, t, HD}, 8); };
+        for (const Ladder& l : tp.ladders) if (l.from == k - 1) back(x, l.x - HW / 2), x = l.x + HW / 2;
+        back(x, w);
+    }
+    for (const Ladder& l : tp.ladders) part(M_LADDER, {l.x, tp.level(l.from), -d});
+    if (tp.rooms) for (float k : {-1.f, 1.f}) {
+        const float x = k * (w - TankPlan::ROOM), y0 = tp.level(tp.floors - 1), hi = TankPlan::PITCH - t, low = TankPlan::LINTEL;
+        slab({x, y0 + hi / 2, -TankPlan::GAP / 2}, {0.0024f, hi, 2 * d - TankPlan::GAP}, 0, 3);
+        slab({x, y0 + (low + hi) / 2, d - TankPlan::GAP / 2}, {0.0024f, hi - low, TankPlan::GAP}, 0, 3);
+    }
+    // ---- the two leaves of the door, each with its half of the latch
+    for (float k : {-1.f, 1.f}) {
+        const vec3 hinge{k * w, 0, d};
+        const quat q = axisAngle(Y, k * (165 * PI / 180) * smooth(0, 1, c.doorA));
+        const vec3 edge = hinge + rotate(q, {-k * (w - 0.0004f), H * 0.5f, t});
+        PropDraw& p = part(M_SLAB, hinge + rotate(q, {-k * w / 2, H / 2, t / 2}), q, {w - 0.0008f, H, t});
+        p.clear = true;
+        part(k < 0 ? M_CLASP : M_CATCH, edge, q);
+        if (k < 0) part(M_LEVER, edge + rotate(q, {-0.0062f, 0, 0}), q * axisAngle({0, 0, 1}, (1 - (c.latched ? 1.f : c.seat)) * 1.35f));
+    }
+    // ---- the roof
+    {
+        const vec3 hinge{0, H, -d};
+        const quat q = axisAngle(X, -(110 * PI / 180) * smooth(0, 1, c.windowA));
+        PropDraw& p = part(M_SLAB, hinge + rotate(q, {0, t / 2, d}), q, {2 * w + 2 * t, t, 2 * d + 2 * t});
+        p.clear = true;
+        part(M_KNOB, hinge + rotate(q, {0, t, 2 * d - 0.014f}), q);
+    }
+    // ---- a wire stand carries it above the desk; its feet stay where they are
     auto rod = [&](vec3 a, vec3 b, float r) {
         vec3 k = b - a;
-        PropDraw& p = prop(v, M_ROD, trs(a, fromTo({0, 1, 0}, normalize(k)), {r, length(k), r}));
+        PropDraw& p = prop(v, M_ROD, trs(a, fromTo(Y, normalize(k)), {r, length(k), r}));
         p.tint = {0.16f, 0.16f, 0.17f, 0};
     };
-    const float r = 0.0021f, y = -t - r, x1 = w - 0.004f, z1 = d - 0.004f, x0 = x1 + 0.012f, z0 = z1 + 0.012f;
+    const float r = 0.0021f, y = -t - r, x1 = w - 0.004f, z1 = d - 0.004f, x0 = x1 + 0.012f, z0 = z1 + 0.012f, m = 0.35f;
+    vec3 mid[4];
     for (int k = 0; k < 4; k++) {
-        float a = k & 1 ? 1.f : -1.f, b = k & 2 ? 1.f : -1.f;
-        rod({a * x0, DESK_Y, b * z0}, {a * x1, y, b * z1}, r);
+        const float a = k & 1 ? 1.f : -1.f, b = k & 2 ? 1.f : -1.f;
+        const vec3 foot{a * x0, DESK_Y, b * z0}, top = vec3{a * x1, y, b * z1} + S;
+        rod(foot, top, r), mid[k] = lerp(foot, top, m);
     }
-    rod({-x1, y, -z1}, {x1, y, -z1}, r), rod({-x1, y, z1}, {x1, y, z1}, r), rod({-x1, y, -z1}, {-x1, y, z1}, r), rod({x1, y, -z1}, {x1, y, z1}, r);
-    const float m = 0.35f;
-    vec3 lo{lerp(-x0, -x1, m), lerp(DESK_Y, y, m), lerp(-z0, -z1, m)}, hi{-lo.x, lo.y, -lo.z};
-    rod(lo, {hi.x, lo.y, lo.z}, r * 0.8f), rod({lo.x, lo.y, hi.z}, hi, r * 0.8f), rod(lo, {lo.x, lo.y, hi.z}, r * 0.8f), rod({hi.x, lo.y, lo.z}, hi, r * 0.8f);
+    for (int k : {0, 1, 2, 3}) {
+        const int n = k == 0 ? 1 : k == 1 ? 3 : k == 2 ? 0 : 2;
+        auto corner = [&](int i) { return vec3{(i & 1 ? 1.f : -1.f) * x1, y, (i & 2 ? 1.f : -1.f) * z1} + S; };
+        rod(corner(k), corner(n), r), rod(mid[k], mid[n], r * 0.8f);
+    }
     if (feeder) {
-        vec3 at{w - 0.028f, 0.0004f, -d + 0.024f};
-        prop(v, M_FEEDER, trs(at, {}));
-        float fill = (feederWhite + feederBlack) / DISPENSER_ML;
-        if (fill > 0.0005f) {
-            PropDraw& h = prop(v, M_HEAP, trs(at + vec3{0, 0.021f, -0.006f}, {}, {0.0142f, 0.004f + 0.13f * fill, 0.0142f}));
-            h.par.z = feederBlack / std::max(feederWhite + feederBlack, 1e-3f);
-        }
-        PropDraw& g = prop(v, M_HOPPER, trs(at, {}));
+        const vec3 at = dispenserAt(tp), one{DISPENSER_K, DISPENSER_K, DISPENSER_K};
+        part(M_FEEDER, at, {}, one);
+        const float fill = (feederWhite + feederBlack) / DISPENSER_ML;
+        if (fill > 0.0005f) part(M_HEAP, at + vec3{0, 0.021f, -0.006f} * DISPENSER_K, {}, vec3{0.0142f, 0.004f + 0.062f * fill, 0.0142f} * DISPENSER_K).par.z = feederBlack / std::max(feederWhite + feederBlack, 1e-3f);
+        PropDraw& g = part(M_HOPPER, at, {}, one);
         g.clear = true, g.par.w = 2;
     }
+    if (c.clothA > 0.02f) {
+        const float up = 1 - smooth(0, 1, c.clothA);
+        part(M_DRAPE, {0, -0.004f + 0.45f * up * up, 0.10f * up}, axisAngle(X, 0.35f * up), {2 * w + 0.026f, H + 0.018f, 2 * d + 0.030f});
+    }
     // ---- the desk
-    prop(v, M_SHEET, trs(SHEET, axisAngle({0, 1, 0}, -0.03f)));
+    prop(v, M_SHEET, trs(SHEET, axisAngle(Y, -0.03f)));
     for (int k = 0; k < 2; k++) {
         vec3 at = k ? JAR_BLACK : JAR_WHITE;
         float ml = k ? jarBlack : jarWhite, fill = sat(1 - std::exp(-ml / 160));
         if (ml > 0.2f) {
-            PropDraw& h = prop(v, M_HEAP, trs(at + vec3{0, 0.003f, 0}, axisAngle({0, 1, 0}, float(k)), {0.0232f, 0.006f + 0.070f * fill, 0.0232f}));
+            PropDraw& h = prop(v, M_HEAP, trs(at + vec3{0, 0.003f, 0}, axisAngle(Y, float(k)), {0.0232f, 0.006f + 0.070f * fill, 0.0232f}));
             h.par.z = k ? 0.92f : 0.f;
         }
         PropDraw& g = prop(v, M_JAR, trs(at, {}));
         g.clear = true, g.par.w = 2;
     }
     prop(v, M_BIN, trs(HOME_BIN, {}));
-    if (tool != T_KNIFE || !toolOn_) prop(v, M_KNIFE_, trs({-0.205f, DESK_Y + 0.0052f, 0.215f}, axisAngle({0, 1, 0}, 0.35f) * axisAngle({1, 0, 0}, PI / 2)));
+    if (tool != T_KNIFE || !toolOn_) prop(v, M_KNIFE_, trs({-0.205f, DESK_Y + 0.0052f, 0.215f}, axisAngle(Y, 0.35f) * axisAngle(X, PI / 2)));
 }

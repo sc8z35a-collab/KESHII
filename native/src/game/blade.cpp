@@ -17,7 +17,7 @@ bool Game::aimBlade(vec2 p, int only, Snip& k) const {
     const Actor* who = nullptr;
     float t = 1e9f;
     for (auto& up : s.actors) {
-        if (up->hidden || up->held || (only && up->e.id != only)) continue;
+        if (up->hidden || up->held || (only && up->e.id != only) || !reachable(s.boxOf(*up).c)) continue;
         float q = phys::rayBox(o, d, s.boxOf(*up));
         if (q > 0 && q < t) t = q, who = up.get();
     }
@@ -28,7 +28,7 @@ bool Game::aimBlade(vec2 p, int only, Snip& k) const {
     float at = 0;
     for (auto& up : s.actors) {
         const Actor& a = *up;
-        if (a.hidden || a.held || (only && a.e.id != only)) continue;
+        if (a.hidden || a.held || (only && a.e.id != only) || !reachable(s.boxOf(a).c)) continue;
         for (int i = 0; i < 2; i++) {
             const float whole = a.e.arm[size_t(i)].cut;
             if (whole < 0.12f) continue;

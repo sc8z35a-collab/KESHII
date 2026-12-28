@@ -76,7 +76,8 @@ struct Actor {
     int struckBy = -1;             // who did that to it
     float struckT = 0;
     float retch = 0, retchT = 0;   // bringing up blood
-    bool pinned = false;           // stuck to the board
+    bool pinned = false;           // stuck to the board with four needles
+    float pinT = 99;               // since when
     float gloat = 0, guilt = 0;    // what it has just done to another still shows
     float corpseT = 0, wriggle = 0;
     Tale tale;
@@ -97,7 +98,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(restP)(restQ); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(restP)(restQ); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -132,11 +133,13 @@ struct Thing {                     // toys and weapons
 struct Cage {                      // the state of the glass house
     int level = 0;
     bool door = false, window = false, cloth = false;
-    float doorA = 0, windowA = 0;  // how far they have swung, 0..1
+    bool latched = true;           // shut and locked; otherwise it only looks shut
+    float seat = 1;                // how far the lever has been pushed home
+    float doorA = 0, windowA = 0, clothA = 0;      // how far they have swung, 0..1
     int owner[2] = {-1, -1};       // private rooms
     int hoarder = -1;              // who sits on the feeder
     template <class A>
-    void io(A& a) { a(level)(door)(window)(cloth)(owner)(hoarder); }
+    void io(A& a) { a(level)(door)(window)(cloth)(latched)(seat)(owner)(hoarder); }
 };
 struct Feeder {                    // white and black crumbs, handed out one mouthful at a time
     bool there = false;
@@ -270,12 +273,14 @@ class Stage {
     vec3 refuge(const Actor& a, vec3 from) const;                 // the best place to be, away from there
     void dropItem(Actor& a, vec3 vel = {});
     void stab(Actor& a, Actor& victim, Fx& fx);
+    vec3 menace;                              // something that takes everybody it reaches
+    float menaceR = 0;
     float boltT = 0;                          // seconds until somebody else on the line may dare to run
     int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
 
     // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly, 10 toy or weapon
     struct Pick { int kind = 0, id = 0; float t = 1e9f; vec3 p; };
-    Pick pick(vec3 o, vec3 d, float slack) const;
+    Pick pick(vec3 o, vec3 d, float slack, const std::function<bool(vec3)>& ok = {}) const;      // ok: whether a point can be reached at all
     Bit* bit(int id);
     Loose* looseSleeve(int id);
 

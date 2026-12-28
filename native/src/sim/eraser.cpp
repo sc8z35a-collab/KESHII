@@ -88,6 +88,7 @@ static float measureShape(const std::array<Wound, 4>& w, const std::array<Nick, 
     return float(n) / float(X * Y * Z);
 }
 void Eraser::measure() {
+    std::erase_if(hole, [&](const Hole& h) { return !holds(h.at * 0.97f); });
     volume = measureShape(wound, nick, lo, hi);
     // small chips do not change what it stands on
     if (volume > 0.93f && !wound[0].on() && !wound[1].on()) lo = {-15, 0, -8}, hi = {15, 70, 8};
@@ -152,6 +153,12 @@ bool Eraser::severArm(int side, float at, Severed& out) {
     return true;
 }
 
+bool Eraser::pierce(vec3 at, vec3 n, float bleed) {
+    if (!holds(at * 0.97f)) return false;
+    if (hole.size() >= 48) hole.erase(std::max_element(hole.begin(), hole.end(), [](const Hole& a, const Hole& b) { return a.healed - a.bleed < b.healed - b.bleed; }));
+    hole.push_back({at, n, bleed, 0});
+    return true;
+}
 bool Eraser::gouge(vec3 at, float r, bool raw) {
     // grow a neighbouring hole rather than starting a new one
     size_t slot = 6;
@@ -216,6 +223,7 @@ float Eraser::bleeding() const {
     float b = 0;
     for (const Wound& w : wound) if (w.on()) b += w.bleed;
     for (const Nick& n : nick) if (n.r > 0) b += n.bleed * 0.5f;
+    for (const Hole& h : hole) b += h.bleed * 0.30f;
     for (const Limb& a : arm) b += a.bleed * 0.6f;
     return b + 0.10f * mouth + 0.06f * eyes;
 }
@@ -230,6 +238,7 @@ void Eraser::bleed(float dt) {
     };
     for (Wound& w : wound) if (w.on()) calm(w.bleed, w.fresh, w.healed);
     for (Nick& n : nick) if (n.r > 0) calm(n.bleed, n.fresh, n.healed);
+    for (Hole& h : hole) h.bleed = std::max(0.f, h.bleed - dt * clot * (0.30f + h.bleed));
     for (Limb& a : arm) if (a.cut < 0.999f) calm(a.bleed, a.fresh, a.healed);
     inner = std::max(0.f, inner - 0.0035f * dt), mouth = std::max(0.f, mouth - (0.018f + 0.02f * mouth) * dt), eyes = std::max(0.f, eyes - (0.012f + 0.015f * eyes) * dt);
     if (bleeding() < 0.02f) blood = std::min(1.f, blood + dt * 0.0006f);
@@ -241,6 +250,7 @@ void Eraser::bleed(float dt) {
 void Eraser::restore() {
     for (Wound& w : wound) w = {};
     for (Nick& n : nick) if (n.raw > 0 || n.healed > 0) n = {};          // moulding faults stay, they are its shape
+    hole.clear(), hits = 0;
     for (Limb& a : arm) {
         bool never = a.days > 1e8f;                                      // born without it
         a.dirt = a.blood = a.dried = a.sore = a.bleed = a.grey = a.fresh = 0;
@@ -286,6 +296,8 @@ void Eraser::night(Place place, float filth, float white, float blackMl, int com
         float end = w.full - 0.7f;                         // a scar stays for good
         if (k > 0 && w.d < end) w.d = std::min(end, w.d + k * w.depth), changed = true;
     }
+    for (Hole& h : hole) h.bleed = 0, h.healed += 0.02f + 0.12f * meal;
+    std::erase_if(hole, [](const Hole& h) { return h.healed >= 1; });
     for (Nick& n : nick) {
         if (n.r <= 0 || n.raw < 0.5f) continue;
         float k = grow(n.healed, n.grey, n.fresh, n.bleed, 30 + 14 * n.r0);

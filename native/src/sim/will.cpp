@@ -69,7 +69,8 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_WALL: s = 0.85f * E(RAGE) + 0.45f * E(ANGER) + 0.2f * strain - 0.30f - 0.3f * dead; break;
         case D_BEG: s = 0.60f * E(FEAR) + 0.45f * T(COWARD) * E(FEAR) + 0.3f * o.value - 0.6f * hot - 0.35f * T(PRIDE) - 0.4f * dead; break;
         case D_STRIKE: s = 0.80f * E(RAGE) + 0.45f * E(ANGER) * T(BRAVADO) + 0.3f * T(GRUDGE) * m.belief[B_HAND_CRUEL] - 0.75f * E(FEAR) * T(COWARD) - 0.2f; break;
-        case D_BOLT: s = 0.65f * E(FEAR) + 0.75f * E(PANIC) + 0.25f * T(IMPULSE) + 0.30f * T(STUBBORN) * N(N_FREEDOM) - 0.55f * dead - 0.35f * T(OPTIMIST) * m.belief[B_SHIP] - 0.12f; break;
+        // run for it, or stand it and be shipped: hope against fear
+        case D_BOLT: s = 0.42f * E(FEAR) + 0.85f * E(PANIC) + 0.55f * m.belief[B_HAND_CRUEL] + 0.25f * T(IMPULSE) + 0.30f * T(STUBBORN) * N(N_FREEDOM) + 0.8f * (o.value - 0.3f) - 0.55f * dead - (0.22f + 0.40f * T(OPTIMIST)) * m.belief[B_SHIP] - 0.10f; break;
         case D_KNOCK: s = 0.40f * N(N_FREEDOM) + 0.35f * E(ANGER) + 0.35f * E(CRAVING) + 0.30f * T(LOUD) + 0.2f * E(BOREDOM) - 0.4f * fear - 0.35f * dead - 0.15f; break;
         case D_TRAP: s = 0.55f * hate * (0.5f + T(GRUDGE)) + 0.36f * T(DECEIT) + 0.32f * cold * T(SELFISH) + 0.34f * o.value + 0.30f * E(RAGE) + 0.22f * E(ENVY) + 0.10f * T(FOCUS) - 0.55f * fond - 0.70f * (1 - cold) - 0.30f * awe * T(COWARD) - 0.55f; break;
         case D_NURSE: s = 0.62f * T(EMPATHY) + 0.65f * m.social + 0.50f * fond + 0.50f * o.value - 0.45f * T(SELFISH) - 0.7f * hate - 0.25f * E(DISGUST) * T(CLEAN) - 0.35f * E(PANIC); break;
@@ -85,7 +86,7 @@ float Will::pull(const Mind& m, const Offer& o) const {
         const bool good = o.deed == D_SHIELD || o.deed == D_NURSE || o.deed == D_DRAG || o.deed == D_HELP || o.deed == D_COMFORT;
         const bool foul = o.deed == D_FIGHT || o.deed == D_BULLY || o.deed == D_SKIN || o.deed == D_ROB || o.deed == D_MOCK || o.deed == D_INSULT || o.deed == D_SHOVE || o.deed == D_TRAP;
         switch (nerve) {
-            case Mind::Nerve::Run: s += away ? 0.42f * fear : still ? -0.4f * fear : 0.f; break;
+            case Mind::Nerve::Run: s += away ? (o.deed == D_BOLT ? 0.26f : 0.42f) * fear : still ? -0.4f * fear : 0.f; break;
             case Mind::Nerve::Freeze: s += still ? 0.75f * fear : -0.65f * fear; break;
             case Mind::Nerve::GiveUp: s += still ? 0.65f * fear + 0.35f * dead : -(0.55f * fear + 0.45f * dead); break;
             case Mind::Nerve::Stand: s += good ? 0.42f * fear + 0.26f : away || o.deed == D_BEG || o.deed == D_OFFER ? -0.38f * fear : 0.f; break;

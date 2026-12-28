@@ -6,7 +6,7 @@ namespace audio {
 static constexpr float ECHO_MS[8] = {29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 61.7f, 71.3f, 83.9f};
 // Machines hum far below the voices: whoever whispers has to be heard.
 //                                                  Line   Room   Pit    Home   Belt   Hydr.  Flies  Heart Drone  Tension Rub   Lift
-static constexpr float LAYER_GAIN[int(Loop::Count)] = {0.11f, 0.11f, 0.125f, 0.09f, 0.10f, 0.34f, 0.15f, 1, 0.15f, 0.24f, 0.50f, 0.34f};
+static constexpr float LAYER_GAIN[int(Loop::Count)] = {0.11f, 0.11f, 0.125f, 0.09f, 0.10f, 0.34f, 0.15f, 1, 0.15f, 0.24f, 0.50f, 0.34f, 0.42f};
 struct Hall { float wet, seconds, damp; };
 static constexpr Hall HALLS[4] = {{0.16f, 1.15f, 0.42f}, {0.30f, 2.6f, 0.58f}, {0.05f, 0.32f, 0.35f}, {0.22f, 1.8f, 0.5f}};     // line, pit, room at home, anywhere else
 

@@ -2,7 +2,8 @@
 #include "common.glsl"
 #include "prop.glsl"
 #include "shade.glsl"
-// Clear things: acrylic panels (0), fly wings (1), jars (2). Premultiplied output over what lies behind.
+// Clear things: acrylic panels (0; ext.x: sides that run on into another panel, bits -x +x -z +z), fly wings (1), jars (2),
+// frosted panels (3). Premultiplied output over what lies behind.
 layout(push_constant, scalar) uniform PC { FrameRef F; PVRef M; PIRef A; BoxRef B; };
 layout(location = 0) in vec3 P;
 layout(location = 1) in vec3 N;
@@ -47,20 +48,26 @@ void main() {
         float haze = (0.010 + 0.040 * sm * (1.0 + 3.0 * q.par.y)) / max(nv, 0.25);
         c = sp + light * haze;
         a = min(haze * 1.4 + fr.g * 0.8, 1.0);
-        if (type == 0) {
+        if (type == 0 || type == 3) {
             // sawn edges pipe light and glow faintly green
             vec3 sz = vec3(length(vec3(q.r0.x, q.r1.x, q.r2.x)), length(vec3(q.r0.y, q.r1.y, q.r2.y)), length(vec3(q.r0.z, q.r1.z, q.r2.z)));
             float th = min(sz.x, min(sz.y, sz.z));
             float an = dot(abs(LN), vec3(equal(sz, vec3(th))));
-            if (an < 0.5) { c = light * vec3(0.42, 0.60, 0.56) * 0.9 + sp; a = 0.72; }
-            else {
+            uint on = uint(q.ext.x + 0.5);
+            vec4 side = vec4(uvec4(on, on >> 1, on >> 2, on >> 3) & 1u);
+            if (an < 0.5) {
+                if (dot(side, max(vec4(-LN.x, LN.x, -LN.z, LN.z), 0.0)) > 0.5) discard;
+                c = light * vec3(0.42, 0.60, 0.56) * 0.9 + sp; a = 0.72;
+            } else {
                 vec3 e = (0.5 - abs(L)) * sz;                      // distance to the panel's border
+                e.x += L.x < 0.0 ? side.x : side.y; e.z += L.z < 0.0 ? side.z : side.w;
                 float b = min(sz.x == th ? 1.0 : e.x, min(sz.y == th ? 1.0 : e.y, sz.z == th ? 1.0 : e.z));
                 float rim = smoothstep(0.0016, 0.0, b);
                 c += light * vec3(0.40, 0.58, 0.54) * rim * 0.5; a = max(a, rim * 0.5);
             }
-            // whatever lies on the floor of the tank
-            for (int i = 0; i < F.nFilm; i++) {
+            if (type == 3) { c = c * 0.6 + light * vec3(0.50, 0.56, 0.55) * (0.34 + 0.06 * vnoise(P * 900.0)); a = max(a, 0.60); }
+            // whatever lies on the floors of the tank
+            else for (int i = 0; i < F.nFilm; i++) {
                 vec3 rr = P - F.film[i].o, pn = cross(F.film[i].v, F.film[i].u);
                 if (abs(dot(rr, pn)) > F.film[i].thick || abs(dot(n, pn)) < 0.6) continue;
                 vec2 fq = vec2(dot(rr, F.film[i].u) / F.film[i].w, dot(rr, F.film[i].v) / F.film[i].h);

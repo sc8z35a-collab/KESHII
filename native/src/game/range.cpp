@@ -1,0 +1,373 @@
+// The mounting board and the pistol, the factory's newest test of durability, and the hose that empties the pit.
+#include "game/game.h"
+
+using namespace mind;
+using namespace rules;
+
+constexpr float LEAN = 6 * PI / 180;
+static const vec3 PINS[4] = {{-12.5f, 58, 0}, {12.5f, 58, 0}, {-12.5f, 10, 0}, {12.5f, 10, 0}};      // rest space, mm
+constexpr float PIN_BEAT = 0.17f;                          // from one needle to the next
+
+// ----------------------------------------------------------------------------------------------- the board
+bool Game::board(const Stage& s, vec3& at, quat& q) const {
+    if (s.site == PIT) return false;
+    // at home it stands under the eyes of the house, behind the paper
+    at = s.site == HOME ? vec3{0.015f, DESK_Y, 0.136f} : vec3{0.435f, 0, -0.300f};
+    q = axisAngle({0, 1, 0}, s.site == HOME ? -0.05f : -0.514f);
+    return true;
+}
+void Game::boardStatics(Stage& s) {
+    vec3 at;
+    quat q;
+    if (!board(s, at, q)) return;
+    phys::Static b;
+    b.mat = phys::M_WOOD, b.id = ST_WALL;
+    b.c = at + rotate(q, {0, 0.0022f, -0.016f}), b.r = toMat(q), b.h = {0.068f, 0.0022f, 0.046f};
+    s.phys.statics.push_back(b);
+    const quat l = q * axisAngle({1, 0, 0}, -LEAN);
+    b.c = at + vec3{0, 0.0045f, 0} + rotate(l, {0, 0.060f, -0.0075f}), b.r = toMat(l), b.h = {0.060f, 0.064f, 0.0075f};
+    s.phys.statics.push_back(b);
+}
+Actor* Game::onBoard(Stage& s) const {
+    for (auto& a : s.actors) if (a->pinned) return a.get();
+    return nullptr;
+}
+void Game::pin(Actor& a, Fx& fx) {
+    a.pinned = true, a.pinT = 0, a.held = false, a.lying = false, a.slot = -1;
+    a.place = atHome() ? AT_HOME : AT_LOOSE;
+    stage().stopGait(a), a.will.drop();
+    std::erase_if(slides_, [&](const Slide& k) { return k.id == a.e.id; });
+    fx.haptic(0.4f, 1);
+}
+void Game::unpin(Actor& a, Fx& fx) {
+    if (!a.pinned) return;
+    Stage& s = stage();
+    a.pinned = false;
+    s.phys.bodies[size_t(a.body)].held = false;
+    const int in = std::min(4, int(a.pinT / PIN_BEAT) + 1);
+    for (int i = 0; i < in; i++) {                         // out come the needles, and with them the blood
+        a.e.pierce({PINS[i].x, PINS[i].y, 8}, {0, 0, 1}, 0.30f), a.e.pierce({PINS[i].x, PINS[i].y, -8}, {0, 0, -1}, 0.22f);
+        s.fluids.spray(s.restToWorld(a, {PINS[i].x, PINS[i].y, 9}), body::dirWorld(a.g, {0, 0.2f, 1}), 0.45f, 0.6f, 6, 0.0009f, 0, a.e.id);
+    }
+    s.feel(a, S_STABBED, 0.45f, -1, s.shoulder(a), P_CHEST);
+    fx.play(Snd::Needle, s.shoulder(a), 0.7f, 0.9f), fx.haptic(0.5f, 1);
+}
+
+// ---------------------------------------------------------------------------------------------- the pistol
+// How near a ray passes to a stretch of arm; returns the distance along the ray, or -1.
+static float rayLimb(vec3 o, vec3 d, vec3 a, vec3 b, float r) {
+    const vec3 u = b - a, w = o - a;
+    const float uu = dot(u, u), ud = dot(u, d), wd = dot(w, d), wu = dot(w, u), den = uu - ud * ud;
+    const float s = clampf(den > 1e-9f ? (wu - wd * ud) / den : 0.f, 0, 1), t = dot(a + u * s - o, d);
+    return t > 0 && length(o + d * t - (a + u * s)) < r ? t : -1.f;
+}
+void Game::shoot(Fx& fx) {
+    const vec3 muzzle = gunP_ + rotate(gunQ_, vec3{0, 0.0505f, -0.1265f} * bladeK_);
+    shotWait_ = SHOT_WAIT;
+    if (pellets <= 0) { fx.play(Snd::Click, muzzle, 0.8f, 0.8f), fx.haptic(0.3f), trigger_ = false; return; }
+    pellets--, gunKickV_ += 26, shake_ = std::min(1.f, shake_ + 0.35f);
+    fx.play(Snd::Shot, muzzle, 1, rng.range(0.96f, 1.04f)), fx.haptic(1, 2);
+    Stage& s = stage();
+    vec3 o, d;
+    ray(aim_, o, d);
+    d = normalize(d + rng.dir() * 0.0012f);                // no hand is perfectly still
+    // ---- what stands in its way?
+    float best = 3;
+    vec3 n = -d;
+    const phys::Static* wall = nullptr;
+    for (const phys::Static& w : s.phys.statics) {
+        if (!w.on || (w.h.x > 0.5f && w.c.z > 0.15f)) continue;       // the edge of the world behind the inspector is not there
+        vec3 q;
+        const float t = phys::rayBox(o, d, {w.c, w.r, w.disc ? vec3{w.h.x, w.h.y, w.h.x} : w.h}, &q);
+        if (t > 0.01f && t < best) best = t, n = q, wall = &w;
+    }
+    Actor* hit = nullptr;
+    int limb = -1;
+    for (auto& up : s.actors) {
+        Actor& a = *up;
+        if (a.hidden) continue;
+        vec3 q;
+        const float t = phys::rayBox(o, d, s.boxOf(a), &q);
+        if (t > 0 && t < best) best = t, n = q, hit = &a, limb = -1, wall = nullptr;
+        for (int i = 0; i < 2; i++) {
+            if (a.e.arm[size_t(i)].cut < 0.15f) continue;
+            for (int k = 0; k < 2; k++) {
+                const float u = rayLimb(o, d, k ? a.arms[i].e : a.arms[i].s, k ? a.arms[i].w : a.arms[i].e, 0.0034f);
+                if (u > 0 && u < best) best = u, n = -d, hit = &a, limb = i, wall = nullptr;
+            }
+        }
+    }
+    for (Fly& f : s.flies)
+        if (const float t = dot(f.p - o, d); f.state != Fly::Dead && t > 0 && t < best && length(o + d * t - f.p) < 0.0055f * f.size) {
+            f.state = Fly::Dead, f.hp = 0, f.held = false, f.v = d * 0.4f, best = t, hit = nullptr, wall = nullptr;
+            fx.play(Snd::Squish, f.p, 0.3f, 1.8f);
+        }
+    const vec3 at = o + d * best;
+    streakA_ = muzzle, streakB_ = at, streak_ = 1;
+    s.tell(S_BANG, muzzle + (at - muzzle) * 0.7f, 1.1f, 0.75f, hit ? hit->e.id : -1);
+    // ---- a small bit of somebody, a sleeve, a toy: it is knocked about
+    if (!hit) for (phys::Body& b : s.phys.bodies) {
+        if (!b.on || b.held) continue;
+        if (const float t = phys::rayBox(o, d, {b.p, toMat(b.q), b.h}); t > 0 && t < best + 0.002f) { b.impulse(d * std::min(0.0022f, 0.25f / std::max(b.invM, 1e-3f)), o + d * t); break; }
+    }
+    if (!hit) {
+        if (!wall) return;
+        if (wall->id == ST_GLASS || wall->id == ST_STOREY) home.tapGlass(at, 0.55f, fx);
+        else fx.play(Snd::Ricochet, at, 0.55f, rng.range(0.9f, 1.15f));
+        vec2 uv;
+        for (size_t k = 0; k < s.fluids.patches.size(); k++)
+            if (std::fabs(dot(s.fluids.patches[k].n, n)) > 0.7f && s.fluids.patches[k].at(at, 0.006f, uv)) { s.fluids.stain(int(k), uv, 0.0014f, 0, {0, 0, 0, 0.8f}); break; }
+        return;
+    }
+    // ---- into the flesh: next to nothing is torn away, but it goes deep
+    Actor& a = *hit;
+    Eraser& e = a.e;
+    const int id = e.id;
+    if (a.tile < 0) a.tile = s.tiles->take(id, fx);
+    const vec3 r = s.worldToRest(a, at), nl = body::dirLocal(a.g, n);
+    Part where = P_CHEST;
+    if (limb >= 0) {
+        Limb& l = e.arm[size_t(limb)];
+        l.blood = sat(l.blood + 0.35f), l.sore = sat(l.sore + 0.3f), l.bleed = std::max(l.bleed, 0.10f), where = limb ? P_ARM_R : P_ARM_L;
+        s.fluids.spray(at, n * 0.7f + vec3{0, 0.25f, 0}, 0.9f, 0.7f, 16, 0.0008f, 0, id);
+    } else {
+        const vec3 q = vmin(vmax(r, e.lo), e.hi);
+        const bool front = nl.z > 0.6f, face = front && q.y > 44;
+        where = face ? P_FACE : q.y > 60 ? P_HEAD : nl.z < -0.6f ? P_BACK : nl.x > 0.6f ? P_LEFT : nl.x < -0.6f ? P_RIGHT : q.y < 14 ? P_BASE : q.y < 30 ? P_BELLY : P_CHEST;
+        e.pierce(q, nl, SHOT_BLEED * rng.range(0.85f, 1.25f));
+        e.bruise = sat(e.bruise + 0.02f), e.crack = sat(e.crack + 0.012f * (1.3f - e.tough));
+        s.fluids.onBody(a.tile, q, nl, 0.85f, 0, {0.05f, 0, 1, 0});
+        s.fluids.onBody(a.tile, q + vec3{rng.range(-1, 1), rng.range(-2, 0), 0}, nl, rng.range(1.8f, 3.2f), 2, {0.10f, 0, 0.05f, 0}, rng.range(0, 6));
+        s.fluids.spray(at + n * 0.001f, n * 0.8f + vec3{0, 0.22f, 0}, 1.05f, 0.65f, 26, 0.0009f, 0, id);
+        if (face && std::fabs(std::fabs(q.x) - e.look.spacing) < 3.0f && std::fabs(q.y - 55 - e.look.faceY) < 3.2f) e.eyes = 1, e.mind.add(PANIC, 0.4f);
+        if (face && std::fabs(q.x) < 5 && std::fabs(q.y - 47.6f - e.look.faceY) < 3) e.mouth = 1;
+        else if (front) e.inner = sat(e.inner + 0.06f);
+    }
+    fx.play(Snd::Stab, at, 0.6f, 1.35f), fx.play(Snd::Squish, at, 0.35f, 1.5f);
+    if (!a.pinned && !a.held) s.knock(a, d * 0.0034f, at, 0.5f);
+    const float hurt = 0.55f + 0.25f * (where == P_FACE) + 0.15f * e.mind.trait[PAINFUL];
+    s.feel(a, S_SHOT, sat(hurt), -1, at, where);
+    s.tell(S_SEE_CUT, at, 0.45f, 0.45f, id, id);
+    a.regard = cam.pos, a.regardT = 1.5f;
+    // three hits, and one knows what it is made of
+    if (++e.hits >= 3 && !e.dead && s.site != PIT) e.seenTough = sat(e.tough + 0.02f * rng.normal());
+    shown_ = id, shownT_ = 3;
+    if (s.site == FACTORY && !a.pinned && !a.escapee) s.misdeeds.push_back({0, 0.10f, at});
+}
+void Game::range(float dt, Fx& fx) {
+    Stage& s = stage();
+    shotWait_ = std::max(0.f, shotWait_ - dt), streak_ = std::max(0.f, streak_ - dt * 13);
+    // ---- whoever is on the board stays there
+    if (Actor* a = onBoard(s)) {
+        vec3 at;
+        quat q;
+        if (!board(s, at, q) || a->held) a->pinned = false;
+        else {
+            const quat l = q * axisAngle({1, 0, 0}, -LEAN);
+            const float was = a->pinT;
+            a->pinT += dt;
+            phys::Body& b = s.phys.bodies[size_t(a->body)];
+            const vec3 foot = at + vec3{0, 0.0045f, 0} + rotate(l, {0, 0.010f, 0.0090f});
+            b.held = true, b.through = true, b.mask = 1, b.grip = {}, b.targetQ = l, b.target = foot + rotate(l, a->e.centre() * 0.001f);
+            b.holdForce = 7, b.holdTorque = 0.35f, b.holdRate = 55, b.holdRateQ = 40, b.wake();
+            for (int i = 0; i < 4; i++) {
+                const float t = PIN_BEAT * float(i + 1);
+                if (was >= t || a->pinT < t || !a->e.holds({PINS[i].x, PINS[i].y, 0})) continue;
+                const vec3 p = s.restToWorld(*a, {PINS[i].x, PINS[i].y, 8.5f});
+                if (a->tile < 0) a->tile = s.tiles->take(a->e.id, fx);
+                fx.play(Snd::Stab, p, 0.6f, 1.2f), fx.play(Snd::Needle, p, 0.6f, 1.1f), fx.haptic(0.7f, 1);
+                s.fluids.spray(p, body::dirWorld(a->g, {0, 0.3f, 1}), 0.6f, 0.6f, 9, 0.0008f, 0, a->e.id);
+                s.fluids.onBody(a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 2.0f, 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
+                s.feel(*a, i ? S_STABBED : S_PINNED, i ? 0.6f : 1.f, -1, p, PINS[i].y > 40 ? P_CHEST : P_BASE);
+                if (!i) s.tell(S_SEE_CUT, p, 0.5f, 0.5f, a->e.id, a->e.id);
+            }
+            // it bleeds a little around every needle for as long as it struggles
+            if (!a->e.dead && a->pinT > 1 && a->tile >= 0 && rng.f() < dt * (0.6f + 2.2f * a->e.mind.resistance())) {
+                const vec3 k = PINS[rng.below(4)];
+                s.fluids.onBody(a->tile, {k.x, k.y - 1, 8}, {0, 0, 1}, 1.3f, 5, {0.05f, 0, 0, 0});
+            }
+        }
+    }
+    // ---- the pistol follows the finger; held down, it fires twice a second
+    const bool out = tool == T_PISTOL && !held.kind;
+    gunShow_ = approach(gunShow_, out ? 1.f : 0.f, 9, dt);
+    gunKickV_ += (-gunKick_ * 900 - gunKickV_ * 34) * dt, gunKick_ = std::max(-0.05f, gunKick_ + gunKickV_ * dt);
+    if (gunShow_ > 0.01f) {
+        vec3 o, d;
+        ray(aim_, o, d);
+        const float k = 1.45f * cam.tanX / aspect(), z = 0.30f, wide = cam.tanX * z, tall = wide / aspect();      // the same size on the screen through every lens
+        const vec3 p = cam.pos + cam.fwd * z + cam.right * (wide * (0.56f + 0.10f * (aim_.x / aspect() - 0.5f))) - cam.up * (tall * (0.86f + 1.3f * (1 - gunShow_)) + 0.004f * std::sin(phaseT_ * 1.1f) * k);
+        const vec3 f = normalize(o + d * 0.75f - p);
+        const vec3 r = normalize(cross(f, vec3{0, 1, 0} + cam.up * 0.2f));
+        const quat q = fromMat({{r, cross(r, f), -f}}) * axisAngle({1, 0, 0}, 0.16f * gunKick_);
+        gunQ_ = gunShow_ < 0.05f ? q : slerp(gunQ_, q, 1 - std::exp(-20 * dt));
+        gunP_ = p - f * (0.016f * gunKick_ * k);
+    }
+    if (!out) { trigger_ = false; return; }
+    triggerT_ += dt;
+    const bool down = toolOn_;
+    if (down && triggerT_ > 0.07f) {
+        if (shotWait_ <= 0) trigger_ = false, shoot(fx);
+    } else if (!down && trigger_) trigger_ = false, shotWait_ <= 0 ? shoot(fx) : (void)0;          // a short tap
+    // whoever looks down the barrel knows it
+    if ((aimT_ -= dt) < 0) {
+        aimT_ = 0.7f;
+        vec3 o, d;
+        ray(aim_, o, d);
+        const Stage::Pick k = pickAt(o, d, 0.006f);
+        if (Actor* a = k.kind == 1 && viewT_ > 0.8f ? s.find(k.id) : nullptr; a && down) s.feel(*a, S_AIMED, 0.8f, -1, k.p), a->regard = gunP_, a->regardT = 1;
+        else if (Actor* b = onBoard(s); b && gunShow_ > 0.6f) s.feel(*b, S_AIMED, 0.6f, -1, gunP_), b->regard = gunP_, b->regardT = 1;
+    }
+}
+void Game::drawRange(SceneView& v) {
+    Stage& s = stage();
+    vec3 at;
+    quat q;
+    if (board(s, at, q)) {
+        const quat l = q * axisAngle({1, 0, 0}, -LEAN);
+        const mat3 r = toMat(l);
+        BoxGpu g;
+        g.c = at + vec3{0, 0.0045f, 0} + rotate(l, {0, 0.060f, -0.0075f}), g.ax = r.c[0], g.ay = r.c[1], g.az = r.c[2], g.hx = 0.053f, g.hy = 0.060f, g.hz = 0.0060f;
+        PropDraw& p = prop(v, M_BOARD, trs(at, q));
+        p.skipBox = int(v.extraBoxes.size());
+        v.extraBoxes.push_back(g);
+        if (const Actor* a = onBoard(s))
+            for (int i = 0; i < 4; i++) {
+                const float k = sat((a->pinT - PIN_BEAT * (float(i) + 0.55f)) / (PIN_BEAT * 0.45f));
+                if (k <= 0 || !a->e.holds({PINS[i].x, PINS[i].y, 0})) continue;
+                const vec3 n = body::dirWorld(a->g, {0, 0, 1});
+                prop(v, M_NEEDLE, trs(s.restToWorld(*a, {PINS[i].x, PINS[i].y, 8.4f}) + n * (0.024f * (1 - k) - 0.0045f), fromTo({0, 1, 0}, -n))).par.x = 0.35f * k;
+            }
+    }
+    if (gunShow_ > 0.02f && phase != Phase::Result) {
+        const float k = 1.45f * cam.tanX / aspect();
+        const vec3 one{k, k, k};
+        prop(v, M_PISTOL, trs(gunP_, gunQ_, one));
+        prop(v, M_GUNSLIDE, trs(gunP_ + rotate(gunQ_, {0, 0, 0.020f * k * sat(gunKick_ * 1.6f)}), gunQ_, one));
+    }
+    if (streak_ > 0) {
+        const vec3 way = streakB_ - streakA_;
+        const float L = length(way);
+        PropDraw& p = prop(v, M_SLAB, trs(streakA_ + way * (0.62f + 0.38f * (1 - streak_)) , fromTo({0, 0, 1}, way * (1 / std::max(L, 1e-4f))), {0.0005f, 0.0005f, std::min(L, 0.22f) * streak_}));
+        p.tint = {1, 0.86f, 0.62f, 1.6f * streak_};
+    }
+}
+
+// --------------------------------------------------------------------------------- the hose that empties the pit
+// Two hundred yen. A mouth on a ribbed hose comes down from the ceiling and takes everybody who is there, dead or alive.
+// Blood and dirt are none of its business.
+void Game::sweep(float dt, Fx& fx) {
+    auto& w = sweep_;
+    const vec3 HOME_{0.02f, 0.84f, -0.24f};
+    if (w.t <= 0) w.at = HOME_;
+    if (!w.on) {
+        pit.menaceR = 0;
+        if (w.t <= 0) return;
+        const vec3 up{w.at.x, HOME_.y, w.at.z};
+        w.at = w.at + (up - w.at) * (1 - std::exp(-2.6f * dt)), w.low = approach(w.low, 0, 3, dt);
+        if (w.at.y > 0.80f) w.t = 0;
+        return;
+    }
+    if (w.t <= 0) pit.tell(S_SWEEP, {0, 0.1f, -0.24f}, 2, 0.8f), fx.play(Snd::Steam, {0, 0.6f, -0.24f}, 0.6f, 0.7f), fx.play(Snd::Clank, {0, 0.6f, -0.24f}, 0.6f, 0.8f), fx.haptic(0.7f, 2);
+    w.t += dt;
+    auto spared = [&](const Actor& a) { return a.held || a.hidden || a.place == AT_GATE || a.e.id == inLift_ || (a.e.id == inPress_ && ram_ < 0.7f); };
+    // ---- the nearest one is next
+    vec3 goal = w.at;
+    float near = 1e9f;
+    bool any = false;
+    const int was = w.prey, kindWas = w.kind;
+    w.prey = 0;
+    auto look = [&](int kind, int id, vec3 c) {
+        const vec3 d = c - w.at;
+        const float l = std::sqrt(d.x * d.x + d.z * d.z) + 0.25f * std::fabs(d.y) - (id == was && kind == kindWas ? 0.10f : 0.f);
+        any = true;
+        if (l < near) near = l, w.prey = id, w.kind = kind, goal = c;
+    };
+    for (auto& a : pit.actors) if (!spared(*a)) look(1, a->e.id, pit.boxOf(*a).c);
+    for (const Bit& b : pit.bits) if (!b.held && b.body >= 0) look(2, b.id, pit.phys.bodies[size_t(b.body)].p);
+    for (const Loose& l : pit.loose) if (!l.held && l.body >= 0) look(3, l.id, pit.phys.bodies[size_t(l.body)].p);
+    if (!any) {
+        if ((w.idle += dt) > 0.7f) w.on = false, fx.play(Snd::Clank, w.at, 0.5f, 1.1f);
+        return;
+    }
+    w.idle = 0, w.stuck = w.prey == was ? w.stuck + dt : 0;
+    // ---- over there at height, then down upon it
+    const vec3 d{goal.x - w.at.x, 0, goal.z - w.at.z};
+    const float far = length(d), top = goal.y + 0.052f - std::min(0.030f, 0.012f * w.stuck);
+    const float y = far > 0.075f ? std::max(top + 0.035f, 0.115f) : top;
+    const float v = 1.25f * smooth(0, 0.6f, w.t);
+    w.at += d * (std::min(far, v * dt) / std::max(far, 1e-4f));
+    w.at.x = clampf(w.at.x, -0.54f, 0.54f), w.at.z = clampf(w.at.z, -0.55f, 0.12f);
+    w.at.y += clampf(y - w.at.y, -1.5f * dt, 1.3f * dt);
+    w.low = approach(w.low, w.at.y < 0.22f ? 1.f : 0.3f, 5, dt);
+    pit.menace = {w.at.x, 0, w.at.z}, pit.menaceR = 0.42f;
+    if (rng.f() < dt * 2.4f) pit.tell(S_SWEEP, w.at, 0.30f, 0.75f);
+    // ---- the pull: what is under the mouth goes up into it, whether it wants to or not
+    const float reach = 0.105f + 0.02f * std::min(w.stuck, 3.f);
+    auto pull = [&](int body, float weight) {
+        phys::Body& b = pit.phys.bodies[size_t(body)];
+        const vec3 q = w.at - b.p;
+        const float l = length(q);
+        if (l > reach || w.at.y > 0.30f) return 9.f;
+        const float k = sat(1.25f - l / reach) * weight;
+        b.wake(), b.v = b.v + (q * (1 / std::max(l, 1e-3f)) * (0.55f + 0.75f * k) - b.v) * (1 - std::exp(-(4 + 16 * k) * dt)), b.w = b.w + cross(rotate(b.q, {0, 1, 0}), q * (1 / std::max(l, 1e-3f))) * (60 * k * dt);
+        return l;
+    };
+    const float gone = 0.030f + 0.008f * std::min(w.stuck, 4.f);
+    auto gulp = [&](vec3 at, float size) {
+        fx.play(Snd::Gulp, at, 0.55f + 0.4f * size, rng.range(0.9f, 1.15f)), fx.haptic(0.35f + 0.4f * size, 1);
+        pit.fluids.spray(at, {0, -0.4f, 0}, 0.35f, 1.2f, int(10 * size), 0.0009f, 0);
+        w.stuck = 0;
+    };
+    std::vector<int> eaten;
+    for (auto& a : pit.actors) {
+        if (spared(*a) || a->body < 0) continue;
+        const vec3 c = pit.boxOf(*a).c;
+        if (length(c - w.at) < reach) pit.stopGait(*a), a->air = true, a->airT = 1;
+        if (pull(a->body, 1) < gone + 0.010f) eaten.push_back(a->e.id);
+    }
+    for (int id : eaten) {
+        gulp(w.at, 1);
+        if (auto a = pit.take(id)) tiles.drop(a->tile);
+        if (inPress_ == id) inPress_ = 0, crushed_ = false;
+        if (liftFor_ == id) liftFor_ = 0;
+        if (shown_ == id) shown_ = 0;
+    }
+    std::erase_if(pit.bits, [&](Bit& b) {
+        if (b.held || b.body < 0 || pull(b.body, 1) > gone) return false;
+        gulp(w.at, 0.4f), pit.removeBody(b.body), tiles.drop(b.tile);
+        return true;
+    });
+    std::erase_if(pit.loose, [&](Loose& l) {
+        if (l.held || l.body < 0 || pull(l.body, 1) > gone) return false;
+        for (auto& a : pit.actors) if (a->relic == l.id) a->relic = 0;
+        gulp(w.at, 0.2f), pit.removeBody(l.body);
+        return true;
+    });
+}
+void Game::drawSweep(SceneView& v) {
+    const auto& w = sweep_;
+    if (view != View::Pit || w.t <= 0 || w.at.y > 0.78f) return;
+    const float T = v.time;
+    const vec3 rattle = vec3{noise1(T * 31, 1), noise1(T * 31, 2), noise1(T * 31, 3)} * (0.0014f * w.low);
+    const vec3 at = w.at + rattle;
+    prop(v, M_NOZZLE, trs(at, axisAngle({0, 1, 0}, 0.3f) * axisAngle({1, 0, 0}, 0.05f * noise1(T * 2, 4)))).par.x = 0.25f;
+    // the hose hangs from the middle of the ceiling and bends on its way down
+    const vec3 root{0.02f, at.y + 0.75f, -0.24f}, a = at + vec3{0, 0.060f, 0};
+    auto bend = [&](float t) {
+        const vec3 c1 = a + vec3{0, 0.26f, 0}, c2 = root - vec3{0, 0.30f, 0};
+        const float s = 1 - t;
+        return a * (s * s * s) + c1 * (3 * s * s * t) + c2 * (3 * s * t * t) + root * (t * t * t) + vec3{noise1(T * 3 - t * 5, 5), 0, noise1(T * 3 - t * 5, 6)} * (0.006f * w.low * t);
+    };
+    vec3 p = a;
+    for (float t = 0; t < 0.96f && p.y < 0.95f;) {
+        float n = t + 0.030f / 0.72f;
+        vec3 q = bend(n);
+        q = p + normalize(q - p) * 0.0295f;
+        prop(v, M_HOSE, trs(p, fromTo({0, 1, 0}, normalize(q - p))));
+        p = q, t = n;
+    }
+    BoxGpu g;
+    g.c = at + vec3{0, 0.03f, 0}, g.hx = 0.055f, g.hy = 0.034f, g.hz = 0.055f, g.pad = 0;
+    v.extraBoxes.push_back(g);
+}

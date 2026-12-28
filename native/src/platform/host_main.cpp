@@ -440,6 +440,8 @@ struct Player {
             int side = what[3] == 'R', n = atoi(what.c_str() + 4);
             for (auto& a : G.stage().actors) if (!a->held && !a->e.dead && n-- == 0) { G.project(a->arms[side].e, p); break; }
         }
+        else if (what == "board") { vec3 b; quat q; if (G.board(G.stage(), b, q)) G.project(b + vec3{0, 0.06f, 0}, p); }
+        else if (what == "door") G.project({0, 0.05f, G.tankSize().z * 0.5f}, p);
         else if (what == "bin") G.project(HOME_BIN + vec3{0, 0.12f, 0}, p);
         else if (what == "tank") G.project({0, 0.03f, 0}, p);
         else if (what.rfind("slot", 0) == 0) {
@@ -590,6 +592,8 @@ struct Player {
                 else if (x == "pitch") G.gaze().pitch = t;
                 else if (x == "lens") G.gaze().lens = t;
                 else if (x == "boxes") G.tally.boxes = int(t);
+                else if (x == "pellets") G.pellets = int(t);
+                else if (x == "house") { int n = 5; s >> n; G.furnish(int(t), n); }
                 else if (x == "suspicion") G.suspicion = t;
                 else if (x == "clock") G.clock = t;
             } else if (c == "save") ok &= G.save();

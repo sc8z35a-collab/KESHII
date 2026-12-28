@@ -517,6 +517,7 @@ void Game::pitWork(float dt, Fx& fx) {
             }
         } else liftState_ = 0, inLift_ = 0;
     }
+    sweep(dt, fx);
     pit.tick(dt, hand_, fx, level_);
     pit.misdeeds.clear();                              // nobody up there cares
 }

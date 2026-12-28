@@ -37,14 +37,14 @@ void main() {
         vec2 ex = dFdx(dq), ey = dFdy(dq);
         T = textureGrad(sampler2D(T2[nonuniformEXT(F.plateTex[0].z)], SM[0]), dq, ex, ey).rgb;
         L = textureGrad(sampler2D(T2[nonuniformEXT(F.plateTex[0].w)], SM[0]), dq, ex, ey).rg;
-        if (F.nFilm > 1) {
-            vec3 r = P - F.film[1].o;
-            vec2 q = vec2(dot(r, F.film[1].u) / F.film[1].w, dot(r, F.film[1].v) / F.film[1].h);
+        if (F.nFilm > 4) {
+            vec3 r = P - F.film[4].o;
+            vec2 q = vec2(dot(r, F.film[4].u) / F.film[4].w, dot(r, F.film[4].v) / F.film[4].h);
             if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0)))) {
-                vec2 a = F.film[1].rect.xy + q * F.film[1].rect.zw;
+                vec2 a = F.film[4].rect.xy + q * F.film[4].rect.zw;
                 vec2 tx = 1.0 / vec2(textureSize(sampler2D(T2[nonuniformEXT(F.filmTex)], SM[0]), 0));
                 vec4 c = texCL(F.filmTex, a, 0.0), cx = texCL(F.filmTex, a + vec2(tx.x, 0), 0.0), cy = texCL(F.filmTex, a + vec2(0, tx.y), 0.0);
-                float mmpt = F.film[1].w * 1000.0 / (F.film[1].rect.z / tx.x);
+                float mmpt = F.film[4].w * 1000.0 / (F.film[4].rect.z / tx.x);
                 fg = vec2(cx.r + cx.g - c.r - c.g, cy.r + cy.g - c.r - c.g) / mmpt;
                 film = c;
             }

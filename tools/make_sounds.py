@@ -167,9 +167,18 @@ def Beat():   # one heartbeat, felt more than heard
     s = 0.6; x = np.zeros(n(s)); at(x, 0, thump(0.3, 74, 42, 0.065, 0.03), 1.0); return lp(at(x, 0.19, thump(0.3, 88, 50, 0.05, 0.03), 0.7), 220)
 def Lick(): s = 0.34; return 0.6 * bp(white(s), 900, 3600) * np.hanning(n(s)) ** 1.5 * (0.6 + 0.4 * sg.sawtooth(2 * np.pi * 85 * t(s))) + 0.7 * wet(s, 9, 500, 2200)
 def Fall(): s = 0.35; return thump(s, 170, 78, 0.05) + 0.4 * lp(white(s), 900) * env(s, 0.001, 0.02)
+def Shot():   # a small gas pistol: the valve, the puff, the slide going back and forth
+    s = 0.42; x = 1.0 * bp(white(s), 900, 9000) * env(s, 0.0003, 0.010) + 0.9 * thump(s, 250, 115, 0.020) + 0.30 * hp(white(s), 2600) * env(s, 0.003, 0.055)
+    at(x, 0.022, modal(0.2, np.array([1750, 2900, 4600, 7100]) * u(0.97, 1.03), [0.016, 0.012, 0.008, 0.005]), 0.42); return at(x, u(0.058, 0.066), modal(0.2, np.array([1450, 2500, 4100, 6500]) * u(0.97, 1.03), [0.020, 0.014, 0.009, 0.006]), 0.50)
+def Ricochet():      # a grain of steel meets something hard
+    s = 0.22; return modal(s, np.array([4700, 6900, 9400, 12800]) * u(0.88, 1.12), [0.030, 0.022, 0.014, 0.008]) + 0.5 * bp(white(s), 3000, 12000) * env(s, 0.0002, 0.0025)
+def Gulp():   # something soft goes up the hose, knocking against the ribs
+    s = 0.95; x = 0.55 * sweep(white(s), 350, 2300) * env(s, 0.03, 0.16); at(x, 0.02, thump(0.4, 95, 210, 0.06), 1.0)
+    for i in range(9): at(x, 0.10 + 0.075 * i * u(0.9, 1.1), lp(thump(0.12, 300 + 40 * i, 190, 0.016), 2200), 0.62 * 0.80 ** i)
+    return x
 
 VAR = dict(Thud=4, Slap=4, Clank=3, Splat=4, Drip=5, Squish=4, Rip=3, SleeveSlide=3, SleevePop=2, Snip=3, Slice=3, Rub=5, Wipe=4, Crush=2, Creak=4, Knock=4, Crunch=4, Step=4, Tap=3, Swish=3, Card=3,
-           Tape=2, Pour=2, GlassTap=4, GlassKnock=4, Rattle=3, Bounce=3, Needle=2, Ladder=5, Punch=5, Stab=3, Bag=2, Lick=3, Fall=3, Flap=2)
+           Tape=2, Pour=2, GlassTap=4, GlassKnock=4, Rattle=3, Bounce=3, Needle=2, Ladder=5, Punch=5, Stab=3, Bag=2, Lick=3, Fall=3, Flap=2, Shot=4, Ricochet=4, Gulp=4)
 
 # ------------------------------------------------------------------------------------------- layers, 14 s, ends meet
 L = 14.0
@@ -248,7 +257,13 @@ def lLift():
         for k in range(int(s / 0.17) + 1): y = at(y, k * 0.17, lp(metal(0.2, 900, 6, 1, 0.03, 0.6), 5000), u(0.05, 0.11))
         return y
     return stereo(ch)
-LOOPS = dict(Line=lLine, Room=lRoom, Pit=lPit, Home=lHome, Belt=lBelt, Hydraulics=lHydraulics, Flies=lFlies, Drone=lDrone, Tension=lTension, Rub=lRub, Lift=lLift)
+def lSuction():      # the hose in the pit
+    s = L + 1.5; x = t(s)
+    def ch():
+        f = 187 * (1 + 0.012 * np.sin(2 * np.pi * 0.43 * x) + 0.02 * (slow(s, 1.3) - 0.5)); ph = 2 * np.pi * np.cumsum(f) / SR
+        return 0.55 * bp(white(s), 260, 1500) * slow(s, 5, 0.7, 1) + 0.30 * bp(pink(s), 1200, 6500) * slow(s, 7, 0.4, 1) + 0.16 * lp(sg.sawtooth(ph) + 0.5 * sg.sawtooth(ph * 2.01), 1100) + 0.20 * lp(brown(s), 140)
+    return stereo(ch)
+LOOPS = dict(Line=lLine, Room=lRoom, Pit=lPit, Home=lHome, Belt=lBelt, Hydraulics=lHydraulics, Flies=lFlies, Drone=lDrone, Tension=lTension, Rub=lRub, Lift=lLift, Suction=lSuction)
 SHOTS = [k for k, v in list(globals().items()) if callable(v) and k[0].isupper() and k not in ('ProcessPoolExecutor', 'BUMP') and getattr(v, '__module__', '') == __name__]
 
 
@@ -263,7 +278,7 @@ def job(a):
     R = np.random.default_rng(zlib.crc32((kind + name).encode()))
     if kind == 'loop':
         y = LOOPS[name]();
-        if name in ('Line', 'Room', 'Pit', 'Home', 'Drone', 'Lift'): y = np.stack([small(y[:, 0]), small(y[:, 1])], 1)
+        if name in ('Line', 'Room', 'Pit', 'Home', 'Drone', 'Lift', 'Suction'): y = np.stack([small(y[:, 0]), small(y[:, 1])], 1)
         y *= 0.16 / np.sqrt((y ** 2).mean()); y *= min(1, 0.95 / np.abs(y).max()); save(f'{out}/loop_{name}.wav', y); return name
     for i in range(VAR.get(name, 1)):
         y = np.asarray(globals()[name](), float); y -= y.mean()

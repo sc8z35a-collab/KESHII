@@ -304,7 +304,7 @@ void Stage::restore() {
     }
     for (Thing& t : things) t.body = -1, t.held = false;
     belongings(0);
-    cage.doorA = cage.door, cage.windowA = cage.window;
+    cage.doorA = cage.door, cage.windowA = cage.window, cage.clothA = cage.cloth;
 }
 
 void Stage::repaint(Actor& a, Fx& fx) {
@@ -312,6 +312,7 @@ void Stage::repaint(Actor& a, Fx& fx) {
     float raw = 0;
     for (const Wound& w : e.wound) if (w.on() && w.healed < 0.6f) raw += 0.5f;
     for (const Nick& n : e.nick) if (n.r > 0 && n.raw > 0.5f && n.healed < 0.6f) raw += 0.2f;
+    raw += 0.05f * float(e.hole.size());
     if (raw + e.bruise + e.dirt < 0.15f) return;
     if (a.tile < 0) a.tile = tiles->take(e.id, fx);
     if (a.tile < 0) return;
@@ -328,6 +329,7 @@ void Stage::repaint(Actor& a, Fx& fx) {
     vec3 c = e.centre();
     for (const Wound& w : e.wound) if (w.on() && w.healed < 0.9f) blot(c + w.n * (w.d - dot(w.n, c)), 6, 9, 1 - w.healed);
     for (const Nick& n : e.nick) if (n.r > 0 && n.raw > 0.5f && n.healed < 0.9f) blot(n.c, 2 + n.r, 4, 1 - n.healed);
+    for (const Hole& h : e.hole) fluids.onBody(a.tile, h.at, h.n, 0.8f, 0, {0, 0, 0.9f * (1 - h.healed), 0}), blot(h.at, 1.5f, 1, 0.6f * (1 - h.healed));
     for (int i = 0; i < int(e.dirt * 14); i++) {
         vec3 p{r.range(-15, 15), r.range(0, 70), r.chance(0.7f) ? 8.f : -8.f};
         fluids.onBody(a.tile, p, side(p), r.range(3, 9), 6, {0, 0, 0, 0.5f * e.dirt}, r.range(0, 6));
@@ -788,6 +790,8 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
         const Nick& n = e.nick[i];
         if (n.r > 0 && n.bleed > 0.02f) run(n.c, normalize(n.c - vec3{0, n.c.y, 0} + vec3{0, 0.01f, 0}), n.bleed * 0.6f, n.r, 10 + int(i));
     }
+    for (size_t i = 0; i < e.hole.size(); i++)
+        if (e.hole[i].bleed > 0.04f) run(e.hole[i].at, e.hole[i].n, e.hole[i].bleed * 0.55f, 0.6f, 40 + int(i));
     for (int s = 0; s < 2; s++) {
         Limb& l = e.arm[size_t(s)];
         if (l.cut < 0.999f && l.bleed > 0.02f) {
@@ -959,7 +963,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     hand_ = hand;
     if (site == HOME) {
         if (doorStatic_ >= 0) phys.statics[size_t(doorStatic_)].on = !cage.door, phys.statics[size_t(roofStatic_)].on = !cage.window;
-        cage.doorA = approach(cage.doorA, cage.door ? 1.f : 0.f, 6, dt), cage.windowA = approach(cage.windowA, cage.window ? 1.f : 0.f, 6, dt);
+        cage.doorA = approach(cage.doorA, cage.door ? 1.f : 0.f, 6, dt), cage.windowA = approach(cage.windowA, cage.window ? 1.f : 0.f, 6, dt), cage.clothA = approach(cage.clothA, cage.cloth ? 1.f : 0.f, 7, dt);
         shaking(dt, fx);
         for (int& o : cage.owner) if (o >= 0) if (Actor* k = find(o); !k || k->e.dead || storeyOf(foot(*k)) < 0) o = -1;
         if (cage.hoarder >= 0) if (Actor* k = find(cage.hoarder); !k || k->e.dead || !feeder.there || length(foot(*k) - feeder.at) > 0.16f) cage.hoarder = -1;
@@ -1103,13 +1107,13 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     }
 }
 
-Stage::Pick Stage::pick(vec3 o, vec3 d, float slack) const {
+Stage::Pick Stage::pick(vec3 o, vec3 d, float slack, const std::function<bool(vec3)>& ok) const {
     Pick best;
     auto test = [&](const phys::Box& b0, int kind, int id, float bias) {
         phys::Box b = b0;
         b.h += vec3{slack, slack, slack};
         float t = phys::rayBox(o, d, b);
-        if (t >= 0 && t + bias < best.t) best = {kind, id, t + bias, o + d * t};
+        if (t >= 0 && t + bias < best.t && (!ok || ok(o + d * t))) best = {kind, id, t + bias, o + d * t};
     };
     for (auto& a : actors) test(boxOf(*a), 1, a->e.id, 0);
     for (const Bit& b : bits)
@@ -1151,15 +1155,16 @@ void Stage::draw(SceneView& v) {
     for (auto& up : actors) {
         Actor& a = *up;
         if (a.hidden) continue;
+        const vec3 sway = swayed(foot(a)) - foot(a);
         EraserDraw d;
         d.inHand = a.held;
-        d.g = a.g, d.face = a.a.face, d.showFace = true, d.showSleeve = !a.e.naked(), d.filmTile = a.tile;
+        d.g = a.g, d.g.tx += sway.x, d.g.ty += sway.y, d.g.tz += sway.z, d.face = a.a.face, d.showFace = true, d.showSleeve = !a.e.naked(), d.filmTile = a.tile;
         phys::Box b = boxOf(a);
         if (a.squash > 0) b.c -= b.r.c[1] * (b.h.y * a.squash), b.h.y *= 1 - 0.93f * a.squash;
-        d.box = boxGpu(b);
+        b.c += sway, d.box = boxGpu(b);
         int idx = int(v.erasers.size());
         v.erasers.push_back(d);
-        for (int s = 0; s < 2; s++) if (a.e.arm[size_t(s)].cut > 0.02f) v.arms.push_back({a.arms[s], idx});
+        for (int s = 0; s < 2; s++) if (a.e.arm[size_t(s)].cut > 0.02f) v.arms.push_back({a.arms[s], idx}), v.arms.back().g.s += sway, v.arms.back().g.e += sway, v.arms.back().g.w += sway;
         if (a.tile >= 0) v.tileFlow.push_back({a.tile, body::dirLocal(a.g, down), a.g.seed});
     }
     for (Bit& b : bits) {

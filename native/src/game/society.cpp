@@ -25,9 +25,11 @@ float Stage::way(vec3 a, vec3 b) const {
 }
 void Stage::openDoor(bool open, Fx& fx) {
     if (cage.door == open) return;
-    cage.door = open;
+    cage.door = open, cage.latched = false, cage.seat = 0;
     vec3 at{0, plan().h() * 0.5f, plan().d / 2};
-    fx.play(Snd::Latch, at, 0.7f, open ? 1.f : 0.9f), fx.haptic(0.5f, 1);
+    if (open) fx.play(Snd::Latch, at, 0.8f, 1.05f);
+    else fx.play(Snd::GlassKnock, at, 0.35f, 1.15f), fx.play(Snd::Door, at, 0.12f, 1.7f);
+    fx.haptic(0.5f, 1);
     if (open) for (auto& a : actors) feel(*a, S_DOOR_OPEN, storeyOf(foot(*a)) >= 0 ? 0.9f : 0.3f, -1, {foot(*a).x, foot(*a).y + 0.03f, plan().d / 2});
 }
 void Stage::openWindow(bool open, Fx& fx) {
@@ -632,12 +634,14 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
     if (hands && hd < 0.20f) offer(D_BEG, f, 1, sat(1.2f - hd / 0.2f));
     if (hands && hd < 0.045f) offer(D_STRIKE, f, 1, 0.5f);
     if (!line && hd < 0.22f) offer(D_FLEE, refuge(a, hand_.p), 0.03f, 0.55f * sat(1.3f - hd / 0.22f));
+    if (menaceR > 0) if (const float md = flat(menace - f); md < menaceR) offer(D_FLEE, refuge(a, menace), 0.03f, 1.1f * sat(1.4f - md / menaceR));
     // one bolting unsettles the rest, but they do not all go at once
     if (line && (a.place == AT_BELT || a.place == AT_TABLE) && (hands || walks) && !a.pinned && boltT <= 0 && std::count_if(actors.begin(), actors.end(), [](auto& o) { return o->bolted && o->place == AT_LOOSE; }) < 5) {
         // over the edge of the belt, or off the turntable
         vec3 side = a.place == AT_BELT ? vec3{-0.6f, 0, 0.8f} : normalize(vec3{f.x * 0.2f - 0.25f, 0, 0.45f});
         Offer o;
-        o.deed = D_BOLT, o.at = f + side * 0.1f, o.reach = 0.03f, o.value = 0.3f;
+        o.deed = D_BOLT, o.at = f + side * 0.1f, o.reach = 0.03f;
+        o.value = a.place == AT_BELT ? 0.3f : hd < 0.14f ? -0.35f : -0.16f;     // nobody runs under the very hand
         out.push_back(o);
     }
     // ---- vermin

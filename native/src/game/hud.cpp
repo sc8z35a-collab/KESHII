@@ -78,9 +78,10 @@ void Game::button(SceneView& v, int id, Icon i, float cx, float cy, float size, 
     regions_.push_back({id, cx - size / 2, cy - size / 2, size, size});
 }
 void Game::picture(SceneView& v, int item, float x, float y, float size, float alpha) {
-    int k = item == I_NOODLE ? 0 : item == I_DRINK ? 1 : item == I_ERASER ? 2 : item == I_SLEEVE ? 3 : item == I_FEEDER ? 7 : 4 + std::min(house, 2);
-    float cx = float(k % 4) / 4, cy = float(k / 4) / 2;
-    quad(v, 3, x, y, size, size, {1, 1, 1, alpha}, {0, 0, 0, 0}, shopTex_, {cx, cy, cx + 0.25f, cy + 0.5f});
+    // the order of tools/pack_shop.py
+    const int CELL[ITEMS] = {0, 1, 2, 3, 4 + std::min(house, 2), 7, 8, 9, 10, 11};
+    const float cx = float(CELL[item] % 4) / 4, cy = float(CELL[item] / 4) / 4;
+    quad(v, 3, x, y, size, size, {1, 1, 1, alpha}, {0, 0, 0, 0}, shopTex_, {cx, cy, cx + 0.25f, cy + 0.25f});
 }
 
 // ------------------------------------------------------------------------------------------------- the screen
@@ -181,9 +182,8 @@ void Game::hud(SceneView& v, float dt) {
                 for (size_t i = from; i < v.ui.size(); i++) v.ui[i].par.x = 0;
                 return w;
             };
-            static const int PRICE[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, 0, DISPENSER_PRICE};
             int sum = 0;
-            auto price = [&](int i) { return i == I_HOUSE ? HOUSE_PRICE[std::min(house + 1, 3)] : PRICE[i]; };
+            auto price = [&](int i) { return priceOf(i, house); };
             for (int i = 0; i < ITEMS; i++) sum += cart_[i] * price(i);
             // top bar: purse, stomach, thirst, day
             float ty = sy + 58;
@@ -198,27 +198,31 @@ void Game::hud(SceneView& v, float dt) {
             float hw = digits(HOUSE_CAP[house], sx + 1112 + 74, ty, 32, fade(ink, 0.55f), 0, 0);
             (void)hw;
             quad(v, 0, sx + 1112 + 34, ty - 24, 48, 48, fade(ink, 0.55f), {0, 0, 0, 0}, uiTex_, cell(int(Icon::Slash)));
-            // goods
-            const float gap = 22, cw = (sw - 100 - gap * 5) / 6, ch = 470, gy = sy + 122;
+            // goods: two shelves of five
+            const float gap = 20, cw = (sw - 100 - gap * 4) / 5, ch = 282, pic = 176, bs = 70;
             for (int i = 0; i < ITEMS; i++) {
-                float x = sx + 50 + float(i) * (cw + gap);
-                bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3);
+                const float x = sx + 50 + float(i % 5) * (cw + gap), gy = sy + 112 + float(i / 5) * (ch + gap);
+                const bool one = i == I_FEEDER || i == I_HOUSE || i == I_COVER;
+                const bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3) || (i == I_COVER && drape);
                 quad(v, 1, x, gy, cw, ch, {1, 1, 1, up}, {26, 0, 0, 0});
-                picture(v, i, x + cw * 0.10f, gy + 14, cw * 0.80f, up * (gone ? 0.25f : 1.f));
-                if (gone) { plain(Icon::Check, x + cw / 2, gy + ch - 120, 60, {0.25f, 0.62f, 0.30f, up}); continue; }
-                digits(price(i), x + cw / 2, gy + cw * 0.80f + 46, 36, ink, 1, 1);
-                if (i == I_HOUSE) plain(Icon::Rubber, x + cw - 58, gy + 40, 26, fade(ink, 0.6f)), digits(HOUSE_CAP[std::min(house + 1, 3)], x + cw - 40, gy + 40, 24, fade(ink, 0.7f), 0, 0);
+                picture(v, i, x + 10, gy + 12, pic, up * (gone ? 0.25f : 1.f));
+                const float rx = x + pic + (cw - pic) * 0.5f;
+                if (gone) { plain(Icon::Check, rx, gy + ch * 0.45f, 60, {0.25f, 0.62f, 0.30f, up}); continue; }
+                digits(price(i), rx, gy + 66, 34, ink, 1, 1);
+                const int pack = i == I_NEEDLES ? NEEDLE_PACK : i == I_PELLETS ? PELLET_PACK : 0;
+                if (pack) digits(pack, rx, gy + 116, 25, fade(ink, 0.6f), 1, 16);
+                if (i == I_HOUSE) plain(Icon::Rubber, rx - 24, gy + 118, 26, fade(ink, 0.6f)), digits(HOUSE_CAP[std::min(house + 1, 3)], rx - 4, gy + 118, 24, fade(ink, 0.7f), 0, 0);
                 // minus, count, plus
-                float by = gy + ch - 58, bs = 74;
-                bool can = sum + price(i) <= money && !((i == I_HOUSE || i == I_FEEDER) && cart_[i]) && !(i == I_ERASER && homeCount() + cart_[i] >= HOUSE_CAP[std::min(3, house + cart_[I_HOUSE])]);
-                quad(v, 1, x + 16, by - bs / 2, bs, bs, {0.90f, 0.91f, 0.93f, up * (cart_[i] ? 1.f : 0.45f)}, {bs / 2, 0, 0, 0}), plain(Icon::Minus, x + 16 + bs / 2, by, 30, fade(ink, cart_[i] ? 1 : 0.35f));
-                quad(v, 1, x + cw - 16 - bs, by - bs / 2, bs, bs, {0.96f, 0.63f, 0.14f, up * (can ? 1.f : 0.3f)}, {bs / 2, 0, 0, 0}), plain(Icon::Plus, x + cw - 16 - bs / 2, by, 30, fade(ink, can ? 1 : 0.35f));
-                digits(cart_[i], x + cw / 2, by, 38, fade(ink, cart_[i] ? 1 : 0.35f), 1, 0);
+                const float by = gy + ch - 48;
+                const bool can = sum + price(i) <= money && !(one && cart_[i]) && !(i == I_ERASER && homeCount() + cart_[i] >= HOUSE_CAP[std::min(3, house + cart_[I_HOUSE])]);
+                quad(v, 1, x + 16, by - bs / 2, bs, bs, {0.90f, 0.91f, 0.93f, up * (cart_[i] ? 1.f : 0.45f)}, {bs / 2, 0, 0, 0}), plain(Icon::Minus, x + 16 + bs / 2, by, 28, fade(ink, cart_[i] ? 1 : 0.35f));
+                quad(v, 1, x + cw - 16 - bs, by - bs / 2, bs, bs, {0.96f, 0.63f, 0.14f, up * (can ? 1.f : 0.3f)}, {bs / 2, 0, 0, 0}), plain(Icon::Plus, x + cw - 16 - bs / 2, by, 28, fade(ink, can ? 1 : 0.35f));
+                digits(cart_[i], x + cw / 2, by, 36, fade(ink, cart_[i] ? 1 : 0.35f), 1, 0);
                 if (can) regions_.push_back({B_PLUS + i, x + cw - 16 - bs, by - bs / 2, bs, bs});
                 if (cart_[i]) regions_.push_back({B_MINUS + i, x + 16, by - bs / 2, bs, bs});
             }
             // the till
-            float cy = sy + sh - 118;
+            float cy = sy + sh - 86;
             bool ok = sum > 0 && sum <= money;
             quad(v, 1, sx + sw / 2 - 290, cy - 62, 580, 124, {0.96f, 0.63f, 0.14f, up * (ok ? 1.f : 0.30f)}, {62, 0, 0, 0});
             plain(Icon::Cart, sx + sw / 2 - 190, cy, 62, fade(ink, ok ? 1 : 0.5f)), digits(sum, sx + sw / 2 + 60, cy, 58, fade(ink, ok ? 1 : 0.5f), 1, 1);
@@ -265,6 +269,18 @@ void Game::hud(SceneView& v, float dt) {
         if (snip.deep > 0.1f) quad(v, 2, cx - s * 0.60f, cy - s * 0.60f, s * 1.2f, s * 1.2f, fade(RED, up), {sat(snip.deep / snip.need), 12, 0, 0});
         if (snip.grip > 0.02f) quad(v, 2, cx - s * 0.50f, cy - s * 0.50f, s, s, fade(on ? AMBER : DIM, up), {sat(snip.grip), 7, 0, 0});
     }
+    auto gunButton = [&](float cx, float cy) {
+        button(v, B_GUN, Icon::Gun, cx, cy, B, tool == T_PISTOL, up);
+        if (tool == T_PISTOL) tag(v, pellets, cx + 50, cy - 42, 22, fade(pellets < 20 ? RED : PAPER_, up), 0);
+    };
+    // somebody is being carried: the mounting board can take it
+    if (const Touch* f = held.kind == 1 ? finger(held.finger) : nullptr) {
+        vec3 at;
+        quat q;
+        vec2 c;
+        if (board(stage(), at, q) && !onBoard(stage()) && project(at + rotate(q, {0, 0.142f, 0}), c) && c.x > 0.03f && c.x < aspect() - 0.03f && c.y > 0.05f) icon(v, Icon::Board, c.x * 1080, c.y * 1080, held.zone == Z_BOARD ? 74.f : 48.f, fade(held.zone == Z_BOARD ? AMBER : PAPER_, 0.85f * up));
+        (void)f;
+    }
     if (phase == Phase::Work) {
         // ---- the day's boxes: three to do, all the others are a bonus
         const float big = 34, small = 19, bx = W / 2 - (MIN_BOXES * big + (MAX_BOXES - MIN_BOXES) * small) / 2;
@@ -278,6 +294,16 @@ void Game::hud(SceneView& v, float dt) {
         // tools on the left, places on the right: where the thumbs are
         button(v, B_SCISSORS, Icon::Scissors, M + 8, H - 330, B, tool == T_SCISSORS, up);
         button(v, B_CLOTH, Icon::Cloth, M + 8, H - 206, B, tool == T_CLOTH, up);
+        gunButton(M + 136, H - 330);
+        if (pitView) {
+            // two hundred yen, and a hose comes down and takes everybody away who is still here; held, not tapped
+            float hold = 0;
+            for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_SWEEP) hold = sat(t.t / SWEEP_HOLD);
+            const bool can = money >= SWEEP_PRICE && !sweep_.on && !(pit.actors.empty() && pit.bits.empty() && pit.loose.empty());
+            button(v, B_SWEEP, Icon::Broom, M + 8, H - 82, B, sweep_.on, up * (can || sweep_.on ? 1.f : 0.4f));
+            if (!sweep_.on) tag(v, SWEEP_PRICE, M + 74, H - 82, 26, fade(money >= SWEEP_PRICE ? PAPER_ : RED, up * (can ? 1.f : 0.5f)), 0, 1);
+            if (hold > 0 && can) quad(v, 2, M + 8 - 62, H - 144, 124, 124, fade(RED, up), {hold, 8, 0, 0});
+        }
         const Touch* carrier = held.kind == 1 ? finger(held.finger) : nullptr;
         const int over = carrier ? buttonAt(carrier->p) : 0;
         // down to the pit, or up again; whoever is carried there goes the same way
@@ -328,21 +354,44 @@ void Game::hud(SceneView& v, float dt) {
         button(v, B_DESK, view == View::Desk ? Icon::Tank : Icon::Jar, W - M - 8, H - 206, B, false, up);
         button(v, B_KNIFE, Icon::Knife, M + 8, H - 330, B, tool == T_KNIFE, up);
         button(v, B_CLOTH, Icon::Cloth, M + 8, H - 206, B, tool == T_CLOTH, up);
+        gunButton(M + 8, H - 82);
+        // the house: hatch, door with its latch, cover
+        const Cage& c = home.cage;
+        const float hx = W - M - 8 - 132, blink = doorHint_ > 0 ? 0.5f + 0.5f * std::sin(phaseT_ * 17) : 0.f;
+        button(v, B_WINDOW, Icon::Hatch, hx, H - 330, B, c.window, up);
+        button(v, B_DOOR, Icon::Door, hx, H - 206, B, c.door, up);
+        if (blink > 0) quad(v, 2, hx - 64, H - 270, 128, 128, fade(AMBER, blink * up), {1, 9, 0, 0});
+        else if (!c.door && !c.latched) quad(v, 2, hx - 62, H - 268, 124, 124, fade(RED, 0.35f * up), {1, 7, 0, 0}), quad(v, 2, hx - 62, H - 268, 124, 124, fade(AMBER, up), {sat(c.seat), 7, 0, 0});
+        if (drape) button(v, B_COVER, Icon::Drape, hx, H - 82, B, c.cloth, up);
+        if (const Touch* f = held.kind ? finger(held.finger) : nullptr) {
+            if (held.zone == Z_GLASS) icon(v, Icon::Lock, f->p.x * 1080, f->p.y * 1080 - 150, 62, fade(RED, up));
+            const Actor* a = held.kind == 1 ? home.find(held.id) : nullptr;
+            if (vec2 q; (held.kind == 2 || held.kind == 3 || held.kind == 10 || (a && a->e.dead)) && project(HOME_BIN + vec3{0, 0.125f, 0}, q)) icon(v, Icon::Bin, q.x * 1080, q.y * 1080, held.zone == Z_SCRAP ? 74.f : 54.f, fade(held.zone == Z_SCRAP ? AMBER : PAPER_, up));
+        }
         // supplies along the lower edge: drag them to where they are wanted, or tap to consume
         float sx = M + 150, sy = H - 82;
         auto supply = [&](int id, Icon i, bool there, long n, vec4 c) {
             if (!there) return;
             button(v, id, i, sx, sy, B, false, up);
-            tag(v, n, sx + 62, sy - 40, 24, fade(c, up), 0);
-            sx += 176;
+            tag(v, n, sx + 50, sy - 42, 22, fade(c, up), 0);
+            sx += 152;
         };
         supply(B_JAR_WHITE, Icon::Jar, jarWhite >= 0.5f, lround(jarWhite), PAPER_);
         supply(B_JAR_BLACK, Icon::Jar, jarBlack >= 0.5f, lround(jarBlack), {0.62f, 0.62f, 0.64f, 1});
         supply(B_COATS, Icon::Coat, !coats.empty(), long(coats.size()), PAPER_);
+        supply(B_NEEDLE, Icon::Needle, needles > 0, needles, PAPER_);
+        supply(B_BLADE, Icon::Dagger, blades > 0, blades, PAPER_);
         supply(B_EAT, Icon::Food, noodles > 0, noodles, PAPER_);
         supply(B_SIP, Icon::Drink, drinks > 0, drinks, PAPER_);
         icon(v, Icon::Rubber, W / 2 - 46, 46, 34, fade(DIM, up)), number(v, homeCount(), W / 2 - 18, 46, 30, fade(homeCount() > HOUSE_CAP[house] ? RED : PAPER_, up), 0);
-        if (feeder) icon(v, Icon::Feeder, W / 2 + 74, 46, 34, fade(DIM, up)), number(v, lround(feederWhite + feederBlack), W / 2 + 102, 46, 30, fade(feederWhite + feederBlack < 20 ? RED : PAPER_, up), 0);
+        if (feeder) {
+            icon(v, Icon::Feeder, W / 2 + 74, 46, 34, fade(DIM, up)), number(v, lround(feederWhite + feederBlack), W / 2 + 102, 46, 30, fade(feederWhite + feederBlack < 20 ? RED : PAPER_, up), 0);
+            // how much white, how much black it hands out
+            const float bx = W / 2 + 270, bw = 130;
+            button(v, B_MIX_LESS, Icon::Minus, bx - 40, 46, 60, false, up), button(v, B_MIX_MORE, Icon::Plus, bx + bw + 40, 46, 60, false, up);
+            quad(v, 1, bx, 39, bw, 14, {0.10f, 0.10f, 0.11f, 0.9f * up}, {7, 0, 0, 0}), quad(v, 1, bx, 39, bw, 14, fade(PAPER_, 0.3f * up), {7, 1.5f, 0, 0});
+            if (blend > 0.02f) quad(v, 1, bx, 39, bw * blend, 14, fade(PAPER_, up), {7, 0, 0, 0});
+        }
     }
 }
 
@@ -435,6 +484,7 @@ void Game::drawTools(SceneView& v) {
         p.kind = 1, p.ext = {dot(clothLag_, side), dot(clothLag_, n), dot(clothLag_, z), 0};
         p.par = {sat(clothBlood_ * 0.12f), sat(0.15f + clothDirt_), 0.6f, 0};
     }
+    drawRange(v), drawSweep(v);
     // ---- what the fingers hold besides erasers
     if (held.kind == 5 || held.kind == 6) {
         prop(v, M_HEAP, trs(held.at - vec3{0, 0.004f, 0}, {}, {0.013f, 0.012f, 0.013f})).par.z = held.kind == 6 ? 0.92f : 0.f;
@@ -456,17 +506,26 @@ void Game::drawTools(SceneView& v) {
 // Flies and heaps.
 void Game::drawSwarm(SceneView& v, Stage& s) {
     for (const Fly& f : s.flies) {
-        vec3 k{f.size, f.size, f.size};
-        mat4 m = trs(f.p, f.q, k);
+        const vec3 k{f.size, f.size, f.size}, at = s.swayed(f.p);
+        mat4 m = trs(at, f.q, k);
         prop(v, M_FLY, m);
         for (int i = 0; i < 2; i++) {
             float side = i ? -1.f : 1.f;
-            PropDraw& w = prop(v, M_WING, trs(f.p + rotate(f.q, vec3{side * 0.0011f, 0.0030f, 0.0004f} * f.size), f.q, k));
+            PropDraw& w = prop(v, M_WING, trs(at + rotate(f.q, vec3{side * 0.0011f, 0.0030f, 0.0004f} * f.size), f.q, k));
             if (i) for (int c = 0; c < 3; c++) w.m.at(c, 0) = -w.m.at(c, 0);
             w.clear = true, w.par.w = 1, w.kind = 3, w.ext = {f.wing > 0 ? 0.9f : 0.15f, f.wing, 0, 0}, w.seed = f.size * 7 + float(i);
         }
     }
-    for (const Crumbs& c : s.crumbs) {
+    for (const Thing& t : s.things) {
+        if (t.body < 0) continue;
+        const phys::Body& b = s.phys.bodies[size_t(t.body)];
+        const int MESH[4] = {M_BALL, M_TOYBLOCK, M_NEEDLE, M_BLADE_};
+        PropDraw& p = prop(v, MESH[int(t.kind)], trs(s.swayed(b.p), b.q));
+        p.par.x = t.blood, p.seed = t.seed;
+    }
+    for (const Crumbs& k : s.crumbs) {
+        Crumbs c = k;
+        c.p = s.swayed(c.p);
         if (c.food == 1) { prop(v, M_NOODLE, trs(c.p + vec3{0, 0.0004f, 0}, axisAngle({0, 1, 0}, c.p.x * 40), vec3{1, 1, 1} * clampf(0.5f + c.ml * 0.2f, 0.4f, 1.1f))); continue; }
         if (c.food == 2 || c.ml < 0.03f) continue;
         float r = 0.0085f * std::cbrt(std::min(c.ml, 14.f));

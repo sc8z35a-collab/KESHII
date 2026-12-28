@@ -608,6 +608,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         F->film[i] = sc.film[size_t(i)];
         vec4& r = F->film[i].rect;
         r = {r.x / float(sc.filmW), r.y / float(sc.filmH), r.z / float(sc.filmW), r.w / float(sc.filmH)};
+        if (sc.around && i < 4) F->film[i].o += s.shove;
     }
     F->filmTex = sc.film.empty() ? 0 : film_[s.scene][0].id;
     F->miscTex = miscTex_;

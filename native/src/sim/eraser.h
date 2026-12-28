@@ -21,6 +21,10 @@ struct Nick {                  // a round loss: moulding chip, peck, shaving, bi
     float r0 = 0;              // size when fresh
     float raw = 1, healed = 0, grey = 0, fresh = 1, bleed = 0;
 };
+struct Hole {                  // a pellet or a needle went in: next to nothing is missing, but it bleeds
+    vec3 at, n{0, 0, 1};
+    float bleed = 0, healed = 0;
+};
 struct Limb {
     float cut = 1;             // severed at this fraction; 1 whole
     float stump = 1;           // where it was severed; it regrows from there
@@ -55,6 +59,8 @@ struct Eraser {
     // ---- injuries
     std::array<Wound, 4> wound;
     std::array<Nick, 6> nick;
+    std::vector<Hole> hole;
+    int hits = 0;              // pellets it has taken in the test
     std::array<Limb, 2> arm;   // 0: x>0 (its left), 1: x<0
     Sleeve sleeve;
     float dirt = 0, wear = 0, mould = 0, rot = 0, grey = 0, bruise = 0, crack = 0;
@@ -98,6 +104,7 @@ struct Eraser {
     bool cut(vec3 n, float d, float jag, struct Severed& piece);
     bool severArm(int side, float at, struct Severed& piece);
     bool gouge(vec3 at, float r, bool raw);          // a bite or a shaving
+    bool pierce(vec3 at, vec3 n, float bleed);       // a hole too small to change its shape
     float abrade(float mm);                          // the base wears away on paper; returns ml of solid rubber
     float share(vec3 n, float d) const;              // how much lies beyond a plane, 0..1 of the whole body
     void shave(vec3 n, float d);                     // a slice so thin that only skin is lost
@@ -114,7 +121,7 @@ struct Eraser {
 
     template <class A>
     void io(A& a) {
-        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(arm)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
+        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
         a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi);
     }
 };

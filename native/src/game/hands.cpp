@@ -17,8 +17,8 @@ float Game::floorAt(vec3 p) const {
         return -0.010f + 0.0238f * sat(length(vec2{p.x - 0.02f, p.z + 0.24f}));
     }
     if (atHome()) {
-        vec3 s = tankSize();
-        return std::fabs(p.x) < s.x / 2 && std::fabs(p.z) < s.z / 2 && p.y > -0.02f ? 0 : DESK_Y;
+        const TankPlan& tp = home.plan();
+        return tp.inside(p, 0) ? tp.level(tp.storey(p.y)) : DESK_Y;
     }
     if (p.x * p.x + p.z * p.z < 0.07f * 0.07f) return 0.036f;
     if (std::fabs(p.x - TRAY.x) < 0.098f && std::fabs(p.z - TRAY.z) < 0.070f) return 0.007f;
@@ -27,6 +27,32 @@ float Game::floorAt(vec3 p) const {
 }
 
 // The place under the finger, if it is one where something can be done; t: distance along the ray at which to carry.
+// The glass house. Closed glass stops the finger; through the open door it reaches every storey, through the open roof only
+// the topmost one.
+int Game::houseZone(vec3 o, vec3 d, float& t, vec3& foot) const {
+    const TankPlan& tp = home.plan();
+    const vec3 h = tp.size() * 0.5f;
+    const float k = phys::rayBox(o, d, {{0, h.y, 0}, {}, h});
+    if (k <= 0) return Z_AIR;
+    const vec3 in = o + d * k;
+    const Cage& c = home.cage;
+    if (c.cloth || (!c.door && !c.window)) { t = std::max(0.10f, k - 0.035f), foot = in; return Z_GLASS; }
+    const int storey = c.door ? tp.storey(in.y) : tp.floors - 1;
+    const float y = tp.level(storey), over = hitPlane(o, d, {0, y + 0.036f, 0}, {0, 1, 0});
+    vec3 at = over > 0 ? o + d * over : in + normalize(vec3{d.x, 0, d.z} + vec3{0, 0, -1e-4f}) * (0.5f * std::min(h.x, h.z));
+    if (over > 0 && !tp.inside(at, 0.03f)) at = in + normalize(vec3{d.x, 0, d.z} + vec3{0, 0, -1e-4f}) * h.z;
+    foot = {clampf(at.x, -h.x + 0.019f, h.x - 0.019f), y, clampf(at.z, storey ? -h.z + TankPlan::HOLE_D + 0.012f : -h.z + 0.014f, h.z - 0.014f)};
+    t = std::max(0.10f, dot(foot + vec3{0, 0.036f, 0} - o, d));
+    return Z_TANK;
+}
+bool Game::reachable(vec3 p) const {
+    if (!atHome() || home.storeyOf(p) < 0) return true;
+    const Cage& c = home.cage;
+    return !c.cloth && (c.door || (c.window && home.plan().storey(p.y) == home.plan().floors - 1));
+}
+Stage::Pick Game::pickAt(vec3 o, vec3 d, float slack) const {
+    return stage().pick(o, d, slack, [this](vec3 p) { return reachable(p); });
+}
 int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     const float lift = 0.034f;                             // the finger holds it this far above the foot
     auto on = [&](vec3 c, vec3 n, float hover, float rx, float rz, vec3& at, float& k) {
@@ -38,28 +64,18 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     float k;
     vec3 at;
     const vec3 Y{0, 1, 0};
+    quat bq;
+    if (vec3 bp; board(stage(), bp, bq)) {
+        phys::Box b{bp + rotate(bq, {0, 0.060f, -0.004f}), toMat(bq), {0.056f, 0.064f, 0.016f}};
+        if ((k = phys::rayBox(o, d, b)) > 0) { t = std::max(0.10f, k - 0.018f), foot = bp; return Z_BOARD; }
+    }
     if (view == View::Pit) {
         if (on(PRESS, Y, 0.012f, 0.085f, 0.085f, at, k)) { t = k, foot = PRESS; return Z_PRESS; }
         if (on(LIFT, Y, 0.012f, 0.085f, 0.085f, at, k)) { t = k, foot = LIFT; return Z_LIFT; }
         return Z_AIR;
     }
     if (atHome()) {
-        vec3 s = tankSize();
-        k = hitPlane(o, d, {0, 0.040f, 0}, Y);
-        if (k > 0) {
-            at = o + d * k;
-            if (std::fabs(at.x) < s.x / 2 + 0.01f && std::fabs(at.z) < s.z / 2 + 0.01f) { t = k, foot = {at.x, 0, at.z}; return Z_TANK; }
-        }
-        // a glance through the glass from the side also means the tank
-        phys::Box b{{0, s.y / 2, 0}, {}, s * 0.5f};
-        k = phys::rayBox(o, d, b);
-        if (k > 0) {
-            float far = k;
-            vec3 c = o + d * (far + 0.5f * std::min(s.x, s.z));
-            foot = {clampf(c.x, -s.x / 2 + 0.018f, s.x / 2 - 0.018f), 0, clampf(c.z, -s.z / 2 + 0.018f, s.z / 2 - 0.018f)};
-            t = std::max(0.12f, far - 0.02f);
-            return Z_TANK;
-        }
+        if (int z = houseZone(o, d, t, foot)) return z;
         if (on(SHEET, Y, 0.004f, 0.150f, 0.106f, at, k)) { t = k, foot = at; return Z_PAPER; }
         if (on(JAR_WHITE, Y, 0.03f, 0.03f, 0.03f, at, k) || on(JAR_BLACK, Y, 0.03f, 0.03f, 0.03f, at, k)) { t = k, foot = at; return Z_JAR; }
         if ((k = phys::rayBox(o, d, {HOME_BIN + vec3{0, 0.075f, 0}, {}, {0.058f, 0.075f, 0.058f}})) > 0) { t = k + 0.03f, foot = HOME_BIN; return Z_SCRAP; }
@@ -163,6 +179,7 @@ void Game::grab(Touch& t, Fx& fx) {
         std::erase_if(slides_, [&](const Slide& k) { return k.id == a->e.id; });
         b.mask = b.layer = 1;
         bool leftBox = a->place == AT_BOX || a->place == AT_TRAY;
+        if (a->pinned) unpin(*a, fx);
         a->held = true, a->slot = -1, a->order = {}, a->foe = -1, a->hidden = false;
         a->handKind = float(a->place);
         a->place = AT_HAND;
@@ -182,6 +199,12 @@ void Game::grab(Touch& t, Fx& fx) {
         if (!l) return;
         l->held = true, h.q = s.phys.bodies[size_t(l->body)].q;
         fx.play(Snd::Card, t.hit, 0.25f, 1.4f);
+    } else if (t.kind == 10) {
+        Thing* k = s.thing(t.target);
+        if (!k || k->body < 0) return;
+        if (Actor* w = k->holder >= 0 ? s.find(k->holder) : nullptr) w->item = -1, s.feel(*w, S_ROBBED, 0.9f, -1, t.hit), w->regard = t.hit, w->regardT = 2;
+        k->holder = -1, k->held = true, h.q = s.phys.bodies[size_t(k->body)].q;
+        fx.play(k->sharp() ? Snd::Needle : Snd::Tap, t.hit, 0.3f, 1.2f), fx.haptic(0.2f);
     } else return;
     held = h;
 }
@@ -196,11 +219,19 @@ void Game::takeOut(Touch& t, int kind, Fx& fx) {
     } else if (kind == 7) { if (noodles <= 0) return; noodles--, h.ml = 3; }
     else if (kind == 8) { if (drinks <= 0) return; drinks--, h.ml = 3; }
     else if (kind == 9) { if (coats.empty()) return; h.pattern = coats.back(), coats.pop_back(); }
+    else if (kind == 11 ? needles <= 0 : kind == 12 && blades <= 0) return;
     t.role = Touch::Grab, t.lifted = true;
     vec3 o, d;
     ray(t.p, o, d);
     h.dist = h.reach = atHome() ? clampf(dist_ * 0.85f, 0.14f, 0.7f) : 0.36f;
     h.at = o + d * h.dist;
+    if (kind >= 11) {                                      // from now on it is a thing like any other
+        (kind == 11 ? needles : blades)--;
+        Thing& k = home.put(kind == 11 ? Thing::Needle : Thing::Blade, h.at);
+        k.held = true, h.kind = 10, h.id = k.id, h.q = axisAngle({0, 0, 1}, -0.5f), held = h;
+        fx.play(Snd::Needle, h.at, 0.5f, kind == 11 ? 1.1f : 0.8f), fx.haptic(0.3f);
+        return;
+    }
     held = h;
     fx.play(kind == 9 ? Snd::Card : Snd::Pour, h.at, 0.35f, 1.3f), fx.haptic(0.25f);
 }
@@ -223,10 +254,14 @@ void Game::carry(float dt, Fx& fx) {
     float t = 0;
     int zone = g ? Z_AIR : zoneFor(o, d, t, foot);
     if (held.kind == 1 && zone == Z_SCRAP && !a->e.dead) zone = Z_AIR;      // only the dead go into the bin
+    if (zone == Z_BOARD && (held.kind != 1 || a->e.volume < 0.5f || onBoard(s))) zone = Z_AIR;
     if (held.kind != 1 && (zone == Z_CARTON || zone == Z_TABLE || zone == Z_TRAY || zone == Z_PRESS || zone == Z_LIFT)) zone = Z_AIR;
     if (zone == Z_CARTON && (carton.shut || carton.arrive < 1 || (packed() >= BOX_SIZE))) zone = Z_AIR;
     if (zone != held.zone) { held.zone = zone; if (zone != Z_AIR) fx.haptic(0.12f); }
     const bool home_ = atHome();
+    // over the icon of the other place the hand goes there with what it holds
+    if (!home_ || buttonAt(p) != B_DESK) hover_ = 0;
+    else if (hover_ += dt; hover_ > 0.30f && hover_ - dt <= 0.30f) press(B_DESK, fx);
     // It stays where it was taken hold of: never drawn toward the eye, only kept from sinking into what lies below.
     float near = held.reach;
     if (d.y < -0.02f) {
@@ -271,6 +306,7 @@ void Game::carry(float dt, Fx& fx) {
     if (held.kind == 1) {
         phys::Body& b = s.phys.bodies[size_t(a->body)];
         b.held = true, b.grip = lerp(b.grip, held.grip, 0.2f), b.target = at, b.targetQ = held.q, b.wake();
+        b.through = !home_ || zone == Z_TANK || home.storeyOf(s.boxOf(*a).c) >= 0;      // in and out by the open side, never through closed glass
         b.holdForce = press ? 5.f : 4.f, b.holdTorque = press ? 0.25f : 0.10f, b.holdRate = 30, b.holdRateQ = 16;
         shown_ = held.id, shownT_ = 2;
         // tossed about
@@ -303,12 +339,12 @@ void Game::carry(float dt, Fx& fx) {
             s.tell(S_ESCAPED, at, 0.5f, 0.5f, a->e.id, a->e.id);
             return;
         }
-    } else if (held.kind == 2 || held.kind == 3) {
+    } else if (held.kind == 2 || held.kind == 3 || held.kind == 10) {
         int bi = -1;
-        if (held.kind == 2) { if (Bit* b = s.bit(held.id)) bi = b->body; } else if (Loose* l = s.looseSleeve(held.id)) bi = l->body;
+        if (held.kind == 2) { if (Bit* b = s.bit(held.id)) bi = b->body; } else if (held.kind == 10) { if (Thing* k = s.thing(held.id)) bi = k->body; } else if (Loose* l = s.looseSleeve(held.id)) bi = l->body;
         if (bi < 0) { held = {}; return; }
         phys::Body& b = s.phys.bodies[size_t(bi)];
-        b.held = true, b.grip = {}, b.target = at, b.targetQ = held.q, b.holdForce = 2, b.holdTorque = 0.03f, b.wake();
+        b.held = true, b.grip = {}, b.target = at, b.targetQ = held.q, b.holdForce = 2, b.holdTorque = 0.03f, b.mask = 1, b.through = true, b.wake();
     }
     if (!g && held.t > 0.15f) edgePan(f->p, dt);
     if (g && held.kind == 1) twoHands(dt, fx);
@@ -547,6 +583,8 @@ void Game::drop(vec3 vel, Fx& fx) {
         if (Bit* b = s.bit(held.id)) b->held = false, s.phys.bodies[size_t(b->body)].held = false, s.phys.bodies[size_t(b->body)].v = vel;
     } else if (held.kind == 3) {
         if (Loose* l = s.looseSleeve(held.id)) l->held = false, s.phys.bodies[size_t(l->body)].held = false, s.phys.bodies[size_t(l->body)].v = vel;
+    } else if (held.kind == 10) {
+        if (Thing* k = s.thing(held.id)) k->held = false, s.phys.bodies[size_t(k->body)].held = false, s.phys.bodies[size_t(k->body)].v = vel, s.phys.bodies[size_t(k->body)].wake();
     } else if (held.kind == 5) jarWhite += held.ml;
     else if (held.kind == 6) jarBlack += held.ml;
     else if (held.kind == 7) noodles++;
@@ -556,6 +594,17 @@ void Game::drop(vec3 vel, Fx& fx) {
     held = {};
 }
 // A dead one goes into the bin. Those who see it do not forget it.
+// Into its hand. For somebody of this size a needle is a sword.
+void Game::give(int thing, Actor& w, Fx& fx) {
+    Stage& s = stage();
+    Thing* k = s.thing(thing);
+    if (!k) return;
+    k->holder = w.e.id, k->held = false, k->side = w.e.arm[0].usable() ? 0 : 1, w.item = k->id;
+    fx.play(Snd::Needle, s.shoulder(w), 0.6f, 1), fx.haptic(0.4f, 1);
+    s.feel(w, S_GOT_BLADE, 1), w.e.mind.add(SWAGGER, 0.3f), w.think = 0.6f;
+    for (auto& q : s.actors) if (q.get() != &w && !q->e.dead && length(s.foot(*q) - s.foot(w)) < 0.22f) s.feel(*q, S_ARMED, 0.6f, w.e.id, s.shoulder(w));
+    s.say(w, Topic::Found, 0.5f, fx);
+}
 void Game::discard(Actor& a, Fx& fx) {
     Stage& s = stage();
     const int id = a.e.id;
@@ -576,10 +625,10 @@ void Game::release(vec2 v, Fx& fx) {
     ray(p, o, d);
     int b = buttonAt(p);
     // ---- food, crumbs, sleeves from the shop
-    if (h.kind >= 5) {
+    if (h.kind >= 5 && h.kind < 10) {
         int z = zoneFor(o, d, t, foot);
         if (h.kind == 9) {
-            Stage::Pick k = s.pick(o, d, 0.012f);
+            Stage::Pick k = pickAt(o, d, 0.012f);
             Actor* w = k.kind == 1 ? s.find(k.id) : nullptr;
             if (w && w->e.naked() && !w->e.dead) {
                 Sleeve n;
@@ -588,11 +637,16 @@ void Game::release(vec2 v, Fx& fx) {
                 held = {};
                 return;
             }
-        } else if (z == Z_TANK) {
+        } else if (z == Z_TANK || (z == Z_GLASS && !home.cage.cloth)) {
+            const TankPlan& tp = home.plan();
+            if (z == Z_GLASS) {                         // the hatch in the roof goes up by itself: it lands on the top storey
+                foot = {clampf(foot.x, -tp.w / 2 + 0.02f, tp.w / 2 - 0.02f), tp.level(tp.floors - 1), clampf(foot.z, -tp.d / 2 + 0.045f, tp.d / 2 - 0.02f)};
+                home.openWindow(true, fx), autoRoof_ = 1.1f;
+            } else if (autoRoof_ > 0) autoRoof_ = 1.1f;
             Crumbs c;
-            c.p = {foot.x, 0, foot.z}, c.ml = h.ml, c.black = h.kind == 6, c.food = h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0;
+            c.p = foot, c.ml = h.ml, c.black = h.kind == 6, c.food = h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0;
             s.crumbs.push_back(c);
-            vec3 from{foot.x, tankSize().y * 0.7f, foot.z};
+            vec3 from{foot.x, foot.y + 0.060f, foot.z};
             if (h.kind <= 6) s.fluids.spray(from, {0, -1, 0}, 0.2f, 0.5f, 40, 0.0008f, h.kind == 6 ? 3 : 2);
             else if (h.kind == 8) s.fluids.spray(from, {0, -1, 0}, 0.3f, 0.3f, 30, 0.0016f, 1);
             fx.play(h.kind == 8 ? Snd::Pour : Snd::Rub, from, 0.5f, 1.2f), fx.haptic(0.3f);
@@ -601,6 +655,34 @@ void Game::release(vec2 v, Fx& fx) {
             return;
         }
         drop({}, fx);
+        return;
+    }
+    // ---- a needle, a blade, a toy: into somebody's hand, or wherever it falls
+    if (h.kind == 10) {
+        Thing* k = s.thing(h.id);
+        int zone = zoneFor(o, d, t, foot);
+        Actor* w = nullptr;
+        float best = 1e9f;
+        if (k) for (auto& q : s.actors) {
+            phys::Box x = s.boxOf(*q);
+            x.h += vec3{0.012f, 0.006f, 0.012f};
+            float l = phys::rayBox(o, d, x);
+            if (l > 0 && l < best && !q->e.dead && !q->held && q->item < 0 && q->e.hands() && reachable(x.c)) best = l, w = q.get();
+        }
+        if (k && k->sharp() && w) { drop({}, fx), give(h.id, *w, fx); return; }
+        if (k && zone == Z_TANK) { drop({}, fx), s.phys.bodies[size_t(k->body)].p = foot + vec3{0, 0.030f, 0}; return; }
+        if (zone == Z_GLASS) fx.play(Snd::GlassTap, h.at, 0.5f, 1.3f), doorHint_ = 1.6f;
+        if (k && zone == Z_SCRAP) {
+            const bool needle = k->kind == Thing::Needle, blade = k->kind == Thing::Blade;
+            if (needle) needles++;                      // back into the packet rather than thrown away
+            if (blade) blades++;
+            if (needle || blade) {
+                s.removeBody(k->body), std::erase_if(s.things, [&](const Thing& q) { return q.id == h.id; });
+                held = {}, fx.play(Snd::Needle, h.at, 0.4f, 1);
+                return;
+            }
+        }
+        drop(cam.right * (0.10f * v.x) + vec3{0, -0.05f, 0}, fx);
         return;
     }
     // ---- into the pocket
@@ -632,14 +714,14 @@ void Game::release(vec2 v, Fx& fx) {
     // ---- pieces and sleeves
     if (h.kind == 2 || h.kind == 3) {
         if (h.kind == 3) {
-            Stage::Pick k = s.pick(o, d, 0.012f);
+            Stage::Pick k = pickAt(o, d, 0.012f);
             if (k.kind != 1) {                          // the held sleeve itself lies in front: look past it
                 float best = 1e9f;
                 for (auto& w : s.actors) {
                     phys::Box x = s.boxOf(*w);
                     x.h += vec3{0.012f, 0.012f, 0.012f};
                     float q = phys::rayBox(o, d, x);
-                    if (q > 0 && q < best) best = q, k.kind = 1, k.id = w->e.id;
+                    if (q > 0 && q < best && reachable(x.c)) best = q, k.kind = 1, k.id = w->e.id;
                 }
             }
             Actor* w = k.kind == 1 ? s.find(k.id) : nullptr;
@@ -763,12 +845,19 @@ void Game::release(vec2 v, Fx& fx) {
             putDown(*a, LIFT, std::atan2(cam.pos.x - LIFT.x, cam.pos.z - LIFT.z), 0.24f, Z_LIFT);
             fx.haptic(0.4f, 1);
             return;
-        case Z_TANK: {
-            vec3 z = tankSize();
+        case Z_TANK:
             drop({}, fx);
-            putDown(*a, {clampf(foot.x, -z.x / 2 + 0.019f, z.x / 2 - 0.019f), 0, clampf(foot.z, -z.z / 2 + 0.013f, z.z / 2 - 0.013f)}, yaw, 0.26f, Z_TANK);
+            putDown(*a, foot, yaw, 0.26f, Z_TANK);
             return;
-        }
+        case Z_GLASS:                                       // shut: it bumps against it and stays outside
+            fx.play(Snd::GlassKnock, h.at, 0.5f, 1.1f), fx.haptic(0.5f, 1), doorHint_ = 1.8f;
+            drop({}, fx);
+            putDown(*a, {clampf(foot.x, -0.36f, 0.20f), DESK_Y, home.plan().d / 2 + 0.075f}, yaw, 0.30f, Z_AIR);
+            return;
+        case Z_BOARD:
+            drop({}, fx);
+            pin(*a, fx);
+            return;
         case Z_PAPER:
             drop({}, fx);
             putDown(*a, {foot.x, DESK_Y + 0.0006f, foot.z}, yaw, 0.20f, Z_PAPER);
@@ -819,7 +908,7 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
     Stage& s = stage();
     vec3 o, d;
     ray(t.p, o, d);
-    Stage::Pick k = s.pick(o, d, 0.001f);
+    Stage::Pick k = s.pick(o, d, 0.001f, [this](vec3 p) { return !atHome() || !home.cage.cloth || home.storeyOf(p) < 0; });
     float speed = length(t.v);
     {
         // the nearest wall or floor under the finger
@@ -831,9 +920,15 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
             float q = hitPlane(o, d, p.o, p.n);
             if (q <= 0 || q > best || dot(d, p.n) > 0) continue;
             vec2 w;
+            if (s.site == HOME && i < 4 && (home.cage.cloth || !home.plan().inside(o + d * q, 0))) continue;      // the floors of the glass house
             if (p.at(o + d * q, 0.01f, w)) best = q, hit = int(i), uv = w;
         }
         wipeT_ = std::max(0.f, wipeT_ - dt);
+        // nothing is open: the hatch in the roof goes up for the hand and comes down behind it
+        if (s.site == HOME && ((hit >= 0 && hit < 4) || (k.kind == 1 && home.storeyOf(k.p) >= 0))) {
+            if (!home.cage.door && !home.cage.window) home.openWindow(true, fx), autoRoof_ = 0.9f;
+            else if (autoRoof_ > 0) autoRoof_ = 0.9f;
+        }
         if (k.kind == 1 && k.t < best - 0.01f) {           // washing one of them
             Actor* a = s.find(k.id);
             toolAt_ = k.p, toolN_ = -d;
