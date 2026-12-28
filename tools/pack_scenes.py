@@ -51,6 +51,23 @@ def plate(name):
     print(name, T.shape, 'max', float(T.max()), 'mean', float(T.mean()), 'share key/env', float(k.mean()), float(v.mean()), n1 + n2, 'bytes')
 
 
+def around(name, width=0):
+    """Panorama or desk close-up: like a plate, optionally reduced, and the panorama wraps sideways."""
+    e = exr(f'{R}/{name}.exr')
+    T = np.clip(np.nan_to_num(e['Combined']), 0, 200)
+    parts = [np.clip(np.nan_to_num(e['Combined_' + g]) @ LUM, 0, 50) for g in ('key', 'env', 'prac')]
+    if width and T.shape[1] != width:
+        from skimage.transform import resize
+        hh = round(T.shape[0] * width / T.shape[1] / 4) * 4
+        T = resize(T, (hh, width), order=1, anti_aliasing=True, preserve_range=True).astype(np.float32)
+        parts = [resize(p, (hh, width), order=1, anti_aliasing=True, preserve_range=True).astype(np.float32) for p in parts]
+    parts = [gaussian_filter(half(p), 1.5) for p in parts]
+    tot = sum(parts) + 1e-5
+    n1 = write_tex(f'{A}/{name}.ktex', T, 'bc6h')
+    n2 = write_tex(f'{A}/{name}_lg.ktex', np.stack([parts[0] / tot, parts[1] / tot], -1), 'bc5')
+    print(name, T.shape, 'max', float(T.max()), 'mean', float(T.mean()), 'share key/env', float((parts[0] / tot).mean()), float((parts[1] / tot).mean()), n1 + n2, 'bytes')
+
+
 def dirs(w, h):
     lon = (np.arange(w) + 0.5) / w * 2 * np.pi - np.pi
     lat = np.pi / 2 - (np.arange(h) + 0.5) / h * np.pi
@@ -116,7 +133,7 @@ def cube(img, path, size=64, levels=6):
 
 PROBES = {'factory': (('table', (0, 0, 0.11)), ('wall', (0.05, 0.40, 0.10)), ('tray', (0.22, 0.08, 0.09)), ('pack', (0.485, 0.0, 0.12))),
           'pit': (('mid', (0.0, 0.25, 0.07)), ('press', (-0.455, 0.235, 0.09)), ('lift', (0.47, 0.30, 0.10))),
-          'home': (('mid', (0.0, 0.0, 0.20)),)}
+          'home': (('mid', (0.0, 0.0, 0.05)), ('desk', (0.0, -0.27, -0.065)))}
 
 
 # Liquid patches in game space: origin, u, width, v, height, thickness, texels per mm, gravity (u,v), sink (uv or None)
@@ -129,7 +146,9 @@ FILM = {
     'pit': (1280, 1168, [
         ((-0.635, 0.0, -0.62), (1, 0, 0), 1.27, (0, 0, 1), 0.82, 0.05, (0, 0, 1270, 820), (0, 0), (0.516, 0.463)),
         ((-0.635, 0.34, -0.625), (1, 0, 0), 1.27, (0, -1, 0), 0.34, 0.05, (0, 822, 1270, 340), (0, 1), None)]),
-    'home': (0, 0, []),
+    'home': (920, 904, [
+        ((-0.23, 0.0, -0.14), (1, 0, 0), 0.46, (0, 0, 1), 0.28, 0.004, (0, 0, 920, 560), (0, 0), None),
+        ((-0.45, -0.125, 0.10), (1, 0, 0), 0.90, (0, 0, 1), 0.34, 0.004, (0, 562, 900, 340), (0, 0), None)]),
 }
 
 
@@ -138,6 +157,9 @@ def meta(scene):
     L = []
     views = [1, 2] if scene == 'factory' else [1]
     fl = lambda v: ' '.join('%.6g' % x for x in v)
+    if scene == 'home':
+        views = []
+        L += ['pano 0 0.06 0', 'desk 1.5 0.94 -0.125']
     for v in views:
         p = f'{R}/{scene}_v{v}.json'
         if not os.path.exists(p):
@@ -176,6 +198,8 @@ if __name__ == '__main__':
     if sys.argv[1] == 'plate':
         for n in sys.argv[2:]:
             plate(n)
+    elif sys.argv[1] == 'around':
+        around(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 0)
     else:
         for n in sys.argv[2:]:
             meta(n)

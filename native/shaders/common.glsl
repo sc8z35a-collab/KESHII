@@ -149,10 +149,10 @@ vec3 worldFromDepth(FrameRef F, vec2 uv, float d) {
 
 // ------------------------------------------------------------------ blood
 // Absorption per millimetre of fresh blood: thin films are bright, pools nearly black.
-const vec3 BLOOD_SIGMA = vec3(0.62, 9.5, 11.0);
+const vec3 BLOOD_SIGMA = vec3(3.6, 30.0, 32.0);
 vec3 bloodOver(vec3 base, float mm) {
     vec3 tr = exp(-BLOOD_SIGMA * mm * 2.0);
-    vec3 scatter = vec3(0.115, 0.0035, 0.0028) * (1.0 - exp(-mm * 5.0));
+    vec3 scatter = vec3(0.058, 0.0016, 0.0015) * (1.0 - exp(-mm * 5.0));
     return base * tr + scatter * (1.0 - tr);
 }
 vec3 driedOver(vec3 base, float a) { return mix(base, vec3(0.062, 0.0115, 0.0065) * (0.7 + 0.6 * lum(base)), sat(a)); }

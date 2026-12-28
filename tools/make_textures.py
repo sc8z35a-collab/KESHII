@@ -1,5 +1,6 @@
 """Procedural textures: vinyl grain normal map and the 20 original sleeve prints."""
 import os, sys
+import shutil
 import numpy as np
 from scipy.ndimage import gaussian_filter
 from PIL import Image, ImageDraw
@@ -183,7 +184,94 @@ def sleeves():
     write_tex(f'{A}/sleeves.ktex', g, 'bc7_srgb')
     print('sleeves', len(out), g.shape)
 
+def props():
+    """Tiling surface sets for the real-time props: colour + roughness, and normals."""
+    from PIL import Image, ImageDraw, ImageFilter
+    import glob
+    S = os.environ.get('KESHII_SRC', '/tmp/claude-0/s/409333587856/scratchpad/assets_src')
+
+    def acg(n, part):
+        f = [x for x in glob.glob(f'{S}/acg/{n}/*') if part in os.path.basename(x)]
+        return f[0] if f else None
+
+    def ph(n, part):
+        f = [x for x in glob.glob(f'{S}/tex/{n}/*') if part in os.path.basename(x).lower()]
+        return f[0] if f else None
+
+    def load(path, size, mode):
+        import imageio.v3 as iio
+        if path.lower().endswith('.exr'):
+            import OpenEXR
+            c = OpenEXR.File(path).channels()
+            a = next(iter(c.values())).pixels
+            a = np.clip(np.asarray(a, np.float32), 0, 1)
+            a = a if a.ndim == 3 else np.repeat(a[..., None], 3, -1)
+            im = Image.fromarray((a[..., :3] * 255).astype(np.uint8))
+        else:
+            im = Image.open(path)
+            if im.mode.startswith('I') or im.mode == 'F':
+                a = np.asarray(im, np.float32)
+                im = Image.fromarray((a / max(a.max(), 1) * 255).astype(np.uint8))
+        return np.asarray(im.convert(mode).resize((size, size), Image.LANCZOS), np.float32) / 255
+
+    sets = [('card', 'acg', 'Cardboard004', 0.62, 1.0), ('edge', 'acg', 'Cardboard002', 0.7, 1.0), ('steel', 'acg', 'Metal009', 0.6, 1.0), ('steel2', 'acg', 'Metal032', 0.5, 1.0),
+            ('paint', 'acg', 'PaintedMetal002', 0.0, 1.0), ('plastic', 'acg', 'Plastic013A', 0.0, 1.0), ('cloth', 'ph', 'terry_cloth', 0.25, 1.0), ('paper', 'acg', 'Paper001', 0.6, 1.0),
+            ('rust', 'ph', 'rusty_metal_04', 1.0, 1.0), ('green', 'ph', 'green_metal_rust', 0.8, 1.0)]
+    tot = 0
+    for name, kind, src, sat_, br in sets:
+        g = (lambda p: acg(src, p)) if kind == 'acg' else (lambda p: ph(src, p))
+        n = 1024 if name in ('card', 'cloth') else 512
+        col = load(g('Color') if kind == 'acg' else (g('diff') or g('col')), n, 'RGB')
+        l = col @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+        col = np.clip((l[..., None] + (col - l[..., None]) * sat_) * br, 0, 1)
+        if name in ('card', 'edge'):
+            # shipping prints on the scan would read as writing: fill grey patches from their surroundings
+            sa = col.max(-1) - col.min(-1)
+            bad = gaussian_filter((sa < np.median(sa) * 0.72).astype(np.float32), 2, mode='wrap') > 0.08
+            w = gaussian_filter((~bad).astype(np.float32), 14, mode='wrap')[..., None] + 1e-3
+            fill = np.stack([gaussian_filter(col[..., i] * ~bad, 14, mode='wrap') for i in range(3)], -1) / w
+            hf = np.stack([col[..., i] - gaussian_filter(col[..., i], 3, mode='wrap') for i in range(3)], -1)
+            k = gaussian_filter(bad.astype(np.float32), 1.5, mode='wrap')[..., None]
+            col = np.clip(col * (1 - k) + (fill + np.roll(hf, 211, 0) * 0.8) * k, 0, 1)
+        rp = g('Roughness') if kind == 'acg' else g('rough')
+        r = load(rp, n, 'L') if rp else np.full((n, n), 0.6, np.float32)
+        np_ = g('NormalGL') if kind == 'acg' else g('nor')
+        nrm = load(np_, n, 'RGB') if np_ else np.dstack([np.full((n, n), 0.5)] * 2 + [np.ones((n, n))]).astype(np.float32)
+        tot += write_tex(f'{A}/prop_{name}.ktex', np.dstack([col, r]), 'bc7_srgb')
+        tot += write_tex(f'{A}/prop_{name}_n.ktex', nrm[..., :2], 'bc5')
+        print(name, 'mean', col.mean((0, 1)).round(3), 'rough', float(r.mean()))
+    # the sheet: left half plain, right half covered with pencil
+    W, H = 1440, 1016
+    rnd = np.random.default_rng(6)
+    pc = load(acg('Paper001', 'Color'), 1024, 'RGB')
+    base = np.tile(pc, (1, 2, 1))[:H, :W] * 0.16 + np.array([0.80, 0.79, 0.755]) * 0.84 + 0.02
+    im = Image.new('L', (W, H), 0)
+    acc = np.zeros((H, W), np.float32)
+    for layer in range(5):
+        im = Image.new('L', (W, H), 0)
+        d = ImageDraw.Draw(im)
+        a0 = (0.75, -0.6, 0.55, -0.85, 0.2)[layer]
+        x0, y0 = W * 0.53, H * 0.05
+        t = 0.0
+        while t < 1.35:
+            c, s_ = np.cos(a0), np.sin(a0)
+            cx = W * 0.755 + (t - 0.67) * W * 0.55 * -s_ + rnd.normal(0, 5)
+            cy = H * 0.5 + (t - 0.67) * W * 0.55 * c + rnd.normal(0, 5)
+            ln = W * 0.21 * rnd.uniform(0.6, 1.1)
+            pts = [(cx + c * ln * k + rnd.normal(0, 1.6), cy + s_ * ln * k + 6 * np.sin(k * 3 + layer) + rnd.normal(0, 1.6)) for k in np.linspace(-1, 1, 14)]
+            pts = [(float(np.clip(x, W * 0.525 + rnd.uniform(0, 14), W * 0.978)), float(np.clip(y, H * 0.035, H * 0.965))) for x, y in pts]
+            d.line(pts, fill=int(rnd.uniform(120, 235)), width=int(rnd.integers(3, 7)))
+            t += rnd.uniform(0.006, 0.013)
+        acc = np.maximum(acc, 0) + np.asarray(im.filter(ImageFilter.GaussianBlur(0.9)), np.float32) / 255 * 0.55
+    grain = np.asarray(Image.fromarray((rnd.random((H, W)) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.7)), np.float32) / 255
+    g_ = np.clip(acc * (0.55 + 0.9 * grain), 0, 0.93)[..., None]
+    col = base * (1 - g_) + np.array([0.155, 0.158, 0.168]) * g_
+    rough = 0.86 - 0.42 * g_[..., 0]
+    tot += write_tex(f'{A}/prop_sheet.ktex', np.dstack([col, rough]).astype(np.float32), 'bc7_srgb')
+    print('props', tot, 'bytes')
+    shutil.copy(os.path.join(os.environ.get('KESHII_OUT', S + '/../render'), 'props.kmsh'), f'{A}/props.kmsh')
+
 
 if __name__ == '__main__':
-    detail()
-    sleeves()
+    for f in sys.argv[1:] or ['detail', 'sleeves', 'props']:
+        {'detail': detail, 'sleeves': sleeves, 'props': props}[f]()

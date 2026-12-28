@@ -82,9 +82,66 @@ static void emotes(SceneView& s) {
     s.focus = 0.19f;
 }
 
+static mat4 place(vec3 p, mat3 r, vec3 sc = {1, 1, 1}) {
+    mat4 m;
+    for (int c = 0; c < 3; c++) for (int i = 0; i < 3; i++) m.at(i, c) = r.c[c][i] * sc[c];
+    m.at(0, 3) = p.x, m.at(1, 3) = p.y, m.at(2, 3) = p.z;
+    return m;
+}
+static void showProps(SceneView& s, Renderer& R) {
+    auto put = [&](const char* n, vec3 p, float yaw = 0, float pitch = 0, float k = 1) -> PropDraw& {
+        PropDraw d;
+        d.mesh = R.mesh(n);
+        d.m = trs(p, axisAngle({0, 1, 0}, yaw) * axisAngle({1, 0, 0}, pitch), {k, k, k});
+        d.seed = p.x * 7;
+        s.props.push_back(d);
+        return s.props.back();
+    };
+    if (s.scene == 0) {
+        const mat3 st{{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}};
+        vec3 o = vec3{0.4922f, 0.055f, -0.0019f} + st.c[1] * 0.0032f;
+        PropDraw d;
+        d.mesh = R.mesh("carton"), d.m = place(o, st);
+        s.props.push_back(d);
+        float a = -0.35f;
+        mat3 lr = toMat(fromMat(st) * axisAngle({1, 0, 0}, a));
+        d.mesh = R.mesh("lid"), d.m = place(o + st * vec3{0, 0.0247f, -0.078f}, lr);
+        s.props.push_back(d);
+        put("scissor_a", {-0.12f, 0.10f, 0.12f}, 0.3f, -0.2f);
+        put("scissor_b", {-0.12f, 0.10f, 0.12f}, 0.3f, -0.2f);
+        put("cloth", {-0.05f, 0, 0.16f}, 0.2f).par = {0.3f, 0.4f, 0, 0};
+        put("knife", {0.06f, 0.05f, 0.16f}, 0.4f, -0.7f);
+        put("heap", {0.10f, 0, 0.18f}, 0, 0, 0.014f), put("heap", {0.14f, 0, 0.18f}, 0, 0, 0.012f).par.z = 0.9f;
+        put("noodle", {0.17f, 0, 0.17f});
+        put("fly", {0.03f, 0.036f, 0.05f}, 0.6f, 0, 2.5f);
+        for (int k = 0; k < 2; k++) {
+            PropDraw& w = put("wing", {0.03f + (k ? 0.002f : -0.002f), 0.045f, 0.05f}, 0.6f, 0, 2.5f);
+            if (k) for (int i = 0; i < 3; i++) w.m.at(i, 0) = -w.m.at(i, 0);
+            w.clear = true, w.par.w = 1, w.kind = 3, w.ext = {0.1f, 0, 0, 0};
+        }
+        put("feeder", {-0.10f, 0.0f, 0.03f}, 0.4f);
+        PropDraw& h = put("hopper", {-0.10f, 0, 0.03f}, 0.4f);
+        h.clear = true, h.par.w = 2;
+        put("jar", {0.20f, 0, 0.10f}).clear = true, s.props.back().par.w = 2;
+        put("camera", {-0.22f, 0.33f, -0.40f}, -0.5f, 0.4f), put("camera_led", {-0.22f, 0.33f, -0.40f}, -0.5f, 0.4f).tint.w = 1, put("camera_arm", {-0.22f, 0.33f, -0.40f}, 0);
+        put("label", {0.0f, 0.0f, 0.10f}, 0.2f);
+        put("bin", {-0.18f, 0, 0.12f});
+        // a small acrylic box
+        for (int k = 0; k < 4; k++) {
+            PropDraw g;
+            g.mesh = R.mesh("slab"), g.clear = true;
+            g.m = trs({0.09f + (k == 0 ? -0.045f : k == 1 ? 0.045f : 0), 0.03f, 0.06f + (k == 2 ? -0.045f : k == 3 ? 0.045f : 0)}, {}, {k < 2 ? 0.003f : 0.087f, 0.06f, k < 2 ? 0.093f : 0.003f});
+            s.props.push_back(g);
+        }
+    } else {
+        put("ram", {-0.455f, 0.15f, -0.235f}).par = {0.5f, 0.5f, 0, 0};
+        put("cage", {0.470f, 0.009f, -0.300f}).par = {0.1f, 0.5f, 0, 0};
+    }
+}
+
 static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char* out, uint32_t w, uint32_t h) {
     SceneView s;
-    s.scene = !strcmp(mode, "pit") ? 1 : 0;
+    s.scene = strstr(mode, "pit") ? 1 : 0;
     s.cam.pos = {0, 0.2f, 0.47f};
     s.cam.look(0, -12 * PI / 180, 0);
     s.cam.tanX = std::tan(27.f * PI / 180);
@@ -97,6 +154,10 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
         s.cam.tanX = std::tan(30.f * PI / 180);
         y = 0;
     }
+    bool props = !strncmp(mode, "props", 5);
+    if (props) showProps(s, R);
+    if (!strcmp(mode, "props")) s.cam.pos = {0.02f, 0.17f, 0.36f}, s.cam.look(0, -24 * PI / 180, 0), s.cam.tanX = 0.55f;
+    if (!strcmp(mode, "props2")) s.cam.pos = {0.13f, 0.23f, 0.42f}, s.cam.look(42 * PI / 180, -17 * PI / 180, 0), s.cam.tanX = 0.45f;
     bool close = !strcmp(mode, "face");
     if (!strcmp(mode, "emote")) emotes(s);
     else if (close) {
@@ -136,7 +197,7 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
         }
         s.focus = 0.19f;
     } else {
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < (!strcmp(mode, "props") ? 0 : 5); i++) {
             auto e = makeEraser({(float(i) - 2) * 0.047f, y, 0.015f * float(i % 2)}, (float(i) - 2) * -0.12f, 3 + uint32_t(i), i * 4 + 1);
             if (i == 3) {
                 e.showSleeve = false;

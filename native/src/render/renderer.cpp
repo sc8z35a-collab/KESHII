@@ -28,8 +28,43 @@ VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
     return r;
 }
 
+void Renderer::loadProps() {
+    // surface sets sit in consecutive slots: the shader finds them by material number
+    const char* sets[11] = {"card", "edge", "steel", "steel2", "paint", "plastic", "cloth", "paper", "rust", "green", "sheet"};
+    for (int i = 0; i < 11; i++) {
+        uint32_t a = texture(std::string("prop_") + sets[i]);
+        if (!i) miscTex_ = a;
+        uint32_t b = i < 10 ? texture(std::string("prop_") + sets[i] + "_n") : a + 1;
+        if (a != miscTex_ + uint32_t(i) * 2 || b != a + 1) fatal("prop textures are not consecutive");
+    }
+    Bytes f = readAsset("props.kmsh");
+    uint32_t h[4];
+    memcpy(h, f.data(), 16);
+    const uint8_t* q = f.data() + 16;
+    for (uint32_t i = 0; i < h[1]; i++, q += 64) {
+        PropMesh m;
+        char nm[25] = {};
+        memcpy(nm, q, 24);
+        m.name = nm;
+        memcpy(&m.firstV, q + 24, 16);
+        memcpy(static_cast<void*>(&m.lo), q + 40, 24);
+        props_.push_back(m);
+    }
+    propBuf_.v = d_->buffer(size_t(h[2]) * 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+    propBuf_.i = d_->buffer(size_t(h[3]) * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, false);
+    d_->uploadBuffer(propBuf_.v, q, size_t(h[2]) * 32);
+    d_->uploadBuffer(propBuf_.i, q + size_t(h[2]) * 32, size_t(h[3]) * 4);
+}
+int Renderer::mesh(const char* name) const {
+    for (size_t i = 0; i < props_.size(); i++)
+        if (props_[i].name == name) return int(i);
+    logf("no mesh %s", name);
+    return -1;
+}
+
 void Renderer::init(Device& dev) {
     d_ = &dev;
+    loadProps();
     buildMeshes();
     ImageDesc a{FACE_ATLAS, FACE_ATLAS, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT};
     faceA_ = dev.image(a);
@@ -85,6 +120,12 @@ void Renderer::loadScene(int idx) {
             const char* suf[4] = {"_a0", "_a0", "_a1", "_a1"};
             for (int q = 0; q < 4; q++) s.img[s.plates][q] = loadKtex(*d_, readAsset((s.name + suf[q] + v + (q & 1 ? "_lg" : "") + ".ktex").c_str()));
             s.plates++;
+        } else if (k == "pano") {
+            s.around = true, s.panoAt = s.eye = v3(l);
+            s.pano = loadKtex(*d_, readAsset((s.name + "_pano.ktex").c_str())), s.panoLg = loadKtex(*d_, readAsset((s.name + "_pano_lg.ktex").c_str()));
+        } else if (k == "desk") {
+            l >> s.desk.x >> s.desk.y >> s.desk.z;
+            s.deskT = loadKtex(*d_, readAsset((s.name + "_desk.ktex").c_str())), s.deskLg = loadKtex(*d_, readAsset((s.name + "_desk_lg.ktex").c_str()));
         } else if (k == "rect") {
             l >> n >> g;
             RectLightGpu r{};
@@ -295,6 +336,12 @@ void Renderer::buildPipelines(VkFormat out) {
     m.samples = MS;
     m.depthTest = m.depthWrite = true;
     pPlate_ = pipe("plate.vert", "plate.frag", m);
+    pHome_ = pipe("plate.vert", "home.frag", m);
+    pProp_ = pipe("prop.vert", "prop.frag", m);
+    PipeDesc gl = m;
+    gl.depthWrite = false;
+    gl.blend = {Blend::Premul};
+    pGlass_ = pipe("prop.vert", "glass.frag", gl);
     pBody_ = pipe("body.vert", "body.frag", m);
     pSleeve_ = pipe("sleeve.vert", "sleeve.frag", m);
     pArm_ = pipe("arm.vert", "arm.frag", m);
@@ -428,6 +475,12 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         r = {r.x / float(sc.filmW), r.y / float(sc.filmH), r.z / float(sc.filmW), r.w / float(sc.filmH)};
     }
     F->filmTex = sc.film.empty() ? 0 : film_[s.scene][0].id;
+    F->miscTex = miscTex_;
+    if (sc.around) {
+        F->plateTex[0] = {sc.pano.id, sc.panoLg.id, sc.deskT.id, sc.deskLg.id};
+        F->plateVP[0].m[0] = sc.panoAt.x, F->plateVP[0].m[1] = sc.panoAt.y, F->plateVP[0].m[2] = sc.panoAt.z;
+        F->plateVP[0].m[4] = sc.desk.x, F->plateVP[0].m[5] = sc.desk.y, F->plateVP[0].m[6] = sc.desk.z;
+    }
     F->detailTex = texture("detail");
     F->sleeveTex = texture("sleeves");
     F->age = s.age, F->fear = s.fear;
@@ -528,6 +581,49 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     }
     aa = d_->push(ag.data(), ag.size() * sizeof(ArmGpu));
 
+    // ---- props: solid ones first, clear ones from back to front
+    struct PropRun { int mesh; uint32_t at, n; };
+    std::vector<PropRun> solid, clear;
+    VkDeviceAddress pa = 0;
+    if (!s.props.empty()) {
+        std::vector<std::pair<float, uint32_t>> ord;
+        for (size_t i = 0; i < s.props.size(); i++) {
+            const PropDraw& q = s.props[i];
+            if (q.mesh < 0) continue;
+            const PropMesh& m = props_[size_t(q.mesh)];
+            vec3 lc = (m.lo + m.hi) * 0.5f, wc = (q.m * vec4(lc, 1)).xyz();
+            ord.push_back({q.clear ? 1e6f - len2(wc - s.cam.pos) : float(q.mesh), uint32_t(i)});
+        }
+        std::sort(ord.begin(), ord.end());
+        auto* G = static_cast<PropGpu*>(d_->alloc(std::max<size_t>(1, ord.size()) * sizeof(PropGpu), pa));
+        for (size_t k = 0; k < ord.size(); k++) {
+            const PropDraw& q = s.props[ord[k].second];
+            PropGpu g;
+            for (int c2 = 0; c2 < 4; c2++) g.r0[c2] = q.m.at(0, c2), g.r1[c2] = q.m.at(1, c2), g.r2[c2] = q.m.at(2, c2);
+            g.tint = q.tint, g.par = q.par, g.ext = q.ext, g.kind = uint32_t(q.kind), g.seed = q.seed;
+            const PropMesh& m = props_[size_t(q.mesh)];
+            vec3 wc = (q.m * vec4((m.lo + m.hi) * 0.5f, 1)).xyz();
+            float dist[4] = {1e9f, 1e9f, 1e9f, 1e9f};
+            if (!q.clear)
+                for (uint32_t i = 0; i < nb; i++) {
+                    if (q.skipBox >= 0 && i == s.erasers.size() + size_t(q.skipBox)) continue;
+                    if (B[i].hx <= 0) continue;
+                    float d2 = len2(B[i].c - wc);
+                    if (d2 > 0.18f * 0.18f) continue;
+                    for (int j = 0; j < 4; j++)
+                        if (d2 < dist[j]) {
+                            for (int w = 3; w > j; w--) dist[w] = dist[w - 1], g.boxIdx[w] = g.boxIdx[w - 1];
+                            dist[j] = d2, g.boxIdx[j] = i, g.nBox = std::min(g.nBox + 1, 4u);
+                            break;
+                        }
+                }
+            G[k] = g;
+            auto& run = q.clear ? clear : solid;
+            if (!run.empty() && run.back().mesh == q.mesh && run.back().at + run.back().n == k) run.back().n++;
+            else run.push_back({q.mesh, uint32_t(k), 1});
+        }
+    }
+
     auto pc = [&](const void* p, uint32_t n, uint32_t off = 0) { vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, off, n, p); };
     auto bind = [&](VkPipeline p) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p); };
 
@@ -600,8 +696,20 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
                 }
             }
         };
+        auto drawProps = [&](VkPipeline pl, const std::vector<PropRun>& runs) {
+            if (runs.empty()) return;
+            bind(pl);
+            bindIndex(c, propBuf_);
+            VkDeviceAddress k[4] = {fa, propBuf_.v.addr, pa, ba};
+            pc(k, sizeof k);
+            for (const PropRun& r : runs) {
+                const PropMesh& m = props_[size_t(r.mesh)];
+                vkCmdDrawIndexed(c, m.nI, r.n, m.firstI, int32_t(m.firstV), r.at);
+            }
+        };
         drawSet(pBody_, body_, bodyHi, bodyLo);
         drawSet(pSleeve_, sleeve_, sleeveHi, sleeveLo);
+        drawProps(pProp_, solid);
         if (!ag.empty()) {
             bind(pArm_);
             int l = ag.size() > 24 ? 1 : 0;
@@ -617,11 +725,12 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
             vkCmdDraw(c, 4, uint32_t(s.strands.size()), 0, 0);
         }
         // the plate last: most of its pixels are then rejected early where something stands in front
-        bind(pPlate_);
+        bind(sc.around ? pHome_ : pPlate_);
         VkDeviceAddress k[2] = {fa, sc.proxy.v.addr};
         pc(k, sizeof k);
         bindIndex(c, sc.proxy);
         vkCmdDrawIndexed(c, sc.proxy.count, 1, 0, 0, 0);
+        drawProps(pGlass_, clear);
     }
     toRead(c, color_), toRead(c, depth_);
     d_->timestamp("main");
@@ -704,10 +813,12 @@ void Renderer::destroy() {
     tex_.clear();
     auto kill = [&](Mesh& m) { d_->destroyBuffer(m.v), d_->destroyBuffer(m.i); };
     for (int l = 0; l < 2; l++) kill(body_[l]), kill(sleeve_[l]), kill(arm_[l]);
+    kill(propBuf_);
     for (auto& s : scenes_) {
         for (auto& a : s.img)
             for (auto& i : a) d_->destroyImage(i);
         for (auto& p : s.probes) d_->destroyImage(p.cube);
+        for (Image* i : {&s.pano, &s.panoLg, &s.deskT, &s.deskLg}) d_->destroyImage(*i);
         kill(s.proxy);
     }
 }

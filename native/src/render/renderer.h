@@ -52,11 +52,17 @@ struct Splat {
 struct Strand { vec3 a; float ra; vec3 b; float rb; float kind = 0, seed = 0, pad[2] = {}; };
 static_assert(sizeof(Strand) == 48);
 
+// mesh: Renderer::mesh(name). kind 0 rigid, 1 cloth, 2 bulging card, 3 wing, 4 tape; clear 0 solid, else drawn after everything as glass.
 struct PropDraw {
-    int mesh = 0;
+    int mesh = -1;
     mat4 m;
     vec4 tint{1, 1, 1, 1};
-    vec4 par;  // rough add, dirt, blood, glow
+    vec4 par;                        // blood, dirt, variant, glass type (0 acrylic 1 wing 2 jar)
+    vec4 ext;
+    int kind = 0;
+    bool clear = false;
+    float seed = 0;
+    int skipBox = -1;                // extraBoxes index that belongs to this prop itself
 };
 
 struct SceneView {
@@ -90,8 +96,13 @@ struct Mesh {
     gfx::Buffer v, i;
     uint32_t count = 0;
 };
+struct PropMesh { std::string name; uint32_t firstV, nV, firstI, nI; vec3 lo, hi; };
 struct ScenePlates {
     std::string name;
+    bool around = false;             // one panorama and a close-up of the desk instead of plates
+    vec3 panoAt;
+    vec4 desk;                       // width, depth, height
+    gfx::Image pano, panoLg, deskT, deskLg;
     bool loaded = false;
     int plates = 0;
     gfx::Image img[2][4];
@@ -123,6 +134,8 @@ class Renderer {
     uint32_t height() const { return h_; }
     const ScenePlates& scene(int i) const { return scenes_[i]; }
     uint32_t texture(const std::string& name);  // bindless id, loads on first use
+    int mesh(const char* name) const;
+    const PropMesh& propMesh(int i) const { return props_[size_t(i)]; }
     // Persistent stains of a scene, 8 bits per channel; empty when the scene has none.
     Bytes saveFilm(int scene);
     void restoreFilm(int scene, const Bytes& b);
@@ -131,6 +144,7 @@ class Renderer {
   private:
     struct Tile { vec4 rect; };
     void buildMeshes();
+    void loadProps();
     void buildPipelines(VkFormat out);
     void makeTargets();
     void drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress frame);
@@ -143,11 +157,13 @@ class Renderer {
     gfx::Image colorMs_, depthMs_, color_, depth_, preN_, preD_, occ_, faceA_, faceB_, bloom_[6], dof_;
     gfx::Image bodyFilm_[2], film_[3][2];  // [0] is sampled, [1] is scratch for the flow step
     ScenePlates scenes_[3];
-    Mesh body_[2], sleeve_[2], arm_[2];
+    Mesh body_[2], sleeve_[2], arm_[2], propBuf_;
+    std::vector<PropMesh> props_;
+    uint32_t miscTex_ = 0;
     std::map<std::string, gfx::Image> tex_;
     VkFormat outFmt_ = VK_FORMAT_UNDEFINED;
     VkPipeline pPre_{}, pOcc_{}, pPlate_{}, pBody_{}, pSleeve_{}, pArm_{}, pFace_{}, pBloomD_{}, pBloomU_{}, pDof_{}, pPost_{}, pUi_{};
-    VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{};
+    VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{}, pProp_{}, pGlass_{}, pHome_{};
     std::vector<VkPipeline> all_;
     double filmAcc_ = 0;
 };

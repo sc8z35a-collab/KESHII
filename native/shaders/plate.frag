@@ -72,10 +72,12 @@ void main() {
     if (any_ > 0.0008) {
         vec2 q = vec2(dot(P, fu), dot(P, fv)) * 1000.0;
         float br = 0.72 + 0.56 * vnoise(q * 0.85) + 0.18 * (vnoise(q * 3.1) - 0.5);
-        c = driedOver(c / max(lum(light), 0.02), film.b * 1.2 * br) * max(lum(light), 0.02);
+        // light falling on this spot, guessed from the blurred plate
+        vec3 E = mix(texCL(F.plateTex[ni].x, nearest, 6.0).rgb, texCL(F.plateTex[ni].z, nearest, 6.0).rgb, age) / 0.30;
+        c = mix(c, vec3(0.062, 0.0115, 0.0065) * (0.7 + 0.6 * sat(lum(T) / max(lum(E), 1e-4))) * E * light, sat(film.b * 1.2 * br));
         float th = max(film.r * br - 0.0015, 0.0);
-        vec3 il = light * 0.55;
-        c = c * exp(-BLOOD_SIGMA * th * 2.0) + vec3(0.115, 0.0035, 0.0028) * (1.0 - exp(-th * 5.0)) * il;
+        vec3 il = light * E;
+        c = c * exp(-BLOOD_SIGMA * th * 2.0) + vec3(0.058, 0.0016, 0.0015) * (1.0 - exp(-th * 5.0)) * il;
         c *= mix(1.0, 0.66, sat(film.g * 3.5));
         float wet = sat(film.r * 26.0) + sat(film.g * 12.0);
         wet = sat(wet);

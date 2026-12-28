@@ -625,6 +625,7 @@ def render_png(path, w=None, h=None, samples=None, exposure=0.0):
         s.cycles.samples = samples
     s.view_settings.exposure = exposure
     s.render.image_settings.file_format = 'PNG'
+    s.render.image_settings.color_mode = 'RGBA' if s.render.film_transparent else 'RGB'
     s.render.filepath = path
     bpy.ops.render.render(write_still=True)
 

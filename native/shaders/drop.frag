@@ -49,7 +49,7 @@ void main() {
     vec3 amb = shIrradiance(F, n);
     vec3 c;
     vec3 bg = envSpec(F, T, 0.12);
-    if (d.kind < 0.5) c = bg * exp(-BLOOD_SIGMA * mm * 0.9) + vec3(0.12, 0.0042, 0.0034) * (kc * ir + amb) * (1.0 - exp(-mm * 5.0));
+    if (d.kind < 0.5) c = bg * exp(-BLOOD_SIGMA * mm * 0.9) + vec3(0.066, 0.0020, 0.0018) * (kc * ir + amb) * (1.0 - exp(-mm * 5.0));
     else if (d.kind < 1.5) c = bg * vec3(0.93, 0.95, 0.96);
     else { // solid crumb of rubber or graphite
         vec3 al = d.kind < 2.5 ? vec3(0.72, 0.70, 0.67) : vec3(0.10, 0.10, 0.11);

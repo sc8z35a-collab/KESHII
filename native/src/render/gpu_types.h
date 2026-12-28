@@ -84,6 +84,15 @@ struct ArmGpu {
 };
 static_assert(sizeof(ArmGpu) == 96 + 32 + 32 + 16);
 
+struct PropGpu {
+    vec4 r0, r1, r2, tint, par, ext;
+    uint32_t boxIdx[4] = {};
+    uint32_t nBox = 0, kind = 0;
+    float seed = 0;
+    uint32_t pad = 0;
+};
+static_assert(sizeof(PropGpu) == 128);
+
 struct UiQuad {
     vec4 rect, uv, col, par;
     uint32_t tex = 0, mode = 0;

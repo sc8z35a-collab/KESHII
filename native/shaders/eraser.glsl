@@ -23,7 +23,10 @@ struct Eraser {
     vec3 heart; float beat;
 };
 layout(buffer_reference, scalar) readonly buffer EraserRef { Eraser e[]; };
+#ifndef BOXREF
+#define BOXREF
 layout(buffer_reference, scalar) readonly buffer BoxRef { Box b[]; };
+#endif
 
 const vec3 HALF = vec3(15.0, 35.0, 8.0);
 

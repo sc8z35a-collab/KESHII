@@ -35,7 +35,8 @@ void main() {
     h *= mix(1.0, smoothstep(0.42, 0.06, r2), F.focus.z);
     h = mix(h, fade.rgb, fade.a);
     vec3 s = agx(h);
-    s = mix(vec3(lum(s)), s, 1.10);
+    s = pow(s, vec3(1.16));
+    s = sat(mix(vec3(lum(s)), s, 1.14));
     float g = hash12(gl_FragCoord.xy + fract(F.time * 7.13) * 311.0) + hash12(gl_FragCoord.yx + fract(F.time * 3.7) * 173.0) - 1.0;
     s += g * F.focus.w * (0.35 + 0.65 * (1.0 - lum(s)));
     o = vec4(s, 1.0);
