@@ -167,7 +167,7 @@ class Game {
     vec2 buttonPos(int id) const;                          // screen heights, for the bot; x < 0: not on screen
     int buttonAt(vec2 p) const;
     vec3 bladeSpot_, bladeGrip_;                           // where the blades lie, where they are held
-    int homeCount() const { return int(home.actors.size()); }
+    int homeCount() const { return int(std::count_if(home.actors.begin(), home.actors.end(), [](auto& a) { return !a->e.dead; })); }      // the living
     std::string inside() const;                            // machine states, for the log
 
     template <class A>
@@ -240,6 +240,7 @@ class Game {
     void twoHands(float dt, Fx& fx);
     void tear(Actor& a, float violence, Fx& fx);
     void release(vec2 v, Fx& fx);
+    void discard(Actor& a, Fx& fx);
     void drop(vec3 vel, Fx& fx);                           // whatever is held is no longer held
     void putDown(Actor& a, vec3 foot, float yaw, float dur, int then);
     void slides(float dt, Fx& fx);

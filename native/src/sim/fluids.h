@@ -33,6 +33,7 @@ struct Drop {
     int link = -1;                 // the drop shed just before it: a thread of liquid joins them
     int owner = -1;                // does not land on this eraser at first
     float seed = 0;
+    int stream = -1;               // the jet it belongs to: its landings join up into a line
 };
 
 // An eraser as seen by falling drops.
@@ -51,7 +52,9 @@ class Fluids {
     std::vector<Landing> landed;   // this frame's, for sounds and feelings
     Rng rng{77};
 
-    void emit(vec3 p, vec3 v, float r, int kind, int owner = -1, int link = -1);
+    void emit(vec3 p, vec3 v, float r, int kind, int owner = -1, int link = -1, int stream = -1);
+    // Blood that keeps arriving at one spot makes a pool, and the pool grows by every drop. cc: millilitres.
+    void pour(int patch, vec2 uv, float cc, float water = 0);
     // A burst: n drops in a cone.
     void spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, int kind, int owner = -1);
     void advance(float dt, const std::vector<Target>& targets);
@@ -64,6 +67,13 @@ class Fluids {
     // Onto the skin of an eraser: rest-space point (mm) and the normal of the side it is on.
     void onBody(int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0);
     void night(float fade);        // wet blood dries
+    struct Pool { int patch; vec2 uv; float cc, t; };
+    struct Trace { int stream, patch; vec2 uv; float t; };
+    static constexpr int MOST = 1500;      // drops in the air
+  private:
+    std::vector<Pool> pools_;
+    std::vector<Trace> traces_;
+  public:
     void clearFrame() { splats.clear(), landed.clear(); }
 };
 vec2 bodyUv(vec3 p, vec3 n);       // mirror of filmUv() in eraser.glsl

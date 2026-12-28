@@ -76,11 +76,13 @@ enum Stim : uint8_t {
     // living together: talk, territory, weapons, toys, the glass around them
     S_TALKED, S_HEARD, S_GANG, S_PAID, S_ROOM_GOT, S_ROOM_LOST, S_CANT_CLIMB, S_PLAYED, S_ARMED, S_GOT_BLADE, S_STABBED, S_MEMENTO,
     S_GLASS_TAP, S_DOOR_OPEN, S_COVERED, S_YOUR_TURN, S_UNSOLD, S_BLACKOUT,
+    // the pistol, the mounting board, the sweeper, the dead, and being pushed toward one's end
+    S_SHOT, S_AIMED, S_BANG, S_PINNED, S_SEE_CORPSE, S_SWEEP, S_TRAPPED, S_NURSED,
     STIM_COUNT
 };
 
 // Learned associations: which cue announces which outcome.
-enum Cue : uint8_t { C_HAND, C_LIFTED, C_STROKE, C_SCISSORS, C_KNIFE, C_CLOTH, C_BOX, C_CHUTE, C_PRESS, C_GATE, C_FLY, C_DARK, C_SCREAM, C_TWO_FINGERS, C_CRUMB, C_SLEEVE, CUE_COUNT };
+enum Cue : uint8_t { C_HAND, C_LIFTED, C_STROKE, C_SCISSORS, C_KNIFE, C_CLOTH, C_BOX, C_CHUTE, C_PRESS, C_GATE, C_FLY, C_DARK, C_SCREAM, C_TWO_FINGERS, C_CRUMB, C_SLEEVE, C_GUN, CUE_COUNT };
 enum Outcome : uint8_t { O_PAIN, O_SHAME, O_SHIP, O_PIT, O_CARE, OUTCOME_COUNT };
 
 struct Event {
@@ -151,6 +153,17 @@ class Traffic {
     int nr_ = 0;
 };
 
+// Pain has a shape: what did it decides how it is borne. Every kind runs its own course, see Mind::ordeal.
+enum class Ache : uint8_t { None, Bump, Blow, Crash, Sting, Scrape, Stretch, Stab, Crush, Maim, Count };
+struct Ordeal {
+    Ache kind = Ache::None;
+    Part part = P_CHEST;
+    float t = 0, span = 0, force = 0;            // seconds since it struck, how long it reigns, 0..1
+    float left() const { return kind == Ache::None ? 0.f : sat(1 - t / std::max(span, 0.01f)); }
+    int tier() const;                            // 0 nothing .. 5 beyond bearing
+    // The worst stretch, in which nothing else can be thought or done.
+    bool rules() const { return tier() >= 4 && t < 0.45f * span; }
+};
 struct Memory { Stim what = S_NONE; int8_t valence = 0; uint8_t weight = 0; int16_t who = -1; int32_t day = 0; };
 struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0; };      // owes: ml of crumbs lent to it
 
@@ -200,6 +213,14 @@ class Mind {
     float social = 0;                             // skills learned by living together, 0..1
     float nakedDays = 0;                          // getting used to having no sleeve
     float misdeed = 0;                            // guilt in the factory's eyes
+    Ordeal ordeal;                                // the pain it is going through
+    float torment = 0;                            // pain piled up; too much of it and the lights go out
+    float swoon = 0;                              // seconds of unconsciousness left
+    float wept = 0;                               // cried out: tears run dry
+    bool weeper = false;                          // the very rare one that never stops
+    float white = 0;                              // ml of white crumbs in the last minute or so
+    float high = 0;                               // 0..1: beside itself with them
+    std::array<float, 5> bent{};                  // how fear takes it, see Nerve
     float clock = 0;
 
     void birth(uint64_t seed, bool rareQuiet);
@@ -209,6 +230,14 @@ class Mind {
     void night(const Context& c);                 // one day passes
 
     // ---- derived, for behaviour
+    // What fear does to this one, right now: they are not all alike, and one is not always the same.
+    enum class Nerve : uint8_t { Run, Freeze, GiveUp, Stand, Offer };     // Stand: for the others; Offer: others first, please
+    Nerve nerve() const;
+    // How much the hand has become the enemy of them all.
+    float common() const;
+    // Full of itself, spiteful, out for its own good: 0..1.
+    float scum() const;
+    bool out() const { return swoon > 0; }
     float arousal() const;
     float valence() const;                        // -1..1
     // How hard it fights being handled: 0 limp .. 1 frantic. Fear and rage drive it, despair and blood loss sap it.
@@ -227,7 +256,7 @@ class Mind {
 
     template <class A>
     void io(A& a) {
-        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock);
+        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(weeper)(bent);
         traffic.io(a);
     }
 

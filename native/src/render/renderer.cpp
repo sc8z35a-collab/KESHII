@@ -345,7 +345,7 @@ void Renderer::drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress f
         }
         g.q = {x.uv.x, x.uv.y, x.size.x, x.size.y};
         g.amt = x.amount, g.rot = x.rot, g.kind = x.kind, g.seed = x.seed;
-        (x.kind >= 8 ? mul : add)[b].push_back(g);
+        (x.kind == 8 ? mul : add)[b].push_back(g);
     }
     auto pc = [&](const void* p, uint32_t n) { vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, 0, n, p); };
     Image* img[2] = {&bodyFilm_[0], sc.film.empty() ? nullptr : &film_[s.scene][0]};

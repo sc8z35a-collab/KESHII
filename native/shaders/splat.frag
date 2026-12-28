@@ -50,6 +50,15 @@ void main() {
         m = smoothstep(1.15, 0.1, r) * smoothstep(0.25, 0.8, fbm(L * 2.6 + sd) + 0.25 * (1.0 - r));
     } else if (s.kind == 7) {                       // even veil
         m = 1.0;
+    } else if (s.kind == 9) {                       // a drop that came in at an angle: a tear with its tail in the direction of flight (+x)
+        float x = L.x + 0.05 * (n - 0.5), wd = x < -0.05 ? sqrt(max(0.0, 1.0 - sq((x + 0.05) / 0.92))) : pow(max(0.0, 1.0 - (x + 0.05) / 1.0), 1.7);
+        wd *= 0.80 + 0.30 * vnoise(vec2(x * 5.0 + sd, sign(L.y) * 3.0));
+        m = smoothstep(wd, wd * 0.72 - 0.02, abs(L.y)) * step(0.01, wd) * (0.8 + 0.5 * smoothstep(0.2, -0.8, x));
+        vec2 sat_ = vec2(1.02 + 0.10 * hash12(vec2(sd, 1.0)), 0.22 * (hash12(vec2(sd, 2.0)) - 0.5));
+        m = max(m, 0.8 * smoothstep(0.17, 0.08, length((L - sat_) * vec2(0.75, 0.55))));
+    } else if (s.kind == 10) {                      // where a thread of blood came down: a wavering line
+        float y = L.y + 0.45 * (vnoise(vec2(L.x * 2.6 + sd, 1.0)) - 0.5), k = 0.45 + 0.75 * vnoise(vec2(L.x * 4.2 + sd, 7.0));
+        m = smoothstep(k, k * 0.55, abs(y)) * smoothstep(1.12, 0.94, abs(L.x));
     } else {                                        // wipe: a cloth pad that misses the hollows
         float st = vnoise(vec2(L.x * 1.2, L.y * 8.0) + sd);
         m = smoothstep(1.0, 0.65, r) * (0.72 + 0.4 * st);

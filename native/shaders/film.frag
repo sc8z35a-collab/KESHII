@@ -59,10 +59,15 @@ void main() {
     // surface tension and spreading: thick spots push outward, films keep their edges
     float av = 0.25 * (L.r + L.g + R.r + R.g + U.r + U.g + D.r + D.g);
     float hn = w.r + w.g;
-    float spread = mode == 0 ? 0.05 : 0.16;
-    float flat_ = spread * smoothstep(0.05, 0.22, max(hn, av));
-    vec2 mixv = 0.25 * (L.rg + R.rg + U.rg + D.rg);
-    w = mix(w, mixv, flat_);
+    if (mode == 0) w = mix(w, 0.25 * (L.rg + R.rg + U.rg + D.rg), 0.05 * smoothstep(0.05, 0.22, max(hn, av)));
+    else {
+        // On level ground its own weight drives a pool outward for as long as more is added: from the higher cell to the lower
+        // one, the faster the deeper it is there. What leaves here arrives there, so nothing is lost.
+        #define PUSH(N) { float b = N.r + N.g, m = 0.215 * smoothstep(0.045, 0.52, 0.5 * (h + b)), q = m * (b - h); w += q > 0.0 ? N.rg * (q / max(b, 1e-5)) : c.rg * (q / max(h, 1e-5)); }
+        PUSH(L) PUSH(R) PUSH(U) PUSH(D)
+        w = max(w, vec2(0.0));
+        hn = w.r + w.g;
+    }
     // blood dries from the rim inward, water just goes
     float rim = smoothstep(0.0, 0.05, abs(hn - av)) * 1.8 + 1.0;
     float dq = min(w.r, dry * dt * rim * (0.0016 + 0.010 * w.r));

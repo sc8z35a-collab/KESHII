@@ -33,9 +33,31 @@ float Patch::dirty() const {
     return s / (GX * GY);
 }
 
-void Fluids::emit(vec3 p, vec3 v, float r, int kind, int owner, int link) {
-    if (drops.size() >= 700) return;
-    drops.push_back({p, v, r, 0, uint8_t(kind), link, owner, rng.f()});
+void Fluids::emit(vec3 p, vec3 v, float r, int kind, int owner, int link, int stream) {
+    if (int(drops.size()) >= MOST) return;
+    drops.push_back({p, v, r, 0, uint8_t(kind), link, owner, rng.f(), stream});
+}
+
+void Fluids::pour(int patch, vec2 uv, float cc, float water) {
+    const Patch& s = patches[size_t(patch)];
+    Pool* p = nullptr;
+    for (Pool& q : pools_) {
+        if (q.patch != patch) continue;
+        const float R = 0.001f * std::sqrt(q.cc * 1000 / (3.1416f * 0.42f));
+        const vec2 d{(uv.x - q.uv.x) * s.w, (uv.y - q.uv.y) * s.h};
+        if (length(d) < R + 0.012f) { p = &q; break; }
+    }
+    if (!p) {
+        if (pools_.size() >= 48) pools_.erase(pools_.begin());
+        pools_.push_back({patch, uv, 0.02f, 0}), p = &pools_.back();
+    }
+    p->cc += cc, p->t = 0;
+    // The new blood shows at the rim, a little more on one side than on the other, as floors are.
+    const float R = 0.001f * std::sqrt(p->cc * 1000 / (3.1416f * 0.42f));
+    const float a = rng.range(0, 6.2832f), k = std::sqrt(rng.range(0.10f, 1.05f)), r = R * k * (1 + 0.28f * std::sin(a * 2 + float(patch) + 40 * p->uv.x) + 0.17f * std::sin(a * 3 + 70 * p->uv.y));
+    const vec2 at{p->uv.x + std::cos(a) * r / s.w, p->uv.y + std::sin(a) * r / s.h};
+    const float size = std::max(0.004f, 0.42f * R + 0.002f), thick = cc * 1000 / (3.1416f * sq(size * 1000) * 0.45f);
+    stain(patch, at, size, 5, {thick * (1 - water), thick * water, 0, 0}, rng.range(0, 6.28f), rng.range(0.7f, 1.f));
 }
 
 void Fluids::spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, int kind, int owner) {
@@ -49,6 +71,8 @@ void Fluids::spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, 
 }
 
 void Fluids::advance(float dt, const std::vector<Target>& targets) {
+    for (size_t i = 0; i < traces_.size();) if ((traces_[i].t += dt) > 0.16f) traces_[i] = traces_.back(), traces_.pop_back(); else i++;
+    for (size_t i = 0; i < pools_.size();) if ((pools_[i].t += dt) > 40) pools_[i] = pools_.back(), pools_.pop_back(); else i++;
     for (size_t i = 0; i < drops.size();) {
         Drop& d = drops[i];
         d.age += dt;
@@ -105,9 +129,22 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                     vec3 slide = d.v - hitN * dot(d.v, hitN);
                     float asp = clampf(into / std::max(sp, 1e-3f), 0.28f, 1);
                     float rot = std::atan2(dot(slide, s.v), dot(slide, s.u));
-                    stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.55f ? 2 : 0, am, rot, asp);
-                    if (d.r > 0.0009f && sp > 1.1f && drops.size() < 500)
-                        for (int k = 0; k < 3; k++) emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), d.r * 0.3f, d.kind);
+                    // a jet that sweeps along leaves an unbroken line, in the shape of its path
+                    if (d.stream >= 0) {
+                        Trace* w = nullptr;
+                        for (Trace& t : traces_) if (t.stream == d.stream && t.patch == hitPatch) w = &t;
+                        if (w) {
+                            const vec2 a0{w->uv.x * s.w, w->uv.y * s.h}, b0{uv.x * s.w, uv.y * s.h}, m = b0 - a0;
+                            const float l = length(m), wide = spread * 0.00042f;
+                            if (l > 0.0015f && l < 0.045f) stain(hitPatch, (w->uv + uv) * 0.5f, 0.5f * l + wide, 10, am * 0.9f, std::atan2(m.y, m.x), clampf(wide / (0.5f * l + wide), 0.05f, 1.f));
+                            w->uv = uv, w->t = 0;
+                        } else if (traces_.size() < 64) traces_.push_back({d.stream, hitPatch, uv, 0});
+                    }
+                    const float wetHere = s.soiled(uv);
+                    if (d.kind == 0 && wetHere > 0.30f && s.n.y > 0.7f) pour(hitPatch, uv, vol * 0.001f);
+                    else stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, am, rot, asp < 0.72f ? asp * 0.85f : asp);
+                    if (d.r > 0.0008f && sp > 0.9f && drops.size() < size_t(MOST) * 2 / 3)
+                        for (int k = 0; k < 4; k++) emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), d.r * 0.3f, d.kind);
                 } else {
                     const Target& g = targets[size_t(hitTarget)];
                     vec3 l{dot(q - g.box.c, g.box.r.c[0]), dot(q - g.box.c, g.box.r.c[1]), dot(q - g.box.c, g.box.r.c[2])};

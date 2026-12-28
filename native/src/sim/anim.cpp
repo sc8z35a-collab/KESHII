@@ -3,140 +3,6 @@
 using namespace mind;
 using body::HandPose;
 
-// ------------------------------------------------------------------------------------------------ gestures
-static HandPose make(vec3 w, vec3 f, vec3 b, float curl, float spread, vec3 elbow = {1, -0.6f, -0.2f}) {
-    HandPose h;
-    h.wrist = w, h.fwd = f, h.back = b, h.spread = spread, h.elbow = elbow;
-    for (int i = 0; i < 5; i++) h.curl[i] = curl * (i == 4 ? 0.7f : 0.92f + 0.06f * float(i));
-    return h;
-}
-// Everything is described for the arm at x>0; target and down are given in that arm's mirrored frame.
-HandPose gesture(Act a, int side, float t, float vig, vec3 tg, vec3 down, uint32_t seed) {
-    auto n = [&](float f, uint32_t k) { return noise1(t * f, seed * 7 + k * 13 + uint32_t(side + 2)); };
-    vec3 S{14.4f, body::SHOULDER_Y, 0.4f};
-    vec3 to = tg - S;
-    float dist = length(to);
-    vec3 dir = dist > 1e-3f ? to * (1 / dist) : vec3{0, 0, 1};
-    switch (a) {
-        case Act::Hang: {
-            HandPose h = make({19 + 0.6f * n(0.35f, 1), 21.3f + 0.4f * n(0.5f, 2), 2 + 1.2f * n(0.3f, 3)}, {0.02f, -1, 0.12f}, {1, 0, 0}, 0.32f + 0.08f * n(0.4f, 4), 0.12f, {0.6f, -0.3f, -1});
-            // arms follow gravity when it is not upright
-            float k = smooth(0.94f, 0.55f, -down.y);
-            if (k > 0) h = body::mix(h, gesture(Act::Limp, side, t, vig, tg, down, seed), k);
-            return h;
-        }
-        case Act::Limp: {
-            vec3 d = down;
-            if (d.x < 0.05f) d.x = lerp(d.x, 0.05f, 0.8f);       // the body is in the way
-            d = normalize(d);
-            vec3 b = std::fabs(d.x) < 0.8f ? vec3{1, 0, 0} : vec3{0, 0, 1};
-            return make(S + d * 23.5f + vec3{1.8f, 0, 0}, normalize(d + vec3{0.05f, 0, 0.05f}), b, 0.38f, 0.05f, {0.5f, 0.1f, -0.8f});
-        }
-        case Act::Shield: return make({15.5f + 1.2f * n(5, 1) * vig, 56 + 1.5f * n(4, 2) * vig, 21 + 1.4f * n(4.5f, 3) * vig}, {0.1f, 0.95f, 0.25f}, {0.1f, 0.2f, -1}, 0.10f, 0.8f);
-        case Act::CoverMouth: return make({8 + 0.4f * n(3, 1), 47 + 0.5f * n(3, 2), 18}, {-0.35f, 0.9f, 0.15f}, {0.2f, -0.1f, 1}, 0.18f, 0.35f, {1, -0.6f, 0.3f});
-        case Act::CoverEyes: {
-            float peek = smooth(0.3f, 0.6f, n(0.5f, 5));
-            return make({9.5f, 52 - 2.5f * peek + 0.4f * n(4, 1), 14}, {-0.42f, 0.88f, 0.12f}, {0.2f, 0, 1}, 0.16f, 0.15f + 0.8f * peek, {1, -0.5f, 0.2f});
-        }
-        case Act::Beg: {
-            float s = std::sin(t * (7 + 4 * vig)) * (0.8f + 1.4f * vig);
-            return make({3.2f, 46 + s, 17.5f + 0.4f * s}, {-0.10f, 0.95f, 0.2f}, {1, 0.05f, 0.15f}, 0.08f, 0.02f, {1, -0.7f, 0.1f});
-        }
-        case Act::PushAway: {
-            float shove = 0.75f + 0.25f * std::sin(t * (9 + 5 * vig) + float(side));
-            vec3 w = S + dir * (std::min(dist - 3, 24.f) * shove);
-            w.z = std::max(w.z, 9.5f);
-            return make(w, normalize(vec3{0, 0.8f, 0} + dir * 0.35f + vec3{-0.1f, 0, 0}), -dir, 0.15f + 0.1f * n(6, 2), 0.6f);
-        }
-        case Act::Cling: return make(S + dir * std::min(dist, 24.f), normalize(dir + vec3{0, 0.4f, 0}), normalize(vec3{0.5f, 0.6f, 0.4f}), 0.78f, 0.1f);
-        case Act::Punch: {
-            float ph = std::fmod(t * (1.9f + 1.2f * vig) + (side > 0 ? 0.f : 0.5f), 1.f);
-            float ext = ph < 0.16f ? smooth(0, 0.16f, ph) : smooth(0.55f, 0.16f, ph);
-            vec3 rest{17.5f, 49, 8}, hit = S + dir * std::min(dist, 25.f);
-            return make(lerp(rest, hit, ext), normalize(lerp(vec3{-0.15f, 0.8f, 0.5f}, dir, 0.35f + 0.65f * ext)), {0.35f, 0.9f, -0.2f}, 1, 0, {1, -0.6f, -0.5f});
-        }
-        case Act::Fists: return make({18.5f + n(7, 1) * vig, 54 + 1.6f * std::sin(t * 13) * vig, 14}, {-0.1f, 0.9f, 0.2f}, {0.6f, 0.1f, -0.6f}, 1, 0, {1, -0.5f, 0});
-        case Act::RubHands: {
-            float s = std::sin(t * 8.5f + (side > 0 ? 0.f : PI)) * 2.1f;
-            HandPose h = make({4.5f, 45 + s, 17}, {-0.75f, 0.5f, 0.1f}, {0.2f, 0.4f, 1}, 0.4f, 0.08f, {1, -0.5f, 0.2f});
-            if (side < 0) h.wrist.y -= 2, h.wrist.z += 3;
-            return h;
-        }
-        case Act::HideBody: {
-            HandPose h = make({8 + 0.5f * n(3, 1), 31 + 0.6f * n(3, 2), 13}, {-0.95f, 0.1f, 0.05f}, {0, 0.1f, 1}, 0.22f, 0.22f, {1, -0.6f, 0});
-            if (side < 0) h.wrist.y -= 9;
-            return h;
-        }
-        case Act::HoldSleeve: return make({12 + 0.5f * n(8, 1) * vig, 43 - 1.2f * std::fabs(n(6, 2)) * vig, 12.5f}, {-0.25f, -0.95f, 0.1f}, {0.25f, 0.1f, 1}, 0.72f, 0.15f, {1, 0.1f, 0.2f});
-        case Act::HoldWound: {
-            vec3 w = tg + normalize(vec3{tg.x * 0.4f + 4, 0, tg.z + 3}) * 4.f;
-            return make(w, normalize(tg - w + vec3{-1, 1.5f, 0}), normalize(vec3{0.4f, 0.1f, 1}), 0.35f, 0.3f);
-        }
-        case Act::WipeTears: {
-            float s = 0.5f + 0.5f * std::sin(t * 4.2f + (side > 0 ? 0.f : 2.4f));
-            return make({lerp(5.f, 11.5f, s), 53, 14.5f}, {-0.45f, 0.85f, 0}, {0.3f, 0, 1}, 0.75f, 0.05f, {1, -0.6f, 0.2f});
-        }
-        case Act::Point: {
-            HandPose h = make(S + dir * 23.f, dir, {0.2f, 1, -0.1f}, 1, 0);
-            h.curl[3] = 0.05f, h.curl[4] = 0.55f;
-            return h;
-        }
-        case Act::Cheer: return make({20 + 2 * std::sin(t * 9), 66 + 2.5f * std::sin(t * 11 + float(side)), 5}, {0.25f * std::sin(t * 9), 0.98f, 0}, {0, 0.1f, -1}, 0.12f, 0.75f, {1, 0, 0.2f});
-        case Act::Reach: return make(S + dir * std::min(dist, 24.5f), dir, normalize(vec3{0.1f, 1, 0.1f}), 0.25f + 0.25f * std::max(0.f, n(3, 1)), 0.45f);
-        case Act::Crawl: {
-            // reach past the head, plant, pull
-            float ph = std::fmod(t * 0.85f + (side > 0 ? 0.f : 0.12f), 1.f);
-            float y = ph < 0.4f ? lerp(38.f, 63.f, smooth(0, 0.4f, ph)) : lerp(63.f, 38.f, smooth(0.45f, 1, ph));
-            float lift = ph < 0.4f ? std::sin(ph / 0.4f * PI) * 5 : 0;
-            float z = (down.z < 0 ? -7.f + lift : 7.f - lift);
-            return make({21.5f, y, z}, normalize(vec3{0.15f, 0.9f, down.z * 0.35f}), vec3{0, 0, -sgn(down.z)}, ph > 0.42f ? 0.45f : 0.2f, 0.5f, {1, 0, -down.z});
-        }
-        case Act::Brace: return make({31, 47 + 2 * n(5, 1), 2 + 3 * n(4, 2)}, {0.95f, 0.3f, 0.1f}, {0, 0.5f, -0.6f}, 0.08f, 0.95f, {0, -1, 0});
-        case Act::Flail: {
-            float f = 3.2f + 2.4f * vig;
-            return make({23 + 7 * n(f, 1), 50 + 15 * n(f, 2), 8 + 13 * n(f, 3)}, normalize(vec3{0.3f + n(f, 4), 0.6f + n(f, 5), 0.3f + n(f, 6)}), normalize(vec3{0.2f, n(f, 7), -1}), 0.25f + 0.25f * n(f, 8), 0.8f);
-        }
-        case Act::Scratch: {
-            float s = std::sin(t * 24) * 1.7f;
-            return make({12.5f, 33 + s, 12}, {-0.7f, 0.15f, 0.1f}, {0.1f, 0.3f, 1}, 0.55f, 0.3f);
-        }
-        case Act::Eat: {
-            float s = smooth(-0.4f, 0.7f, std::sin(t * 3.4f + (side > 0 ? 0.f : 1.5f)));
-            return make(lerp(vec3{11, 38, 17}, vec3{5, 47.5f, 17.5f}, s), {-0.5f, 0.75f, 0.1f}, {0.2f, -0.2f, 1}, 0.72f, 0.05f);
-        }
-        case Act::Swat: {
-            float ph = std::fmod(t * 2.6f, 1.f);
-            vec3 hit = S + dir * std::min(dist, 25.f);
-            return make(lerp(vec3{20, 62, 8}, hit, ph < 0.22f ? smooth(0, 0.22f, ph) : smooth(1, 0.3f, ph)), normalize(dir + vec3{0, 0.3f, 0}), normalize(vec3{0.1f, 1, 0.3f}), 0.12f, 0.4f);
-        }
-        case Act::Hug: return make({lerp(24.f, tg.x, 0.5f), 48, std::max(tg.z, 10.f) * 0.8f}, normalize(vec3{-0.2f, 0.1f, 1}), {1, 0.2f, 0}, 0.3f, 0.2f);
-        case Act::HeadInHands: return make({14.5f + 0.4f * n(2, 1), 58, 9}, {-0.25f, 0.95f, -0.05f}, {1, 0.1f, 0.35f}, 0.3f, 0.45f, {1, -0.2f, 0.4f});
-        case Act::Crossed: {
-            HandPose h = make({-1.5f, 42.5f, 13.2f}, {-0.95f, 0.15f, 0}, {0, 0.15f, 1}, 0.35f, 0.1f, {1, -0.6f, 0.1f});
-            if (side < 0) h.wrist.y -= 3.5f, h.wrist.z += 2.8f;
-            return h;
-        }
-        case Act::Climb: return make(tg - vec3{0, 4.2f, 3.4f}, {0, 0.9f, 0.35f}, {0.1f, 0.2f, -1}, 0.86f, 0.1f, {1, -0.75f, -0.3f});
-        case Act::Stab: {
-            float ph = std::fmod(t * (1.15f + 0.8f * vig), 1.f);
-            float ext = ph < 0.14f ? smooth(0, 0.14f, ph) : smooth(0.70f, 0.20f, ph);
-            vec3 rest{21, 61, -2}, hit = S + dir * std::min(dist, 25.f);
-            return make(lerp(rest, hit, ext), normalize(lerp(vec3{-0.1f, 0.9f, 0.1f}, dir, 0.25f + 0.6f * ext)), {0.6f, 0.6f, -0.4f}, 0.95f, 0, {1, 0.1f, -0.5f});
-        }
-        case Act::Wave: {
-            if (side < 0) return gesture(Act::Hang, side, t, vig, tg, down, seed);
-            float s = std::sin(t * 11);
-            return make({21 + 1.5f * s, 63, 7}, {0.42f * s, 0.95f, 0.05f}, {0.05f, 0.1f, -1}, 0.10f, 0.45f, {1, -0.4f, 0.1f});
-        }
-        case Act::Clutch: {
-            HandPose h = make({3.5f + 0.3f * n(2, 1), 33, 15}, {-0.92f, 0.25f, 0.05f}, {0.05f, 0.1f, 1}, 0.6f, 0.08f, {1, -0.6f, 0.2f});
-            if (side < 0) h.wrist.y += 5, h.wrist.z += 1.5f;
-            return h;
-        }
-        default: return make({19, 21, 2}, {0, -1, 0.1f}, {1, 0, 0}, 0.35f, 0.1f);
-    }
-}
-
 // --------------------------------------------------------------------------------------------------- set-up
 void Anim::start(const Eraser& e) {
     rng = Rng(e.seed * 31 + 7);
@@ -166,10 +32,24 @@ void Anim::jolt(const Eraser& e, const Event& ev) {
     bool brave = m.trait[BRAVADO] > 0.6f;
     switch (ev.type) {
         case S_HAND_NEAR: if (m.show(FEAR) > 0.35f && voiceWait < 0.8f) utter(Voice::Whimper, 0.2f + 0.35f * m.show(FEAR), Topic::HandNear, 0.75f); break;
-        case S_IMPACT: reel = std::max(reel, s); utter(s > 0.55f ? Voice::Scream : Voice::Yelp, 0.5f + 0.5f * s, Topic::Hurt, 0.35f); break;
+        case S_IMPACT:
+            reel = std::max(reel, s), dizzy = std::max(dizzy, sat(1.5f * s - 0.5f));
+            if (s < 0.34f) utter(Voice::Yelp, 0.30f + 0.6f * s, Topic::Hurt, 0.25f);
+            else if (s < 0.72f) utter(m.trait[TEMPER] > 0.6f && ev.source >= 0 ? Voice::Angry : Voice::Yelp, 0.45f + 0.4f * s, Topic::Hurt, 0.4f);
+            else utter(Voice::Gasp, 0.75f), voiceWait = 0.55f;                       // the wind is knocked out of it; the moaning comes later
+            break;
+        case S_SHOT: reel = std::max(reel, 0.5f); utter(s > 0.55f || m.trait[PAINFUL] > 0.6f ? Voice::Scream : Voice::Yelp, 0.75f + 0.25f * s, Topic::Hurt, 0.3f); break;
+        case S_BANG: if (voiceWait < 1.2f) utter(m.trait[COWARD] > 0.6f ? Voice::Scream : Voice::Gasp, 0.35f + 0.25f * s, Topic::Death, 0.3f); break;
+        case S_AIMED: if (voiceWait < 1) utter(m.emo[DESPAIR] > 0.6f ? Voice::Sigh : m.trait[BRAVADO] > 0.7f ? Voice::Angry : Voice::Beg, 0.45f, m.emo[DESPAIR] > 0.7f ? Topic::GaveUp : Topic::Plead, 0.7f); break;
+        case S_PINNED: reel = 1; utter(Voice::Scream, 1.1f, Topic::Stabbed, 0.4f); break;
+        case S_SEE_CORPSE: if (voiceWait < 1.4f) utter(m.trait[COWARD] > 0.55f ? Voice::Scream : Voice::Gasp, 0.25f + 0.35f * s, Topic::Death, 0.7f); break;
+        case S_SWEEP: utter(m.emo[DESPAIR] > 0.7f ? Voice::Moan : Voice::Scream, 0.9f, m.emo[DESPAIR] > 0.7f ? Topic::GaveUp : Topic::Press, 0.4f); break;
+        case S_TRAPPED: utter(Voice::Scream, 0.9f, Topic::Bullied, 0.45f); break;
+        case S_NURSED: if (voiceWait < 1.2f) utter(Voice::Sigh, 0.3f, Topic::HelpBack, 0.8f); break;
         case S_THROWN: utter(Voice::Scream, 0.95f, Topic::Thrown, 0.6f); break;
         case S_PRESSED: utter(Voice::Scream, 1.2f, Topic::Press, 0.3f); break;
-        case S_TEAR: case S_CUT: case S_KNIFE_CUT: utter(Voice::Scream, 1.2f, Topic::Torn, 0.5f); break;
+        case S_TEAR: case S_CUT: utter(Voice::Gasp, 0.6f), voiceWait = 0.30f; break;      // at first there is no sound at all; then see speak()
+        case S_KNIFE_CUT: utter(Voice::Scream, 1.2f, Topic::Torn, 0.5f); break;
         case S_RUBBED: utter(m.rng.s & 1 ? Voice::Scream : Voice::Moan, 0.7f, Topic::Hurt, 0.5f); break;
         case S_STRETCH: utter(s > 0.5f ? Voice::Scream : Voice::Effort, 0.5f + 0.4f * s, s > 0.5f ? Topic::Plead : Topic::Effort, 0.5f); break;
         case S_POKE: case S_SQUEEZE: utter(m.trait[TEMPER] > 0.55f ? Voice::Angry : Voice::Yelp, 0.35f + 0.3f * s, Topic::Poked, 0.65f); break;
@@ -236,7 +116,17 @@ void Anim::jolt(const Eraser& e, const Event& ev) {
 void Anim::speak(const Eraser& e, const In& in) {
     const Mind& m = e.mind;
     voiceWait -= in.dt;
-    if (e.dead || in.quietTime) { say = Voice::None, sayForce = 0; return; }
+    if (e.dead || in.quietTime || m.phys[AWAKE] < 0.12f) { say = Voice::None, sayForce = 0; return; }
+    // beyond bearing: it comes in waves
+    if (m.ordeal.tier() >= 4 && m.ordeal.t < 0.7f * m.ordeal.span) {
+        const bool worst = m.ordeal.rules();
+        if (sayForce > 0) { if (voiceWait <= 0) voiceWait = m.ordeal.t < 0.5f ? 0.32f : 0.9f; return; }
+        if (voiceWait > 0) return;
+        const float f = m.ordeal.force * m.ordeal.left();
+        if (worst) utter(rng.chance(0.72f) ? Voice::Scream : Voice::Moan, 0.75f + 0.5f * f, m.ordeal.kind == Ache::Crush ? Topic::Press : m.ordeal.kind == Ache::Stab ? Topic::Stabbed : Topic::Torn, 0.30f), voiceWait = rng.range(1.0f, 2.1f);
+        else utter(rng.chance(0.6f) ? Voice::Moan : rng.chance(0.5f) ? Voice::Whimper : Voice::Sob, 0.35f + 0.4f * f, Topic::Hurt, 0.35f), voiceWait = rng.range(1.6f, 3.6f);
+        return;
+    }
     if (sayForce > 0) { voiceWait = std::max(voiceWait, 0.6f + 0.9f * (1 - sat(sayForce))); return; }
     if (in.talking) voiceWait = std::max(voiceWait, 0.7f);
     if (voiceWait > 0) return;
@@ -250,8 +140,9 @@ void Anim::speak(const Eraser& e, const In& in) {
     if (in.place == AT_BOX && (m.show(PANIC) > 0.3f || m.show(FEAR) > 0.5f)) add(Voice::Scream, 1.5f * m.show(PANIC) + 0.3f, Topic::Panic, 0.8f);
     add(Voice::Scream, 1.6f * m.show(PANIC) - 0.5f);
     add(Voice::Moan, 1.2f * pain - 0.2f, Topic::Hurt, 0.35f);
-    add(Voice::Sob, 1.3f * m.phys[TEARS] - 0.15f, De > 0.5f ? Topic::GaveUp : Topic::Count, 0.25f);
-    add(Voice::Whimper, 0.9f * m.show(FEAR) - 0.12f, belt ? Topic::Queue : in.handNear > 0.25f ? Topic::HandNear : Topic::Count, 0.5f);
+    const float dry = 1 - 0.9f * smooth(0.5f, 1, m.wept);                              // cried out
+    add(Voice::Sob, (1.3f * m.phys[TEARS] - 0.15f) * dry, De > 0.5f ? Topic::GaveUp : Topic::Count, 0.25f);
+    add(Voice::Whimper, (0.9f * m.show(FEAR) - 0.12f) * (0.4f + 0.6f * dry), belt ? Topic::Queue : in.handNear > 0.25f ? Topic::HandNear : Topic::Count, 0.5f);
     add(in.held ? Voice::Beg : Voice::Plead, in.handNear > 0.3f ? m.show(FEAR) * (0.4f + m.trait[COWARD]) - 0.1f : 0, Topic::Plead, 0.8f);
     add(Voice::Angry, 1.0f * m.show(ANGER) + 0.8f * m.show(RAGE) - 0.15f, m.belief[B_HAND_CRUEL] > 0.5f && in.handNear > 0.1f ? Topic::Hate : Topic::Count, 0.5f);
     add(Voice::Taunt, 0.7f * m.show(CONTEMPT) + 0.3f * m.show(SWAGGER) - 0.12f);
@@ -268,6 +159,16 @@ void Anim::speak(const Eraser& e, const In& in) {
     add(Voice::Moan, 0.8f * e.ill - 0.15f, Topic::Sick, 0.8f);
     add(Voice::Effort, in.lying && !in.held ? 0.45f * (1 - De) : 0, Topic::Fallen, 0.75f);
     if (m.quirk[Q_HUM] > 0 && m.valence() > 0) add(Voice::Hum, 0.4f * m.quirk[Q_HUM], Topic::Hum, 1);
+    // what is heard belongs to what is seen
+    const MienDef& look = mienDef(mien);
+    for (int i = 0; i < n; i++) {
+        const Voice k = c[i].v;
+        const bool glad = k == Voice::Laugh || k == Voice::Happy || k == Voice::Boast || k == Voice::Hum || k == Voice::Taunt, sore = k == Voice::Sob || k == Voice::Whimper || k == Voice::Scream || k == Voice::Beg || k == Voice::Plead || k == Voice::Moan;
+        if (int(k) == look.voice) c[i].w *= 2.2f;
+        else if (glad && (look.mood == Mood::Fear || look.mood == Mood::Sad || look.mood == Mood::Pain || look.mood == Mood::Numb)) c[i].w *= 0.1f;
+        else if (sore && (look.mood == Mood::Joy || look.mood == Mood::Cheek || look.mood == Mood::Anger)) c[i].w *= 0.12f;
+        else if (k == Voice::Angry && (look.mood == Mood::Sad || look.mood == Mood::Numb || look.mood == Mood::Joy)) c[i].w *= 0.25f;
+    }
     float sum = 0;
     for (int i = 0; i < n; i++) sum += c[i].w;
     float quietness = 0.40f * (1 - m.arousal()) + 0.5f * De;
@@ -280,85 +181,146 @@ void Anim::speak(const Eraser& e, const In& in) {
         }
 }
 
+// -------------------------------------------------------------------------------------------- one face at a time
+void Anim::chooseMien(const Eraser& e, const In& in) {
+    const Mind& m = e.mind;
+    mienT += in.dt, mienHold -= in.dt;
+    if (e.dead) return;
+    if (in.quietTime && m.phys[AWAKE] < 0.4f) { if (mien != Mien::Asleep) mien = Mien::Asleep, mienT = 0, pairT = 0; return; }
+    Inner x;
+    auto v = [&](Emo k) { return m.show(k); };
+    x.F = v(FEAR), x.P = v(PANIC), x.A = v(ANGER), x.R = v(RAGE), x.S = v(SHAME), x.G = v(DISGUST), x.Sa = v(SADNESS), x.Gr = v(GRIEF), x.J = v(JOY), x.H = v(HOPE), x.Sw = v(SWAGGER);
+    x.C = v(CONTEMPT), x.B = v(BOREDOM), x.I = v(INTEREST), x.Cr = v(CRAVING), x.E = v(ENVY), x.De = m.emo[DESPAIR], x.Re = v(RELIEF), x.Lo = v(LONELY);
+    x.pain = sat(m.painTotal() * 1.05f), x.scum = m.scum(), x.coward = m.trait[COWARD], x.temper = m.trait[TEMPER], x.jumpy = m.trait[JUMPY], x.greed = m.trait[GREED], x.pride = m.trait[PRIDE], x.humour = m.trait[HUMOUR];
+    x.near = in.handNear, x.tears = m.phys[TEARS], x.sick = std::max(m.phys[NAUSEA], 0.7f * e.ill), x.tired = m.phys[FATIGUE], x.awake = m.phys[AWAKE], x.high = m.high, x.arousal = m.arousal(), x.dizzy = dizzy, x.mouthBlood = sat(gore);
+    x.guilt = in.guilt, x.plot = in.plot, x.gloat = in.gloat, x.hate = in.hate, x.fond = in.fond;
+    const auto& fo = m.traffic.focus();
+    const Stim w = fo.ev.type;
+    const float fresh = m.traffic.busy() ? sat(1 - fo.age / std::max(fo.dwell * 1.4f, 0.3f)) * fo.ev.strength : 0;
+    if ((w >= S_SEE_THROWN && w <= S_SEE_DEATH) || w == S_SEE_CORPSE || w == S_BANG) x.witness = fresh, x.gloat = std::max(x.gloat, fresh * m.show(CONTEMPT) * sat(1.2f - 1.6f * m.trait[EMPATHY]));
+    if (w == S_SCISSORS_NEAR || w == S_PRESS_NEAR || w == S_CHUTE_NEAR || w == S_KNIFE_NEAR || w == S_AIMED || w == S_SWEEP) x.plea = std::max(fresh, 0.4f);
+    x.naked = e.naked(), x.frozen = m.traffic.flow() == Flow::Frozen, x.away = m.traffic.flow() == Flow::Dissociated;
+    x.nerve = m.nerve(), x.ordeal = m.ordeal, x.seed = e.seed, x.wish = in.wish;
+    if (in.order.left > 0) x.order = in.order.act, x.urge = in.order.urge;
+    if (in.sleeveTug > 0) x.S = std::max(x.S, 0.6f);
+    float s[MIENS];
+    weigh(x, s);
+    int b = 0;
+    for (int i = 1; i < MIENS; i++) if (s[i] > s[b]) b = i;
+    mienScore = s[b];
+    const Mien best = Mien(b);
+    if (best == mien) return;
+    // A face stays for a moment, unless something clearly stronger comes along.
+    const MienDef &was = mienDef(mien), &to = mienDef(best);
+    const float edge = s[b] - s[size_t(mien)];
+    const bool sudden = to.mood == Mood::Pain || to.mood == Mood::Off || best == Mien::Terror || best == Mien::Panic || best == Mien::Shocked || best == Mien::Horror;
+    if (mienHold > 0 && edge < (sudden ? 0.18f : 0.45f)) return;
+    if (edge < 0.05f && was.mood != Mood::Pain) return;
+    mien = best, mienT = 0, pairT = 0;
+    // pain does not hold still: it pulls the face about
+    mienHold = to.mood == Mood::Pain ? (m.ordeal.t < 0.5f ? 0.16f : rng.range(0.45f, 1.3f)) : rng.range(0.7f, 2.2f) * (1 + 0.8f * m.stiff());
+}
+
 // ------------------------------------------------------------------------------------------------- the arms
 void Anim::chooseActs(const Eraser& e, const EraserGpu& g, const In& in) {
     const Mind& m = e.mind;
-    float F = m.show(FEAR), P = m.show(PANIC), A = m.show(ANGER), R = m.show(RAGE), S = m.show(SHAME), De = m.emo[DESPAIR], pain = m.painTotal(), res = m.resistance();
-    float near = in.handNear;
-    float limp = std::max({1.35f * De * De * (1 - 0.7f * res), 2.2f * (0.45f - m.phys[AWAKE]), m.traffic.flow() == Flow::Dissociated ? 1.4f : m.traffic.flow() == Flow::Frozen ? 0.55f : 0.f});
+    const MienDef& d = mienDef(mien);
+    pairT -= in.dt;
+    const bool ordered = in.order.left > 0 && in.order.act != Act::Count;
+    const bool has[2] = {e.arm[0].cut > 0.5f, e.arm[1].cut > 0.5f};
+    if (pairT <= 0) {
+        // the hands say what the face says
+        int k = rng.below(3);
+        if (k == pairI && rng.chance(0.6f)) k = (k + 1) % 3;
+        pairI = k, lead = rng.chance(0.5f) ? 1 : -1;
+        pairT = rng.range(1.2f, 3.4f) * (d.mood == Mood::Numb ? 2.4f : d.mood == Mood::Pain ? 0.7f : 1.f) * (1 + m.stiff());
+        if (m.ordeal.kind != Ache::None && d.mood == Mood::Pain) {
+            if (m.ordeal.part == P_LEFT || m.ordeal.part == P_ARM_L) lead = m.ordeal.part == P_ARM_L && !has[0] ? -1 : 1;
+            if (m.ordeal.part == P_RIGHT || m.ordeal.part == P_ARM_R) lead = m.ordeal.part == P_ARM_R && !has[1] ? 1 : -1;
+        }
+        if (!has[lead > 0 ? 0 : 1] && has[lead > 0 ? 1 : 0]) lead = -lead;
+    }
+    Act want[2] = {d.pair[pairI][0], d.pair[pairI][1]};
+    const float res = m.resistance();
+    const bool gone = d.mood == Mood::Numb || d.mood == Mood::Off || m.phys[AWAKE] < 0.2f, torn = m.ordeal.rules();
+    // wounds are held, not rubbed, once they bleed
+    if (d.mood == Mood::Pain && e.bleeding() < 0.03f)
+        for (Act& a : want) if (a == Act::HoldWound || a == Act::PressWound || a == Act::ClutchStump) a = Act::RubSpot;
+    bool now = false;
+    if (gone) {
+        if (in.held || in.airborne) want[0] = want[1] = Act::Limp;
+    } else if (in.sleeveTug > 0) want[0] = want[1] = Act::HoldSleeve, now = true;
+    else if (chew > 0) want[0] = want[1] = Act::Eat;
+    else if (in.airborne && !ordered) want[0] = want[1] = (e.id + int(t)) & 1 && m.arousal() > 0.3f ? Act::Flail : Act::Brace, now = true;
+    else if (in.held && res > 0.18f && !torn) {
+        const bool swap = std::fmod(t * 0.45f + 0.37f * float(e.id), 1.f) < 0.5f;
+        if (d.mood == Mood::Anger) want[0] = want[1] = swap ? Act::Punch : Act::PushAway;
+        else if (d.mood == Mood::Pain) want[1] = Act::PushAway;
+        else if (d.mood == Mood::Shame) want[1] = Act::HideBody;
+        else if (d.mood != Mood::Joy && d.mood != Mood::Cheek && !(mien == Mien::Begging && res < 0.6f) && mien != Mien::Frozen) want[0] = want[1] = res > 0.55f && swap ? Act::Flail : Act::PushAway;
+    } else if (in.lying && !ordered && (d.mood == Mood::Calm || d.mood == Mood::Cheek || d.mood == Mood::Joy)) want[0] = want[1] = Act::Hang;
+    if (e.naked() && !gone && !ordered && !torn && d.mood != Mood::Pain && m.show(SHAME) > 0.35f) want[1] = Act::HideBody;
+    if (ordered) {
+        // what it has set out to do goes before what it feels, unless the feeling is overwhelming
+        const float need = torn ? 1.45f : gone ? 0.95f : clampf(0.8f * mienScore, 0.2f, 1.05f);
+        if (in.order.urge >= need) want[0] = want[1] = in.order.act, now = true;
+    }
+    if (in.boxed) for (Act& a : want) if (a == Act::Flail || a == Act::PushAway || a == Act::Brace) a = Act::PalmsOut;
+    int ld = lead;
+    if (ordered && want[0] == in.order.act) {
+        const float x = body::toLocal(g, in.order.target).x;
+        ld = x >= 0 ? 1 : -1;
+        if (in.order.act == Act::Stab || in.order.act == Act::Punch || in.order.act == Act::Climb || in.order.act == Act::Crawl || in.order.act == Act::SwingArms || in.order.act == Act::Eat) ld = 1;
+        if (!has[ld > 0 ? 0 : 1] && has[ld > 0 ? 1 : 0]) ld = -ld;
+    }
+    leadNow_ = ld;
     for (int s = 0; s < 2; s++) {
         actT[s] += in.dt, dwell[s] -= in.dt;
-        float u[int(Act::Count)] = {};
-        auto U = [&](Act a) -> float& { return u[int(a)]; };
-        U(Act::Hang) = 0.24f;
-        U(Act::Limp) = limp;
-        U(Act::Shield) = (0.95f * F + 0.5f * P) * (0.35f + 0.75f * near) * (in.held ? 0.55f : 1.f) - 0.05f;
-        U(Act::Beg) = (0.75f * F + 0.2f * P) * (0.4f + 0.8f * m.trait[COWARD]) * (1 - A) * (0.45f + 0.6f * near) + (m.traffic.focus().ev.type == S_SCISSORS_NEAR || m.traffic.focus().ev.type == S_PRESS_NEAR || m.traffic.focus().ev.type == S_CHUTE_NEAR ? 0.32f * (1 - R) : 0.f);
-        U(Act::Flail) = in.held ? 1.25f * res - 0.32f : in.airborne ? 0.9f : 0.75f * P - 0.35f + 0.4f * R * m.trait[IMPULSE] - 0.1f;
-        U(Act::PushAway) = in.held || near > 0.45f ? 0.95f * res + 0.25f * A - 0.05f : 0;
-        U(Act::Brace) = in.airborne ? 1.0f * (1 - De) : in.lying ? 0.30f * F : 0;
-        U(Act::CoverEyes) = 0.62f * P * m.trait[COWARD] * (1 - near) + 0.5f * F * m.trait[COWARD] - 0.12f;
-        U(Act::CoverMouth) = 0.55f * F * (1 - m.trait[COWARD]) + 0.4f * m.show(DISGUST) - 0.10f;
-        U(Act::HideBody) = e.naked() ? 0.25f + 1.05f * S : 0.25f * S;
-        U(Act::HoldSleeve) = in.sleeveTug > 0 ? 1.0f + 0.6f * S - 0.8f * De : 0;
-        U(Act::HoldWound) = pain > 0.25f && e.bleeding() > 0.05f ? 0.30f + 0.75f * pain - (s == (e.id & 1) ? 0.28f : 0.f) : 0;
-        U(Act::WipeTears) = m.phys[TEARS] > 0.3f ? 0.55f * m.phys[TEARS] * (1 - near) + 0.12f - 0.3f * R : 0;
-        U(Act::Fists) = 0.75f * A + 0.7f * R - 0.12f;
-        U(Act::RubHands) = 0.65f * m.show(CRAVING) + 0.42f * m.show(HOPE) * m.trait[GREED] + 0.2f * m.show(JOY) + 0.3f * m.quirk[Q_RUB_HANDS] - 0.12f;
-        U(Act::Cheer) = 1.05f * m.show(JOY) + 0.3f * m.show(HOPE) - 0.62f;
-        U(Act::HeadInHands) = 0.55f * m.show(GRIEF) + 0.42f * De + 0.3f * m.show(SADNESS) - 0.12f;
-        U(Act::Crossed) = 0.42f * m.show(CONTEMPT) + 0.38f * m.show(BOREDOM) + 0.3f * m.show(ENVY) + 0.25f * A - 0.08f;
-        U(Act::Scratch) = 0.45f * m.show(DISGUST) * (0.4f + std::max(e.dirt, e.mould)) + 0.3f * m.quirk[Q_SCRATCH] * smooth(0.5f, 0.8f, noise1(t * 0.13f, uint32_t(e.id))) - 0.03f;
-        if (in.boxed) U(Act::Brace) = 0, U(Act::Flail) *= 0.5f, U(Act::PushAway) = 0;
-        if (chew > 0) U(Act::Eat) = 1.1f;
-        if (in.order.left > 0 && in.order.act != Act::Count) U(in.order.act) = std::max(U(in.order.act), in.order.urge);
-        U(act[s]) += 0.14f;                                     // finishing what it has begun
-        int b = 0;
-        for (int i = 1; i < int(Act::Count); i++)
-            if (u[i] > u[b]) b = i;
-        if (Act(b) != act[s] && (dwell[s] <= 0 || u[b] > u[int(act[s])] + 0.45f)) {
-            // the second arm usually follows the first
-            act[s] = Act(b), actT[s] = rng.range(0, 0.15f), dwell[s] = rng.range(0.45f, 1.3f) * (1 + m.stiff());
-        }
+        const Act w = want[(s ? -1 : 1) * ld > 0 ? 0 : 1];
+        if (w != act[s] && (now || dwell[s] <= 0)) act[s] = w, actT[s] = rng.range(0, 0.12f), dwell[s] = rng.range(0.22f, 0.5f) * (1 + m.stiff());
     }
-    (void)g;
 }
 
 // ------------------------------------------------------------------------------------------------- the face
 void Anim::faceTargets(const Eraser& e, const In& in, FaceGpu& f) const {
     const Mind& m = e.mind;
+    const MienDef &d = mienDef(mien), &c = mienDef(Mien::Calm);
     auto v = [&](Emo x) { return m.show(x); };
-    float F = v(FEAR), P = v(PANIC), A = v(ANGER), R = v(RAGE), S = v(SHAME), G = v(DISGUST), Sa = sat(v(SADNESS) + 0.8f * v(GRIEF)), J = v(JOY), H = v(HOPE), Sw = v(SWAGGER);
-    float C = v(CONTEMPT), B = v(BOREDOM), I = v(INTEREST), Cr = v(CRAVING), E = v(ENVY), De = m.emo[DESPAIR], Re = v(RELIEF);
-    float pain = sat(m.painTotal() * 1.1f), tr = m.phys[TREMOR], cry = m.phys[TEARS], old = m.phys[STIFFNESS], dem = m.phys[DEMENTIA], awake = m.phys[AWAKE];
-    // strong feelings crowd out weak ones, so that a face says one thing at a time
-    float neg = std::max({F, P, A, R, pain, S, Sa});
-    J *= 1 - 0.85f * neg, H *= 1 - 0.7f * neg, Cr *= 1 - 0.8f * neg, Sw *= 1 - 0.8f * neg, B *= 1 - neg, I *= 1 - 0.8f * neg, C *= 1 - 0.7f * std::max({F, P, pain}), G *= 1 - 0.5f * std::max(P, pain), E *= 1 - 0.7f * neg;
-    A *= 1 - 0.65f * P, S *= 1 - 0.7f * std::max(P, R), Sa *= 1 - 0.5f * R;
-    float wince = smooth(0.35f, 0.8f, pain) * (0.6f + 0.4f * std::sin(t * 1.7f + float(e.id)));
-    float n1 = noise1(t * 0.7f, uint32_t(e.id) * 3), n2 = noise1(t * 0.9f, uint32_t(e.id) * 5 + 1);
-    float side = seedFloat(e.seed + 5) > 0.5f ? 1.f : 0.f;       // its favourite corner of the mouth
+    const float F = v(FEAR), P = v(PANIC), A = v(ANGER), R = v(RAGE), S = v(SHAME), J = v(JOY), I = v(INTEREST), Cr = v(CRAVING), De = m.emo[DESPAIR];
+    const float tr = m.phys[TREMOR], cry = m.phys[TEARS], old = m.phys[STIFFNESS], dem = m.phys[DEMENTIA], awake = m.phys[AWAKE];
+    // Some show everything, some almost nothing; age and exhaustion flatten the face.
+    float amp = (0.80f + 0.38f * m.trait[DRAMA]) * (1 - 0.42f * old - 0.18f * m.phys[FATIGUE]);
+    if (m.quiet && !m.snapped && d.mood != Mood::Pain && mien != Mien::Panic) amp *= 0.62f;
+    if (d.mood == Mood::Pain) amp = std::max(amp, 0.85f) * (0.9f + 0.15f * (m.ordeal.kind == Ache::None ? 0.f : m.ordeal.force));
+    if (d.mood == Mood::Off || d.mood == Mood::Numb) amp = 1;
+    amp = clampf(amp, 0.3f, 1.12f);
+    auto mix = [&](const float (MienDef::*row)[4], int i) { return lerp((c.*row)[i], (d.*row)[i], amp); };
+    const float n1 = noise1(t * 0.7f, uint32_t(e.id) * 3), n2 = noise1(t * 0.9f, uint32_t(e.id) * 5 + 1);
+    const float throb = d.mood == Mood::Pain ? 0.10f * std::sin(t * 5.3f + float(e.id)) + 0.12f * pulse : 0;
+    const float side = seedFloat(e.seed + 5) > 0.5f ? 1.f : 0.f;       // its favourite corner of the mouth
+    const float still = mien == Mien::Frozen ? 0.1f : 1.f;
     for (int s = 0; s < 2; s++) {
-        float fav = s == int(side) ? 1.f : 0.f;
-        float open = 0.74f + 0.30f * F + 0.36f * P - 0.22f * A - 0.10f * R - 0.24f * S - 0.22f * J - 0.34f * B - 0.30f * De - 0.18f * Cr - 0.16f * C + 0.14f * I - 0.28f * m.phys[FATIGUE] - 0.9f * wince - 0.22f * old - 0.12f * E + 0.03f * n1;
-        open = lerp(open, 0.05f, smooth(0.45f, 0.1f, awake));
-        f.lid[s] = {clampf(open, 0, 1.15f), sat(0.10f + 0.55f * J + 0.42f * A + 0.35f * R + 0.5f * wince + 0.25f * S + 0.32f * Sw + 0.4f * Cr + 0.3f * C), clampf(0.55f * A + 0.42f * R + 0.18f * C + 0.15f * E - 0.45f * F - 0.45f * Sa - 0.3f * S - 0.35f * De, -1, 1), sat(0.75f * wince + 0.22f * J + 0.16f * R + 0.25f * C + 0.3f * Cr)};
-        f.brow[s] = {clampf(0.75f * F + 0.75f * P + 0.5f * I + 0.3f * H + 0.2f * J + 0.25f * Cr - 0.60f * A - 0.55f * R - 0.35f * wince - 0.15f * B + 0.55f * fav * std::max(C, 0.7f * Sw) + 0.05f * n2 - 0.12f * old, -1, 1),
-                     clampf(0.85f * Sa + 0.75f * F + 0.45f * P + 0.6f * S + 0.55f * wince + 0.35f * De - 0.95f * A - 0.95f * R - 0.2f * E, -1, 1), sat(0.95f * A + R + 0.25f * F + 0.65f * wince + 0.25f * G + 0.2f * De + 0.35f * E), sat(0.22f + 0.4f * Sw + 0.35f * Cr + 0.45f * I + 0.3f * F - 0.3f * De)};
-        f.eye[s] = {clampf(0.44f + 0.15f * I + 0.15f * Cr + 0.1f * S - 0.24f * P - 0.16f * F - 0.08f * R + 0.15f * (e.dead ? 1.f : 0.f), 0.15f, 0.85f), eyeRed, cry, sat(swell + 0.7f * e.bruise * fav)};
+        const float fav = s == int(side) ? 1.f : 0.f;
+        float open = mix(&MienDef::eye, 0) - 0.18f * m.phys[FATIGUE] - 0.16f * old + 0.03f * n1 * still - 0.10f * swell;
+        float low = mix(&MienDef::eye, 1), squint = mix(&MienDef::eye, 3) + throb;
+        const float wink = mix(&MienDef::odd, 1) * fav;
+        open = lerp(open, 0.02f, wink), squint = lerp(squint, 0.75f, 0.6f * wink), low = lerp(low, 0.6f, wink);
+        open = lerp(open, 0.05f, smooth(0.42f, 0.12f, awake));
+        f.lid[s] = {clampf(open, 0, 1.15f), sat(low), clampf(mix(&MienDef::eye, 2), -1, 1), sat(squint)};
+        f.brow[s] = {clampf(mix(&MienDef::brow, 0) + 0.55f * fav * mix(&MienDef::odd, 2) + 0.05f * n2 * still - 0.08f * old, -1, 1), clampf(mix(&MienDef::brow, 1), -1, 1), sat(mix(&MienDef::brow, 2) + 0.8f * throb), sat(mix(&MienDef::brow, 3))};
+        f.eye[s] = {clampf(0.44f + 0.15f * I + 0.15f * Cr + 0.1f * S - 0.24f * P - 0.16f * F - 0.08f * R + 0.30f * m.high + (d.mood == Mood::Pain ? -0.12f : 0.f) + 0.15f * (e.dead ? 1.f : 0.f), 0.15f, 0.9f), eyeRed, cry, sat(swell + 0.7f * e.bruise * fav)};
     }
-    float env = sat(voiceLevel);
-    float hush = lerp(1.f, 0.15f, sat(0.6f * B + De));
-    float open = 0.55f * P + 0.20f * F * hush + 0.20f * J + 0.30f * R * (0.5f + 0.5f * n1) + 0.35f * wince + 0.10f * De + 0.12f * dem + 0.95f * env + 0.12f * m.phys[BREATH] * m.phys[ADRENALINE] + 0.06f * I;
-    float chewing = chew > 0 ? 0.22f + 0.22f * std::sin(t * 15) : 0;
-    f.mouth0 = {clampf(std::max(open, chewing), 0, 1.1f), sat(0.55f + 0.35f * J + 0.35f * R + 0.15f * A + 0.2f * P + 0.25f * Cr + 0.25f * Sw - 0.30f * S - 0.15f * Sa - 0.2f * B + 0.12f * env),
-                clampf(0.95f * J + 0.45f * H + 0.45f * Sw + 0.6f * Cr + 0.35f * Re + 0.25f * C - 0.75f * Sa - 0.55f * F - 0.45f * P - 0.45f * A - 0.25f * R - 0.45f * G - 0.35f * S - 0.45f * De - 0.4f * wince - 0.3f * E - 0.12f * old, -1, 1), sat(0.42f * S + 0.30f * B + 0.28f * E + 0.2f * C - 0.4f * env)};
-    float shut = 1 - 0.75f * sat(open * 1.4f);
-    f.mouth1 = {sat(0.75f * G + 0.4f * A + 0.75f * R + 0.35f * wince + (side < 0.5f ? 0.75f * C : 0.f)), sat(0.75f * G + 0.4f * A + 0.75f * R + 0.35f * wince + (side > 0.5f ? 0.75f * C : 0.f)), sat((0.85f * R + 0.35f * A + 0.65f * wince + 0.3f * F + 0.25f * Cr) * shut), sat(0.35f * Cr + 0.2f * dem + 0.15f * J)};
-    if (lick > 0) f.mouth0.x = std::max(f.mouth0.x, 0.42f + 0.12f * std::sin(t * 9)), f.mouth1.w = 1, f.mouth1.z = 0;
-    f.mouth2 = {sat(0.75f * Sa + 0.3f * S + 0.35f * E + 0.25f * De), (side > 0.5f ? 1.f : -1.f) * sat(0.5f * Sw + 0.6f * C), 0.5f * R * n2 + 0.4f * dem * n1 + (chew > 0 ? 0.6f * std::sin(t * 7.5f) : 0.f), sat(0.9f * tr * (0.3f + 0.7f * std::max({F, P, Sa, S, cry})))};
-    f.skin0 = {sat(1.05f * S + 0.25f * A + 0.35f * R + 0.15f * J), sat(0.45f * F + 0.55f * P + 1.4f * (1 - e.blood) + 0.35f * e.ill + 0.2f * De), m.phys[SWEAT], sat(0.7f * cry + 0.35f * eyeRed + 0.3f * S)};
-    f.skin1 = {sat(1.15f * old + 0.35f * e.wear), sat(e.ill * 0.9f + m.phys[INFECTION] * 0.6f + 0.6f * e.rot), e.bruise, sat(0.8f * R + 0.3f * A + (in.held ? 0.35f * m.resistance() : 0.f))};
+    const float env = sat(voiceLevel);
+    float open = std::max(0.f, mix(&MienDef::mouth, 0) + 0.6f * throb) * (d.mood == Mood::Pain || d.mood == Mood::Fear ? 0.72f : 0.9f) + 0.95f * env + 0.10f * m.phys[BREATH] * m.phys[ADRENALINE] * still + 0.10f * dem;
+    const float chewing = chew > 0 ? 0.22f + 0.22f * std::sin(t * 15) : 0;
+    f.mouth0 = {clampf(std::max(open, chewing), 0, 1.1f), sat(mix(&MienDef::mouth, 1) + 0.12f * env), clampf(mix(&MienDef::mouth, 2) - 0.10f * old, -1, 1), sat(mix(&MienDef::mouth, 3) - 0.4f * env)};
+    const float shut = 1 - 0.6f * sat(env * 1.6f), sn = mix(&MienDef::more, 0), crook = mix(&MienDef::odd, 0);
+    f.mouth1 = {sat(sn * (side < 0.5f ? 1.f : 1 - 0.8f * crook)), sat(sn * (side > 0.5f ? 1.f : 1 - 0.8f * crook)), sat(mix(&MienDef::more, 1) * shut), clampf(d.more[2] > 1 ? d.more[2] * smooth(0.f, 0.25f, mienT) : mix(&MienDef::more, 2) + 0.2f * dem, 0, 2)};
+    if (lick > 0) f.mouth0.x = std::max(f.mouth0.x, 0.42f + 0.12f * std::sin(t * 9)), f.mouth1.w = 1.7f, f.mouth1.z = 0;
+    f.mouth2 = {sat(mix(&MienDef::more, 3)), (side > 0.5f ? 1.f : -1.f) * sat(0.75f * crook), (0.5f * R * n2 + 0.4f * dem * n1) * still + (mien == Mien::Contorted ? 0.8f * n2 : 0.f) + (chew > 0 ? 0.6f * std::sin(t * 7.5f) : 0.f), sat(0.9f * mix(&MienDef::odd, 3) * (0.45f + 0.8f * tr) + 0.35f * tr)};
+    const float pain = sat(m.painTotal() * 1.1f);
+    f.skin0 = {sat(1.05f * S + 0.25f * A + 0.35f * R + 0.15f * J + 0.3f * m.high), sat(0.45f * F + 0.55f * P + 1.4f * (1 - e.blood) + 0.35f * e.ill + 0.2f * De + (m.ordeal.tier() >= 4 ? 0.35f : 0.f)), m.phys[SWEAT], sat(0.7f * cry + 0.35f * eyeRed + 0.3f * S + 0.35f * pain)};
+    f.skin1 = {sat(1.15f * old + 0.35f * e.wear), sat(e.ill * 0.9f + m.phys[INFECTION] * 0.6f + 0.6f * e.rot), e.bruise, sat(0.8f * R + 0.3f * A + (in.held ? 0.35f * m.resistance() : 0.f) + (d.mood == Mood::Pain ? 0.55f * mix(&MienDef::more, 1) + 0.3f * d.mouth[0] : 0.f))};
     f.mark = {sat(e.dirt * 1.2f), sat(e.black * e.fedDays * 0.5f), e.wear, e.dead ? 1.f : 0.f};
     if (e.dead) {
         for (int s = 0; s < 2; s++) f.lid[s] = {0.42f + 0.2f * seedFloat(e.seed + uint64_t(s)), 0.05f, -0.1f, 0}, f.brow[s] = {-0.05f, 0.25f, 0.05f, 0.2f}, f.eye[s] = {0.72f, 0.35f, 0, swell};
@@ -373,7 +335,9 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     Mind& m = e.mind;
     float dt = in.dt;
     t += dt;
-    chew = std::max(0.f, chew - dt), lick = std::max(0.f, lick - dt), reel = std::max(0.f, reel - 1.6f * dt);
+    chew = std::max(0.f, chew - dt), lick = std::max(0.f, lick - dt), reel = std::max(0.f, reel - 1.6f * dt), gore = std::max(0.f, gore - dt), dizzy = std::max(0.f, dizzy - 0.28f * dt);
+    chooseMien(e, in);
+    const MienDef& look = mienDef(mien);
     float slow = 1 - 0.62f * m.phys[STIFFNESS] - 0.25f * m.phys[FATIGUE];
     float tr = e.dead ? 0 : m.phys[TREMOR];
     vec3 down = body::dirLocal(g, {0, -1, 0});
@@ -398,7 +362,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     float panic = m.emo[PANIC], dem = m.phys[DEMENTIA];
     gazeHold -= dt;
     if (gazeHold <= 0 && !e.dead) {
-        float pull = in.lookPull * (1 - 0.6f * dem);
+        float pull = in.lookPull * (1 - 0.6f * dem) * look.look[1];
         if (m.traffic.flow() == Flow::Dissociated) pull = 0;
         if (rng.f() < pull) {
             gazeTo = aim(in.look);
@@ -406,10 +370,12 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
             // ashamed ones look away from whoever is watching
             if (m.show(SHAME) > 0.35f && rng.f() < m.show(SHAME)) gazeTo = {gazeTo.x > 0 ? -0.8f : 0.8f, -0.65f}, glance = 0;
             gazeHold = rng.range(0.25f, 1.1f) * (1 - 0.6f * panic);
+        } else if (look.look[1] < 0.35f || (look.mood == Mood::Pain && rng.chance(0.6f))) {      // sees nothing of what is around it
+            gazeTo = {(look.mood == Mood::Pain ? 0.35f : 0.15f) * rng.normal(), look.look[0] + 0.06f * rng.normal()}, glance = 0, gazeHold = look.mood == Mood::Pain ? rng.range(0.2f, 0.9f) : rng.range(1.5f, 5);
         } else if (m.emo[DESPAIR] > 0.6f || m.traffic.flow() == Flow::Dissociated) {
             gazeTo = {0.15f * rng.normal(), -0.45f + 0.1f * rng.normal()}, glance = 0, gazeHold = rng.range(1.5f, 5);
         } else {
-            gazeTo = {0.45f * rng.normal(), -0.05f + 0.25f * rng.normal()}, glance = 0;
+            gazeTo = {0.45f * rng.normal(), -0.05f + 0.7f * look.look[0] + 0.22f * rng.normal()}, glance = 0;
             if (m.quirk[Q_SIDE_EYE] > 0 && rng.chance(0.3f)) gazeTo.x = rng.chance(0.5f) ? 1.f : -1.f;
             gazeHold = rng.range(0.4f, 2.6f) * (1 - 0.75f * panic);
         }
@@ -417,6 +383,8 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         if (length(gazeTo - gaze) > 0.9f && rng.chance(0.5f)) blinkWait = 0;
     } else if (glance == 1 && !e.dead) gazeTo = aim(in.look);           // smooth pursuit
     float sacc = 1 - std::exp(-dt * (glance == 1 && length(gazeTo - gaze) < 0.3f ? 18.f : 42.f) * (1 - 0.6f * m.phys[STIFFNESS]));
+    if (dizzy > 0.25f && !e.dead) gazeTo = {0.55f * std::cos(t * 5.5f) * dizzy, 0.35f * std::sin(t * 5.5f) * dizzy}, glance = 0, gazeHold = 0.2f;
+    if (mien == Mien::RolledEyes) gazeTo.y = 1.7f, glance = 0;
     if (!e.dead) gaze = gaze + (gazeTo - gaze) * sacc;
     float jx = 0.02f * noise1(t * 7, 91u + uint32_t(e.id)) * (1 + 4 * tr), jy = 0.02f * noise1(t * 7, 92u + uint32_t(e.id)) * (1 + 3 * tr);
 
@@ -434,7 +402,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     // ---- muscles move at their own speed
     FaceGpu f = face;
     faceTargets(e, in, f);
-    float quick = 1 - std::exp(-dt * (7 + 13 * m.arousal()) * slow), mk = 1 - std::exp(-dt * 26);
+    float quick = 1 - std::exp(-dt * (look.mood == Mood::Pain ? 24.f : 7 + 13 * m.arousal()) * slow), mk = 1 - std::exp(-dt * 26);
     for (int s = 0; s < 2; s++) {
         vec4 l = f.lid[s];
         ease(face.lid[s], l, quick), ease(face.brow[s], f.brow[s], quick * 0.8f), ease(face.eye[s], f.eye[s], quick * 0.4f);
@@ -450,12 +418,15 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     blush = face.skin0.x, sweat = face.skin0.z;
 
     // ---- arms
+    floorY = in.floor;
     if (!e.dead) chooseActs(e, g, in);
     else act[0] = act[1] = Act::Limp;
     vec3 hl = body::toLocal(g, in.hand), ol = body::toLocal(g, in.order.target), ol2 = body::toLocal(g, in.order.target2);
-    // where it hurts most: the freshest wound
-    vec3 wound{0, 30, 9};
-    float worst = 0;
+    // where it hurts most: the freshest wound, or the spot that was struck
+    static const vec3 SPOT[PART_COUNT] = {{0, 66, 8}, {0, 54, 8}, {6, 58, 8}, {0, 40, 8}, {0, 26, 8}, {0, 10, 8}, {15, 38, 3}, {-15, 38, 3}, {9, 44, -8}, {18, 38, 5}, {-18, 38, 5}, {0, 24, 8}};
+    vec3 wound = SPOT[m.ordeal.kind != Ache::None ? size_t(m.ordeal.part) : size_t(P_BELLY)];
+    const bool struck = m.ordeal.kind != Ache::None && m.ordeal.kind != Ache::Maim && m.ordeal.kind != Ache::Stab;
+    float worst = struck ? 0.35f : 0;
     for (const Wound& w : e.wound)
         if (w.on() && w.bleed > worst) {
             worst = w.bleed;
@@ -463,15 +434,22 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
             wound = c + w.n * (w.d - dot(w.n, c));
         }
     for (const Nick& n : e.nick) if (n.r > 0 && n.bleed * 0.6f > worst) worst = n.bleed * 0.6f, wound = n.c;
+    for (int s = 0; s < 2; s++)
+        if (const Limb& l = e.arm[size_t(s)]; l.cut < 0.999f && l.bleed > worst) worst = l.bleed, wound = {(s ? -1.f : 1.f) * (16.5f + 9 * l.cut), 45 - 8 * l.cut, 2};
+    if (m.ordeal.kind == Ache::None && worst <= 0)                       // an old ache
+        for (size_t i = 0, b = 0; i < PART_COUNT; i++) if (m.pain[i] > m.pain[b]) b = i, wound = SPOT[i];
     float vig = sat(0.25f + 0.9f * m.arousal());
     for (int s = 0; s < 2; s++) {
         int side = s ? -1 : 1;
         Act a = act[s];
         if (a == Act::Stab && in.armed >= 0 && in.armed != s) a = Act::PushAway;
-        vec3 tg = a == Act::HoldWound ? wound : in.order.left > 0 && (a == in.order.act || act[s] == in.order.act) ? (s && in.order.two ? ol2 : ol) : hl;
+        const int role = side * leadNow_;
+        const bool sore = a == Act::HoldWound || a == Act::RubSpot || a == Act::ClutchStump || a == Act::PressWound;
+        vec3 tg = sore ? wound : a == Act::PointLaugh || a == Act::Point || a == Act::ShakeFist ? body::toLocal(g, in.look) : in.order.left > 0 && (a == in.order.act || act[s] == in.order.act) ? (s && in.order.two ? ol2 : ol) : hl;
         vec3 mt = tg, md = down;
         mt.x *= float(side), md.x *= float(side);
-        HandPose h = gesture(a, side, actT[s], vig, mt, md, uint32_t(e.seed));
+        if (in.order.left > 0 && a == in.order.act && !sore) mt = (s && in.order.two ? ol2 : ol), mt.x *= float(side);
+        HandPose h = gesture(a, role, actT[s] + 0.4f * float(e.id % 7), a == Act::SwingArms ? in.stride * float(leadNow_) : a == Act::LeapArms ? in.stride : vig, mt, md, uint32_t(e.seed));
         // nerves
         h.wrist += vec3{noise1(t * 11, uint32_t(e.id) * 9 + uint32_t(s)), noise1(t * 12, uint32_t(e.id) * 9 + 3 + uint32_t(s)), noise1(t * 10, uint32_t(e.id) * 9 + 6 + uint32_t(s))} * (1.5f * tr);
         if (in.armed == s) for (float& c : h.curl) c = std::max(c, 0.9f);
@@ -482,8 +460,8 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
             h.wrist = {float(side) * clampf(x, -5, 11), clampf(h.wrist.y, 14, 60), std::max(h.wrist.z, 11.5f)};
             h.elbow = {float(side) * 0.25f, -0.7f, 0.9f};
         }
-        bool snap = a == Act::Punch || a == Act::Stab || a == Act::Climb || a == Act::Wave || a == Act::Flail || a == Act::Swat || a == Act::Beg || a == Act::Scratch || a == Act::RubHands;
-        float k = 1 - std::exp(-dt * (snap ? 26.f : a == Act::Limp ? 5.f : 9.f + 9 * vig) * slow);
+        const bool loll = a == Act::Limp || a == Act::DangleForward || a == Act::PalmsUpLimp || a == Act::TrailingArm || a == Act::SlowDrop || a == Act::HandsLap;
+        float k = 1 - std::exp(-dt * (quickAct(a) ? 26.f : loll ? 4.5f : 9.f + 9 * vig) * slow);
         hand[s] = body::mix(hand[s], h, actT[s] < 0.18f ? k * 0.7f : k);
     }
     swing(e, g, in);
@@ -493,7 +471,9 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     lastV = in.vel;
     acc = acc * std::min(1.f, 60 / std::max(length(acc), 1e-3f));
     vec3 al = body::dirLocal(g, acc);
-    float F = m.show(FEAR), A = std::max(m.show(ANGER), m.show(RAGE)), De = m.emo[DESPAIR], S = m.show(SHAME), Sa = m.show(SADNESS), J = m.show(JOY), Sw = m.show(SWAGGER);
+    float F = m.show(FEAR), A = std::max(m.show(ANGER), m.show(RAGE)), S = m.show(SHAME);
+    const float still = mien == Mien::Frozen ? 0.08f : 1.f;
+    const bool torn = m.ordeal.rules();
     vec3 want;
     if (!e.dead) {
         vec2 away{0, 0};
@@ -503,8 +483,16 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
             float dirn = (F * 1.2f + 0.3f * S - 0.7f * A - 0.5f * sat(m.belief[B_HAND_KIND] - 0.5f)) * in.handNear;
             away = {-h2.x / l * dirn, -h2.z / l * dirn};
         }
-        want.x = 0.30f * De + 0.20f * Sa + 0.14f * S - 0.10f * Sw + 0.08f * A + 0.34f * away.y - 0.05f * J + 0.18f * m.phys[STIFFNESS] + 0.10f * sob;
-        want.y = 0.34f * away.x + 0.05f * noise1(t * 0.21f, uint32_t(e.id) + 17) + (J > 0.3f ? 0.10f * J * std::sin(t * 8.5f) : 0.f);
+        // the whole body wears the expression: doubled over, thrown back, rocking, jerking, or stock-still
+        const bool glad = look.mood == Mood::Joy || look.mood == Mood::Cheek;
+        const float amp = in.held ? 0.7f : 1.f, w0 = glad ? 7.6f : look.mood == Mood::Pain && mien != Mien::Swooning && mien != Mien::Delirious ? 3.6f : 1.9f;
+        want.x = amp * look.body[0] + 0.34f * away.y + 0.18f * m.phys[STIFFNESS] + 0.10f * sob;
+        want.y = 0.34f * away.x + 0.05f * noise1(t * 0.21f, uint32_t(e.id) + 17) * still;
+        if (look.body[2] > 0) (glad ? want.y : want.x) += amp * look.body[2] * std::sin(t * w0 + float(e.id)), want.y += 0.5f * amp * look.body[2] * std::sin(t * w0 * 0.63f);
+        if (look.body[3] > 0) {
+            const float k = 0.36f * amp * look.body[3], w = glad ? 3.2f : 6.5f;
+            want.x += k * noise1(t * w, uint32_t(e.id) + 33), want.y += k * noise1(t * w * 1.1f, uint32_t(e.id) + 34), want.z += 1.3f * k * noise1(t * w * 0.9f, uint32_t(e.id) + 35);
+        }
         want.z = clampf((std::fabs(gaze.x) > 0.45f ? gaze.x * 0.30f : 0.f) + (S > 0.4f && glance == 0 ? 0.3f * S * sgn(gaze.x) : 0.f), -0.5f, 0.5f);
         float res = in.held ? m.resistance() : 0;
         if (res > 0.05f) {
@@ -516,7 +504,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
             float l = std::max(std::sqrt(ol.x * ol.x + ol.z * ol.z), 6.f), bow = 0.85f * smooth(34, 4, ol.y) * smooth(75, 45, l);
             want.x += bow * ol.z / l, want.y += bow * ol.x / l;
         }
-        if (in.lying) want.x *= 0.4f, want.y *= 0.5f;
+        if (in.lying) want.x *= torn ? 0.75f : 0.45f, want.y *= torn ? 0.9f : 0.5f;
         if (in.boxed) want = want * 0.45f;
         if (act[0] == Act::Crawl) want.y += 0.12f * std::sin(actT[0] * 0.85f * 2 * PI);
     }
@@ -525,13 +513,37 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     swayV += ((want - sway) * K - swayV * D + push) * dt;
     sway += swayV * dt;
     sway = {clampf(sway.x, -1, 1), clampf(sway.y, -1, 1), clampf(sway.z, -1, 1)};
-    float shake = tr * 0.020f + reel * 0.10f;
+    if (in.pinned) sway = sway * std::exp(-14 * dt);
+    float shake = tr * 0.020f * (mien == Mien::Frozen ? 0.5f : 1.f) + reel * 0.10f + (mien == Mien::Shivering ? 0.022f : 0.f);
     float shx = shake * noise1(t * 23, uint32_t(e.id) + 60), shy = shake * noise1(t * 21, uint32_t(e.id) + 61), shz = shake * 1.6f * noise1(t * 19, uint32_t(e.id) + 62);
-    float cower = e.dead ? 0 : -0.055f * F - 0.03f * De - 0.02f * S + 0.022f * Sw + 0.015f * J;
+    crouch = approach(crouch, e.dead ? 0.f : -look.body[1] - 0.02f * F, 8, dt);
+    const float cower = crouch;
     pose0 = {in.stretch + cower * (in.stretch > 0.01f ? 0.f : 1.f) + 0.010f * reel * std::sin(t * 60), sway.x + shx, sway.y + shy, sway.z + shz};
     pose1 = {in.neckY, in.neck, 0.022f * bw * (0.5f + 1.5f * m.phys[BREATH]) + 0.03f * sob, e.ill * 0.05f};
 
+    clear(e, g, in);
     speak(e, in);
+}
+
+// The head never bends into a neighbour, a wall or the ground.
+void Anim::clear(const Eraser& e, const EraserGpu& g, const In& in) {
+    if (in.held || in.boxed) return;
+    EraserGpu k = g;
+    for (int i = 0; i < 4; i++) {
+        k.pose0 = pose0, k.pose1 = pose1;
+        bool in_ = false;
+        for (int c = 0; c < 4 && !in_; c++) {
+            const vec3 p = body::restToWorld(k, {c & 1 ? 13.5f : -13.5f, e.hi.y - 1.5f, c & 2 ? 7.2f : -7.2f});
+            in_ = p.y < in.floor + 0.0005f;
+            for (int j = 0; j < in.nears && !in_; j++) {
+                const phys::Box& b = in.near[j];
+                const vec3 d = p - b.c;
+                in_ = std::fabs(dot(d, b.r.c[0])) < b.h.x && std::fabs(dot(d, b.r.c[1])) < b.h.y && std::fabs(dot(d, b.r.c[2])) < b.h.z;
+            }
+        }
+        if (!in_) return;
+        pose0.y *= 0.55f, pose0.z *= 0.55f, sway.x *= 0.7f, sway.y *= 0.7f;
+    }
 }
 
 // The hand as a weight on a short tether: muscles pull it to where it belongs, whatever tone is missing gravity takes over.
@@ -540,13 +552,23 @@ void Anim::swing(const Eraser& e, const EraserGpu& g, const In& in) {
     const int N = 3;
     const float h = std::min(in.dt, 0.033f) / float(N);
     float awake = e.dead ? 0.f : smooth(0.08f, 0.4f, m.phys[AWAKE]);
+    EraserGpu posed = g;
+    posed.pose0 = pose0, posed.pose1 = pose1;
+    vec3 along[2];
+    float bend[2];
+    for (int s = 0; s < 2; s++) along[s] = body::dirWorld(g, normalize(hand[s].fwd)), bend[s] = 0.25f * (hand[s].curl[0] + hand[s].curl[1] + hand[s].curl[2] + hand[s].curl[3]);
+    auto hit = [&](vec3& x, vec3& v, vec3 n, float deep) {
+        x += n * deep;
+        const float into = dot(v - in.vel, n);
+        if (into < 0) v -= n * (into * 1.05f);
+    };
     for (int s = 0; s < 2; s++) {
         shown[s] = hand[s];
         float side = s ? -1.f : 1.f, L = 0.001f * std::max(4.f, 24.6f * e.arm[size_t(s)].len);
         vec3 S = body::toWorld(g, {14.4f * side, body::SHOULDER_Y, 0.4f}), goal = body::toWorld(g, hand[s].wrist);
         if (!wristOn || length(wristP[s] - goal) > 0.06f || in.dt <= 0) wristP[s] = goal, wristV[s] = in.vel;
         float tone = act[s] == Act::Limp ? 0.05f * awake : awake * (1 - 0.35f * m.phys[STIFFNESS]);
-        bool quick = act[s] == Act::Punch || act[s] == Act::Stab || act[s] == Act::Climb || act[s] == Act::Flail || act[s] == Act::Scratch || act[s] == Act::RubHands || act[s] == Act::Swat || act[s] == Act::Wave;
+        bool quick = quickAct(act[s]);
         float K = (quick ? 5200.f : 1500.f) * tone, D = 1.25f * std::sqrt(std::max(K, 1.f)) + 2.2f;
         vec3 &x = wristP[s], &v = wristV[s];
         for (int i = 0; i < N; i++) {
@@ -559,17 +581,46 @@ void Anim::swing(const Eraser& e, const EraserGpu& g, const In& in) {
                 float out = dot(v - in.vel, d);
                 if (out > 0) v -= d * out;
             }
-            // not through its own body, not through the ground
-            vec3 q = body::toLocal(g, x);
-            if (std::fabs(q.x) < 16 && std::fabs(q.z) < 9 && q.y > e.lo.y && q.y < e.hi.y) {
-                float ex = 16 - std::fabs(q.x), ez = 9 - std::fabs(q.z);
-                vec3 n = ex < ez ? vec3{side, 0, 0} : vec3{0, 0, sgn(q.z)};
-                q += n * std::min(ex, ez), x = body::toWorld(g, q);
-                vec3 w = body::dirWorld(g, n);
-                float in_ = dot(v - in.vel, w);
-                if (in_ < 0) v -= w * (in_ * 1.1f);
+            // Not through its own body, not through the ground, the glass, a neighbour or the other hand: wrist, palm and fingertips.
+            const float reach[3] = {0, 0.0040f, 0.0085f * (1 - 0.5f * bend[s])}, rad[3] = {0.0021f, 0.0020f, 0.0012f};
+            for (int j = 0; j < 3; j++) {
+                vec3 p = x + along[s] * reach[j], n;
+                float deep = 0;
+                {   // its own body, bent as it is
+                    vec3 q = body::toLocal(posed, p);
+                    float h0 = clampf(q.y, e.lo.y, e.hi.y);
+                    vec3 c = body::pose(posed, {0, h0, 0});
+                    h0 = clampf(h0 + (q.y - c.y), e.lo.y, e.hi.y), c = body::pose(posed, {0, h0, 0});
+                    const float r = rad[j] * 1000, dx = q.x - c.x, dz = q.z - c.z, ex = body::HX + 0.4f + r - std::fabs(dx), ez = body::HZ + 0.4f + r - std::fabs(dz), ey = e.hi.y + r - h0 - (q.y - c.y);
+                    if (ex > 0 && ez > 0 && ey > 0 && q.y > e.lo.y) {
+                        if (ey < std::min(ex, ez) && h0 > e.hi.y - 8) deep = ey * 0.001f, n = body::dirWorld(posed, {0, 1, 0});
+                        else if (ex < ez) deep = ex * 0.001f, n = body::dirWorld(posed, {dx >= 0 ? 1.f : -1.f, 0, 0});
+                        else deep = ez * 0.001f, n = body::dirWorld(posed, {0, 0, dz >= 0 ? 1.f : -1.f});
+                    }
+                }
+                if (deep > 0) hit(x, v, n, deep), p = x + along[s] * reach[j];
+                for (int k = 0; k < in.nears; k++) {
+                    const phys::Box& b = in.near[k];
+                    const vec3 d = p - b.c;
+                    const float a0 = dot(d, b.r.c[0]), a1 = dot(d, b.r.c[1]), a2 = dot(d, b.r.c[2]);
+                    const float e0 = b.h.x + rad[j] - std::fabs(a0), e1 = b.h.y + rad[j] - std::fabs(a1), e2 = b.h.z + rad[j] - std::fabs(a2);
+                    if (e0 <= 0 || e1 <= 0 || e2 <= 0) continue;
+                    if (e0 <= e1 && e0 <= e2) hit(x, v, b.r.c[0] * sgn(a0), e0);
+                    else if (e2 <= e1) hit(x, v, b.r.c[2] * sgn(a2), e2);
+                    else hit(x, v, b.r.c[1] * sgn(a1), e1);
+                    p = x + along[s] * reach[j];
+                }
+                if (p.y < in.floor + rad[j]) hit(x, v, {0, 1, 0}, in.floor + rad[j] - p.y), v.x *= 0.9f, v.z *= 0.9f;
             }
-            if (x.y < in.floor + 0.0022f) x.y = in.floor + 0.0022f, v.y = std::max(v.y, 0.f), v.x *= 0.9f, v.z *= 0.9f;
+            if (s == 1 && e.arm[0].cut > 0.8f && e.arm[1].cut > 0.8f) {
+                vec3 d = (x + along[1] * 0.0035f) - (wristP[0] + along[0] * 0.0035f);
+                const float l2 = length(d), want = 0.0043f;
+                if (l2 < want) {
+                    d = l2 > 1e-5f ? d * (1 / l2) : vec3{-1, 0, 0};
+                    hit(x, v, d, 0.5f * (want - l2)), hit(wristP[0], wristV[0], -d, 0.5f * (want - l2));
+                    shown[0].wrist = body::toLocal(g, wristP[0]);
+                }
+            }
         }
         vec3 q = body::toLocal(g, x), lag = q - hand[s].wrist;
         if (!std::isfinite(q.x + q.y + q.z)) { x = goal, v = in.vel; continue; }
@@ -595,7 +646,13 @@ void Anim::finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2]) const {
         a.r = 1;
         a.cut = l.cut, a.healed = l.healed, a.fresh = l.fresh;
         a.seed = seedFloat(e.seed * 5 + uint64_t(s));
-        body::solveArm(g, s ? -1.f : 1.f, wristOn ? shown[s] : hand[s], a);
+        body::HandPose h = wristOn ? shown[s] : hand[s];
+        body::solveArm(g, s ? -1.f : 1.f, h, a);
+        // an elbow that would dip into the ground points up instead
+        if (a.e.y < floorY + 0.0024f) {
+            h.elbow = body::dirLocal(g, {0, 1, 0}) + vec3{s ? -0.35f : 0.35f, 0, 0};
+            body::solveArm(g, s ? -1.f : 1.f, h, a);
+        }
         a.tint = {e.look.tint, std::max(l.grey, e.grey)};
         a.mark = {std::max(l.dirt, e.dirt), l.blood, l.dried, sat(l.sore + 0.25f * m.show(RAGE))};
         a.rot = e.rot;

@@ -150,20 +150,13 @@ void Game::turntable(float dt, Fx& fx) {
         if (here && !on) on = a.get(), a->place = AT_TABLE;
         else if (a->place == AT_TABLE) a->place = AT_LOOSE;
     }
-    phys::Static& t = factory.phys.statics[size_t(tableStatic_)];
     int id = on ? on->e.id : 0;
     if (id != onTable_) onTable_ = id, spun_ = 0, tableRest_ = 0.35f;
-    float want = 0;
-    if (on && !on->lying && !on->e.dead && on->e.seenShape < 0) {
-        tableRest_ -= dt;
-        if (tableRest_ < 0) want = 1.55f;
-    }
-    t.spin = approach(t.spin, want, want > 0 ? 4 : 9, dt);
-    if (on && t.spin > 0.05f) {
-        factory.phys.bodies[size_t(on->body)].wake();
-        spun_ += t.spin * dt;
+    // The table stands still. Whoever stays on it is measured where he stands; the ring beside him fills.
+    if (on && !on->e.dead && on->e.seenShape < 0 && (tableRest_ -= dt) < 0) {
+        spun_ += dt / SHAPE_SECONDS;
         shown_ = id, shownT_ = 2.5f;
-        if (spun_ > 2 * PI) {
+        if (spun_ > 1) {
             on->e.seenShape = sat(on->e.shape - 0.8f * on->e.damage() + 0.02f * rng.normal());
             fx.play(on->e.seenShape > 0.4f ? Snd::Accept : Snd::Deny, on->g.r1 * 0.05f, 0.35f, 1.3f), fx.haptic(0.3f);
             if (on->e.seenShape > 0.4f) factory.feel(*on, S_SHIP_HINT, 0.6f);
@@ -343,7 +336,7 @@ void Game::squatters(float dt, Fx& fx) {
             for (auto& o : factory.actors)
                 if (o->place == AT_BOX && rng.chance(0.2f)) factory.feel(*o, S_ROBBED, 0.6f, a.e.id, f);
         }
-        if (spun_ > 0 && length(f) < 0.10f) spun_ = std::max(0.f, spun_ - 2);
+        if (spun_ > 0 && length(f) < 0.10f) spun_ = std::max(0.f, spun_ - 0.4f);
     }
 }
 

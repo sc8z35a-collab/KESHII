@@ -97,7 +97,7 @@ void Game::results(SceneView& v, const Actor& a, vec2 at, float alpha) {
         if (known) tag(v, lround(val * 100), x + s * 0.80f, cy, 25, fade(PAPER_, alpha), 0);
     };
     bool here = onTable_ == e.id;
-    put(Icon::Shape, e.seenShape, e.seenShape >= 0, here && e.seenShape < 0 ? spun_ / (2 * PI) : 0);
+    put(Icon::Shape, e.seenShape, e.seenShape >= 0, here && e.seenShape < 0 ? spun_ : 0);
     put(Icon::Tough, e.seenTough, e.seenTough >= 0, 0);
     bool pulling = held.id == e.id && (held.mode == Held::Pull || held.mode == Held::Arm) && held.force > 1;
     if (pulling && e.seenPull < 0) {
@@ -266,13 +266,13 @@ void Game::hud(SceneView& v, float dt) {
         if (snip.grip > 0.02f) quad(v, 2, cx - s * 0.50f, cy - s * 0.50f, s, s, fade(on ? AMBER : DIM, up), {sat(snip.grip), 7, 0, 0});
     }
     if (phase == Phase::Work) {
-        // ---- the day's boxes: five to do, ten more allowed
-        float bx = W / 2 - 7 * 34;
+        // ---- the day's boxes: three to do, all the others are a bonus
+        const float big = 34, small = 19, bx = W / 2 - (MIN_BOXES * big + (MAX_BOXES - MIN_BOXES) * small) / 2;
         for (int i = 0; i < MAX_BOXES; i++) {
             bool done = i < tally.boxes, must = i < MIN_BOXES;
-            float s = must ? 22 : 15;
-            quad(v, 1, bx + float(i) * 34 - s / 2 + (must ? 0 : 12), 40 - s / 2, s, s, done ? fade(AMBER, up) : vec4{0, 0, 0, 0.5f * up}, {4, 0, 0, 0});
-            if (!done) quad(v, 1, bx + float(i) * 34 - s / 2 + (must ? 0 : 12), 40 - s / 2, s, s, fade(PAPER_, (must ? 0.7f : 0.35f) * up), {4, 2, 0, 0});
+            float s = must ? 22 : 11, cx = bx + (must ? (float(i) + 0.5f) * big : MIN_BOXES * big + 8 + (float(i - MIN_BOXES) + 0.5f) * small);
+            quad(v, 1, cx - s / 2, 40 - s / 2, s, s, done ? fade(AMBER, up) : vec4{0, 0, 0, 0.5f * up}, {must ? 4.f : 2.f, 0, 0, 0});
+            if (!done) quad(v, 1, cx - s / 2, 40 - s / 2, s, s, fade(PAPER_, (must ? 0.7f : 0.30f) * up), {must ? 4.f : 2.f, must ? 2.f : 1.4f, 0, 0});
         }
         bool pitView = view == View::Pit;
         // tools on the left, places on the right: where the thumbs are

@@ -4,16 +4,16 @@
 namespace rules {
 // ---- a shift
 constexpr int BOX_SIZE = 10;            // erasers per carton
-constexpr int MIN_BOXES = 5;            // quota: the day may end from here on
-constexpr int MAX_BOXES = 15;
+constexpr int MIN_BOXES = 3;            // quota: the day may end from here on
+constexpr int MAX_BOXES = 35;
 constexpr int TRAY_COLS = 5, TRAY_ROWS = 3;
 constexpr int BELT_QUEUE = 7;           // erasers waiting in sight
 constexpr int POCKET_MAX = 3;           // stolen per day
 
 // ---- pay
-constexpr int PAY_START = 120, PAY_MAX = 230;   // yen per box
-constexpr int EXTRA_PER_BOX = 30;               // on top, for every box beyond the quota
-constexpr int RAISE_STEP = 10, RAISE_EXTRA = 6; // one step after this many good extra boxes
+constexpr int PAY_START = 240, PAY_MAX = 460;   // yen per box
+constexpr int EXTRA_PER_BOX = 60;               // on top, for every box beyond the quota
+constexpr int RAISE_STEP = 20, RAISE_EXTRA = 6; // one step after this many good extra boxes
 constexpr int FINE_BAD_BOX = 60, FINE_CRUELTY = 200, FINE_THEFT = 500, FINE_FILTH = 100;
 constexpr int START_MONEY = 700;
 
@@ -28,8 +28,20 @@ constexpr int SLEEVE_KINDS = 20;
 constexpr int HOUSE_CAP[4] = {7, 9, 15, 24};
 constexpr int HOUSE_PRICE[4] = {0, 500, 3950, 6950};
 constexpr float DISPENSER_ML = 1000;
+constexpr int NEEDLE_PRICE = 200, NEEDLE_PACK = 10, BLADE_PRICE = 500, COVER_PRICE = 2300;
+
+// ---- the pistol and the mounting board
+constexpr int PELLET_PRICE = 200, PELLET_PACK = 1000, PELLETS_START = 1000;
+constexpr float SHOT_WAIT = 0.5f;       // two shots a second
+constexpr float PELLET_MM = 0.1f;       // across
+constexpr float SHOT_BLEED = 0.42f;     // how strongly one hole bleeds at first
+
+// ---- the sweeper of the pit
+constexpr int SWEEP_PRICE = 200;
 
 // ---- inspection
+constexpr float SHAPE_SECONDS = 1.3f;   // standing on the table until its shape is known
+constexpr float THROW_BASE = 0.55f, THROW_SPAN = 0.42f;            // m/s: a lazy flick .. a hard one (speed 6.5 on the glass)
 constexpr float PULL_PASS_N = 30;       // the final pull must hold this
 constexpr float PULL_BREAK_BASE = 12, PULL_BREAK_SPAN = 60;   // newtons at strength 0 / added at strength 1
 constexpr float DAMAGE_OK = 0.12f;      // lost volume the trade repairs before the shops see it

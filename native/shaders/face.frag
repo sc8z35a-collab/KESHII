@@ -267,7 +267,7 @@ void main() {
             c += vec3(0.05, 0.004, 0.004) * vnoise(mb * 1.2);
             float zh = -2.4, ro = 0.16;
             // tongue
-            float ty = yB + 0.4 + 0.75 * O * 0.34 + f.mouth1.w * 1.3;
+            float ty = yB + 0.4 + 0.75 * O * 0.34 + min(f.mouth1.w, 1.0) * 1.3;
             float tg = length((mg - vec2(0.0, mix(yB, ty, 0.35))) / vec2(W * 0.66, max(0.4, ty - yB + 0.3)));
             if (tg < 1.0) {
                 float th = sqrt(1.0 - tg * tg);
@@ -313,6 +313,22 @@ void main() {
             rough = mix(rough, ro, inside);
             wet = max(wet, inside * 0.85);
             kind = mix(kind, 2.0, inside);
+        }
+        // put out at somebody
+        if (f.mouth1.w > 1.02) {
+            float len = 5.4 * (f.mouth1.w - 1.0), tw = min(W * 0.44, 2.3);
+            vec2 q = vec2(m.x - 0.25 * f.mouth2.y * m.y, m.y - yB);
+            float r = tw * (1.0 - 0.10 * smoothstep(0.0, -len, q.y));
+            float e = length(vec2(q.x, q.y - clamp(q.y, r - len, 0.9))) - r, a = smoothstep(0.10, -0.12, e);
+            float th = sqrt(clamp(1.0 - sq(1.0 + e / r), 0.0, 1.0));
+            vec3 tc = mix(vec3(0.36, 0.075, 0.075), vec3(0.56, 0.175, 0.165), th) * (0.84 + 0.30 * vnoise(m * 6.5)) * (1.0 - 0.38 * groove(q.x + 0.12 * sin(q.y * 1.7), 0.22) * smoothstep(-len, -len * 0.55, q.y));
+            skin = mix(skin, tc, a);
+            h = mix(h, 0.9 + 1.5 * th + 0.06 * vnoise(m * 7.0), a);
+            cav = mix(cav, mix(0.62, 1.0, smoothstep(0.35, -0.9, q.y)), a);
+            rough = mix(rough, 0.13, a);
+            wet = max(wet, a * 0.9);
+            kind = mix(kind, 2.0, a);
+            inside = max(inside, a);
         }
         // moist inner lip
         float il = smoothstep(0.55, 0.05, abs(d)) * lips * smoothstep(0.02, 0.2, gap);

@@ -2,11 +2,9 @@
 #pragma once
 #include "audio/topics.h"
 #include "sim/eraser.h"
-
-enum class Act : uint8_t {
-    Hang, Shield, CoverMouth, CoverEyes, Beg, PushAway, Cling, Punch, Fists, RubHands, HideBody, HoldSleeve, HoldWound, WipeTears, Point, Cheer,
-    Reach, Crawl, Brace, Flail, Limp, Scratch, Eat, Swat, Hug, HeadInHands, Crossed, Climb, Stab, Wave, Clutch, Count
-};
+#include "sim/gesture.h"
+#include "sim/mien.h"
+#include "sim/physics.h"
 
 // What it wants to utter; the audio side picks a recording that fits its throat.
 enum class Voice : uint8_t {
@@ -30,8 +28,16 @@ struct Anim {
     vec4 pose0, pose1;
     float blush = 0, sweat = 0;
     // internals
+    Mien mien = Mien::Calm;        // the face it is making; the hands follow it
+    float mienT = 0, mienHold = 0, mienScore = 0;
+    int pairI = 0, lead = 1;       // which of its gestures, which arm leads
+    float pairT = 0;
     Act act[2] = {Act::Hang, Act::Hang};
     float actT[2] = {0, 0}, dwell[2] = {0, 0};
+    float gore = 0;                // blood in its mouth, seconds
+    float crouch = 0, floorY = -1e9f;
+    int leadNow_ = 1;
+    float dizzy = 0;
     vec2 gaze, gazeTo;
     float gazeHold = 0, blink = 1, blinkWait = 1.5f;
     float breath = 0, beat = 0, t = 0;
@@ -72,6 +78,12 @@ struct Anim {
         float floor = -1e9f;       // height of whatever it stands or lies on
         bool talking = false;      // in the middle of a sentence
         mind::Place place = mind::AT_BELT;
+        float stride = 0;          // -1..1: the swing of its steps, or how far a leap has gone
+        const phys::Box* near = nullptr;      // what is around it: neither hands nor head may enter
+        int nears = 0;
+        Mien wish = Mien::Count;   // the face its present doing calls for
+        float guilt = 0, plot = 0, gloat = 0, hate = 0, fond = 0;
+        bool pinned = false;
     };
     void start(const Eraser& e);
     // g must already hold the transform and the static shape (Eraser::toGpu).
@@ -84,9 +96,10 @@ struct Anim {
     void jolt(const Eraser& e, const mind::Event& ev);
 
   private:
+    void chooseMien(const Eraser& e, const In& in);
     void chooseActs(const Eraser& e, const EraserGpu& g, const In& in);
+    void clear(const Eraser& e, const EraserGpu& posed, const In& in);
     void swing(const Eraser& e, const EraserGpu& g, const In& in);
     void faceTargets(const Eraser& e, const In& in, FaceGpu& f) const;
     void speak(const Eraser& e, const In& in);
 };
-body::HandPose gesture(Act a, int side, float t, float vigour, vec3 target, vec3 down, uint32_t seed);

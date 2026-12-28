@@ -151,7 +151,7 @@ void Game::grab(Touch& t, Fx& fx) {
     h.kind = t.kind, h.id = t.target, h.finger = t.id;
     vec3 o, d;
     ray(t.p, o, d);
-    h.dist = clampf(length(t.hit - o), 0.12f, 1.2f), h.at = t.hit, h.reach = std::max(0.245f, h.dist - 0.03f);
+    h.dist = h.reach = clampf(length(t.hit - o), 0.12f, 1.2f), h.at = t.hit;
     t.lifted = true;
     if (t.kind == 1) {
         Actor* a = s.find(t.target);
@@ -199,6 +199,7 @@ void Game::takeOut(Touch& t, int kind, Fx& fx) {
     t.role = Touch::Grab, t.lifted = true;
     vec3 o, d;
     ray(t.p, o, d);
+    h.dist = h.reach = atHome() ? clampf(dist_ * 0.85f, 0.14f, 0.7f) : 0.36f;
     h.at = o + d * h.dist;
     held = h;
     fx.play(kind == 9 ? Snd::Card : Snd::Pour, h.at, 0.35f, 1.3f), fx.haptic(0.25f);
@@ -221,16 +222,17 @@ void Game::carry(float dt, Fx& fx) {
     ray(p, o, d);
     float t = 0;
     int zone = g ? Z_AIR : zoneFor(o, d, t, foot);
-    if (held.kind == 1 && zone == Z_SCRAP) zone = Z_AIR;
+    if (held.kind == 1 && zone == Z_SCRAP && !a->e.dead) zone = Z_AIR;      // only the dead go into the bin
     if (held.kind != 1 && (zone == Z_CARTON || zone == Z_TABLE || zone == Z_TRAY || zone == Z_PRESS || zone == Z_LIFT)) zone = Z_AIR;
     if (zone == Z_CARTON && (carton.shut || carton.arrive < 1 || (packed() >= BOX_SIZE))) zone = Z_AIR;
     if (zone != held.zone) { held.zone = zone; if (zone != Z_AIR) fx.haptic(0.12f); }
     const bool home_ = atHome();
-    float near = view == View::Pit ? 0.33f : home_ ? clampf(dist_ * 0.62f, 0.16f, 0.36f) : 0.245f;
-    // a far lens needs a longer arm, or it would fill the picture
-    if (!home_) near = clampf(armsLength(0.60f), near, held.reach);
-    if (held.kind == 2 || held.kind == 3) near *= 0.85f;
-    if (g) near = std::min(near, clampf(armsLength(0.66f), 0.12f, 0.6f));
+    // It stays where it was taken hold of: never drawn toward the eye, only kept from sinking into what lies below.
+    float near = held.reach;
+    if (d.y < -0.02f) {
+        float y = floorAt(o + d * near), k = (y + 0.030f - o.y) / d.y;
+        if (k > 0.05f && k < near) y = std::max(y, floorAt(o + d * k)), near = std::max(0.10f, std::min(near, (y + 0.030f - o.y) / d.y));
+    }
     // ---- scrubbing: quick strokes back and forth press it down onto whatever lies under the finger
     float speed = length(f->v);
     held.turnT -= dt;
@@ -250,7 +252,7 @@ void Game::carry(float dt, Fx& fx) {
     if (press) zone = held.zone = Z_AIR == zone ? Z_AIR : zone, t = floorT;
     float want = zone != Z_AIR || press ? t : near;
     held.dist = approach(held.dist, want, held.t < 0.25f ? 9 : 15, dt);
-    held.raise = approach(held.raise, zone == Z_TRAY ? 0.070f : 0.f, 12, dt);
+    held.raise = approach(held.raise, zone == Z_TRAY ? 0.070f : press || zone != Z_AIR ? 0.f : 0.006f, 12, dt);
     vec3 at = o + d * held.dist + vec3{0, held.raise, 0};
     vec3 was = held.at;
     held.at = at;
@@ -377,7 +379,8 @@ void Game::twoHands(float dt, Fx& fx) {
     if (!a || !f || !g) return;
     Eraser& e = a->e;
     const float depth = std::max(dot(held.at - cam.pos, cam.fwd), 0.1f), far = depth;
-    float gap = length(g->p - f->p), scale = 2 * cam.tanX / aspect() * depth;
+    // fingers count by the way they travel on the glass, however far away it is held
+    float gap = length(g->p - f->p), scale = std::min(2 * cam.tanX / aspect() * depth, 0.155f);
     float was = held.gap;
     held.gap = gap;
     held.jerk = approach(held.jerk, std::max(0.f, (gap - was) / dt) * scale, 12, dt);
@@ -535,6 +538,16 @@ void Game::drop(vec3 vel, Fx& fx) {
     (void)fx;
     held = {};
 }
+// A dead one goes into the bin. Those who see it do not forget it.
+void Game::discard(Actor& a, Fx& fx) {
+    Stage& s = stage();
+    const int id = a.e.id;
+    const vec3 at = s.boxOf(a).c;
+    s.tell(S_SEE_CORPSE, at, 0.7f, 0.7f, id, id);
+    held = {};
+    if (auto gone = s.take(id)) tiles.drop(gone->tile);
+    fx.play(Snd::Thud, at, 0.6f, 1.1f), fx.play(Snd::Bag, at, 0.4f, 1), fx.haptic(0.5f, 1);
+}
 void Game::release(vec2 v, Fx& fx) {
     Stage& s = stage();
     Held h = held;
@@ -637,7 +650,8 @@ void Game::release(vec2 v, Fx& fx) {
             held = {};
             return;
         }
-        vec3 fly = speed > 1.2f ? cam.right * (v.x * 0.5f) + cam.up * (-v.y * 0.5f) + cam.fwd * speed * 0.8f : vec3{0, -0.1f, 0};
+        const float k = std::min(speed, 5.f) * 0.28f;
+        vec3 fly = speed > 1.2f ? cam.right * (v.x / speed * k * 0.7f) + cam.up * (-v.y / speed * k * 0.7f) + cam.fwd * k : vec3{0, -0.1f, 0};
         drop(fly, fx);
         return;
     }
@@ -649,10 +663,10 @@ void Game::release(vec2 v, Fx& fx) {
         vec3 dir;
         if (v.y > 0.62f * speed) dir = normalize(cam.fwd * 0.9f - vec3{0, 1.6f, 0} + cam.right * (v.x / speed) * 0.4f);                 // slammed down
         else dir = normalize(cam.fwd * 1.5f + cam.right * (v.x / speed) * 1.1f + vec3{0, 0.32f + 0.35f * std::max(0.f, -v.y / speed), 0});
-        vec3 vel = dir * (1.25f * k + 0.9f);
+        vec3 vel = dir * (THROW_BASE + THROW_SPAN * k);
         phys::Body& body = s.phys.bodies[size_t(a->body)];
         drop(vel, fx);
-        body.w = cam.right * (-2.4f * k * (0.5f + rng.f())) + vec3{0, rng.range(-3, 3), rng.range(-3, 3)};
+        body.w = cam.right * (-1.7f * k * (0.5f + rng.f())) + vec3{0, rng.range(-3, 3), rng.range(-3, 3)};
         a->thrown = 2.5f;
         s.feel(*a, S_THROWN, sat(0.35f + k * 0.13f), -1, h.at);
         s.tell(S_SEE_THROWN, h.at, 0.7f, 0.7f, a->e.id, a->e.id);
@@ -664,6 +678,9 @@ void Game::release(vec2 v, Fx& fx) {
     // ---- set down
     float yaw = std::atan2(cam.pos.x - h.at.x, cam.pos.z - h.at.z);
     switch (zone) {
+        case Z_SCRAP:
+            if (a->e.dead) { discard(*a, fx); return; }
+            break;
         case Z_TABLE:
             drop({}, fx);
             for (auto& w : s.actors)                        // one at a time
