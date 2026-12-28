@@ -389,9 +389,10 @@ struct Player {
         R.draw(v, img.view, img.h, {w, h}, rot, img.fmt);
         dev.end();
     }
+    float pace = 0;
     void step(bool full = false) {
         Fx fx;
-        const float dt = 1.f / 60;
+        const float dt = pace > 0 ? pace : 1.f / 60;
         double t0 = nowSeconds();
         G.frame(dt, v, fx, [&](int id) { return mixer.level(id); });
         double t = nowSeconds() - t0;
@@ -407,6 +408,46 @@ struct Player {
         if (full || !v.splats.empty() || !v.clearTiles.empty() || !v.tileFlow.empty() || v.sceneFlow) draw(full);
     }
     void wait(float s) { for (int n = std::max(1, int(s * 60)); n > 0; n--) step(); }
+    // How much everybody in sight trembles, frame by frame, as seen through the present lens. Frame times vary as on a phone.
+    void jitter(float s) {
+        struct Track { std::vector<vec2> p; float mm = 0; std::vector<vec3> q; };
+        std::map<int, Track> all;
+        Rng r(5);
+        for (float t = 0; t < s;) {
+            pace = (1.f / 120) * (r.chance(0.06f) ? 2.f : r.range(0.93f, 1.07f)), t += pace;
+            step();
+            Stage& g = G.stage();
+            for (auto& a : g.actors) {
+                if (a->hidden || a->held || a->body < 0) continue;
+                vec2 k;
+                const vec3 w = g.restToWorld(*a, {0, 55, 8});
+                if (!G.project(w, k) || k.x < 0 || k.x > G.aspect() || k.y < 0 || k.y > 1) continue;
+                all[a->e.id].p.push_back(k), all[a->e.id].q.push_back(w);
+            }
+        }
+        pace = 0;
+        logf("jitter: lens %.3f", G.cam.tanX);
+        for (auto& [id, k] : all) {
+            const int n = int(k.p.size()), m = 6;
+            if (n < 40) continue;
+            // what is left when the slow part is taken away
+            double sx = 0, sy = 0, wy = 0, wh = 0;
+            float top = 0;
+            int c = 0;
+            for (int i = m; i < n - m; i++) {
+                vec2 mean{};
+                vec3 mw{};
+                for (int j = -m; j <= m; j++) mean = mean + k.p[size_t(i + j)], mw += k.q[size_t(i + j)];
+                const vec2 d = k.p[size_t(i)] - mean * (1.f / float(2 * m + 1));
+                const vec3 e = k.q[size_t(i)] - mw / float(2 * m + 1);
+                sx += double(d.x) * d.x, sy += double(d.y) * d.y, wy += double(e.y) * e.y, wh += double(e.x) * e.x + double(e.z) * e.z, top = std::max(top, std::fabs(d.y)), c++;
+            }
+            const Actor* a = G.stage().find(id);
+            const float px = 1280;
+            logf("  %4d: %6.2f px across %6.2f px up and down (worst %6.1f) | world %.4f mm up, %.4f mm aside | place %d lying %d asleep %d v %.4f w %.3f gait %d act %d", id, std::sqrt(sx / c) * px, std::sqrt(sy / c) * px, top * px, std::sqrt(wy / c) * 1000, std::sqrt(wh / c) * 1000,
+                 a ? int(a->place) : -1, a ? int(a->lying) : -1, a && a->body >= 0 ? int(G.stage().phys.bodies[size_t(a->body)].asleep) : -1, a && a->body >= 0 ? length(G.stage().phys.bodies[size_t(a->body)].v) : 0, a && a->body >= 0 ? length(G.stage().phys.bodies[size_t(a->body)].w) : 0, a ? int(a->gait.kind) : 0, a ? int(a->order.act) : 0);
+        }
+    }
     void shot(const std::string& name) {
         step(true);
         dev.waitIdle();
@@ -553,6 +594,7 @@ struct Player {
             if (c == "wait") s >> t, wait(t);
             else if (c == "shot") s >> x, shot(dir + "/" + x + ".png");
             else if (c == "state") state();
+            else if (c == "jitter") s >> t, jitter(t);
             else if (c == "who") who();
             else if (c == "tap") s >> x, tap(at(x));
             else if (c == "carry") {

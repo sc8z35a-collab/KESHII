@@ -204,7 +204,6 @@ def lPit():
         y = 0.55 * lp(brown(s), 220) * slow(s, 0.4, 0.5, 1) + 0.10 * bp(pink(s), 300, 1400) * slow(s, 0.3, 0.2, 1); x = t(s)
         y += 0.10 * np.sin(2 * np.pi * 57 * x) * slow(s, 0.5) + 0.05 * np.sin(2 * np.pi * 91.3 * x) * slow(s, 0.4)
         ir = R.standard_normal(n(1.8)) * np.exp(-t(1.8) / 0.38); ir = lp(ir, 3800); d = np.zeros(n(s))
-        for _ in range(9): at(d, u(0.2, s - 2), Drip(), u(0.2, 1))
         for _ in range(3): at(d, u(0.2, s - 3), lp(metal(1.2, u(90, 200), 9, 1, 0.4, 0.3), 1500), u(0.05, 0.16))
         return y + 0.05 * sg.fftconvolve(d, ir)[:n(s)] + 0.25 * d * 0.3
     return stereo(ch)

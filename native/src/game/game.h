@@ -320,8 +320,8 @@ class Game {
     void rebuildTank();
     void toys(int level);
     vec3 freeSpot(int storey, int except = 0, int h = 0) const;
-    vec3 binAt() const { return annex ? vec3{-0.60f, DESK_Y, 0.25f} : HOME_BIN; }
-    int roomFor() const { return HOUSE_CAP[house] + (annex ? rules::ANNEX_CAP : 0); }
+    vec3 binAt() const;
+    int roomFor() const { return rules::HOUSE_CAP[house] + (annex ? rules::ANNEX_CAP : 0); }
     int living(int h) const { return int(std::count_if(home.actors.begin(), home.actors.end(), [&](auto& a) { return !a->e.dead && !a->hidden && (a->held ? 0 : home.houseOf(home.foot(*a))) == h; })); }
     void doors(float dt, Fx& fx);
     void dishes();
@@ -465,3 +465,4 @@ const vec3 BELT_END{-0.098f, 0.0402f, -0.074f}, BELT_DIR{0.8f, 0, 0.6f}, CHUTE{-
 const vec3 PRESS{-0.455f, 0.046f, -0.235f}, LIFT{0.470f, 0.009f, -0.300f};
 constexpr float DESK_Y = -0.125f;
 const vec3 SHEET{0.02f, DESK_Y, 0.275f}, JAR_WHITE{0.225f, DESK_Y, 0.215f}, JAR_BLACK{0.290f, DESK_Y, 0.235f}, HOME_BIN{-0.40f, DESK_Y, 0.06f};
+inline vec3 Game::binAt() const { return annex ? vec3{-0.60f, DESK_Y, 0.25f} : HOME_BIN; }      // it makes room for the second house

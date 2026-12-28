@@ -16,7 +16,7 @@ void Game::rebuildTank() {
     // the small house makes way for a bigger one, with all who are in it
     if (annex && was != 0 && was != home.second.x0) {
         const vec3 by{home.second.x0 - was, 0, 0};
-        for (auto& a : home.actors) if (a->body >= 0) if (phys::Body& b = home.phys.bodies[size_t(a->body)]; b.p.y > -0.02f && std::fabs(b.p.x - was) < home.second.w / 2) b.p += by, b.wake(), home.stopGait(*a), home.letGo(*a), home.transform(*a);
+        for (auto& a : home.actors) if (a->body >= 0) if (phys::Body& b = home.phys.bodies[size_t(a->body)]; b.p.y > -0.02f && std::fabs(b.p.x - was) < home.second.w / 2) b.p += by, b.wake(), home.stopGait(*a), home.letGo(*a);
         for (Thing& t : home.things) if (t.body >= 0) if (phys::Body& b = home.phys.bodies[size_t(t.body)]; b.p.y > -0.02f && std::fabs(b.p.x - was) < home.second.w / 2) b.p += by, b.wake();
         for (Crumbs& c : home.crumbs) if (c.p.y > -0.02f && std::fabs(c.p.x - was) < home.second.w / 2) c.p += by;
     }
@@ -273,4 +273,10 @@ void Game::drawHome(SceneView& v) {
     }
     prop(v, M_BIN, trs(binAt(), {}));
     if (tool != T_KNIFE || !toolOn_) prop(v, M_KNIFE_, trs({-0.205f, DESK_Y + 0.0052f, 0.215f}, axisAngle(Y, 0.35f) * axisAngle(X, PI / 2)));
+}
+
+// Somebody has found out that the door only looks shut. What it does with that is its own affair; true: it pushes.
+bool Game::noticed(Actor& a, int h, Fx& fx) {
+    (void)a, (void)h, (void)fx;
+    return true;
 }

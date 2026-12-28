@@ -989,9 +989,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     targets_.clear();
     for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo});
     fluids.advance(dt, targets_);
-    int drip = 0;
     for (const Fluids::Landing& l : fluids.landed) {
-        if (l.kind < 2 && l.r > 0.0009f && drip++ < 2) fx.play(Snd::Drip, l.p, 0.10f + 90 * l.r, rng.range(0.85f, 1.3f));
         if (l.target >= 0 && l.kind == 0)
             if (Actor* a = find(l.target)) {
                 if (a->tile < 0) a->tile = tiles->take(a->e.id, fx);

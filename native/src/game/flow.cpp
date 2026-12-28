@@ -432,13 +432,13 @@ void Game::touchDown(Touch& t, Fx& fx) {
     if (!atHome()) return;
     // the house itself: a tap knocks on the glass, held a moment it can be shaken; the other one is turned to first
     float g = -1;
-    int which = 0;
+    int glass = 0;
     for (int n = 0; n < 1 + int(annex); n++) {
         const vec3 h = home.plan(n).size() * 0.5f;
-        if (float q = phys::rayBox(o, d, {{home.plan(n).x0, h.y, 0}, {}, h}); q > 0 && (g <= 0 || q < g)) g = q, which = n;
+        if (float q = phys::rayBox(o, d, {{home.plan(n).x0, h.y, 0}, {}, h}); q > 0 && (g <= 0 || q < g)) g = q, glass = n;
     }
-    if (g <= 0 || home.cages[which].cloth) return;
-    if (which != here_) { turnTo(which, fx); return; }
+    if (g <= 0 || home.cages[glass].cloth) return;
+    if (glass != here_) { turnTo(glass, fx); return; }
     for (const vec3& j : {JAR_WHITE, JAR_BLACK}) if (float q = phys::rayBox(o, d, {j + vec3{0, 0.026f, 0}, {}, {0.027f, 0.027f, 0.027f}}); q > 0 && q < g) return;
     t.role = Touch::Glass, t.part = 0, t.hit = o + d * g;
     Stage::Pick behind = home.pick(o, d, 0.0045f);
@@ -463,7 +463,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
         case Touch::Glass: {
             if (!t.part) {
                 if (t.travel > 0.012f) { t.role = Touch::Look; break; }
-                if (t.t < 0.35f) break;
+                if (t.t < 0.35f || here_) break;           // only the big one can be pushed about
                 t.part = 1, t.p0 = t.p, fx.haptic(0.5f, 1), fx.play(Snd::Rattle, t.hit, 0.3f, 1);
                 if (t.target) doorHint_ = 1.6f;
             }
