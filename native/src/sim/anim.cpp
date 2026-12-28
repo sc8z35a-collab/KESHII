@@ -140,7 +140,7 @@ void Anim::speak(const Eraser& e, const In& in) {
     if (in.place == AT_BOX && (m.show(PANIC) > 0.3f || m.show(FEAR) > 0.5f)) add(Voice::Scream, 1.5f * m.show(PANIC) + 0.3f, Topic::Panic, 0.8f);
     add(Voice::Scream, 1.6f * m.show(PANIC) - 0.5f);
     add(Voice::Moan, 1.2f * pain - 0.2f, Topic::Hurt, 0.35f);
-    const float dry = 1 - 0.9f * smooth(0.5f, 1, m.wept);                              // cried out
+    const float dry = m.dry > 0 ? 0.06f : 1 - 0.5f * smooth(0.6f, 1, m.wept);          // cried out
     add(Voice::Sob, (1.3f * m.phys[TEARS] - 0.15f) * dry, De > 0.5f ? Topic::GaveUp : Topic::Count, 0.25f);
     add(Voice::Whimper, (0.9f * m.show(FEAR) - 0.12f) * (0.4f + 0.6f * dry), belt ? Topic::Queue : in.handNear > 0.25f ? Topic::HandNear : Topic::Count, 0.5f);
     add(in.held ? Voice::Beg : Voice::Plead, in.handNear > 0.3f ? m.show(FEAR) * (0.4f + m.trait[COWARD]) - 0.1f : 0, Topic::Plead, 0.8f);
@@ -635,6 +635,101 @@ void Anim::swing(const Eraser& e, const EraserGpu& g, const In& in) {
         if (std::fabs(dot(shown[s].fwd, shown[s].back)) > 0.93f) shown[s].back = normalize(cross(shown[s].fwd, vec3{side, 0.2f, 0.3f}));
     }
     wristOn = true;
+    elbows(e, posed, in);
+}
+
+// The elbow goes round whatever is in its way: of all the ways to bend, one that touches nothing and is near the last one.
+// Where there is none, in a crowd or underneath its own body, the whole hand is drawn back to where there is room.
+void Anim::elbows(const Eraser& e, const EraserGpu& posed, const In& in) {
+    if (in.boxed) return;
+    for (int s = 0; s < 2; s++) {
+        if (e.arm[size_t(s)].cut < 0.25f) continue;
+        const float side = s ? -1.f : 1.f;
+        struct Bend { vec3 S, W, foot, p, q; float r = 0; };
+        auto bend = [&](const body::HandPose& h) {
+            ArmGpu a{};
+            a.len = e.arm[size_t(s)].len;
+            body::solveArm(posed, side, h, a);
+            Bend b;
+            const vec3 d = a.w - a.s, u = d * (1 / std::max(length(d), 1e-5f));
+            b.S = a.s, b.W = a.w, b.foot = a.s + u * dot(a.e - a.s, u);
+            const vec3 out = a.e - b.foot;
+            b.r = length(out), b.p = b.r > 1e-5f ? out * (1 / b.r) : normalize(cross(u, vec3{0.3f, 1, 0.2f})), b.q = cross(u, b.p);
+            return b;
+        };
+        auto cost = [&](const Bend& b, float phi) {                 // millimetres of arm inside of something
+            const vec3 E = b.foot + (b.p * std::cos(phi) + b.q * std::sin(phi)) * b.r;
+            const vec3 at[6] = {lerp(b.S, E, 0.45f), lerp(b.S, E, 0.75f), E, lerp(E, b.W, 0.35f), lerp(E, b.W, 0.7f), b.W};
+            float c = 0;
+            for (int j = 0; j < 6; j++) {
+                const float rad = j < 1 ? 0.0004f : 0.0014f;
+                for (int k = 0; k < in.nears; k++) {
+                    const phys::Box& x = in.near[k];
+                    const vec3 d = at[j] - x.c;
+                    c += std::max(0.f, std::min({x.h.x + rad - std::fabs(dot(d, x.r.c[0])), x.h.y + rad - std::fabs(dot(d, x.r.c[1])), x.h.z + rad - std::fabs(dot(d, x.r.c[2]))}));
+                }
+                c += std::max(0.f, in.floor + rad - at[j].y);
+                const vec3 o = body::toLocal(posed, at[j]);
+                if (o.y > e.lo.y && o.y < e.hi.y) c += 0.001f * std::max(0.f, std::min(body::HX - std::fabs(o.x), body::HZ - std::fabs(o.z)));
+            }
+            return c * 1000;
+        };
+        auto turn = [](float x) { return x - 2 * PI * std::round(x / (2 * PI)); };
+        auto least = [&](const Bend& b, float& phi) {               // the best way to bend towards this place
+            float low = cost(b, 0);
+            phi = 0;
+            if (low < 0.3f && std::fabs(swivel[s]) < 0.02f) return low;
+            low += 0.12f * std::fabs(swivel[s]);
+            float real = low;
+            for (int i = 1; i < 12; i++) {
+                const float f = (i & 1 ? 1.f : -1.f) * float((i + 1) / 2) * (PI / 6), c = cost(b, f), w = c + 0.25f * std::fabs(f) + 0.12f * std::fabs(turn(f - swivel[s]));
+                if (w < low) low = w, real = c, phi = f;
+            }
+            return real;
+        };
+        const vec3 rooms[4] = {{side * 9, body::SHOULDER_Y - 13, body::HZ + 4}, {side * 9, body::SHOULDER_Y - 13, -body::HZ - 4}, {side * (body::HX + 4), body::SHOULDER_Y - 17, 0}, {side * 6, body::SHOULDER_Y + 14, body::HZ + 4}};
+        body::HandPose h = shown[s];
+        const vec3 wrist = h.wrist;
+        float phi = 0, bad = least(bend(h), phi);
+        if (bad > 0.9f || tuckTo[s] >= 0) {
+            if (bad > 0.9f && (tuckTo[s] < 0 || tuck[s] < 0.02f)) {
+                float low = bad - 0.4f;
+                tuckTo[s] = -1;
+                for (int i = 0; i < 4; i++) {
+                    float f = 0;
+                    h.wrist = rooms[i];
+                    if (const float c = least(bend(h), f) + 0.15f * float(i); c < low) low = c, tuckTo[s] = int8_t(i);
+                }
+            }
+            tuck[s] = approach(tuck[s], bad > 0.9f && tuckTo[s] >= 0 ? 1.f : 0.f, bad > 0.9f ? 22.f : 5.f, in.dt);
+            if (tuckTo[s] >= 0) h.wrist = lerp(wrist, rooms[size_t(tuckTo[s])], tuck[s]);
+            if (tuck[s] < 0.02f && bad <= 0.9f) tuckTo[s] = -1, h.wrist = wrist;
+            // on its way there it does not pass through anybody either, itself included
+            for (int again = 0; again < 2; again++) {
+                vec3 w = body::toWorld(posed, h.wrist);
+                for (int k = 0; k < in.nears; k++) {
+                    const phys::Box& x = in.near[k];
+                    const vec3 d = w - x.c, l{dot(d, x.r.c[0]), dot(d, x.r.c[1]), dot(d, x.r.c[2])}, in_ = x.h + vec3{0.002f, 0.002f, 0.002f} - vabs(l);
+                    if (in_.x <= 0 || in_.y <= 0 || in_.z <= 0) continue;
+                    if (in_.x < in_.y && in_.x < in_.z) w += x.r.c[0] * (sgn(l.x) * in_.x);
+                    else if (in_.z < in_.y) w += x.r.c[2] * (sgn(l.z) * in_.z);
+                    else w += x.r.c[1] * (sgn(l.y) * in_.y);
+                }
+                w.y = std::max(w.y, in.floor + 0.0021f);
+                vec3 o = body::toLocal(posed, w);
+                if (const float ex = body::HX + 2 - std::fabs(o.x), ez = body::HZ + 2 - std::fabs(o.z); ex > 0 && ez > 0 && o.y > e.lo.y && o.y < e.hi.y + 2) (ex < ez ? o.x += (o.x < 0 ? -ex : ex) : o.z += o.z < 0 ? -ez : ez);
+                h.wrist = o;
+            }
+            shown[s].wrist = h.wrist;
+        }
+        const Bend b = bend(h);
+        const float now = cost(b, swivel[s]);
+        float to = 0;
+        least(b, to);
+        swivel[s] = turn(swivel[s] + turn(to - swivel[s]) * (1 - std::exp(-(now > 0.8f ? 50.f : 12.f) * in.dt)));
+        if (std::fabs(swivel[s]) < 0.004f) swivel[s] = 0;
+        else shown[s].elbow = body::dirLocal(posed, b.p * std::cos(swivel[s]) + b.q * std::sin(swivel[s]));
+    }
 }
 
 void Anim::finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2]) const {

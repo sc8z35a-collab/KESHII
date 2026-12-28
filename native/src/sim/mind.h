@@ -216,7 +216,8 @@ class Mind {
     Ordeal ordeal;                                // the pain it is going through
     float torment = 0;                            // pain piled up; too much of it and the lights go out
     float swoon = 0;                              // seconds of unconsciousness left
-    float wept = 0;                               // cried out: tears run dry
+    float wept = 0;                               // how much of its tears it has cried
+    float dry = 0;                                // seconds until there are any again
     bool weeper = false;                          // the very rare one that never stops
     float white = 0;                              // ml of white crumbs in the last minute or so
     float high = 0;                               // 0..1: beside itself with them
@@ -256,7 +257,7 @@ class Mind {
 
     template <class A>
     void io(A& a) {
-        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(weeper)(bent);
+        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(bent);
         traffic.io(a);
     }
 

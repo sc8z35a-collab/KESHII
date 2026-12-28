@@ -98,6 +98,9 @@ struct Anim {
   private:
     void chooseMien(const Eraser& e, const In& in);
     void chooseActs(const Eraser& e, const EraserGpu& g, const In& in);
+    void elbows(const Eraser& e, const EraserGpu& posed, const In& in);
+    float swivel[2] = {}, tuck[2] = {};      // how far the elbow has turned aside; how far the hand is drawn back
+    int8_t tuckTo[2] = {-1, -1};
     void clear(const Eraser& e, const EraserGpu& posed, const In& in);
     void swing(const Eraser& e, const EraserGpu& g, const In& in);
     void faceTargets(const Eraser& e, const In& in, FaceGpu& f) const;

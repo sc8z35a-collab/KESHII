@@ -61,7 +61,7 @@ void main() {
         c = mix(c, vec3(0.062, 0.0115, 0.0065) * E, sat(film.b * 1.2 * br));
         c = mix(c, vec3(0.10, 0.09, 0.08) * E, sat(film.a * br) * 0.55);
         float th = max(film.r * br - 0.0015, 0.0);
-        c = c * exp(-BLOOD_SIGMA * th * 2.0) + vec3(0.058, 0.0016, 0.0015) * (1.0 - exp(-th * 5.0)) * E;
+        c = c * exp(-BLOOD_SIGMA * th * 2.0) + BLOOD_BODY * (1.0 - exp(-th * 5.0)) * E;
         c *= mix(1.0, 0.66, sat(film.g * 3.5));
         float wet = sat(sat(film.r * 26.0) + sat(film.g * 12.0));
         if (wet > 0.01) {

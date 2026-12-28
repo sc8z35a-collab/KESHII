@@ -81,7 +81,7 @@ void main() {
         c = mix(c, vec3(0.062, 0.0115, 0.0065) * (0.7 + 0.6 * sat(lum(T) / max(lum(E), 1e-4))) * E * light, sat(film.b * 1.2 * br));
         float th = max(film.r * br - 0.0015, 0.0);
         vec3 il = light * E;
-        c = c * exp(-BLOOD_SIGMA * th * 2.0) + vec3(0.058, 0.0016, 0.0015) * (1.0 - exp(-th * 5.0)) * il;
+        c = c * exp(-BLOOD_SIGMA * th * 2.0) + BLOOD_BODY * (1.0 - exp(-th * 5.0)) * il;
         c *= mix(1.0, 0.66, sat(film.g * 3.5));
         float wet = sat(film.r * 26.0) + sat(film.g * 12.0);
         wet = sat(wet);
@@ -91,7 +91,7 @@ void main() {
             float nv = max(dot(wn, v), 0.02);
             vec3 fr = fresnel(nv, vec3(0.03));
             float kl = F.gain.x * oc.x;
-            c += (envSpec(F, rd, 0.06) * oc.y + keySpecular(F, P, rd, 0.10) * kl / max(F.gain.x, 0.001)) * fr * wet;
+            c += (envSpec(F, rd, 0.03) * vec3(0.62, 0.52, 0.50) * oc.y + keySpecular(F, P, rd, 0.07) * kl / max(F.gain.x, 0.001)) * fr * wet;
         }
     }
     c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * min(length(P - F.cam), 6.0)));

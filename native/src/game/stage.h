@@ -36,6 +36,8 @@ struct Gait {
     float swing = 0;               // -1..1, for the arms
     float press = 0, spring = 0, springV = 0;      // drawn together (+) or stretched (-), wanted and actual
     float down = 0, rest = 0, daze = 0, off = 0, turned = 0;      // seconds: lying, not trying, not keeping its balance, without ground or room, turning
+    float fit = 0, sink = 0;       // seconds to the next convulsion; how long it has been sagging
+    int roll = 1;
     bool moved = false, limp = false;
 };
 struct Tale { mind::Stim what = mind::S_NONE; int about = -1; float charge = 0; int hops = 0; };      // hearsay; about -1: the inspector
@@ -326,6 +328,7 @@ class Stage {
     void roam(Actor& a, vec3 via, float haste, float dt, Fx& fx, int target);
     bool faces(Actor& a, vec3 p, float dt, Fx& fx);
     void gait(Actor& a, float dt, Fx& fx);
+    void throes(Actor& a, float dt, Fx& fx);               // a body in unbearable pain
     void guided(Actor& a, float dt, Fx& fx);
     float might(const Actor& a) const;
     float chance(const Actor& a, const Actor& o) const;

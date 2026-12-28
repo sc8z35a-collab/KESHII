@@ -366,7 +366,10 @@ void Game::hud(SceneView& v, float dt) {
         if (const Touch* f = held.kind ? finger(held.finger) : nullptr) {
             if (held.zone == Z_GLASS) icon(v, Icon::Lock, f->p.x * 1080, f->p.y * 1080 - 150, 62, fade(RED, up));
             const Actor* a = held.kind == 1 ? home.find(held.id) : nullptr;
-            if (vec2 q; (held.kind == 2 || held.kind == 3 || held.kind == 10 || (a && a->e.dead)) && project(HOME_BIN + vec3{0, 0.125f, 0}, q)) icon(v, Icon::Bin, q.x * 1080, q.y * 1080, held.zone == Z_SCRAP ? 74.f : 54.f, fade(held.zone == Z_SCRAP ? AMBER : PAPER_, up));
+            // what can be thrown away finds the bin at the edge of the screen, wherever the bin itself may stand
+            const bool waste = held.kind == 2 || held.kind == 3 || held.kind == 10 || (a && a->e.dead);
+            if (waste) button(v, B_BIN, Icon::Bin, M + 8, H - 470, 124, buttonAt(f->p) == B_BIN, up);
+            if (vec2 q; waste && project(HOME_BIN + vec3{0, 0.125f, 0}, q)) icon(v, Icon::Bin, q.x * 1080, q.y * 1080, held.zone == Z_SCRAP ? 74.f : 54.f, fade(held.zone == Z_SCRAP ? AMBER : PAPER_, up));
         }
         // supplies along the lower edge: drag them to where they are wanted, or tap to consume
         float sx = M + 150, sy = H - 82;

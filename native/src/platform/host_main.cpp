@@ -453,6 +453,8 @@ struct Player {
         } else if (what.rfind("any", 0) == 0) {
             int n = atoi(what.c_str() + 3);
             for (auto& a : G.stage().actors) if (!a->held && !a->e.dead && n-- == 0) { body(*a); break; }
+        } else if (what == "corpse") {
+            for (auto& a : G.stage().actors) if (a->e.dead) { body(*a); break; }
         } else if (what.rfind("bit", 0) == 0) {
             if (!G.stage().bits.empty()) G.project(G.stage().phys.bodies[size_t(G.stage().bits[0].body)].p, p);
         } else if (what.rfind("sleeve", 0) == 0) {
@@ -516,6 +518,7 @@ struct Player {
             const mind::Mind& m = a->e.mind;
             logf("  %3d place %d slot %2d foot %.3f %.3f %.3f body %.3f %.3f %.3f up %.2f %s%s%s act %d dmg %.2f blood %.2f | fear %.2f panic %.2f anger %.2f rage %.2f shame %.2f joy %.2f sad %.2f despair %.2f pain %.2f res %.2f", a->e.id, int(a->place), a->slot, f.x, f.y, f.z, b.x, b.y, b.z, a->upAxis.y, a->lying ? "lying " : "", a->held ? "held " : "", a->e.dead ? "dead " : "", int(a->a.act[0]), a->e.damage(), a->e.blood,
                  m.emo[mind::FEAR], m.emo[mind::PANIC], m.emo[mind::ANGER], m.emo[mind::RAGE], m.emo[mind::SHAME], m.emo[mind::JOY], m.emo[mind::SADNESS], m.emo[mind::DESPAIR], m.painTotal(), m.resistance());
+            if (m.ordeal.kind != mind::Ache::None || m.swoon > 0) logf("        ache %d tier %d %.1f of %.1f s force %.2f torment %.2f swoon %.1f | mien %d awake %.2f shock %.2f", int(m.ordeal.kind), m.ordeal.tier(), m.ordeal.t, m.ordeal.span, m.ordeal.force, m.torment, m.swoon, int(a->a.mien), m.phys[mind::AWAKE], m.phys[mind::SHOCK]);
         }
     }
     // Inspects, sorts and packs one box the way a player would.
@@ -564,6 +567,7 @@ struct Player {
             else if (c == "shift") { int f; vec2 d; s >> f >> d.x >> d.y >> t; slide(f, fingers[f] + d, t); }
             else if (c == "up") { int f; s >> f; put(f, 2, fingers[f]), wait(0.05f); }
             else if (c == "flick") { int f; vec2 d; s >> f >> d.x >> d.y; for (int i = 0; i < 6; i++) put(f, 1, fingers[f] + d * (1.f / 60)), step(); put(f, 2, fingers[f]), step(); }
+            else if (c == "kill") { int id = 0; s >> id; auto& q = G.stage(); if (id < int(q.actors.size())) { Fx fx; q.kill(*q.actors[size_t(id)], fx); } }
             else if (c == "face") s >> x, face(x);
             else if (c == "look") {                        // one finger on nothing, by so much of the screen
                 vec2 d, a = empty();

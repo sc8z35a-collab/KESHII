@@ -41,6 +41,38 @@ static void print(const char* n, const Tally& t) {
     for (int i = 0; i < int(Act::Count); i++) if (t.acts[i]) printf("a%d %d  ", i, t.acts[i]);
     printf("| lying %.1f\n", double(t.lying) / t.frames);
 }
+// How deep a point lies inside a box, in millimetres; 0 outside.
+static float within(const phys::Box& b, vec3 p) {
+    const vec3 w = p - b.c, q{dot(b.r.c[0], w), dot(b.r.c[1], w), dot(b.r.c[2], w)};
+    return std::max(0.f, 1000 * std::min({b.h.x - std::fabs(q.x), b.h.y - std::fabs(q.y), b.h.z - std::fabs(q.z)}));
+}
+// Nobody's hand and nobody's body may be inside anybody else, the floor, or itself.
+struct Sunk {
+    int n[4] = {}, deep[4] = {};
+    float most[4] = {};
+    int where[4] = {}, self[4] = {}, ground[4] = {};      // upper arm, elbow, forearm, wrist
+    void add(int k, float mm) { n[k]++, deep[k] += mm > 1.5f, most[k] = std::max(most[k], mm); }
+    void look(Stage& s) {
+        for (auto& a : s.actors) {
+            if (a->hidden) continue;
+            const phys::Box mine = s.boxOf(*a);
+            for (int i = 0; i < 2; i++) {
+                if (a->e.arm[size_t(i)].cut < 0.9f) continue;
+                const vec3 at[4] = {lerp(a->arms[i].s, a->arms[i].e, 0.6f), a->arms[i].e, lerp(a->arms[i].e, a->arms[i].w, 0.6f), a->arms[i].w};
+                for (int j = 0; j < 4; j++) {
+                    const vec3 p = at[j];
+                    for (auto& o : s.actors) if (o.get() != a.get() && !o->hidden && length(s.boxOf(*o).c - p) < 0.05f) { const float mm = within(s.boxOf(*o), p); add(0, mm), where[j] += mm > 1.5f; }
+                    if (s.site == PIT) add(1, std::max(0.f, -p.y * 1000)), ground[j] += p.y < -0.0015f;
+                    add(2, within(mine, p)), self[j] += within(mine, p) > 1.5f;
+                }
+            }
+            for (auto& o : s.actors) {
+                if (o.get() == a.get() || o->hidden || length(s.boxOf(*o).c - mine.c) > 0.08f) continue;
+                for (int c = 0; c < 8; c++) add(3, within(s.boxOf(*o), mine.c + mine.r * vec3{c & 1 ? mine.h.x : -mine.h.x, c & 2 ? mine.h.y : -mine.h.y, c & 4 ? mine.h.z : -mine.h.z}));
+            }
+        }
+    }
+};
 static void deeds(const Stage& s) {
     printf("  deeds: ");
     for (int d = 0; d < will::DEED_COUNT; d++) if (s.counts[d]) printf("%s %d (%d/%d)  ", will::name(will::Deed(d)), s.counts[d], s.came[d][1], s.came[d][0]);
@@ -54,6 +86,28 @@ int main(int argc, char** argv) {
     TilePool pool;
     int next = 1;
     auto t0 = std::chrono::steady_clock::now();
+    if (on(5)) {   // hands and bodies stay outside of each other, in the crowd of the pit and in a full house
+        for (int where = 0; where < 2; where++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(77), s.eye = {0, 0.34f, 0.46f};
+            if (where) s.buildHome(1), s.crumbs.push_back({{0, 0, 0}, 4, false, 0});
+            else s.build(PIT), s.dark = 0.6f;
+            for (int i = 0; i < 9; i++) {
+                auto a = make(next++, 1200 + uint64_t(i * 17), 30);
+                a->place = where ? mind::AT_HOME : mind::AT_PIT, a->e.mind.snapped = !where;
+                s.spawn(std::move(a), where ? vec3{-0.14f + 0.035f * float(i), 0.001f, i % 2 ? -0.03f : 0.03f} : vec3{-0.30f + 0.06f * float(i), 0.001f, i % 2 ? -0.20f : -0.28f}, 0.7f * float(i));
+            }
+            Tally t;
+            Sunk k;
+            for (int i = 0; i < 400; i++) run(s, 0.1f, t), k.look(s);
+            static const char* NAME[4] = {"hand in another", "hand in the floor", "hand in itself", "body in another"};
+            for (int i = 0; i < 4; i++) if (k.n[i]) {
+                printf("  %s: %-18s %6d looks, %.3f%% deeper than 1.5 mm, worst %.1f mm\n", where ? "house" : "pit  ", NAME[i], k.n[i], 100.0 * k.deep[i] / k.n[i], double(k.most[i]));
+                CHECK(k.deep[i] * 250 <= k.n[i], "%s", NAME[i]);
+            }
+            printf("         upper arm, elbow, forearm, wrist: in others %d %d %d %d, in itself %d %d %d %d, in the floor %d %d %d %d\n", k.where[0], k.where[1], k.where[2], k.where[3], k.self[0], k.self[1], k.self[2], k.self[3], k.ground[0], k.ground[1], k.ground[2], k.ground[3]);
+        }
+    }
     if (on(4)) {   // the pit: some are hurt, one is dead, a hand comes and goes; how differently they take it
         int kinds[5] = {}, total[will::DEED_COUNT] = {}, fine[will::DEED_COUNT] = {}, fell = 0, dead = 0;
         for (int round = 0; round < 6; round++) {

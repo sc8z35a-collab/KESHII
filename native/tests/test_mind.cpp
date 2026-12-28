@@ -202,6 +202,78 @@ static void social_takes_years() {
     CHECK(at[1] < 0.1f && at[2] > at[1] * 2 && at[3] > 0.35f, "development");
 }
 
+// Being bumped, punched, stabbed and maimed are different things: how long it lasts, how much it hurts, what it does to one.
+static void pain_has_kinds() {
+    const Stim what[4] = {S_FALL, S_PUNCHED, S_STABBED, S_CUT};
+    const float force[4] = {0.4f, 0.7f, 0.9f, 1.f};
+    float span[4] = {}, pain[4] = {}, ruled[4] = {}, scream[4] = {};
+    int fainted[4] = {};
+    const int N = 200;
+    for (int k = 0; k < 4; k++)
+        for (uint64_t s = 0; s < uint64_t(N); s++) {
+            Mind m;
+            m.birth(5000 + s, s % 6 == 0);
+            Context c = calm();
+            run(m, c, 1);
+            m.feel(what[k], force[k], 3, {}, P_CHEST);
+            float worst = 0, over = 0, awe = 0;
+            bool out = false;
+            for (int i = 0; i < 60 * 40; i++) {
+                m.tick(c);
+                worst = std::max(worst, m.painTotal()), over += m.ordeal.rules() ? 1.f / 60 : 0, awe = std::max(awe, m.show(PANIC) + m.show(FEAR));
+                if (m.ordeal.kind != Ache::None) span[k] += 1.f / 60 / float(N);
+                out |= m.out();
+            }
+            pain[k] += worst / float(N), ruled[k] += over / float(N), scream[k] += awe / float(N), fainted[k] += out;
+        }
+    printf("  pain        bump   punch  stab   maim\n   lasts   %6.1f %6.1f %6.1f %6.1f s\n   worst   %6.2f %6.2f %6.2f %6.2f\n   rules   %6.1f %6.1f %6.1f %6.1f s\n   faint   %6d %6d %6d %6d of %d\n", span[0], span[1], span[2], span[3], pain[0], pain[1], pain[2], pain[3], ruled[0], ruled[1], ruled[2], ruled[3], fainted[0], fainted[1], fainted[2], fainted[3], N);
+    for (int k = 1; k < 4; k++) { CHECK(span[k] > span[k - 1] * 1.4f, "kind %d", k); CHECK(pain[k] > pain[k - 1], "kind %d", k); }
+    CHECK(ruled[1] < 0.01f && ruled[3] > 4, "%.2f %.2f", ruled[1], ruled[3]);
+    CHECK(fainted[0] + fainted[1] == 0 && fainted[3] > N / 20 && fainted[3] < N * 0.7f, "%d %d", fainted[1], fainted[3]);
+}
+// Whatever happened, the tears run dry. Hardly anybody is made otherwise.
+static void nobody_cries_forever() {
+    int still = 0, cried = 0;
+    const int N = 300;
+    for (uint64_t s = 0; s < uint64_t(N); s++) {
+        Mind m;
+        m.birth(9000 + s, false);
+        Context c = calm();
+        c.place = AT_PIT;
+        m.feel(S_CHUTE_DROP, 1), m.feel(S_PIT_ARRIVE, 1), m.feel(S_SEE_CUT, 1);
+        float most = 0;
+        for (int i = 0; i < 60 * 120; i++) {
+            if (i % 600 == 0) m.feel(S_SEE_CORPSE, 0.8f, 4);
+            m.tick(c), most = std::max(most, m.phys[TEARS]);
+        }
+        cried += most > 0.3f, still += m.phys[TEARS] > 0.2f;
+    }
+    printf("  tears: %d of %d wept, %d still after two minutes\n", cried, N, still);
+    CHECK(cried > N / 3, "%d", cried);
+    CHECK(still <= N * 0.07f, "%d", still);
+}
+// A lot of white in a short time goes to the head. Black, or the same amount over a day, does not.
+static void white_goes_to_the_head() {
+    float up = 0, slow = 0, cheek[2] = {}, scared[2] = {};
+    const int N = 60;
+    for (uint64_t s = 0; s < uint64_t(N); s++)
+        for (int fast = 0; fast < 2; fast++) {
+            Mind m;
+            m.birth(400 + s, false);
+            Context c = calm();
+            c.place = AT_HOME;
+            for (int k = 0; k < 12; k++) m.white += 1, m.feel(S_ATE_WHITE, 0.6f), run(m, c, fast ? 1.5f : 90);
+            run(m, c, 2);
+            (fast ? up : slow) += m.high / float(N);
+            cheek[fast] += m.show(SWAGGER) / float(N);
+            m.feel(S_HAND_NEAR, 1), run(m, c, 1);
+            scared[fast] += m.emo[FEAR] / float(N);
+        }
+    printf("  white crumbs: high %.2f when gobbled, %.2f when spread out; swagger %.2f against %.2f, fear of the hand %.2f against %.2f\n", up, slow, cheek[1], cheek[0], scared[1], scared[0]);
+    CHECK(up > 0.75f && slow < 0.1f, "%.2f %.2f", up, slow);
+    CHECK(cheek[1] > cheek[0] + 0.3f && scared[1] < scared[0], "%.2f %.2f", cheek[1], cheek[0]);
+}
+
 int main() {
     storm();
     garbage();
@@ -211,6 +283,9 @@ int main() {
     ships_make_happy_and_strokes_teach();
     quiet_ones_snap();
     social_takes_years();
+    pain_has_kinds();
+    nobody_cries_forever();
+    white_goes_to_the_head();
     printf("mind: %s\n", fails ? "FAILED" : "ok");
     return fails != 0;
 }
