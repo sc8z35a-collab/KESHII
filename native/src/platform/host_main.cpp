@@ -568,6 +568,12 @@ struct Player {
             else if (c == "up") { int f; s >> f; put(f, 2, fingers[f]), wait(0.05f); }
             else if (c == "flick") { int f; vec2 d; s >> f >> d.x >> d.y; for (int i = 0; i < 6; i++) put(f, 1, fingers[f] + d * (1.f / 60)), step(); put(f, 2, fingers[f]), step(); }
             else if (c == "kill") { int id = 0; s >> id; auto& q = G.stage(); if (id < int(q.actors.size())) { Fx fx; q.kill(*q.actors[size_t(id)], fx); } }
+            else if (c == "cut") {                         // the one on the table, at this height (mm); the smaller part goes
+                float y = 20;
+                s >> y;
+                for (auto& q : G.stage().actors)
+                    if (Fx fx; q->place == mind::AT_TABLE) { G.stage().sever(*q, normalize(vec3{0.12f, y < 35 ? -1.f : 1.f, 0.1f}), y < 35 ? -y : y, 1, fx); break; }
+            }
             else if (c == "face") s >> x, face(x);
             else if (c == "look") {                        // one finger on nothing, by so much of the screen
                 vec2 d, a = empty();
