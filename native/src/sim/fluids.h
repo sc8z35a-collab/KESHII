@@ -1,0 +1,68 @@
+// Airborne liquid and debris, and the stains they leave.
+#pragma once
+#include <vector>
+
+#include "render/renderer.h"
+#include "sim/physics.h"
+
+// A flat piece of scenery that can be stained. Mirrors a film patch of the scene file.
+struct Patch {
+    vec3 o, u, v, n;               // corner, unit axes, normal
+    float w, h;                    // metres
+    // What the rules know about the stains, coarse: the picture itself lives on the GPU.
+    static constexpr int GX = 24, GY = 16;
+    float wet[GY][GX] = {}, dried[GY][GX] = {}, grime[GY][GX] = {};
+    bool at(vec3 p, float reach, vec2& uv) const {
+        vec3 d = p - o;
+        uv = {dot(d, u) / w, dot(d, v) / h};
+        return std::fabs(dot(d, n)) < reach && uv.x > 0 && uv.x < 1 && uv.y > 0 && uv.y < 1;
+    }
+    vec3 point(vec2 uv) const { return o + u * (uv.x * w) + v * (uv.y * h); }
+    float soiled(vec2 uv) const;       // 0..1 around one spot
+    float bloody() const;              // share of the area with blood on it
+    float dirty() const;
+    template <class A>
+    void io(A& a) { a(wet)(dried)(grime); }
+};
+
+struct Drop {
+    vec3 p, v;
+    float r;                       // metres
+    float age = 0;
+    uint8_t kind = 0;              // 0 blood 1 clear 2 white crumb 3 graphite crumb
+    int link = -1;                 // the drop shed just before it: a thread of liquid joins them
+    int owner = -1;                // does not land on this eraser at first
+    float seed = 0;
+};
+
+// An eraser as seen by falling drops.
+struct Target {
+    int id, tile;
+    phys::Box box;                 // around the rest-space block
+    vec3 lo;                       // rest-space corner, mm
+};
+
+class Fluids {
+  public:
+    std::vector<Drop> drops;
+    std::vector<Patch> patches;
+    std::vector<Splat> splats;     // this frame's
+    struct Landing { int patch, target; vec3 p; float r; uint8_t kind; };
+    std::vector<Landing> landed;   // this frame's, for sounds and feelings
+    Rng rng{77};
+
+    void emit(vec3 p, vec3 v, float r, int kind, int owner = -1, int link = -1);
+    // A burst: n drops in a cone.
+    void spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, int kind, int owner = -1);
+    void advance(float dt, const std::vector<Target>& targets);
+    void threads(std::vector<Strand>& out) const;
+
+    void stain(int patch, vec2 uv, float radius, int kind, vec4 amount, float rot = 0, float aspect = 1);
+    // Rubbing with something soft; returns how much came off. clean: 1 fresh cloth .. 0 useless.
+    float wipe(int patch, vec2 a, vec2 b, float radius, float clean);
+    // Onto the skin of an eraser: rest-space point (mm) and the normal of the side it is on.
+    void onBody(int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0);
+    void night(float fade);        // wet blood dries
+    void clearFrame() { splats.clear(), landed.clear(); }
+};
+vec2 bodyUv(vec3 p, vec3 n);       // mirror of filmUv() in eraser.glsl

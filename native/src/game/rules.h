@@ -1,0 +1,49 @@
+// Every number the rules depend on. REQUIREMENTS.md refers to these names.
+#pragma once
+
+namespace rules {
+// ---- a shift
+constexpr int BOX_SIZE = 10;            // erasers per carton
+constexpr int MIN_BOXES = 5;            // quota: the day may end from here on
+constexpr int MAX_BOXES = 15;
+constexpr int TRAY_COLS = 5, TRAY_ROWS = 3;
+constexpr int BELT_QUEUE = 7;           // erasers waiting in sight
+constexpr int POCKET_MAX = 3;           // stolen per day
+
+// ---- pay
+constexpr int PAY_START = 120, PAY_MAX = 230;   // yen per box
+constexpr int EXTRA_PER_BOX = 30;               // on top, for every box beyond the quota
+constexpr int RAISE_STEP = 10, RAISE_EXTRA = 6; // one step after this many good extra boxes
+constexpr int FINE_BAD_BOX = 60, FINE_CRUELTY = 200, FINE_THEFT = 500, FINE_FILTH = 100;
+constexpr int START_MONEY = 700;
+
+// ---- the inspector's body
+constexpr float GAUGE_MAX = 100, FOOD_PER_DAY = 40, DRINK_PER_DAY = 30;
+constexpr int HOSPITAL = 900;           // collapsing costs this and a lost day
+
+// ---- shop
+constexpr int NOODLE_PRICE = 320, DRINK_PRICE = 120, ERASER_PRICE = 700, SLEEVE_PRICE = 40, DISPENSER_PRICE = 4300;
+constexpr float NOODLE_FOOD = 60, DRINK_WATER = 20;
+constexpr int SLEEVE_KINDS = 20;
+constexpr int HOUSE_CAP[4] = {7, 9, 15, 24};
+constexpr int HOUSE_PRICE[4] = {0, 500, 3950, 6950};
+constexpr float DISPENSER_ML = 1000;
+
+// ---- inspection
+constexpr float PULL_PASS_N = 30;       // the final pull must hold this
+constexpr float PULL_BREAK_BASE = 12, PULL_BREAK_SPAN = 60;   // newtons at strength 0 / added at strength 1
+constexpr float DAMAGE_OK = 0.12f;      // lost volume the trade repairs before the shops see it
+
+// ---- life (days)
+constexpr float YEAR = 365;
+constexpr float LIFE_BASE = 4 * YEAR, LIFE_MAX = 6.5f * YEAR, HEALTHY_MAX = 4 * YEAR, HEALTHY_BASE = 2.6f * YEAR;
+constexpr float LOSS_FATAL_MIN = 0.22f, LOSS_FATAL_MAX = 0.345f;  // share of the body, differs from one to the next
+constexpr float BLOOD_FATAL = 0.30f;
+constexpr float HEAL_MIN_DAYS = 36, HEAL_MAX_DAYS = 330;          // one to ten months, only while fed on crumbs
+constexpr float MEAL_ML = 1.6f;                                    // one day's crumbs
+constexpr float SOCIAL_FROM_MONTHS = 14, SOCIAL_FULL_MONTHS = 44;
+
+// ---- the pit
+constexpr int PIT_CAP = 32;             // beyond this the chute refuses
+constexpr float GATE_SCORE = 0.62f;     // the lift takes only these back
+}  // namespace rules

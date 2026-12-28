@@ -5,7 +5,7 @@
 #include <cstring>
 
 #include "render/renderer.h"
-#include "sim/body.h"
+#include "sim/anim.h"
 
 static std::string assetDir = "../assets";
 
@@ -42,6 +42,46 @@ static EraserDraw makeEraser(vec3 pos, float yaw, uint32_t seed, int pattern) {
     return d;
 }
 
+// Eight erasers, eight situations; everything visible comes out of the mind simulation.
+static void emotes(SceneView& s) {
+    using namespace mind;
+    struct Case { std::vector<Stim> st; bool held, naked; float near; int days; };
+    Case cs[8] = {{{S_NOTHING}, false, false, 0, 0}, {{S_SCISSORS_NEAR, S_SEE_CUT}, true, false, 1, 0}, {{S_BOXED, S_SHIP_HINT}, false, false, 0, 0}, {{S_SLEEVE_OFF, S_NAKED}, false, true, 0.5f, 0},
+                  {{S_PUNCHED, S_ROBBED, S_MOCKED}, false, false, 0, 0}, {{S_PART_LOST, S_NOT_CHOSEN}, false, false, 0, 0}, {{S_PIT_ARRIVE}, false, false, 0, 60}, {{S_CRUMB_SEEN, S_SEE_FED}, false, false, 0, 0}};
+    static Eraser er[8];
+    static Anim an[8];
+    for (int i = 0; i < 8; i++) {
+        Eraser& e = er[i];
+        e.birth(i + 1, 4000 + uint64_t(i) * 17, i * 2 + 1, 0.8f);
+        e.nick = {}, e.mind.quiet = false;
+        if (cs[i].naked) e.sleeve.pattern = -1;
+        Anim& a = an[i];
+        a.start(e);
+        for (int d = 0; d < cs[i].days; d++) e.mind.feel(S_PIT_ARRIVE, 0.7f), e.mind.tick(e.context(AT_PIT)), e.mind.night(e.context(AT_PIT));
+        float x = (float(i % 4) - 1.5f) * 0.039f, y = i < 4 ? 0.130f : 0.086f;
+        EraserDraw d = makeEraser({x, y, 0.255f + (i < 4 ? 0.f : 0.03f)}, x * 2, 1, 0);
+        e.toGpu(d.g);
+        Anim::In in;
+        in.eye = s.cam.pos, in.look = s.cam.pos, in.lookPull = 0.8f, in.hand = s.cam.pos - vec3{0, 0.05f, 0.1f}, in.handNear = cs[i].near, in.held = cs[i].held;
+        for (int f = 0; f < 150; f++) {
+            if (f % 40 == 0) for (Stim st : cs[i].st) { Event ev; ev.type = st; e.mind.feel(ev); a.jolt(e, ev); }
+            Context c = e.context(cs[i].days ? AT_PIT : AT_TABLE);
+            c.held = in.held, c.watched = true;
+            e.mind.tick(c);
+            a.voiceLevel = approach(a.voiceLevel, a.sayForce > 0 ? 1.f : 0.f, 6, 1.f / 60), a.sayForce = 0;
+            a.update(e, d.g, in);
+        }
+        ArmGpu ar[2];
+        a.finish(e, d.g, ar);
+        d.face = a.face;
+        d.showSleeve = !e.naked();
+        s.erasers.push_back(d);
+        for (auto& g : ar) s.arms.push_back({g, i});
+        logf("%d: %d/%d fear %.2f panic %.2f anger %.2f shame %.2f joy %.2f sad %.2f despair %.2f tears %.2f res %.2f", i, int(a.act[0]), int(a.act[1]), e.mind.emo[FEAR], e.mind.emo[PANIC], e.mind.emo[ANGER], e.mind.emo[SHAME], e.mind.emo[JOY], e.mind.emo[SADNESS], e.mind.emo[DESPAIR], e.mind.phys[TEARS], e.mind.resistance());
+    }
+    s.focus = 0.19f;
+}
+
 static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char* out, uint32_t w, uint32_t h) {
     SceneView s;
     s.scene = !strcmp(mode, "pit") ? 1 : 0;
@@ -58,7 +98,8 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
         y = 0;
     }
     bool close = !strcmp(mode, "face");
-    if (close) {
+    if (!strcmp(mode, "emote")) emotes(s);
+    else if (close) {
         // six expressions side by side, held close to the eye
         for (int i = 0; i < 6; i++) {
             float x = (float(i % 3) - 1) * 0.040f, yy = i < 3 ? 0.128f : 0.088f;

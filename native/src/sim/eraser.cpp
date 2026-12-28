@@ -1,0 +1,326 @@
+#include "sim/eraser.h"
+
+using namespace mind;
+
+float seedFloat(uint64_t seed) { return Rng(seed ^ 0x51ed27).f(); }
+
+void Eraser::birth(int id_, uint64_t seed_, int pattern, float quality) {
+    *this = Eraser{};
+    id = id_, seed = seed_;
+    Rng r(seed);
+    mind.birth(seed, r.chance(0.08f));
+    // ---- how well the machine worked that moment
+    float luck = r.f();
+    float base = luck < 0.10f ? r.range(0.05f, 0.30f) : luck < 0.36f ? r.range(0.30f, 0.55f) : luck < 0.80f ? r.range(0.52f, 0.80f) : r.range(0.78f, 0.97f);
+    base = sat(base + (quality - 0.6f) * 0.5f);
+    auto q = [&] { return sat(base + 0.13f * r.normal()); };
+    shape = q(), tough = q(), pull = q(), pure = q();
+    float bad = 1 - shape;
+    mouldDef = {0.12f + 1.9f * bad * bad * bad * 1.6f, 0.02f * r.normal() + 0.16f * bad * bad * r.range(-1, 1), 0.02f * r.normal(), 0};
+    if (bad > 0.35f && r.chance(0.55f)) mouldDef.w = r.range(-1, 1) * 8 * bad;
+    int chips = bad > 0.55f ? 1 + r.below(3) : bad > 0.3f ? r.below(2) : 0;
+    for (int i = 0; i < chips; i++) {
+        Nick& n = nick[size_t(i)];
+        n.c = {r.chance(0.5f) ? 15.f : -15.f, r.range(4, 68), r.chance(0.5f) ? 8.f : -8.f};
+        if (std::fabs(n.c.y - 56) < 12) n.c.y = r.chance(0.5f) ? 70 : r.range(5, 40);
+        n.r = r.range(2.5f, 4 + 5 * bad), n.raw = 0;
+    }
+    for (auto& a : arm) a.len = 1 + 0.05f * r.normal();
+    if (bad > 0.72f && r.chance(0.35f)) {                       // born without a hand
+        Limb& a = arm[size_t(r.below(2))];
+        a.cut = a.stump = r.range(0.25f, 0.7f), a.healed = 1, a.fresh = 0, a.days = 1e9f;
+    }
+    grey = pure < 0.35f ? r.range(0, 0.12f) : 0;
+    mould = 0, dirt = (1 - pure) * 0.12f;
+    float warm = r.normal() * 0.012f;
+    look.tint = {1 + warm, 1, 1 - warm * 1.6f - (1 - pure) * 0.12f};
+    // ---- face
+    static const vec3 IRIS[7] = {{.13f, .065f, .03f}, {.09f, .045f, .022f}, {.05f, .028f, .018f}, {.16f, .10f, .035f}, {.10f, .13f, .06f}, {.07f, .11f, .16f}, {.12f, .13f, .14f}};
+    look.iris = IRIS[r.chance(0.62f) ? r.below(3) : r.below(7)];
+    look.spacing = 6.2f + 0.35f * r.normal(), look.eye = clampf(1 + 0.085f * r.normal(), 0.82f, 1.2f), look.mouthY = -6.5f + 0.35f * r.normal(), look.faceY = 0.35f * r.normal();
+    look.nose = clampf(0.75f + 0.25f * r.normal(), 0.25f, 1.3f), look.lips = r.trait(0.5f, 0.2f), look.lids = r.trait(0.32f, 0.2f), look.brow = r.trait(0.62f, 0.22f);
+    look.voice = clampf(1 + 0.10f * r.normal(), 0.78f, 1.28f), look.throat = r.below(4), look.rasp = r.trait(0.35f, 0.2f);
+    // ---- sleeve
+    sleeve.pattern = pattern;
+    sleeve.loose = r.range(0.05f, 0.25f) + 0.4f * bad * bad;
+    sleeve.crumple = bad > 0.6f && r.chance(0.3f) ? r.range(0.05f, 0.25f) : 0;
+    fatalLoss = r.range(rules::LOSS_FATAL_MIN, rules::LOSS_FATAL_MAX);
+    life = rules::LIFE_BASE * r.range(0.93f, 1.0f), healthy = rules::HEALTHY_BASE * r.range(0.8f, 1.1f);
+    measure();
+}
+
+float Eraser::score() const {
+    if (dead) return 0;
+    float s = 0.30f * shape + 0.27f * tough + 0.30f * pull + 0.13f * pure;
+    s -= 1.1f * std::max(0.f, damage() - rules::DAMAGE_OK * 0.5f);
+    s -= 0.12f * float(2 - hands()) + 0.12f * ill + 0.15f * rot + 0.10f * crack;
+    return sat(s);
+}
+
+// Rag noise is ignored here; it only roughens the edge.
+bool Eraser::holds(vec3 p) const {
+    if (std::fabs(p.x) > 15 || std::fabs(p.z) > 8 || p.y < 0 || p.y > 70) return false;
+    for (const Wound& w : wound)
+        if (w.on() && dot(w.n, p) > w.d) return false;
+    for (const Nick& n : nick)
+        if (n.r > 0 && len2(p - n.c) < n.r * n.r) return false;
+    return true;
+}
+static float measureShape(const std::array<Wound, 4>& w, const std::array<Nick, 6>& nk, vec3& lo, vec3& hi) {
+    const int X = 10, Y = 23, Z = 6;
+    int n = 0;
+    lo = {99, 99, 99}, hi = {-99, -99, -99};
+    vec3 cell{30.f / X, 70.f / Y, 16.f / Z};
+    for (int i = 0; i < X; i++)
+        for (int j = 0; j < Y; j++)
+            for (int k = 0; k < Z; k++) {
+                vec3 p{-15 + (float(i) + 0.5f) * cell.x, (float(j) + 0.5f) * cell.y, -8 + (float(k) + 0.5f) * cell.z};
+                bool in = true;
+                for (const Wound& a : w)
+                    if (a.on() && dot(a.n, p) > a.d) in = false;
+                for (const Nick& a : nk)
+                    if (a.r > 0 && len2(p - a.c) < a.r * a.r) in = false;
+                if (!in) continue;
+                n++;
+                lo = vmin(lo, p - cell * 0.5f), hi = vmax(hi, p + cell * 0.5f);
+            }
+    if (!n) lo = {-1, 0, -1}, hi = {1, 2, 1};
+    return float(n) / float(X * Y * Z);
+}
+void Eraser::measure() {
+    volume = measureShape(wound, nick, lo, hi);
+    // small chips do not change what it stands on
+    if (volume > 0.93f && !wound[0].on() && !wound[1].on()) lo = {-15, 0, -8}, hi = {15, 70, 8};
+}
+
+// Distance of the farthest corner of the uncut block along n.
+static float reach(vec3 n) { return std::fabs(n.x) * 15 + std::fabs(n.z) * 8 + std::max(n.y, 0.f) * 70; }
+
+bool Eraser::cut(vec3 n, float d, float jag, Severed& out) {
+    n = normalize(n);
+    vec3 heart{0, 58, 5};                          // the living part is where the face is
+    if (dot(n, heart) > d) n = -n, d = -d;
+    float full = reach(n);
+    if (d >= full - 0.6f) return false;
+    out = Severed{};
+    out.owner = id, out.seed = seed, out.seedF = seedFloat(seed), out.mouldDef = mouldDef, out.grey = grey, out.dirt = dirt, out.tint = look.tint;
+    out.wound = wound, out.nick = nick;
+    Wound other;
+    other.n = -n, other.d = -d, other.jag = jag;
+    size_t at = 4;
+    for (size_t i = 0; i < 4; i++)
+        if (!out.wound[i].on()) { at = i; break; }
+    if (at == 4) at = 3;
+    out.wound[at] = other;
+    out.volume = measureShape(out.wound, out.nick, out.lo, out.hi);
+    if (out.volume < 0.0015f) return false;
+    if (sleeve.pattern >= 0 && out.lo.y < 38 && out.volume > 0.02f) out.pattern = sleeve.pattern, out.sleeve = sleeve;
+
+    // a free slot, or the least of the old wounds
+    size_t slot = 4;
+    for (size_t i = 0; i < 4; i++)
+        if (!wound[i].on()) { slot = i; break; }
+    if (slot == 4) {
+        float best = 1e9f;
+        for (size_t i = 0; i < 4; i++) {
+            float k = (reach(wound[i].n) - wound[i].d) * (1.2f - wound[i].healed);
+            if (k < best) best = k, slot = i;
+        }
+    }
+    float before = volume;
+    Wound& w = wound[slot];
+    w = Wound{};
+    w.n = n, w.d = d, w.full = full, w.depth = full - d, w.jag = jag;
+    measure();
+    float lost = std::max(before - volume, 0.f);
+    w.bleed = sat(0.35f + 4 * lost);
+    w.days = lerp(rules::HEAL_MIN_DAYS, rules::HEAL_MAX_DAYS, sat(lost * 3.6f));
+    // arms whose shoulder is gone go with the piece
+    for (int s = 0; s < 2; s++)
+        if (arm[size_t(s)].cut > 0.02f && !holds({(s ? -1.f : 1.f) * 13.5f, body::SHOULDER_Y, 0})) arm[size_t(s)].cut = arm[size_t(s)].stump = 0, arm[size_t(s)].healed = 0, arm[size_t(s)].bleed = 0.2f, arm[size_t(s)].days = 240;
+    return true;
+}
+
+bool Eraser::severArm(int side, float at, Severed& out) {
+    Limb& a = arm[size_t(side)];
+    if (a.cut <= at + 0.02f) return false;
+    out = Severed{};
+    out.kind = 1, out.owner = id, out.seed = seed, out.seedF = seedFloat(seed), out.side = side ? -1 : 1, out.from = at, out.armLen = a.len, out.grey = a.grey, out.tint = look.tint, out.dirt = a.dirt;
+    out.volume = 0.015f * (a.cut - at);
+    out.lo = {-2.5f, -2.5f, -2.5f}, out.hi = {2.5f, 2.5f + 25 * (1 - at), 2.5f};
+    a.cut = a.stump = at, a.healed = 0, a.grey = 0, a.fresh = 1, a.bleed = 0.75f, a.days = lerp(rules::HEAL_MIN_DAYS * 2, rules::HEAL_MAX_DAYS, 1 - at);
+    return true;
+}
+
+bool Eraser::gouge(vec3 at, float r, bool raw) {
+    // grow a neighbouring hole rather than starting a new one
+    size_t slot = 6;
+    for (size_t i = 0; i < 6; i++)
+        if (nick[i].r > 0 && length(nick[i].c - at) < nick[i].r + r * 0.6f && (nick[i].raw > 0.5f) == raw && nick[i].healed < 0.8f) { slot = i; break; }
+    if (slot < 6) {
+        Nick& n = nick[slot];
+        n.r = n.r0 = std::cbrt(n.r * n.r * n.r + r * r * r), n.c = lerp(n.c, at, 0.2f), n.fresh = 1;
+        if (raw) n.bleed = std::max(n.bleed, sat(0.10f + r * 0.05f));
+    } else {
+        for (size_t i = 0; i < 6; i++)
+            if (nick[i].r <= 0) { slot = i; break; }
+        if (slot == 6) {
+            slot = 0;
+            for (size_t i = 1; i < 6; i++)
+                if (nick[i].r * (1.3f - nick[i].healed) < nick[slot].r * (1.3f - nick[slot].healed)) slot = i;
+            if (nick[slot].r > r * 1.4f) return false;
+        }
+        Nick& n = nick[slot];
+        n = Nick{};
+        n.c = at, n.r = n.r0 = r, n.raw = raw ? 1.f : 0.f, n.bleed = raw ? sat(0.10f + r * 0.05f) : 0;
+    }
+    measure();
+    return true;
+}
+
+float Eraser::bleeding() const {
+    float b = 0;
+    for (const Wound& w : wound) if (w.on()) b += w.bleed;
+    for (const Nick& n : nick) if (n.r > 0) b += n.bleed * 0.5f;
+    for (const Limb& a : arm) b += a.bleed * 0.6f;
+    return b;
+}
+
+void Eraser::bleed(float dt) {
+    float clot = 0.006f + 0.022f * mind.phys[CLOTTING];
+    float pressure = 0.4f + 0.9f * mind.phys[PRESSURE] + 0.5f * mind.phys[HEART];
+    blood = std::max(0.f, blood - bleeding() * pressure * 0.0042f * dt);
+    auto calm = [&](float& b, float& fresh, float healed) {
+        b = std::max(0.f, b - dt * clot * (0.35f + b));
+        fresh = std::max(healed >= 1 ? 0.f : 0.12f, fresh - dt * 0.004f * (1 - b));
+    };
+    for (Wound& w : wound) if (w.on()) calm(w.bleed, w.fresh, w.healed);
+    for (Nick& n : nick) if (n.r > 0) calm(n.bleed, n.fresh, n.healed);
+    for (Limb& a : arm) if (a.cut < 0.999f) calm(a.bleed, a.fresh, a.healed);
+    if (bleeding() < 0.02f) blood = std::min(1.f, blood + dt * 0.0006f);
+    if (dead) return;
+    if (blood < rules::BLOOD_FATAL || damage() > fatalLoss + 0.12f) dead = true;                        // at once
+    else if (damage() > fatalLoss) blood = std::max(0.f, blood - dt * 0.012f);                            // slowly
+}
+
+void Eraser::night(Place place, float filth, float white, float blackMl, int company) {
+    if (dead) {
+        deadDays += 1;
+        rot = sat(rot + 0.05f), mould = sat(mould + 0.02f + 0.04f * filth);
+        return;
+    }
+    Rng r(seed ^ (uint64_t(age * 7 + 13) * 0x9e3779b97f4a7c15ull));
+    age += 1;
+    float meal = sat((white + blackMl) / rules::MEAL_ML);
+    fedDays = lerp(fedDays, meal, 0.12f);
+    if (white + blackMl > 0) black = lerp(black, blackMl / (white + blackMl), 0.25f * meal);
+    // Good meals buy healthy years and a longer life, up to the limits of the species.
+    if (meal > 0) {
+        float good = meal * (1 - 0.35f * black) * (1 - ill) * (1 - 0.4f * filth) * (0.55f + 0.6f * mind.phys[IMMUNITY]);
+        life = std::min(rules::LIFE_MAX, life + good * 0.375f), healthy = std::min(rules::HEALTHY_MAX, healthy + good * 0.31f);
+        mind.belief[B_FED] = std::min(1.f, mind.belief[B_FED] + 0.3f * meal);
+        mind.mood[JOY] = sat(mind.mood[JOY] + 0.015f * good), mind.mood[DESPAIR] *= 1 - 0.03f * good;
+    }
+    // Healing needs crumbs; without them wounds only close, nothing grows back.
+    auto grow = [&](float& healed, float& g, float& fresh, float& bleedR, float days) {
+        bleedR = 0, fresh = std::max(0.f, fresh - 0.25f);
+        float close = 1.f / std::max(days * 0.22f, 6.f);
+        if (healed < 1) healed = std::min(1.f, healed + close * (0.25f + 0.75f * meal));
+        if (meal > 0) g = lerp(g, black, 0.05f * meal);
+        return healed >= 1 ? meal / (days * 0.78f) : 0.f;
+    };
+    bool changed = false;
+    for (Wound& w : wound) {
+        if (!w.on()) continue;
+        float k = grow(w.healed, w.grey, w.fresh, w.bleed, w.days);
+        float end = w.full - 0.7f;                         // a scar stays for good
+        if (k > 0 && w.d < end) w.d = std::min(end, w.d + k * w.depth), changed = true;
+    }
+    for (Nick& n : nick) {
+        if (n.r <= 0 || n.raw < 0.5f) continue;
+        float k = grow(n.healed, n.grey, n.fresh, n.bleed, 30 + 14 * n.r0);
+        if (k > 0 && n.r > 0.9f) n.r = std::max(0.9f, n.r - k * n.r0), changed = true;
+    }
+    for (Limb& a : arm) {
+        if (a.cut >= 0.999f) { a.sore *= 0.8f; continue; }
+        if (a.days > 1e8f) continue;                        // born that way
+        float k = grow(a.healed, a.grey, a.fresh, a.bleed, a.days);
+        if (k > 0) {
+            a.cut += k * (1 - a.stump);
+            if (a.cut > 0.999f) a.cut = 1;
+        }
+    }
+    blood = std::min(1.f, blood + 0.08f + 0.10f * meal);
+    bruise *= 0.86f;
+    // Surroundings.
+    float damp = place == AT_PIT ? 1.f : place == AT_HOME ? filth * 0.5f : 0.3f * filth;
+    dirt = sat(dirt + 0.05f * filth);
+    wear = sat(wear + 0.002f);
+    float immune = mind.phys[IMMUNITY] * (1 - 0.5f * ill) * (old() ? 0.6f : 1.f);
+    if (r.f() < 0.16f * damp * filth * (1.2f - immune)) mould = sat(mould + 0.05f);
+    bool open = false;
+    for (const Wound& w : wound) open |= w.on() && w.healed < 0.7f;
+    for (const Limb& a : arm) open |= a.cut < 0.999f && a.healed < 0.7f;
+    float& inf = mind.phys[INFECTION];
+    if (open && r.f() < 0.5f * filth * (1.1f - immune)) inf = sat(inf + 0.12f);
+    inf = std::max(ill * 0.7f, inf - 0.04f * immune);
+    if (place == AT_PIT) rot = sat(rot + 0.0035f * (0.4f + filth) * (1.3f - immune));       // rotting alive, slowly
+    rot = sat(rot + 0.006f * ill);
+    if (sleeve.pattern >= 0) sleeve.wear = sat(sleeve.wear + 0.0022f + 0.004f * filth), sleeve.dirt = sat(sleeve.dirt + 0.012f * filth), sleeve.wet *= 0.4f;
+    // Age.
+    float late = smooth(healthy * 0.86f, healthy * 1.25f, age);
+    mind.phys[STIFFNESS] = std::max(mind.phys[STIFFNESS], sat(late * 0.85f + ill * 0.45f));
+    if (!demented && late > 0.05f && r.f() < 0.0011f * late * (1.25f - fedDays)) demented = true;
+    if (demented) mind.phys[DEMENTIA] = sat(mind.phys[DEMENTIA] + 0.004f + 0.004f * (1 - fedDays));
+    if (company > 0 && (place == AT_PIT || place == AT_HOME)) months += 1.f / 30.4f;
+    if (changed) measure();
+    Context c = context(place);
+    c.months = months, c.dirt = filth, c.company = float(company);
+    mind.night(c);
+    if (expired()) dead = true;
+}
+
+Context Eraser::context(Place place) const {
+    Context c;
+    c.place = place, c.naked = naked(), c.armless = hands() == 0, c.blood = blood, c.volume = volume, c.dirtOnMe = std::max(dirt, mould);
+    c.ageYears = age / rules::YEAR, c.lifeYears = life / rules::YEAR, c.healthyYears = healthy / rules::YEAR, c.months = months;
+    c.openWounds = sat(bleeding());
+    return c;
+}
+
+static void shapeToGpu(EraserGpu& g, const std::array<Wound, 4>& wound, const std::array<Nick, 6>& nick) {
+    for (size_t i = 0; i < 4; i++) {
+        const Wound& w = wound[i];
+        g.cut[i] = {w.n, w.on() ? w.d : 1000.f};
+        g.cutI[i] = {w.jag * (1 - 0.7f * w.healed), w.healed, w.grey, w.fresh};
+    }
+    for (size_t i = 0; i < 6; i++) {
+        const Nick& n = nick[i];
+        g.bite[i] = {n.c, n.r};
+        g.biteI[i] = {n.raw, n.healed, n.grey, n.fresh};
+    }
+}
+void Eraser::toGpu(EraserGpu& g) const {
+    g.def0 = mouldDef;
+    shapeToGpu(g, wound, nick);
+    g.skinA = {dirt, wear, mould, rot};
+    float pale = sat((1 - blood) * 1.5f + (dead ? 0.5f : 0.f) + 0.4f * ill);
+    g.skinB = {pale, 0, 0, std::max(ill * 0.8f, mind.phys[INFECTION] * 0.6f)};
+    g.tint = {look.tint, grey};
+    g.seed = seedFloat(seed);
+    g.flags = 1u | (dead ? 4u : 0u);
+    bool s = sleeve.pattern >= 0;
+    g.sleeve = {sleeve.shift, sleeve.loose, sleeve.crumple, s ? float(sleeve.pattern) : -1.f};
+    g.sleeveB = {sleeve.wear, sleeve.dirt, sleeve.wet, sleeve.torn};
+}
+void severedToGpu(const Severed& p, EraserGpu& g) {
+    g.def0 = p.mouldDef;
+    shapeToGpu(g, p.wound, p.nick);
+    g.skinA = {p.dirt, 0, 0, p.rot};
+    g.skinB = {0.35f + 0.4f * p.rot, 0, 0, 0};
+    g.tint = {p.tint, p.grey};
+    g.seed = p.seedF;
+    g.flags = 2u | 4u;
+    g.sleeve = {p.sleeve.shift, p.sleeve.loose, p.sleeve.crumple, float(p.pattern)};
+    g.sleeveB = {p.sleeve.wear, p.sleeve.dirt, p.sleeve.wet, p.sleeve.torn};
+}

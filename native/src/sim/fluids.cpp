@@ -1,0 +1,212 @@
+#include "sim/fluids.h"
+
+vec2 bodyUv(vec3 p, vec3 n) {
+    vec3 a = vabs(n);
+    float y = clampf(p.y, 0, 70);
+    if (a.y > std::max(a.x, a.z)) {
+        vec2 q = n.y > 0 ? vec2{p.x + 15, p.z + 8} : vec2{p.x + 46, p.z + 8};
+        return {(q.x + 0.5f) / 96, (71 + q.y) / 88};
+    }
+    float s;
+    if (a.z >= a.x) s = n.z > 0 ? p.x + 15 : 46 + (15 - p.x);
+    else s = n.x > 0 ? 30 + (8 - p.z) : 76 + (p.z + 8);
+    return {(s + 2) / 96, (70 - y) / 88};
+}
+
+float Patch::soiled(vec2 uv) const {
+    int cx = int(uv.x * GX), cy = int(uv.y * GY);
+    float s = 0, n = 0;
+    for (int y = std::max(cy - 1, 0); y <= std::min(cy + 1, GY - 1); y++)
+        for (int x = std::max(cx - 1, 0); x <= std::min(cx + 1, GX - 1); x++) s += wet[y][x] + dried[y][x] + 0.8f * grime[y][x], n++;
+    return n > 0 ? sat(s / n) : 0;
+}
+float Patch::bloody() const {
+    float s = 0;
+    for (int y = 0; y < GY; y++)
+        for (int x = 0; x < GX; x++) s += sat((wet[y][x] + dried[y][x]) * 3);
+    return s / (GX * GY);
+}
+float Patch::dirty() const {
+    float s = 0;
+    for (int y = 0; y < GY; y++)
+        for (int x = 0; x < GX; x++) s += sat(grime[y][x]);
+    return s / (GX * GY);
+}
+
+void Fluids::emit(vec3 p, vec3 v, float r, int kind, int owner, int link) {
+    if (drops.size() >= 700) return;
+    drops.push_back({p, v, r, 0, uint8_t(kind), link, owner, rng.f()});
+}
+
+void Fluids::spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, int kind, int owner) {
+    dir = normalize(dir);
+    for (int i = 0; i < n; i++) {
+        vec3 d = normalize(dir + rng.dir() * spread * rng.f());
+        float f = rng.f();
+        // small ones fly fast, large ones slowly
+        emit(p + rng.dir() * 0.001f, d * (speed * (0.35f + 0.9f * (1 - f) * rng.f() + 0.25f)), r * (0.35f + 1.1f * f * f), kind, owner);
+    }
+}
+
+void Fluids::advance(float dt, const std::vector<Target>& targets) {
+    for (size_t i = 0; i < drops.size();) {
+        Drop& d = drops[i];
+        d.age += dt;
+        float drag = d.kind >= 2 ? 1.2f : 0.35f * 0.001f / std::max(d.r, 0.0002f);
+        d.v += vec3{0, -9.81f, 0} * dt;
+        d.v *= std::exp(-drag * dt);
+        // surface tension of the thread: neighbours pull on each other until it breaks
+        if (d.link >= 0 && d.link < int(drops.size()) && d.kind < 2) {
+            Drop& o = drops[size_t(d.link)];
+            vec3 x = o.p - d.p;
+            float l = length(x);
+            if (l > 0.030f || o.age < d.age - 0.05f) d.link = -1;
+            else if (l > 0.003f) {
+                vec3 f = x * (dt * 55.f * (1 - l / 0.030f));
+                d.v += f, o.v -= f;
+            }
+        } else d.link = -1;
+        vec3 a = d.p, b = d.p + d.v * dt;
+        float best = 1.0001f;
+        int hitPatch = -1, hitTarget = -1;
+        vec3 hitN;
+        for (size_t k = 0; k < patches.size(); k++) {
+            const Patch& s = patches[k];
+            float da = dot(a - s.o, s.n), db = dot(b - s.o, s.n);
+            if (da < -0.004f || db > d.r * 0.5f || da <= db) continue;
+            float t = sat((da - d.r * 0.5f) / std::max(da - db, 1e-7f));
+            vec2 uv;
+            if (t < best && s.at(a + (b - a) * t, 0.02f, uv)) best = t, hitPatch = int(k), hitN = s.n;
+        }
+        float len = length(b - a);
+        if (len > 1e-7f)
+            for (const Target& g : targets) {
+                if (g.id == d.owner && d.age < 0.06f) continue;
+                vec3 rel = a - g.box.c;
+                if (len2(rel) > sq(0.05f + len)) continue;
+                vec3 n;
+                float t = phys::rayBox(a, (b - a) * (1 / len), g.box, &n);
+                if (t >= 0 && t / len < best) best = t / len, hitPatch = -1, hitTarget = int(&g - targets.data()), hitN = n;
+            }
+        if (best <= 1) {
+            vec3 q = a + (b - a) * best;
+            float sp = length(d.v), into = std::fabs(dot(d.v, hitN));
+            landed.push_back({hitPatch, hitTarget >= 0 ? targets[size_t(hitTarget)].id : -1, q, d.r, d.kind});
+            float vol = 4.19f * d.r * d.r * d.r * 1e9f;                                  // mm^3
+            float spread = d.r * 1000 * (2.1f + 0.9f * std::sqrt(sp));                   // stain radius, mm
+            float thick = vol / (3.1416f * spread * spread * 0.55f);
+            if (d.kind < 2) {
+                vec4 am = d.kind == 0 ? vec4{thick, 0, 0, 0} : vec4{0, thick, 0, 0};
+                if (hitPatch >= 0) {
+                    const Patch& s = patches[size_t(hitPatch)];
+                    vec2 uv;
+                    s.at(q, 1, uv);
+                    // grazing drops leave long marks
+                    vec3 slide = d.v - hitN * dot(d.v, hitN);
+                    float asp = clampf(into / std::max(sp, 1e-3f), 0.28f, 1);
+                    float rot = std::atan2(dot(slide, s.v), dot(slide, s.u));
+                    stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.55f ? 2 : 0, am, rot, asp);
+                    if (d.r > 0.0009f && sp > 1.1f && drops.size() < 500)
+                        for (int k = 0; k < 3; k++) emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), d.r * 0.3f, d.kind);
+                } else {
+                    const Target& g = targets[size_t(hitTarget)];
+                    vec3 l{dot(q - g.box.c, g.box.r.c[0]), dot(q - g.box.c, g.box.r.c[1]), dot(q - g.box.c, g.box.r.c[2])};
+                    vec3 rest = g.lo + (l + g.box.h) * 1000.f;
+                    vec3 rn{dot(hitN, g.box.r.c[0]), dot(hitN, g.box.r.c[1]), dot(hitN, g.box.r.c[2])};
+                    if (g.tile >= 0) onBody(g.tile, rest, rn, spread * 0.8f, 0, am * 1.3f);
+                }
+            }
+            drops[i] = drops.back();
+            drops.pop_back();
+            continue;
+        }
+        d.p = b;
+        if (d.p.y < -0.6f || d.age > 4) {
+            drops[i] = drops.back();
+            drops.pop_back();
+            continue;
+        }
+        i++;
+    }
+    // links may point at moved entries; a wrong link breaks by distance on the next step
+    for (Drop& d : drops)
+        if (d.link >= int(drops.size())) d.link = -1;
+}
+
+void Fluids::threads(std::vector<Strand>& out) const {
+    for (const Drop& d : drops) {
+        float sp = length(d.v), k = std::min(sp * 0.0045f, d.r * 5);
+        vec3 tail = sp > 1e-3f ? d.p - d.v * (k / sp) : d.p;
+        if (d.kind >= 2) { out.push_back({d.p, d.r, d.p + rng_dir(d.seed) * d.r * 1.6f, d.r * 0.7f, float(d.kind), d.seed}); continue; }
+        if (d.link >= 0) {
+            const Drop& o = drops[size_t(d.link)];
+            float l = length(o.p - d.p);
+            if (l < 0.022f) {
+                float thin = 1 - l / 0.022f;
+                out.push_back({d.p, d.r * (0.35f + 0.65f * thin), o.p, o.r * (0.35f + 0.65f * thin), float(d.kind), d.seed});
+                continue;
+            }
+        }
+        out.push_back({d.p, d.r, tail, d.r * 0.45f, float(d.kind), d.seed});
+    }
+}
+
+void Fluids::stain(int patch, vec2 uv, float radius, int kind, vec4 amount, float rot, float aspect) {
+    Patch& s = patches[size_t(patch)];
+    Splat w;
+    w.patch = patch, w.uv = uv, w.size = {radius / s.w, radius * aspect / s.w}, w.kind = kind, w.amount = amount, w.rot = rot, w.seed = rng.f();
+    splats.push_back(w);
+    int cx = int(uv.x * Patch::GX), cy = int(uv.y * Patch::GY);
+    if (cx < 0 || cy < 0 || cx >= Patch::GX || cy >= Patch::GY) return;
+    float cell = s.w * s.h / (Patch::GX * Patch::GY), k = std::min(3.14f * radius * radius * aspect / cell, 1.f);
+    s.wet[cy][cx] = std::min(1.f, s.wet[cy][cx] + k * std::min(amount.x * 6, 1.f));
+    s.dried[cy][cx] = std::min(1.f, s.dried[cy][cx] + k * std::min(amount.z, 1.f));
+    s.grime[cy][cx] = std::min(1.f, s.grime[cy][cx] + k * std::min(amount.w, 1.f));
+}
+
+float Fluids::wipe(int patch, vec2 a, vec2 b, float radius, float clean) {
+    Patch& s = patches[size_t(patch)];
+    vec2 d = b - a;
+    float len = std::sqrt(sq(d.x * s.w) + sq(d.y * s.h));
+    Splat w;
+    w.patch = patch, w.uv = (a + b) * 0.5f, w.size = {(radius + len * 0.5f) / s.w, radius / s.w}, w.rot = std::atan2(d.y * s.h, d.x * s.w), w.kind = 8, w.seed = rng.f();
+    // wet blood lifts easily, dried blood hardly at all
+    float eff = sat(clean) * sat(len / 0.004f);
+    w.amount = {0.55f * eff, 0.75f * eff, 0.075f * eff, 0.20f * eff};
+    splats.push_back(w);
+    if (clean < 0.5f && eff > 0) {                       // a soaked cloth smears
+        Splat m = w;
+        m.kind = 1, m.amount = {0.010f * (1 - clean), 0.004f, 0.02f * (1 - clean), 0};
+        splats.push_back(m);
+    }
+    float off = 0;
+    for (int y = 0; y < Patch::GY; y++)
+        for (int x = 0; x < Patch::GX; x++) {
+            vec2 c{(float(x) + 0.5f) / Patch::GX, (float(y) + 0.5f) / Patch::GY};
+            vec2 e{(c.x - w.uv.x) * s.w, (c.y - w.uv.y) * s.h};
+            float l = length(e);
+            if (l > radius + len * 0.5f + 0.02f) continue;
+            float k = sat(1.2f - l / (radius + len * 0.5f + 0.02f)) * eff;
+            auto take = [&](float& v, float f) { float t = v * f * k; v -= t, off += t; };
+            take(s.wet[y][x], 0.5f), take(s.dried[y][x], 0.075f), take(s.grime[y][x], 0.20f);
+        }
+    return off;
+}
+
+void Fluids::onBody(int tile, vec3 rest, vec3 n, float radiusMm, int kind, vec4 amount, float rot) {
+    if (tile < 0) return;
+    rest = vmin(vmax(rest, vec3{-15, 0, -8}), vec3{15, 70, 8});
+    Splat w;
+    w.tile = tile, w.uv = bodyUv(rest, n), w.size = {radiusMm / 96, radiusMm / 96}, w.kind = kind, w.amount = amount, w.rot = rot, w.seed = rng.f();
+    splats.push_back(w);
+}
+
+void Fluids::night(float fade) {
+    for (Patch& s : patches)
+        for (int y = 0; y < Patch::GY; y++)
+            for (int x = 0; x < Patch::GX; x++) {
+                s.dried[y][x] = sat(s.dried[y][x] + 0.8f * s.wet[y][x]) * (1 - fade);
+                s.wet[y][x] = 0;
+            }
+    drops.clear();
+}

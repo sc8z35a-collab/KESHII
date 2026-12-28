@@ -1,0 +1,234 @@
+// The inner life of one eraser. Nothing in here is ever shown to the player.
+//
+// stimulus -> traffic control -> appraisal (traits, beliefs, learned cues) -> emotions, body, beliefs, memory
+//          -> display rules -> behaviour (behaviour.h)
+#pragma once
+#include <array>
+#include <cstdint>
+#include <vector>
+
+#include "core/math.h"
+
+namespace mind {
+
+// ---- constitution, fixed at birth (0..1)
+enum Trait : uint8_t {
+    GREED, SELFISH, TEMPER, IMPULSE, COWARD, PAINFUL, SHAMEFUL, VAIN, CLEAN, PRIDE,
+    TEARFUL, LOUD, DRAMA, DECEIT, POLITE, DUTIFUL, PATIENT, CURIOUS, SOCIAL, EMPATHY,
+    JEALOUS, GRUDGE, RESILIENT, OPTIMIST, TRUSTING, STUBBORN, LAZY, VIGOUR, DOMINANT, HUMOUR,
+    JUMPY, FOCUS, MEMORY, LEARNING, TOUCHY, CLAUSTRO, OBSESSIVE, TALKATIVE, SUPERSTITIOUS, BRAVADO,
+    TRAIT_COUNT
+};
+static_assert(TRAIT_COUNT == 40);
+
+// ---- bodily state
+enum Phys : uint8_t {
+    BLOOD, PRESSURE, HEART, BREATH, ADRENALINE, CORTISOL, ENDORPHIN, FATIGUE, SLEEPDEBT, WARMTH, TREMOR, SWEAT,
+    TEARS, NAUSEA, SHOCK, INFECTION, IMMUNITY, ROT, STIFFNESS, AWAKE, CLOTTING, INFLAMED, SKIN, DEMENTIA,
+    PHYS_COUNT
+};
+static_assert(PHYS_COUNT == 24);
+
+enum Part : uint8_t { P_HEAD, P_FACE, P_EYES, P_CHEST, P_BELLY, P_BASE, P_LEFT, P_RIGHT, P_BACK, P_ARM_L, P_ARM_R, P_GUTS, PART_COUNT };
+static_assert(PART_COUNT == 12);
+
+enum Emo : uint8_t {
+    FEAR, PANIC, DISTRESS, ANGER, RAGE, SHAME, DISGUST, SADNESS, GRIEF, JOY, HOPE, RELIEF, SWAGGER, ENVY, CONTEMPT,
+    BOREDOM, LONELY, INTEREST, CRAVING, DESPAIR, EMO_COUNT
+};
+static_assert(EMO_COUNT == 20);
+
+enum Belief : uint8_t {
+    B_SHIP, B_PIT, B_CUT, B_RECYCLE, B_HAND_KIND, B_HAND_CRUEL, B_FAIR, B_WATCHED, B_RIVALS, B_WORTH, B_INTACT, B_CLEAN_PLACE,
+    B_CLEANING_SHIPS, B_ESCAPE, B_FED, B_DEATH, BELIEF_COUNT
+};
+static_assert(BELIEF_COUNT == 16);
+
+enum Need : uint8_t { N_SAFETY, N_SHIPPING, N_CLEAN, N_COVER, N_REST, N_COMPANY, N_STATUS, N_NOVELTY, N_FOOD, N_FREEDOM, NEED_COUNT };
+static_assert(NEED_COUNT == 10);
+
+// Small habits that leak out when idle or tense.
+enum Quirk : uint8_t {
+    Q_HUM, Q_SNIFF, Q_BROW_TWITCH, Q_TONGUE_CLICK, Q_MUTTER, Q_RUB_HANDS, Q_SIDE_EYE, Q_LIP_LICK, Q_TEETH_GRIND, Q_SPIT, Q_DRUM_FINGERS,
+    Q_KNOCK_FISTS, Q_NOD, Q_BLINKER, Q_SIGHER, Q_SCRATCH, QUIRK_COUNT
+};
+static_assert(QUIRK_COUNT == 16);
+
+// ---- what can happen to them
+enum Stim : uint8_t {
+    S_NONE,
+    // the inspector's hand
+    S_HAND_NEAR, S_TOUCH, S_GRAB, S_LIFT, S_STROKE, S_POKE, S_SQUEEZE, S_SHAKE, S_RELEASED, S_THROWN, S_IMPACT, S_FALL, S_TOPPLED,
+    S_STRETCH, S_TEAR, S_CUT, S_SLEEVE_TUG, S_SLEEVE_OFF, S_SLEEVE_ON, S_RUBBED, S_KNIFE_NEAR, S_KNIFE_CUT, S_WIPED, S_POCKETED,
+    // fate
+    S_PASSED, S_BOXED, S_SEALED, S_SHIP_HINT, S_NOT_CHOSEN, S_CHUTE_NEAR, S_CHUTE_DROP, S_PIT_ARRIVE, S_PRESS_NEAR, S_PRESSED,
+    S_LIFT_NEAR, S_LIFT_ACCEPT, S_LIFT_REJECT, S_SCISSORS_SEEN, S_SCISSORS_NEAR,
+    // witnessed
+    S_SEE_THROWN, S_SEE_TORN, S_SEE_CUT, S_SEE_DEATH, S_SEE_NAKED, S_SEE_CHOSEN, S_SEE_FED, S_SEE_CLEANING, S_SCREAM,
+    // others
+    S_PUNCHED, S_PUSHED, S_HELPED, S_COMFORTED, S_MOCKED, S_ROBBED, S_WON_FIGHT, S_COMPANY,
+    // surroundings
+    S_DIRT, S_MOULD, S_BLOOD_ON_ME, S_CLEANED_PLACE, S_DARK, S_NOISE, S_MANAGER, S_ALONE, S_NOTHING,
+    // flies and food
+    S_FLY_NEAR, S_FLY_PECK, S_FLY_KILLED, S_FLY_EATEN, S_CRUMB_SEEN, S_ATE_WHITE, S_ATE_BLACK, S_ATE_JUNK, S_ATE_SELF,
+    // own body
+    S_NAKED, S_PART_LOST, S_PART_BINNED, S_PART_RETURNED, S_WOUND_THROB, S_SICK, S_AGED, S_HOME, S_SLEEP, S_ESCAPED,
+    STIM_COUNT
+};
+
+// Learned associations: which cue announces which outcome.
+enum Cue : uint8_t { C_HAND, C_LIFTED, C_STROKE, C_SCISSORS, C_KNIFE, C_CLOTH, C_BOX, C_CHUTE, C_PRESS, C_GATE, C_FLY, C_DARK, C_SCREAM, C_TWO_FINGERS, C_CRUMB, C_SLEEVE, CUE_COUNT };
+enum Outcome : uint8_t { O_PAIN, O_SHAME, O_SHIP, O_PIT, O_CARE, OUTCOME_COUNT };
+
+struct Event {
+    Stim type = S_NONE;
+    float strength = 1;     // 0..1
+    int source = -1;        // another eraser's id, or -1 for the inspector / surroundings
+    vec3 where;             // world position to look at
+    Part part = P_CHEST;    // where it is felt
+};
+
+// How an event is judged before personality comes in.
+struct Appraisal {
+    Stim type;
+    float threat, hurt, shame, disgust, loss, insult, gain, ship, social, novelty, arousal;
+    float dwell;            // seconds this occupies attention at least
+    uint8_t rank;           // 0 background, 1 ordinary, 2 important, 3 vital
+    int8_t cue, outcome;    // -1 none
+    float refractory;       // seconds before the same thing weighs fully again
+    bool reflex;            // bypasses the queue (startle, pain)
+};
+const Appraisal& appraisal(Stim s);
+
+// ---------------------------------------------------------------------------------------------------------
+// Affective Traffic Control: keeps dozens of simultaneous events from jamming the emotions.
+//  * identical events merge; every kind of event tires (refractory) so nothing can flood the rest
+//  * a short queue ordered by salience; what does not fit becomes `load`, never a lost or half-applied event
+//  * one event holds the focus for a minimum time and is only interrupted by something clearly weightier
+//  * sustained overload narrows attention, then freezes, then dissociates; afterwards the backlog is felt as an aftershock
+enum class Flow : uint8_t { Clear, Narrowed, Frozen, Dissociated, Aftershock };
+class Traffic {
+  public:
+    static constexpr int QUEUE = 10;
+    struct Episode {
+        Event ev;
+        float salience = 0, age = 0, dwell = 0;
+        int merged = 1;
+    };
+    void push(const Event& e, float relevance);
+    // Advances time. Calls take(episode, weight) for what is being felt now: weight 1 for a new focus,
+    // small weights for undertones. At most three calls per tick.
+    template <class F>
+    void tick(float dt, float capacity, F&& take) {
+        Episode out[3];
+        float w[3];
+        int n = step(dt, capacity, out, w);
+        for (int i = 0; i < n; i++) take(out[i], w[i]);
+    }
+    const Episode& focus() const { return focus_; }
+    bool busy() const { return focus_.ev.type != S_NONE; }
+    Flow flow() const { return flow_; }
+    float load() const { return load_; }
+    float debt() const { return debt_; }          // unprocessed strain, felt later
+    void addDebt(float d) { debt_ = std::min(debt_ + d, 3.f); }
+    int waiting() const { return n_; }
+    void clear();
+    template <class A>
+    void io(A& a) { a(load_)(debt_)(flowT_); }
+
+  private:
+    int step(float dt, float capacity, Episode* out, float* w);
+    std::array<Episode, QUEUE> q_{};
+    int n_ = 0;
+    Episode focus_{};
+    std::array<float, STIM_COUNT> tired_{};       // refractory level per event kind, 0..1
+    float load_ = 0, debt_ = 0, flowT_ = 0, reflexCool_ = 0;
+    Flow flow_ = Flow::Clear;
+    std::array<Episode, 3> reflex_{};
+    int nr_ = 0;
+};
+
+struct Memory { Stim what = S_NONE; int8_t valence = 0; uint8_t weight = 0; int16_t who = -1; int32_t day = 0; };
+struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0; };
+
+enum Place : uint8_t { AT_BELT, AT_TABLE, AT_TRAY, AT_BOX, AT_HAND, AT_POCKET, AT_PIT, AT_PRESS, AT_GATE, AT_HOME, AT_LOOSE };
+
+struct Context {                     // what the world tells the mind every tick
+    float dt = 1.f / 60;
+    Place place = AT_BELT;
+    float dirt = 0;                  // 0 spotless .. 1 filthy surroundings
+    float dirtOnMe = 0;
+    float dark = 0;
+    float company = 0;               // others within reach
+    bool naked = false, held = false, lying = false, armless = false;
+    bool watched = false;
+    float handDistance = 10;         // metres to the inspector's hand
+    vec3 handPos;
+    int day = 0;
+    float ageYears = 0, lifeYears = 4, healthyYears = 4;
+    float months = 0;                // time spent living in a group
+    float blood = 1, volume = 1;     // remaining fraction
+    float openWounds = 0;            // bleeding strength 0..1
+};
+
+class Mind {
+  public:
+    std::array<float, TRAIT_COUNT> trait{};
+    std::array<float, PHYS_COUNT> phys{};
+    std::array<float, PART_COUNT> pain{};
+    std::array<float, EMO_COUNT> emo{};
+    std::array<float, EMO_COUNT> mood{};          // slow average, days
+    std::array<float, BELIEF_COUNT> belief{};
+    std::array<float, NEED_COUNT> need{};
+    std::array<float, QUIRK_COUNT> quirk{};
+    std::array<std::array<float, OUTCOME_COUNT>, CUE_COUNT> assoc{};
+    std::array<float, CUE_COUNT> cueTrace{};      // recently seen cues, eligible for learning
+    std::array<float, STIM_COUNT> habit{};        // long-term sensitisation (+) or habituation (-)
+    std::array<Memory, 32> memory{};
+    int memoryAt = 0;
+    std::vector<Relation> relations;
+    Traffic traffic;
+    Rng rng;
+    bool quiet = false;                           // the rare outwardly gentle ones
+    bool snapped = false;                         // ... until they are thrown away
+    float suppressed = 0;                         // what a quiet one swallows instead of showing
+    float social = 0;                             // skills learned by living together, 0..1
+    float nakedDays = 0;                          // getting used to having no sleeve
+    float misdeed = 0;                            // guilt in the factory's eyes
+    float clock = 0;
+
+    void birth(uint64_t seed, bool rareQuiet);
+    void feel(const Event& e);                    // something happened
+    void feel(Stim t, float strength = 1, int source = -1, vec3 where = {}, Part part = P_CHEST) { feel(Event{t, strength, source, where, part}); }
+    void tick(const Context& c);
+    void night(const Context& c);                 // one day passes
+
+    // ---- derived, for behaviour
+    float arousal() const;
+    float valence() const;                        // -1..1
+    // How hard it fights being handled: 0 limp .. 1 frantic. Fear and rage drive it, despair and blood loss sap it.
+    float resistance() const;
+    float painTotal() const;
+    float show(Emo e) const;                      // emotion after display rules (hidden or exaggerated)
+    float expects(Cue c, Outcome o) const { return assoc[c][o]; }
+    Emo dominant() const;
+    Relation& relation(int id);
+    const Relation* knows(int id) const;
+    float stiff() const { return phys[STIFFNESS]; }
+    // Consistency guard, also used by the tests.
+    bool sane() const;
+
+    template <class A>
+    void io(A& a) {
+        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock);
+        traffic.io(a);
+    }
+
+  private:
+    void appraise(const Traffic::Episode& e, float w);
+    void learn(int outcome, float amount);
+    void remember(const Event& e, float valence, float weight);
+    void add(Emo e, float x) { emo[e] = sat(emo[e] + x * (1 - 0.55f * emo[e])); }
+    Context ctx_;
+};
+}  // namespace mind

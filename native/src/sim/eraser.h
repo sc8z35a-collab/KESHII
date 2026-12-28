@@ -1,0 +1,136 @@
+// One eraser: what it was made as, what has been done to it, and how it lives on.
+#pragma once
+#include <array>
+
+#include "game/rules.h"
+#include "sim/body.h"
+#include "sim/mind.h"
+
+struct Wound {                 // a flat cut or tear: everything beyond dot(n,p) > d is gone
+    vec3 n{0, 1, 0};
+    float d = 1000;            // >900: unused
+    float full = 0;            // where the plane would touch nothing; regrowth ends just short of it
+    float depth = 0;           // how deep it was when fresh, mm
+    float jag = 0, healed = 0, grey = 0, fresh = 1, bleed = 0;
+    float days = 60;           // time to regrow on a good diet
+    bool on() const { return d < 900; }
+};
+struct Nick {                  // a round loss: moulding chip, peck, shaving, bite
+    vec3 c;
+    float r = 0;               // 0: unused
+    float r0 = 0;              // size when fresh
+    float raw = 1, healed = 0, grey = 0, fresh = 1, bleed = 0;
+};
+struct Limb {
+    float cut = 1;             // severed at this fraction; 1 whole
+    float stump = 1;           // where it was severed; it regrows from there
+    float healed = 0, grey = 0, fresh = 1, bleed = 0, days = 90;
+    float len = 1;
+    float dirt = 0, blood = 0, dried = 0, sore = 0;
+    bool usable() const { return cut > 0.999f; }
+};
+struct Sleeve {
+    int pattern = -1;          // -1: naked
+    float wear = 0, dirt = 0, wet = 0, torn = 0, crumple = 0;
+    float shift = 0;           // mm along the body, negative: slipping off
+    float loose = 0.15f;
+};
+struct Look {                  // the face it was born with
+    vec3 iris{0.13f, 0.065f, 0.03f};
+    float spacing = 6.2f, eye = 1, mouthY = -6.5f, faceY = 0, nose = 0.8f, lips = 0.5f, lids = 0.3f, brow = 0.7f;
+    vec3 tint{1, 1, 1};
+    float voice = 1;           // pitch
+    int throat = 0;            // which voice family
+    float rasp = 0.3f;
+};
+
+struct Eraser {
+    int id = 0;
+    uint64_t seed = 0;
+    mind::Mind mind;
+    // ---- as made, 0..1; the player only learns them by testing
+    float shape = 0.7f, tough = 0.7f, pull = 0.7f, pure = 0.8f;
+    vec4 mouldDef;             // warp mm, taper x, taper z, slanted top mm
+    Look look;
+    // ---- injuries
+    std::array<Wound, 4> wound;
+    std::array<Nick, 6> nick;
+    std::array<Limb, 2> arm;   // 0: x>0 (its left), 1: x<0
+    Sleeve sleeve;
+    float dirt = 0, wear = 0, mould = 0, rot = 0, grey = 0, bruise = 0, crack = 0;
+    float blood = 1;           // share left
+    float volume = 1;          // share of the body left
+    float fatalLoss = 0.3f;
+    bool dead = false;
+    float deadDays = 0;
+    // ---- life
+    float age = 0;             // days
+    float life = rules::LIFE_BASE, healthy = rules::HEALTHY_BASE;
+    float fedDays = 0;         // running average of proper meals, 0..1
+    float black = 0;           // share of graphite in what it was fed lately
+    float months = 0;          // spent in a group
+    float ill = 0;             // chronic illness 0..1 (flies, human food)
+    bool demented = false;
+    int joined = 0;            // day it came to this place
+    // ---- the inspector's record, shown only as numbers after a test
+    float seenShape = -1, seenTough = -1, seenPull = -1;
+
+    void birth(int id, uint64_t seed, int pattern, float quality);
+    // Overall worth, 0..1; what the lift gate and the trade look at.
+    float score() const;
+    float damage() const { return 1 - volume; }
+    bool naked() const { return sleeve.pattern < 0; }
+    int hands() const { return int(arm[0].usable()) + int(arm[1].usable()); }
+    bool old() const { return age > healthy; }
+    // Lying about needs nothing; dying of old age ends everything.
+    bool expired() const { return age >= life; }
+
+    // Is this rest-space point still part of the body?
+    bool holds(vec3 p) const;
+    void measure();                                  // volume and bounding box after an injury
+    vec3 lo{-15, 0, -8}, hi{15, 70, 8};              // remaining extent, mm
+    vec3 centre() const { return (lo + hi) * 0.5f; }
+    vec3 half() const { return (hi - lo) * 0.5f; }
+
+    // Cuts along a plane; the part without the face is removed. `piece` receives the severed part. False: nothing hit.
+    bool cut(vec3 n, float d, float jag, struct Severed& piece);
+    bool severArm(int side, float at, struct Severed& piece);
+    bool gouge(vec3 at, float r, bool raw);          // a bite or a shaving
+    float bleeding() const;
+    void bleed(float dt);                            // clotting and blood loss, once per tick
+
+    // One day of life. `place`: mind::Place. meals in ml of white and black crumbs.
+    void night(mind::Place place, float filth, float white, float black, int company);
+
+    void toGpu(EraserGpu& g) const;                  // everything that does not move from frame to frame
+    mind::Context context(mind::Place place) const;
+
+    template <class A>
+    void io(A& a) {
+        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(arm)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(volume)(fatalLoss)(dead)(deadDays);
+        a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi);
+    }
+};
+
+// What comes off.
+struct Severed {
+    int kind = 0;              // 0 body part, 1 arm
+    int owner = -1;
+    uint64_t seed = 0;
+    std::array<Wound, 4> wound;
+    std::array<Nick, 6> nick;
+    vec4 mouldDef;
+    float seedF = 0;
+    int side = 1;
+    float from = 0, armLen = 1;       // arm pieces
+    float grey = 0, dirt = 0, rot = 0;
+    vec3 tint{1, 1, 1};
+    vec3 lo, hi;
+    float volume = 0;
+    int pattern = -1;                 // sleeve scrap still around it
+    Sleeve sleeve;
+    template <class A>
+    void io(A& a) { a(kind)(owner)(seed)(wound)(nick)(mouldDef)(seedF)(side)(from)(armLen)(grey)(dirt)(rot)(tint)(lo)(hi)(volume)(pattern)(sleeve); }
+};
+float seedFloat(uint64_t seed);
+void severedToGpu(const Severed& p, EraserGpu& g);

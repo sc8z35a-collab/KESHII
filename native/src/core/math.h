@@ -25,6 +25,7 @@ inline vec2 operator+(vec2 a, vec2 b) { return {a.x + b.x, a.y + b.y}; }
 inline vec2 operator-(vec2 a, vec2 b) { return {a.x - b.x, a.y - b.y}; }
 inline vec2 operator*(vec2 a, float s) { return {a.x * s, a.y * s}; }
 inline float dot(vec2 a, vec2 b) { return a.x * b.x + a.y * b.y; }
+inline vec4 operator*(vec4 a, float s) { return {a.x * s, a.y * s, a.z * s, a.w * s}; }
 inline float length(vec2 a) { return std::sqrt(dot(a, a)); }
 inline vec3 operator+(vec3 a, vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 inline vec3 operator-(vec3 a, vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
@@ -61,6 +62,11 @@ inline float smooth(float a, float b, float x) {
 inline float approach(float x, float target, float rate, float dt) { return target + (x - target) * std::exp(-rate * dt); }
 inline vec3 approach(vec3 x, vec3 t, float rate, float dt) { return t + (x - t) * std::exp(-rate * dt); }
 inline float sgn(float x) { return x < 0 ? -1.f : 1.f; }
+// A fixed random direction from a number in 0..1.
+inline vec3 rng_dir(float s) {
+    float z = 2 * (s * 7.13f - std::floor(s * 7.13f)) - 1, a = s * 39.7f, r = std::sqrt(std::max(0.f, 1 - z * z));
+    return {r * std::cos(a), z, r * std::sin(a)};
+}
 inline float gauss(float x, float s) { return std::exp(-x * x / (2 * s * s)); }
 
 struct quat {
