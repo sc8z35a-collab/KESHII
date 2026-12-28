@@ -73,10 +73,10 @@ void main() {
         float tx = E.e[I].faceTexel;                                    // atlas uv per texel
         float mmx = 30.0 / (faceRect.z / tx), mmy = 28.0 / (faceRect.w / tx);
         // step matched to the screen so that distant faces do not shimmer
-        float st = max(1.0, length(dFdx(fuv) * faceRect.zw / tx) * 0.75);
+        float st = max(1.5, length(dFdx(fuv) * faceRect.zw / tx) * 0.75);
         float hx = texCL(F.faceB, a + vec2(tx * st, 0), 0.0).r - texCL(F.faceB, a - vec2(tx * st, 0), 0.0).r;
         float hy = texCL(F.faceB, a - vec2(0, tx * st), 0.0).r - texCL(F.faceB, a + vec2(0, tx * st), 0.0).r;
-        vec2 g = clamp(vec2(hx / (2.0 * st * mmx), hy / (2.0 * st * mmy)), -2.6, 2.6);
+        vec2 g = clamp(vec2(hx / (2.0 * st * mmx), hy / (2.0 * st * mmy)), -1.7, 1.7);
         float w = smoothstep(0.0, 1.2, min(min(fuv.x, 1.0 - fuv.x) * 30.0, (1.0 - fuv.y) * 28.0));
         alb = mix(alb, A.rgb * A.rgb, w);
         s.cav = mix(1.0, A.a, w);

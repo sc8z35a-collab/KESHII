@@ -140,8 +140,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                             w->uv = uv, w->t = 0;
                         } else if (traces_.size() < 64) traces_.push_back({d.stream, hitPatch, uv, 0});
                     }
-                    const float wetHere = s.soiled(uv);
-                    if (d.kind == 0 && wetHere > 0.30f && s.n.y > 0.7f) pour(hitPatch, uv, vol * 0.001f);
+                    if (d.kind == 0 && s.wetAt(uv) > 0.35f && s.n.y > 0.7f) pour(hitPatch, uv, vol * 0.001f);
                     else stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, am, rot, asp < 0.72f ? asp * 0.85f : asp);
                     if (d.r > 0.0008f && sp > 0.9f && drops.size() < size_t(MOST) * 2 / 3)
                         for (int k = 0; k < 4; k++) emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), d.r * 0.3f, d.kind);
@@ -152,8 +151,12 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                     vec3 rn{dot(hitN, g.box.r.c[0]), dot(hitN, g.box.r.c[1]), dot(hitN, g.box.r.c[2])};
                     if (g.tile >= 0) {
                         // no two drops are alike
-                        float q1 = rng.f(), big = 0.28f + 0.95f * q1 * q1;
-                        onBody(g.tile, rest, rn, spread * 0.85f * big, rng.chance(0.3f) ? 5 : 0, am * (0.8f + 0.7f * (1 - q1)), rng.range(0, 6.28f));
+                        float q1 = rng.f(), big = 0.34f + 0.95f * q1 * q1;
+                        // drawn out along the way it was flying
+                        const vec3 sl = d.v - hitN * dot(d.v, hitN), r{dot(sl, g.box.r.c[0]), dot(sl, g.box.r.c[1]), dot(sl, g.box.r.c[2])};
+                        const float asp = clampf(into / std::max(sp, 1e-3f), 0.28f, 1);
+                        if (asp < 0.72f && std::fabs(rn.y) < 0.5f) onBody(g.tile, rest, rn, spread * big / std::sqrt(asp), 9, am * (1.0f + 0.6f * (1 - q1)), std::atan2(-r.y, std::fabs(rn.z) > 0.5f ? r.x * sgn(rn.z) : -r.z * sgn(rn.x)), asp * 0.85f);
+                        else onBody(g.tile, rest, rn, spread * 0.9f * big, rng.chance(0.3f) ? 5 : 0, am * (0.9f + 0.7f * (1 - q1)), rng.range(0, 6.28f));
                     }
                 }
             }
@@ -242,11 +245,11 @@ float Fluids::wipe(int patch, vec2 a, vec2 b, float radius, float clean) {
     return off;
 }
 
-void Fluids::onBody(int tile, vec3 rest, vec3 n, float radiusMm, int kind, vec4 amount, float rot) {
+void Fluids::onBody(int tile, vec3 rest, vec3 n, float radiusMm, int kind, vec4 amount, float rot, float aspect) {
     if (tile < 0) return;
     rest = vmin(vmax(rest, vec3{-15, 0, -8}), vec3{15, 70, 8});
     Splat w;
-    w.tile = tile, w.uv = bodyUv(rest, n), w.size = {radiusMm / 96, radiusMm / 96}, w.kind = kind, w.amount = amount, w.rot = rot, w.seed = rng.f();
+    w.tile = tile, w.uv = bodyUv(rest, n), w.size = {radiusMm / 96, radiusMm * aspect / 96}, w.kind = kind, w.amount = amount, w.rot = rot, w.seed = rng.f();
     splats.push_back(w);
 }
 

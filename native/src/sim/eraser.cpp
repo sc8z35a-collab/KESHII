@@ -217,7 +217,7 @@ float Eraser::bleeding() const {
     for (const Wound& w : wound) if (w.on()) b += w.bleed;
     for (const Nick& n : nick) if (n.r > 0) b += n.bleed * 0.5f;
     for (const Limb& a : arm) b += a.bleed * 0.6f;
-    return b;
+    return b + 0.10f * mouth + 0.06f * eyes;
 }
 
 void Eraser::bleed(float dt) {
@@ -231,6 +231,7 @@ void Eraser::bleed(float dt) {
     for (Wound& w : wound) if (w.on()) calm(w.bleed, w.fresh, w.healed);
     for (Nick& n : nick) if (n.r > 0) calm(n.bleed, n.fresh, n.healed);
     for (Limb& a : arm) if (a.cut < 0.999f) calm(a.bleed, a.fresh, a.healed);
+    inner = std::max(0.f, inner - 0.0035f * dt), mouth = std::max(0.f, mouth - (0.018f + 0.02f * mouth) * dt), eyes = std::max(0.f, eyes - (0.012f + 0.015f * eyes) * dt);
     if (bleeding() < 0.02f) blood = std::min(1.f, blood + dt * 0.0006f);
     if (dead) return;
     if (blood < rules::BLOOD_FATAL || damage() > fatalLoss + 0.12f) dead = true;                        // at once
@@ -248,7 +249,7 @@ void Eraser::restore() {
     int coat = sleeve.pattern;
     float fit = sleeve.loose;
     sleeve = {}, sleeve.pattern = coat, sleeve.loose = std::min(fit, 0.25f);
-    dirt = (1 - pure) * 0.12f, wear = mould = rot = bruise = crack = 0, blood = 1, ill = 0;
+    dirt = (1 - pure) * 0.12f, wear = mould = rot = bruise = crack = inner = mouth = eyes = 0, blood = 1, ill = 0;
     if (pure >= 0.35f) grey = 0;
     measure();
 }
@@ -300,7 +301,7 @@ void Eraser::night(Place place, float filth, float white, float blackMl, int com
         }
     }
     blood = std::min(1.f, blood + 0.08f + 0.10f * meal);
-    bruise *= 0.86f;
+    bruise *= 0.86f, inner *= 0.4f, mouth = eyes = 0;
     // Surroundings.
     float damp = place == AT_PIT ? 1.f : place == AT_HOME ? filth * 0.5f : 0.3f * filth;
     dirt = sat(dirt + 0.05f * filth);

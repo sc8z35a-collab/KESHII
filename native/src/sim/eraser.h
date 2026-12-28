@@ -59,6 +59,8 @@ struct Eraser {
     Sleeve sleeve;
     float dirt = 0, wear = 0, mould = 0, rot = 0, grey = 0, bruise = 0, crack = 0;
     float blood = 1;           // share left
+    float inner = 0;           // bleeding inside, it has to come up some time
+    float mouth = 0, eyes = 0; // blood running from there, 0..1
     float volume = 1;          // share of the body left
     float fatalLoss = 0.3f;
     bool dead = false;
@@ -112,7 +114,7 @@ struct Eraser {
 
     template <class A>
     void io(A& a) {
-        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(arm)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(volume)(fatalLoss)(dead)(deadDays);
+        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(arm)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
         a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi);
     }
 };

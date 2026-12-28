@@ -88,6 +88,44 @@ static void emotes(SceneView& s) {
     s.focus = 0.19f;
 }
 
+// Forty expressions side by side with the gestures that belong to them: KESHII_FROM the first, KESHII_YAW how far they are turned.
+static void miens(SceneView& s) {
+    static Eraser er[40];
+    static Anim an[40];
+    const int from = getenv("KESHII_FROM") ? atoi(getenv("KESHII_FROM")) : 0;
+    const float yaw = getenv("KESHII_YAW") ? float(atof(getenv("KESHII_YAW"))) : 0;
+    s.cam.pos = {0, 0.2f, 0.47f}, s.cam.look(0, 0, 0), s.aperture = 0;
+    for (int i = 0; i < 40 && from + i < int(Mien::Count); i++) {
+        Eraser& e = er[i];
+        e.birth(i + 1, 9000 + uint64_t(i) * 13, (i * 3 + 1) % 20, 0.8f);
+        e.nick = {};
+        Anim& a = an[i];
+        a.start(e);
+        const int row = i / 10;
+        const float x = (float(i % 10) - 4.5f) * (0.0420f - 0.0022f * float(row)), y = 0.224f - float(row) * 0.043f, z = 0.070f + 0.019f * float(row);
+        EraserDraw d = makeEraser({x, y, z}, x * 0.9f + yaw, 1, 0);
+        e.toGpu(d.g);
+        Anim::In in;
+        in.eye = s.cam.pos, in.look = s.cam.pos, in.lookPull = 0.8f, in.hand = s.cam.pos - vec3{0, 0.05f, 0.1f};
+        const Mood md = mienDef(Mien(from + i)).mood;
+        if (md == Mood::Pain && (i & 1)) e.mouth = 0.8f, e.eyes = i % 4 == 3 ? 0.8f : 0;
+        for (int f = 0; f < 110; f++) {
+            mind::Context c = e.context(mind::AT_TABLE);
+            c.watched = true;
+            e.mind.tick(c);
+            a.mien = Mien(from + i), a.mienHold = 1e6f, a.mienScore = 1.3f, a.lead = 1;
+            a.update(e, d.g, in);
+        }
+        ArmGpu ar[2];
+        a.finish(e, d.g, ar);
+        d.face = a.face, d.showSleeve = true;
+        s.erasers.push_back(d);
+        for (auto& g : ar) s.arms.push_back({g, i});
+        logf("%2d %-12s %d/%d", from + i, mienDef(Mien(from + i)).name, int(a.act[0]), int(a.act[1]));
+    }
+    s.focus = 0.38f;
+}
+
 static mat4 place(vec3 p, mat3 r, vec3 sc = {1, 1, 1}) {
     mat4 m;
     for (int c = 0; c < 3; c++) for (int i = 0; i < 3; i++) m.at(i, c) = r.c[c][i] * sc[c];
@@ -166,6 +204,7 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
     if (!strcmp(mode, "props2")) s.cam.pos = {0.13f, 0.23f, 0.42f}, s.cam.look(42 * PI / 180, -17 * PI / 180, 0), s.cam.tanX = 0.45f;
     bool one = !strcmp(mode, "icon"), close = one || !strcmp(mode, "face");      // icon: the launcher picture
     if (!strcmp(mode, "emote")) emotes(s);
+    else if (!strcmp(mode, "mien")) miens(s);
     else if (close) {
         // six expressions side by side, held close to the eye
         for (int i = one ? 1 : 0; i < (one ? 2 : 6); i++) {

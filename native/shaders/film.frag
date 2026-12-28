@@ -63,7 +63,7 @@ void main() {
     else {
         // On level ground its own weight drives a pool outward for as long as more is added: from the higher cell to the lower
         // one, the faster the deeper it is there. What leaves here arrives there, so nothing is lost.
-        #define PUSH(N) { float b = N.r + N.g, m = 0.215 * smoothstep(0.045, 0.52, 0.5 * (h + b)), q = m * (b - h); w += q > 0.0 ? N.rg * (q / max(b, 1e-5)) : c.rg * (q / max(h, 1e-5)); }
+        #define PUSH(N) { float b = N.r + N.g, m = 0.115 * smoothstep(0.045, 0.52, 0.5 * (h + b)), q = m * (b - h); w += q > 0.0 ? N.rg * (q / max(b, 1e-5)) : c.rg * (q / max(h, 1e-5)); }
         PUSH(L) PUSH(R) PUSH(U) PUSH(D)
         w = max(w, vec2(0.0));
         hn = w.r + w.g;

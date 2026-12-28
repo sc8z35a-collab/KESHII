@@ -277,13 +277,30 @@ void Game::carry(float dt, Fx& fx) {
         held.shakeT -= dt;
         if (length(dv) / dt > 28 && held.shakeT < 0 && !press) held.shakeT = 0.4f, s.feel(*a, S_SHAKE, sat(length(dv) / dt / 90)), a->a.reel = std::min(1.f, a->a.reel + 0.3f);
         rubbing(*a, dt, fx);
-        // blood, sweat and fury are slippery
-        float res = a->e.mind.resistance(), slick = 0.25f + 0.6f * sat(a->e.bleeding()) + 0.4f * a->e.mind.phys[TEARS] + 0.4f * a->e.mind.phys[SWEAT];
-        if (!g && held.t > 1.2f && res > 0.72f && rng.f() < dt * 0.16f * (res - 0.6f) * 3 * slick) {
-            fx.play(Snd::Squish, at, 0.5f, 1.3f), fx.haptic(0.6f, 1);
-            a->a.utter(Voice::Effort, 0.8f);
-            drop(cam.right * rng.range(-0.3f, 0.3f) + vec3{0, 0.35f, 0} + cam.fwd * 0.25f, fx);
+        // Whoever is beside itself with fear works its way out between the fingers; blood and sweat help it. One feels it coming.
+        const mind::Mind& m = a->e.mind;
+        const float res = m.resistance(), slick = 0.55f + 0.5f * sat(a->e.bleeding()) + 0.3f * m.phys[TEARS] + 0.4f * m.phys[SWEAT];
+        const mind::Mind::Nerve nv = m.nerve();
+        const float zeal = m.out() || m.ordeal.rules() ? 0.f : nv == mind::Mind::Nerve::Freeze || nv == mind::Mind::Nerve::GiveUp ? 0.25f : 1.f;
+        if (!g && !press && held.t > 0.8f && res > 0.62f) a->wriggle += dt * (res - 0.60f) * 0.75f * slick * zeal;
+        else a->wriggle = std::max(0.f, a->wriggle - dt * (g ? 0.4f : 0.12f));
+        if (a->wriggle > 0.45f) {
+            const float k = smooth(0.45f, 1, a->wriggle);
+            b.target.y -= 0.011f * k, b.grip.y = lerp(b.grip.y, held.grip.y + 0.010f, 0.3f * k);
+            if (rng.f() < dt * (2 + 9 * k)) fx.haptic(0.10f + 0.30f * k, 0);
+            if (rng.f() < dt * 2.5f * k) fx.play(Snd::Squish, at, 0.2f + 0.2f * k, rng.range(1.2f, 1.5f));
+        }
+        if (a->wriggle >= 1) {
+            fx.play(Snd::Squish, at, 0.6f, 1.3f), fx.play(Snd::Swish, at, 0.3f, 1.4f), fx.haptic(0.8f, 1);
+            a->a.utter(Voice::Effort, 0.9f);
+            a->wriggle = 0;
+            drop(cam.right * rng.range(-0.45f, 0.45f) + vec3{0, 0.30f, 0} + cam.fwd * rng.range(0.15f, 0.40f), fx);
             f->role = Touch::Idle;
+            // and then only away
+            will::Offer run;
+            run.deed = will::D_FLEE, run.at = s.refuge(*a, cam.pos), run.reach = 0.03f, run.value = 1;
+            a->will.begin(run), a->think = 2.5f, a->bolted = s.site == FACTORY;
+            s.tell(S_ESCAPED, at, 0.5f, 0.5f, a->e.id, a->e.id);
             return;
         }
     } else if (held.kind == 2 || held.kind == 3) {

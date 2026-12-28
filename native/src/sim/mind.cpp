@@ -309,11 +309,11 @@ static Ache acheOf(Stim s, float force) {
 Mind::Nerve Mind::nerve() const {
     const float De = emo[DESPAIR], hot = std::max(emo[RAGE], 0.7f * emo[ANGER]), P = emo[PANIC];
     float w[5];
-    w[0] = 0.40f + 0.45f * trait[IMPULSE] + 0.35f * trait[VIGOUR] + 0.25f * trait[STUBBORN] + 0.45f * P - 0.9f * De + 0.55f * bent[0];
-    w[1] = 0.25f + 0.55f * trait[JUMPY] + 0.35f * trait[COWARD] - 0.3f * trait[IMPULSE] - 0.3f * De + 0.60f * bent[1] - 0.35f * hot;
-    w[2] = 0.10f + 1.35f * De + 0.30f * trait[LAZY] - 0.45f * trait[RESILIENT] - 0.7f * hot + 0.45f * bent[2];
-    w[3] = -0.15f + 1.05f * trait[EMPATHY] + 0.9f * social + 0.55f * common() + 0.25f * trait[DOMINANT] - 0.45f * trait[COWARD] - 0.5f * De + 0.50f * bent[3];
-    w[4] = 0.05f + 0.60f * trait[SELFISH] + 0.45f * trait[DECEIT] - 0.7f * trait[EMPATHY] - 0.5f * De + 0.45f * bent[4];
+    w[0] = 0.02f + 0.45f * trait[IMPULSE] + 0.35f * trait[VIGOUR] + 0.25f * trait[STUBBORN] + 0.30f * P - 0.6f * De + 1.1f * bent[0];
+    w[1] = 0.22f + 0.60f * trait[JUMPY] + 0.35f * trait[COWARD] - 0.3f * trait[IMPULSE] - 0.3f * De + 1.1f * bent[1] - 0.35f * hot;
+    w[2] = 0.26f + 0.80f * De + 0.45f * trait[LAZY] - 0.45f * trait[RESILIENT] - 0.7f * hot + 1.1f * bent[2];
+    w[3] = 0.28f + 0.80f * trait[EMPATHY] + 0.45f * social + 0.25f * common() + 0.25f * trait[DOMINANT] - 0.40f * trait[COWARD] - 0.40f * De - 0.20f * P + 1.1f * bent[3];
+    w[4] = -0.06f + 0.55f * trait[SELFISH] + 0.45f * trait[DECEIT] - 0.6f * trait[EMPATHY] - 0.4f * De + 1.1f * bent[4];
     size_t b = 0;
     for (size_t i = 1; i < 5; i++) if (w[i] > w[b]) b = i;
     return Nerve(b);

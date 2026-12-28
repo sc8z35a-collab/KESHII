@@ -11,7 +11,8 @@ enum Deed : uint8_t {
     D_REST, D_LOOK, D_WANDER, D_GREET, D_CHAT, D_RUMOUR, D_INSULT, D_MOCK, D_SHOVE, D_FIGHT, D_BULLY, D_SKIN, D_ROB,
     D_FLEE, D_HIDE, D_HELP, D_COMFORT, D_SHARE, D_EAT, D_SEEK, D_HOARD, D_TOLL, D_CLAIM, D_HOLD, D_HIRE, D_BORROW,
     D_ESCAPE, D_PLOT, D_RALLY, D_LICK, D_GROOM, D_SCRUB, D_SLEEP, D_PLAY, D_HUM, D_SULK, D_GLARE, D_MOURN, D_SWAT, D_EATFLY,
-    D_PICK, D_STAB, D_THREAT, D_WALL, D_BEG, D_STRIKE, D_BOLT, D_KNOCK, DEED_COUNT
+    D_PICK, D_STAB, D_THREAT, D_WALL, D_BEG, D_STRIKE, D_BOLT, D_KNOCK,
+    D_TRAP, D_NURSE, D_SHIELD, D_OFFER, D_DRAG, DEED_COUNT      // into the chute with it; tends a wound; stands before another; "take that one"; pulls it out of reach
 };
 const char* name(Deed d);
 
@@ -32,6 +33,8 @@ class Will {
     std::array<float, DEED_COUNT> luck{};         // -1..1: how it went so far
     std::array<float, DEED_COUNT> tired{};        // 0..1: has had enough of it
     std::array<float, DEED_COUNT> urge{};         // building up
+    mind::Mind::Nerve nerve = mind::Mind::Nerve::Run;     // how fear takes it at present
+    float common = 0;                             // how much it sees them all as being in the same boat
     Offer now;
     bool busy = false;
     float t = 0;                                  // seconds since it began

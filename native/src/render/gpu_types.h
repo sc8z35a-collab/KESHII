@@ -69,8 +69,9 @@ struct FaceGpu {
     vec3 view; float time;
     vec3 tint; float seed;
     vec4 mark;
+    vec4 gore;                  // blood in the mouth, in either eye, from the nose
 };
-static_assert(sizeof(FaceGpu) == 16 + 96 + 48 + 32 + 48 + 48);
+static_assert(sizeof(FaceGpu) == 16 + 96 + 48 + 32 + 48 + 48 + 16);
 
 struct ArmGpu {
     vec3 s; float r = 1;

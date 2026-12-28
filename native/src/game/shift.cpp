@@ -302,18 +302,12 @@ void Game::squatters(float dt, Fx& fx) {
         if (!a.escapee || a.held || a.e.dead || a.air || a.busy > 0) continue;
         vec3 f = factory.foot(a);
         const Mind& m = a.e.mind;
-        if (rng.f() < dt * 0.35f && a.order.left <= 0 && a.e.hands()) {
+        if (rng.f() < dt * 0.45f && a.goT <= 0) {
             // where can it do the most harm?
             static const vec3 GOALS[5] = {{0.085f, 0, 0.02f}, {0.14f, 0, -0.02f}, {0.41f, 0, 0.055f}, {-0.05f, 0, -0.05f}, {0.30f, 0, 0.06f}};
             vec3 goal = GOALS[rng.below(5)];
             if (m.emo[FEAR] > 0.5f && hand_.there) goal = f + normalize(vec3{f.x - hand_.p.x, 0, f.z - hand_.p.z}) * 0.2f;
-            a.order = {Act::Crawl, goal, 1.0f, rng.range(4, 9)};
-            if (!a.lying) {
-                phys::Body& b = factory.phys.bodies[size_t(a.body)];
-                vec3 d = goal - f;
-                d.y = 0;
-                if (len2(d) > 1e-6f) b.wake(), b.w += cross(vec3{0, 1, 0}, normalize(d)) * 7.5f;
-            }
+            a.go = goal, a.goT = rng.range(4, 9), a.will.stuck = 0;
             if (rng.chance(0.4f)) a.a.utter(rng.chance(0.5f) ? Voice::Taunt : Voice::Laugh, 0.5f);
         }
         if (rng.f() > dt * 0.8f) continue;
@@ -322,7 +316,8 @@ void Game::squatters(float dt, Fx& fx) {
             if (o->held || o->escapee || (o->place != AT_TABLE && o->place != AT_TRAY)) continue;
             vec3 d = factory.foot(*o) - f;
             if (len2(d) > 0.07f * 0.07f) continue;
-            factory.phys.bodies[size_t(o->body)].impulse(normalize(d + vec3{0, 0.01f, 0}) * 0.012f, factory.foot(*o) + vec3{0, 0.055f, 0});
+            o->struckBy = a.e.id, o->struckT = 4;
+            factory.knock(*o, normalize(d + vec3{0, 0.01f, 0}) * 0.012f, factory.foot(*o) + vec3{0, 0.055f, 0}, 0.6f);
             factory.feel(*o, S_PUSHED, 0.9f, a.e.id, f);
             a.order = {Act::PushAway, factory.foot(*o) + vec3{0, 0.05f, 0}, 1.3f, 0.7f};
             a.a.utter(Voice::Taunt, 0.6f);
@@ -398,7 +393,7 @@ void Game::intoPit(std::unique_ptr<Actor> a, bool chute) {
     vec3 at = chute ? vec3{rng.range(-0.02f, 0.02f), 0.235f, -0.560f} : vec3{rng.range(-0.25f, 0.3f), 0.02f, rng.range(-0.5f, -0.1f)};
     Actor& b = pit.spawn(std::move(a), at, rng.range(-3, 3), chute ? vec3{rng.range(-0.2f, 0.2f), -0.3f, rng.range(0.45f, 0.75f)} : vec3{});
     if (chute) pit.phys.bodies[size_t(b.body)].w = rng.dir() * 7;
-    if (chute) pit.feel(b, S_CHUTE_DROP, 1);
+    if (chute) pit.feel(b, S_CHUTE_DROP, 1, b.struckT > 0 ? b.struckBy : -1);
     pit.feel(b, S_PIT_ARRIVE, 1);
     pitAwake_ = 5;
 }
@@ -445,8 +440,11 @@ void Game::pitWork(float dt, Fx& fx) {
                 if (!e.dead) pit.feel(*under, S_PRESSED, sat(0.3f + 1.2f * under->squash), -1, PRESS);
                 e.bruise = sat(e.bruise + d);
                 if (under->squash > 0.18f) {
-                    int n = int(d * 420) + (rng.chance(0.4f) ? 1 : 0);
-                    for (int k = 0; k < n && k < 14; k++) {
+                    e.inner = 1, e.mouth = 1, e.eyes = std::max(e.eyes, sat(3 * under->squash - 0.4f)), under->a.gore = 1;
+                    // out of the mouth first, under pressure
+                    if (under->squash < 0.6f) for (int k = 0; k < 5; k++) pit.fluids.emit(pit.restToWorld(*under, {rng.range(-2, 2), 49, 9}), body::dirWorld(under->g, {rng.range(-0.35f, 0.35f), rng.range(-0.1f, 0.35f), 1}) * rng.range(0.7f, 1.5f), rng.range(0.0007f, 0.0016f), 0, id, -1, id * 31 + 991);
+                    int n = int(d * 1100) + (rng.chance(0.4f) ? 1 : 0);
+                    for (int k = 0; k < n && k < 34; k++) {
                         float an = rng.range(0, 2 * PI);
                         vec3 out{std::cos(an), 0.10f + 0.35f * rng.f(), std::sin(an)};
                         pit.fluids.emit(PRESS + vec3{out.x * 0.018f, 0.006f + 0.02f * rng.f() * (1 - under->squash), out.z * 0.012f}, out * rng.range(0.3f, 1.35f) * (0.4f + under->squash), rng.range(0.0006f, 0.0017f), 0, id);
@@ -461,7 +459,7 @@ void Game::pitWork(float dt, Fx& fx) {
                 crushed_ = true, tally.recycled++;
                 fx.play(Snd::Crush, PRESS, 1, 1), fx.haptic(1, 2);
                 vec2 uv;
-                for (int k = 0; k < 16; k++)
+                for (int k = 0; k < 30; k++)
                     if (pit.fluids.patches[0].at({PRESS.x + rng.range(-0.16f, 0.2f), 0, PRESS.z + rng.range(-0.02f, 0.2f)}, 0.02f, uv)) pit.fluids.stain(0, uv, rng.range(0.004f, 0.016f), k % 3 ? 0 : 5, {rng.range(0.08f, 0.22f), 0, 0, 0}, rng.range(0, 6));
             }
         }

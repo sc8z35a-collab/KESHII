@@ -22,8 +22,13 @@ float faceH(vec4 rect, vec3 p) {
     vec2 uv = vec2((p.x + 15.0) / 30.0, (70.0 - p.y) / 28.0);
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
     float edge = min(min(uv.x, 1.0 - uv.x) * 30.0, (1.0 - uv.y) * 28.0);
-    // relief only; openings stay in the shading so the silhouette does not tear
-    return max(texCL(F.faceB, rect.xy + clamp(uv, 0.004, 0.996) * rect.zw, 0.0).r, -0.45) * smoothstep(0.0, 2.0, edge);
+    // Relief only, and the large forms alone: the steep rims of lids and lips stay in the shading, or the coarser mesh tears along them.
+    float h = 0.0;
+    [[dont_unroll]] for (int i = 0; i < 5; i++) {
+        vec2 o = i == 4 ? vec2(0.0) : vec2(i & 1, i >> 1) * 2.0 - 1.0;
+        h += clamp(texCL(F.faceB, rect.xy + clamp(uv + o * vec2(0.030, 0.032), 0.004, 0.996) * rect.zw, 0.0).r, -0.35, 2.4);
+    }
+    return h * 0.2 * smoothstep(0.0, 2.0, edge);
 }
 void main() {
     uint k = first + gl_InstanceIndex;

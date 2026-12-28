@@ -23,6 +23,21 @@ struct Guide {
     vec3 at, along;
     quat q;
 };
+// On its own feet, such as they are; see gait.cpp.
+struct Gait {
+    enum Kind : uint8_t { None, Walk, Crouch, Air, Land, Rise, Lower } kind = None;
+    float t = 0, span = 0, phase = 0, amp = 0, yaw = 0, haste = 0;
+    int side = 1;                  // the corner that carries: 1 its left, -1 its right
+    int way = 0;                   // how it gets up: 0 both arms, 1 one arm, 2 on the corners alone
+    int tries = 0;
+    vec3 at, pivot, dir;           // the planted point in the world and in the body; where a leap goes
+    quat from, to;
+    float fast = 0, high = 0;
+    float swing = 0;               // -1..1, for the arms
+    float press = 0, spring = 0, springV = 0;      // drawn together (+) or stretched (-), wanted and actual
+    float down = 0, rest = 0, daze = 0, off = 0, turned = 0;      // seconds: lying, not trying, not keeping its balance, without ground or room, turning
+    bool moved = false, limp = false;
+};
 struct Tale { mind::Stim what = mind::S_NONE; int about = -1; float charge = 0; int hops = 0; };      // hearsay; about -1: the inspector
 
 struct Actor {
@@ -54,6 +69,16 @@ struct Actor {
     // ---- among the others
     will::Will will;
     Guide guide;
+    Gait gait;
+    float sole = 0;                // blood under its feet
+    vec3 go;                       // where a runaway on the line is heading
+    float goT = 0;
+    int struckBy = -1;             // who did that to it
+    float struckT = 0;
+    float retch = 0, retchT = 0;   // bringing up blood
+    bool pinned = false;           // stuck to the board
+    float gloat = 0, guilt = 0;    // what it has just done to another still shows
+    float corpseT = 0, wriggle = 0;
     Tale tale;
     int item = -1;                 // what it holds in its hand (Thing::id)
     int gang = -1;                 // whom it follows; itself: the leader
@@ -240,6 +265,9 @@ class Stage {
     Thing& put(Thing::Kind k, vec3 at, vec3 vel = {});
     Thing* thing(int id);
     void letGo(Actor& a);                     // off the ladder, out of the helper's hands
+    void stopGait(Actor& a);
+    void knock(Actor& a, vec3 impulse, vec3 at, float daze);      // a push it did not see coming
+    vec3 refuge(const Actor& a, vec3 from) const;                 // the best place to be, away from there
     void dropItem(Actor& a, vec3 vel = {});
     void stab(Actor& a, Actor& victim, Fx& fx);
     float boltT = 0;                          // seconds until somebody else on the line may dare to run
@@ -273,6 +301,26 @@ class Stage {
     void pursue(Actor& a, float dt, Fx& fx);
     bool travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float haste);
     void crawl(Actor& a, vec3 goal, float dt, float haste, Fx& fx);
+    // ---- gait.cpp
+    bool corner(const Actor& a, int side) const;             // that lower corner is still there
+    int corners(const Actor& a) const;
+    struct Pitfall { vec3 at; float r; };                    // where falling in is the end of somebody, and they know it
+    int pitfalls(vec3 from, Pitfall* out) const;
+    void mood(Actor& a, Anim::In& in);
+    vec3 sorest(const Actor& a) const;                       // the worst wound, rest space
+    float vim(const Actor& a) const;                         // strength at this moment, about 1
+    bool able(const Actor& a) const;                         // could stand
+    vec3 carried(const Actor& a) const;
+    float headroom(const Actor& a) const;
+    bool open(const Actor& a, vec3 dir, float dist) const;
+    vec3 around(const Actor& a, vec3 via, int target) const;
+    void stride(Actor& a, vec3 goal, float dt, float haste, Fx& fx, bool still);
+    void leap(Actor& a, vec3 goal, float haste, float strong);
+    void rise(Actor& a, Fx& fx);
+    void lower(Actor& a);
+    void roam(Actor& a, vec3 via, float haste, float dt, Fx& fx, int target);
+    bool faces(Actor& a, vec3 p, float dt, Fx& fx);
+    void gait(Actor& a, float dt, Fx& fx);
     void guided(Actor& a, float dt, Fx& fx);
     float might(const Actor& a) const;
     float chance(const Actor& a, const Actor& o) const;
@@ -282,7 +330,6 @@ class Stage {
     void yield(Actor& loser, Actor& winner, Fx& fx);
     bool beaten(const Actor& a) const;
     void bite(Actor& a, Crumbs& k, Fx& fx);
-    vec3 refuge(const Actor& a, vec3 from) const;
     void shaking(float dt, Fx& fx);
     void belongings(float dt);                // things and relics follow the hands that hold them
     int doorStatic_ = -1, roofStatic_ = -1;

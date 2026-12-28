@@ -17,6 +17,7 @@ struct Face {
     vec3 view; float time;
     vec3 tint; float seed;
     vec4 mark;        // dirt, graphite smudge, wear, dead
+    vec4 gore;        // blood in the mouth, in either eye, from the nose
 };
 layout(buffer_reference, scalar) readonly buffer FaceRef { Face f[]; };
 layout(push_constant, scalar) uniform PC { FrameRef F; FaceRef R; vec4 rect; uint idx; };
@@ -204,6 +205,9 @@ void main() {
         sc = mix(sc, vec3(0.70, 0.30, 0.26), sat(red * 0.55 * smoothstep(0.35, 1.0, edge)) + 0.12 * smoothstep(0.7, 1.05, edge));
         vec3 ec = mix(sc, ic, smoothstep(1.03, 0.93, r));
         ec = mix(ec, vec3(0.66, 0.27, 0.25), smoothstep(-eyeW * 0.80, -eyeW * 0.95, q.x));      // caruncle
+        // blood gathers along the lower lid and films the white
+        float eb = s == 0 ? f.gore.y : f.gore.z;
+        ec = mix(ec, vec3(0.27, 0.007, 0.008), sat(eb * (smoothstep(1.5, -0.2, q.y - yL) + 0.75 * smoothstep(0.45, 1.0, edge) * vnoise(q * 1.9 + sd * 5.0))));
         // the upper lid shades the ball
         float ao = mix(0.30, 1.0, smoothstep(0.0, 1.55, yU - q.y)) * mix(0.68, 1.0, smoothstep(0.0, 0.7, q.y - yL)) * mix(0.55, 1.0, smoothstep(0.0, 0.9, (1.0 - at) * eyeW));
         float cornea = 0.34 * smoothstep(1.12, 0.35, length(loc) / ir);
@@ -220,6 +224,9 @@ void main() {
         // tears welling over
         float tr = R.f[idx].eye[s].z;
         float fall = groove(q.x + 0.5 + 0.35 * sin(q.y * 0.9 + sd * 9.0), 0.50 + 0.12 * sin(q.y * 2.3 - t * 2.0)) * smoothstep(yL + 0.3, yL - 0.4, q.y) * smoothstep(0.45, 1.0, tr);
+        float bl = groove(q.x - 0.4 + 0.5 * sin(q.y * 0.7 + sd * 11.0), 0.62 + 0.2 * sin(q.y * 1.9)) * smoothstep(yL + 0.4, yL - 0.3, q.y) * smoothstep(0.15, 0.7, eb);
+        skin = mix(skin, vec3(0.26, 0.007, 0.008), bl);
+        fall = max(fall, bl);
         h += fall * 0.24;
         rough = mix(rough, 0.05, fall);
         wet = max(wet, fall);
@@ -306,6 +313,10 @@ void main() {
             float sv = groove(m.x - W * 0.34 * sin(sd * 60.0) - 0.12 * sin(m.y * 1.5), 0.075) * smoothstep(1.2, 3.2, gap) * R.f[idx].eye[0].z;
             c = mix(c, vec3(0.62, 0.58, 0.56), sv * 0.55);
             zh = mix(zh, -0.3, sv);
+            // full of blood: it coats the teeth and stands behind the lower lip
+            float gb = f.gore.x, film_ = sat(gb * (0.35 + 1.3 * smoothstep(0.30, 0.72, vnoise(mt * vec2(1.5, 2.3) + sd * 13.0) + 0.35 * gb) + smoothstep(1.6, 0.2, m.y - yB)));
+            c = mix(c, vec3(0.25, 0.006, 0.007) * (0.75 + 0.5 * vnoise(mb * 3.0)), film_);
+            ro = mix(ro, 0.06, film_);
             float ao = smoothstep(0.0, 0.9, -d) * 0.45 + 0.55;
             h = mix(h, zh, inside);
             skin = mix(skin, c, inside);
@@ -330,6 +341,11 @@ void main() {
             kind = mix(kind, 2.0, a);
             inside = max(inside, a);
         }
+        // blood on the lips, running from the corners
+        float ls = sat(f.gore.x * (lips * (0.35 + 0.9 * vnoise(m * 2.4 + 3.0)) + 0.9 * groove(at * W - W * 0.86 + 0.4 * sin(m.y * 1.3 + tm * 4.0), 0.5) * smoothstep(mid + 0.4, mid - 0.5, m.y)));
+        skin = mix(skin, vec3(0.27, 0.008, 0.009), ls);
+        rough = mix(rough, 0.07, ls);
+        wet = max(wet, ls * 0.9);
         // moist inner lip
         float il = smoothstep(0.55, 0.05, abs(d)) * lips * smoothstep(0.02, 0.2, gap);
         rough = mix(rough, 0.12, il * 0.8);

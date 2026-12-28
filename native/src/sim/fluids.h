@@ -1,5 +1,6 @@
 // Airborne liquid and debris, and the stains they leave.
 #pragma once
+#include <algorithm>
 #include <vector>
 
 #include "render/renderer.h"
@@ -19,6 +20,7 @@ struct Patch {
     }
     vec3 point(vec2 uv) const { return o + u * (uv.x * w) + v * (uv.y * h); }
     float soiled(vec2 uv) const;       // 0..1 around one spot
+    float wetAt(vec2 uv) const { return wet[std::clamp(int(uv.y * GY), 0, GY - 1)][std::clamp(int(uv.x * GX), 0, GX - 1)]; }
     float bloody() const;              // share of the area with blood on it
     float dirty() const;
     template <class A>
@@ -65,7 +67,7 @@ class Fluids {
     // Rubbing with something soft; returns how much came off. clean: 1 fresh cloth .. 0 useless.
     float wipe(int patch, vec2 a, vec2 b, float radius, float clean);
     // Onto the skin of an eraser: rest-space point (mm) and the normal of the side it is on.
-    void onBody(int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0);
+    void onBody(int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0, float aspect = 1);
     void night(float fade);        // wet blood dries
     struct Pool { int patch; vec2 uv; float cc, t; };
     struct Trace { int stream, patch; vec2 uv; float t; };

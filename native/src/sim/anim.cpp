@@ -291,9 +291,10 @@ void Anim::faceTargets(const Eraser& e, const In& in, FaceGpu& f) const {
     // Some show everything, some almost nothing; age and exhaustion flatten the face.
     float amp = (0.80f + 0.38f * m.trait[DRAMA]) * (1 - 0.42f * old - 0.18f * m.phys[FATIGUE]);
     if (m.quiet && !m.snapped && d.mood != Mood::Pain && mien != Mien::Panic) amp *= 0.62f;
-    if (d.mood == Mood::Pain) amp = std::max(amp, 0.85f) * (0.9f + 0.15f * (m.ordeal.kind == Ache::None ? 0.f : m.ordeal.force));
+    // pain is not restrained by anything, and the worst of it pulls the face further than any mood could
+    if (d.mood == Mood::Pain) amp = std::max(amp, 0.90f) * (0.95f + 0.09f * float(m.ordeal.tier()) * (m.ordeal.kind == Ache::None ? 0.f : 0.5f + 0.5f * m.ordeal.force));
     if (d.mood == Mood::Off || d.mood == Mood::Numb) amp = 1;
-    amp = clampf(amp, 0.3f, 1.12f);
+    amp = clampf(amp, 0.3f, d.mood == Mood::Pain ? 1.40f : 1.12f);
     auto mix = [&](const float (MienDef::*row)[4], int i) { return lerp((c.*row)[i], (d.*row)[i], amp); };
     const float n1 = noise1(t * 0.7f, uint32_t(e.id) * 3), n2 = noise1(t * 0.9f, uint32_t(e.id) * 5 + 1);
     const float throb = d.mood == Mood::Pain ? 0.10f * std::sin(t * 5.3f + float(e.id)) + 0.12f * pulse : 0;
@@ -311,17 +312,20 @@ void Anim::faceTargets(const Eraser& e, const In& in, FaceGpu& f) const {
         f.eye[s] = {clampf(0.44f + 0.15f * I + 0.15f * Cr + 0.1f * S - 0.24f * P - 0.16f * F - 0.08f * R + 0.30f * m.high + (d.mood == Mood::Pain ? -0.12f : 0.f) + 0.15f * (e.dead ? 1.f : 0.f), 0.15f, 0.9f), eyeRed, cry, sat(swell + 0.7f * e.bruise * fav)};
     }
     const float env = sat(voiceLevel);
-    float open = std::max(0.f, mix(&MienDef::mouth, 0) + 0.6f * throb) * (d.mood == Mood::Pain || d.mood == Mood::Fear ? 0.72f : 0.9f) + 0.95f * env + 0.10f * m.phys[BREATH] * m.phys[ADRENALINE] * still + 0.10f * dem;
+    float open = std::max(0.f, mix(&MienDef::mouth, 0) + 0.6f * throb) * (d.mood == Mood::Pain ? 0.98f : d.mood == Mood::Fear ? 0.80f : 0.9f) + 0.95f * env + 0.10f * m.phys[BREATH] * m.phys[ADRENALINE] * still + 0.10f * dem;
     const float chewing = chew > 0 ? 0.22f + 0.22f * std::sin(t * 15) : 0;
-    f.mouth0 = {clampf(std::max(open, chewing), 0, 1.1f), sat(mix(&MienDef::mouth, 1) + 0.12f * env), clampf(mix(&MienDef::mouth, 2) - 0.10f * old, -1, 1), sat(mix(&MienDef::mouth, 3) - 0.4f * env)};
+    f.mouth0 = {clampf(std::max(open, chewing), 0, d.mood == Mood::Pain || mien == Mien::Roar ? 1.32f : 1.12f), sat(mix(&MienDef::mouth, 1) + 0.12f * env), clampf(mix(&MienDef::mouth, 2) - 0.10f * old, -1, 1), sat(mix(&MienDef::mouth, 3) - 0.4f * env)};
     const float shut = 1 - 0.6f * sat(env * 1.6f), sn = mix(&MienDef::more, 0), crook = mix(&MienDef::odd, 0);
     f.mouth1 = {sat(sn * (side < 0.5f ? 1.f : 1 - 0.8f * crook)), sat(sn * (side > 0.5f ? 1.f : 1 - 0.8f * crook)), sat(mix(&MienDef::more, 1) * shut), clampf(d.more[2] > 1 ? d.more[2] * smooth(0.f, 0.25f, mienT) : mix(&MienDef::more, 2) + 0.2f * dem, 0, 2)};
     if (lick > 0) f.mouth0.x = std::max(f.mouth0.x, 0.42f + 0.12f * std::sin(t * 9)), f.mouth1.w = 1.7f, f.mouth1.z = 0;
     f.mouth2 = {sat(mix(&MienDef::more, 3)), (side > 0.5f ? 1.f : -1.f) * sat(0.75f * crook), (0.5f * R * n2 + 0.4f * dem * n1) * still + (mien == Mien::Contorted ? 0.8f * n2 : 0.f) + (chew > 0 ? 0.6f * std::sin(t * 7.5f) : 0.f), sat(0.9f * mix(&MienDef::odd, 3) * (0.45f + 0.8f * tr) + 0.35f * tr)};
     const float pain = sat(m.painTotal() * 1.1f);
-    f.skin0 = {sat(1.05f * S + 0.25f * A + 0.35f * R + 0.15f * J + 0.3f * m.high), sat(0.45f * F + 0.55f * P + 1.4f * (1 - e.blood) + 0.35f * e.ill + 0.2f * De + (m.ordeal.tier() >= 4 ? 0.35f : 0.f)), m.phys[SWEAT], sat(0.7f * cry + 0.35f * eyeRed + 0.3f * S + 0.35f * pain)};
-    f.skin1 = {sat(1.15f * old + 0.35f * e.wear), sat(e.ill * 0.9f + m.phys[INFECTION] * 0.6f + 0.6f * e.rot), e.bruise, sat(0.8f * R + 0.3f * A + (in.held ? 0.35f * m.resistance() : 0.f) + (d.mood == Mood::Pain ? 0.55f * mix(&MienDef::more, 1) + 0.3f * d.mouth[0] : 0.f))};
+    // agony drives the blood into the face until the moment it leaves it
+    const float hot = d.mood == Mood::Pain && m.ordeal.tier() < 5 ? sat(0.35f * d.mouth[0] + 0.40f * d.eye[3] + 0.25f * d.more[1]) * (0.45f + 0.55f * pain) : 0.f;
+    f.skin0 = {sat(1.05f * S + 0.25f * A + 0.35f * R + 0.15f * J + 0.3f * m.high + 0.75f * hot), sat(0.45f * F + 0.55f * P + 1.4f * (1 - e.blood) + 0.35f * e.ill + 0.2f * De + (m.ordeal.tier() >= 4 ? 0.35f : 0.f)), m.phys[SWEAT], sat(0.7f * cry + 0.35f * eyeRed + 0.3f * S + 0.35f * pain)};
+    f.skin1 = {sat(1.15f * old + 0.35f * e.wear), sat(e.ill * 0.9f + m.phys[INFECTION] * 0.6f + 0.6f * e.rot), e.bruise, sat(0.8f * R + 0.3f * A + (in.held ? 0.35f * m.resistance() : 0.f) + (d.mood == Mood::Pain ? 0.55f * mix(&MienDef::more, 1) + 0.45f * d.mouth[0] : 0.f))};
     f.mark = {sat(e.dirt * 1.2f), sat(e.black * e.fedDays * 0.5f), e.wear, e.dead ? 1.f : 0.f};
+    f.gore = {sat(1.3f * e.mouth), sat(1.2f * e.eyes - (side < 0.5f ? 0.f : 0.25f)), sat(1.2f * e.eyes - (side < 0.5f ? 0.25f : 0.f)), 0};
     if (e.dead) {
         for (int s = 0; s < 2; s++) f.lid[s] = {0.42f + 0.2f * seedFloat(e.seed + uint64_t(s)), 0.05f, -0.1f, 0}, f.brow[s] = {-0.05f, 0.25f, 0.05f, 0.2f}, f.eye[s] = {0.72f, 0.35f, 0, swell};
         f.mouth0 = {0.22f, 0.5f, -0.3f, 0}, f.mouth1 = {0, 0, 0, 0.25f}, f.mouth2 = {0.1f, 0.3f, 0.5f, 0}, f.skin0 = {0, 0.9f, 0, 0.2f};
@@ -413,7 +417,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     }
     ease(face.mouth0, f.mouth0, std::max(quick, voiceLevel > 0.02f ? mk : 0.f)), ease(face.mouth1, f.mouth1, quick), ease(face.mouth2, f.mouth2, quick * 0.8f);
     float colour = 1 - std::exp(-dt * 1.6f);
-    ease(face.skin0, f.skin0, colour), ease(face.skin1, f.skin1, colour), face.mark = f.mark;
+    ease(face.skin0, f.skin0, colour), ease(face.skin1, f.skin1, colour), ease(face.gore, f.gore, quick * 0.35f), face.mark = f.mark;
     face.geo.y = e.look.eye * (1 + 0.05f * m.emo[PANIC]);
     blush = face.skin0.x, sweat = face.skin0.z;
 

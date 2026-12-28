@@ -1,4 +1,5 @@
 // The places where erasers live, without a screen: nothing explodes, and life goes on.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -36,10 +37,8 @@ static void run(Stage& s, float secs, Tally& t, Hand h = {}) {
     }
 }
 static void print(const char* n, const Tally& t) {
-    static const char* AN[] = {"Hang", "Shield", "CoverMouth", "CoverEyes", "Beg", "PushAway", "Cling", "Punch", "Fists", "RubHands", "HideBody", "HoldSleeve", "HoldWound", "WipeTears", "Point", "Cheer", "Reach", "Crawl", "Brace", "Flail", "Limp", "Scratch", "Eat", "Swat", "Hug", "HeadInHands", "Crossed", "Climb", "Stab", "Wave", "Clutch"};
-    static_assert(sizeof(AN) / sizeof(AN[0]) == size_t(Act::Count));
     printf("%-10s voices %4d thud %3d slap %3d crunch %3d squish %3d drops %3d | ", n, t.sounds[int(Snd::Count)], t.sounds[int(Snd::Thud)], t.sounds[int(Snd::Slap)], t.sounds[int(Snd::Crunch)], t.sounds[int(Snd::Squish)], t.drops);
-    for (int i = 0; i < int(Act::Count); i++) if (t.acts[i]) printf("%s %d  ", AN[i], t.acts[i]);
+    for (int i = 0; i < int(Act::Count); i++) if (t.acts[i]) printf("a%d %d  ", i, t.acts[i]);
     printf("| lying %.1f\n", double(t.lying) / t.frames);
 }
 static void deeds(const Stage& s) {
@@ -47,6 +46,7 @@ static void deeds(const Stage& s) {
     for (int d = 0; d < will::DEED_COUNT; d++) if (s.counts[d]) printf("%s %d (%d/%d)  ", will::name(will::Deed(d)), s.counts[d], s.came[d][1], s.came[d][0]);
     printf("\n");
 }
+static float foot_(const Stage& s, const Actor& a) { return s.foot(a).y; }
 int main(int argc, char** argv) {
     // without an argument everything, otherwise one part: 0 line and pit, 1 the small houses, 2 the big one, 3 the third
     const int part = argc > 1 ? atoi(argv[1]) : -1;
@@ -54,6 +54,40 @@ int main(int argc, char** argv) {
     TilePool pool;
     int next = 1;
     auto t0 = std::chrono::steady_clock::now();
+    if (on(4)) {   // the pit: some are hurt, one is dead, a hand comes and goes; how differently they take it
+        int kinds[5] = {}, total[will::DEED_COUNT] = {}, fine[will::DEED_COUNT] = {}, fell = 0, dead = 0;
+        for (int round = 0; round < 6; round++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(50 + uint64_t(round)), s.eye = {0, 0.34f, 0.46f}, s.dark = 0.6f;
+            s.build(PIT);
+            for (int i = 0; i < 10; i++) {
+                auto a = make(next++, 900 + uint64_t(round * 31 + i * 7), 20.f + 4 * float(i));
+                a->place = mind::AT_PIT, a->e.mind.snapped = true, a->e.mind.social = 0.05f * float(i);
+                a->e.mind.belief[mind::B_HAND_CRUEL] = 0.35f + 0.06f * float(i);
+                Actor& k = s.spawn(std::move(a), {-0.42f + 0.085f * float(i % 5), 0.001f, i < 5 ? -0.30f : -0.18f}, 0.4f * float(i));
+                Fx fx;
+                if (i == 2) s.kill(k, fx);
+                if (i == 4) s.sever(k, normalize(vec3{1, 0.3f, 0}), 9, 1, fx);
+                if (i == 6) s.severArm(k, 0, 0.5f, 1, fx);
+            }
+            Tally t;
+            for (int k = 0; k < 6; k++) {
+                Hand h;
+                h.there = k % 2 == 1, h.p = {-0.25f + 0.1f * float(k), 0.10f, -0.20f}, h.v = {0, -0.1f, 0};
+                if (k == 3) h.tool = 1;
+                run(s, 7, t, h);
+                for (auto& a : s.actors) if (!a->e.dead && a->e.mind.emo[mind::FEAR] > 0.2f) kinds[int(a->e.mind.nerve())]++;
+            }
+            for (int d = 0; d < will::DEED_COUNT; d++) total[d] += s.counts[d], fine[d] += s.came[d][1];
+            for (auto& a : s.actors) dead += a->e.dead, fell += foot_(s, *a) > 0.03f;
+        }
+        printf("fear: run %d freeze %d give up %d stand %d others first %d | on the press %d, dead %d of 60\n", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], fell, dead);
+        printf("  deeds: ");
+        for (int d = 0; d < will::DEED_COUNT; d++) if (total[d]) printf("%s %d/%d  ", will::name(will::Deed(d)), fine[d], total[d]);
+        printf("\n");
+        CHECK(kinds[0] && kinds[1] && kinds[2] && kinds[3] && kinds[4], "everybody fears alike");
+        for (int d : {will::D_FLEE, will::D_NURSE, will::D_SHIELD, will::D_TRAP, will::D_OFFER}) CHECK(total[d], "nobody ever did: %s", will::name(will::Deed(d)));
+    }
     if (on(0)) {   // factory: standing erasers on the belt, one is torn, one thrown
         Stage s;
         s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.eye = {0, 0.2f, 0.47f};
@@ -137,10 +171,11 @@ int main(int argc, char** argv) {
         const TankPlan& tp = s.plan();
         float white = 400, black = 200;
         s.feeder = {true, {tp.w / 2 - 0.028f, 0.002f, -tp.d / 2 + 0.052f}, &white, &black, 0.7f, 0};
+        std::vector<int> armless;
         for (int i = 0; i < CAP[lv]; i++) {
             auto a = make(next++, 1500 + 40 * uint64_t(lv) + uint64_t(i), i % 5 ? 30 : 6);
             a->place = mind::AT_HOME;
-            if (i == 3) { Severed x; a->e.severArm(0, 0.1f, x), a->e.severArm(1, 0.1f, x); }          // no hands, no ladders
+            if (i == 3) { Severed x; a->e.severArm(0, 0.1f, x), a->e.severArm(1, 0.1f, x), armless.push_back(a->e.id); }          // no hands, no ladders
             int cols = std::max(1, int((tp.w - 0.05f) / 0.045f));
             s.spawn(std::move(a), {-tp.w / 2 + 0.030f + 0.045f * float(i % cols), 0.002f, 0.010f + 0.030f * float(i / cols) - 0.02f}, 0);
         }
@@ -163,7 +198,7 @@ int main(int argc, char** argv) {
         print("", t), deeds(s);
         CHECK(climbs > 0, "nobody went upstairs in house %d", lv + 1);
         CHECK(out == 0, "%d got out of the closed house %d", out, lv + 1);
-        for (auto& a : s.actors) if (!a->e.hands()) CHECK(s.storeyOf(s.foot(*a)) == 0, "went upstairs without hands");
+        for (auto& a : s.actors) if (std::find(armless.begin(), armless.end(), a->e.id) != armless.end()) CHECK(s.storeyOf(s.foot(*a)) == 0, "%d went upstairs without hands", a->e.id);
         // the door opens: some of them will want to know what is out there
         Fx fx;
         s.openDoor(true, fx);

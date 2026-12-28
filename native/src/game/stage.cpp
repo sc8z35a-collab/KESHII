@@ -192,6 +192,7 @@ Actor& Stage::spawn(std::unique_ptr<Actor> up, vec3 ft, float yaw, vec3 vel) {
     b.user = a.e.id;
     a.body = phys.add(b);
     a.held = false, a.slot = -1, a.order = {}, a.foe = -1, a.think = rng.range(0.2f, 2);
+    a.gait = Gait{}, a.struckBy = -1, a.struckT = a.goT = 0, a.pinned = false;
     a.a.start(a.e);
     a.a.lastV = vel;
     actors.push_back(std::move(up));
@@ -469,9 +470,16 @@ bool Stage::sever(Actor& a, vec3 n, float d, int kind, Fx& fx) {
     vec3 c = (s.lo + s.hi) * 0.5f;
     vec3 wound = lerp(body::toWorld(a.g, a.e.centre()), body::toWorld(a.g, c), 0.5f);
     // scissors bleed more than the press: everything is opened at once
-    int amount = int(clampf(14 + 240 * lost, 14, 110) * (kind == 0 ? 0.8f : kind == 1 ? 1.25f : 1.f));
-    fluids.spray(wound, out + vec3{0, 0.5f, 0.2f}, 0.95f, 0.9f, amount, 0.0011f, 0, a.e.id);
-    if (a.tile >= 0) for (int i = 0; i < 6; i++) fluids.onBody(a.tile, vec3{rng.range(-15, 15), rng.range(20, 60), 8}, {0, 0, 1}, rng.range(1, 3.4f), 2, {0.10f, 0, 0, 0}, rng.range(0, 6));
+    int amount = int(clampf(46 + 620 * lost, 46, 300) * (kind == 0 ? 0.85f : kind == 1 ? 1.25f : 1.f));
+    fluids.spray(wound, out + vec3{0, 0.5f, 0.2f}, 1.15f, 0.9f, amount, 0.0012f, 0, a.e.id);
+    // and flat out of the gap, all round
+    for (int i = 0; i < amount / 3; i++) {
+        const vec3 r = rng.dir(), flat = normalize(r - out * dot(r, out) + vec3{0, 1e-4f, 0});
+        fluids.emit(wound + flat * rng.range(0.006f, 0.014f), old.v + flat * rng.range(0.35f, 1.3f) + out * rng.range(0, 0.4f), rng.range(0.0005f, 0.0014f), 0, a.e.id);
+    }
+    a.e.inner = sat(a.e.inner + 3 * lost), a.e.mouth = std::max(a.e.mouth, sat(4 * lost));
+    if (rng.f() < 0.25f + 2 * lost) a.e.eyes = std::max(a.e.eyes, rng.range(0.4f, 0.9f));
+    if (a.tile >= 0) for (int i = 0; i < 14; i++) fluids.onBody(a.tile, vec3{rng.range(-15, 15), rng.range(20, 60), 8}, {0, 0, 1}, rng.range(1, 3.4f), 2, {0.10f, 0, 0, 0}, rng.range(0, 6));
     feel(a, culprit_ >= 0 ? S_STABBED : kind == 0 ? S_TEAR : kind == 1 ? S_CUT : S_KNIFE_CUT, 1, culprit_, t, partAt(c));
     feel(a, S_PART_LOST, sat(0.4f + 4 * lost), culprit_, t);
     tell(kind == 0 ? S_SEE_TORN : S_SEE_CUT, t, 0.75f, 1, a.e.id, a.e.id);
@@ -495,7 +503,8 @@ bool Stage::severArm(Actor& a, int side, float at, int kind, Fx& fx) {
     b.body = phys.add(k);
     bits.push_back(b);
     if (a.tile < 0) a.tile = tiles->take(a.e.id, fx);
-    fluids.spray(from, body::dirWorld(a.g, {side ? -1.f : 1.f, 0.3f, 0.3f}), 0.8f, 0.7f, 26, 0.0009f, 0, a.e.id);
+    fluids.spray(from, body::dirWorld(a.g, {side ? -1.f : 1.f, 0.3f, 0.3f}), 1.1f, 0.7f, 70, 0.0011f, 0, a.e.id);
+    if (a.tile >= 0) for (int i = 0; i < 6; i++) fluids.onBody(a.tile, {side ? -15.f : 15.f, rng.range(18, 50), rng.range(-6, 8)}, {side ? -1.f : 1.f, 0, 0}, rng.range(1.2f, 3.4f), 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
     feel(a, culprit_ >= 0 ? S_STABBED : kind == 0 ? S_TEAR : kind == 1 ? S_CUT : S_KNIFE_CUT, 0.95f, culprit_, from, side ? P_ARM_R : P_ARM_L);
     if (a.item >= 0) if (Thing* t = thing(a.item); t && t->side == side) dropItem(a);
     feel(a, S_PART_LOST, 0.9f, culprit_, from);
@@ -508,6 +517,18 @@ bool Stage::severArm(Actor& a, int side, float at, int kind, Fx& fx) {
 void Stage::hurt(Actor& a, vec3 rest, float force, Fx& fx) {
     Eraser& e = a.e;
     e.bruise = sat(e.bruise + 0.10f * force);
+    // what gives way inside comes out by the mouth, and after the worst blows by the eyes
+    if (force > 0.42f) {
+        e.inner = sat(e.inner + 0.55f * (force - 0.42f));
+        if (rest.y > 40 ? force > 0.45f : force > 0.62f) {
+            if (a.tile < 0) a.tile = tiles->take(e.id, fx);
+            e.mouth = std::max(e.mouth, sat(0.35f + force));
+            const vec3 at = restToWorld(a, {0, 50.f + e.look.faceY, 9});
+            fluids.spray(at, body::dirWorld(a.g, {rng.range(-0.5f, 0.5f), 0.15f, 1}), 0.65f + 0.7f * force, 0.55f, int(10 + 46 * sat(force - 0.3f)), 0.0010f, 0, e.id);
+            a.a.gore = std::max(a.a.gore, 0.7f);
+        }
+        if (force > 0.78f && rng.f() < 1.4f * (force - 0.5f)) e.eyes = std::max(e.eyes, rng.range(0.4f, 1.f));
+    }
     float hold = 0.35f + 0.75f * e.tough;
     float over = force - hold;
     if (over > 0) {
@@ -520,7 +541,7 @@ void Stage::hurt(Actor& a, vec3 rest, float force, Fx& fx) {
             float rad = clampf(1.6f + 4.2f * over, 1.6f, 6.5f);
             if (e.gouge(r, rad, over > 0.18f)) {
                 if (a.tile < 0) a.tile = tiles->take(e.id, fx);
-                if (over > 0.18f) fluids.spray(body::toWorld(a.g, r), body::dirWorld(a.g, normalize(r - e.centre())), 0.7f, 1, int(8 + 26 * over), 0.0009f, 0, e.id);
+                if (over > 0.18f) fluids.spray(body::toWorld(a.g, r), body::dirWorld(a.g, normalize(r - e.centre())), 0.9f, 1, int(22 + 70 * over), 0.0011f, 0, e.id);
                 fx.play(Snd::Crunch, body::toWorld(a.g, r), 0.5f + 0.4f * over, rng.range(0.9f, 1.2f));
             }
         }
@@ -529,7 +550,7 @@ void Stage::hurt(Actor& a, vec3 rest, float force, Fx& fx) {
     if (force > 0.3f && rest.y > 44 && rng.f() < 0.7f) {
         if (a.tile < 0) a.tile = tiles->take(e.id, fx);
         for (int k = 0; k < 3; k++) fluids.onBody(a.tile, {rng.range(-1.2f, 1.2f), 53, 8}, {0, 0, 1}, 0.9f, 5, {0.12f, 0, 0, 0});
-        fluids.spray(body::toWorld(a.g, {0, 53, 9}), body::dirWorld(a.g, {0, 0.1f, 1}), 0.5f, 0.6f, 4, 0.0006f, 0, e.id);
+        fluids.spray(body::toWorld(a.g, {0, 53, 9}), body::dirWorld(a.g, {0, 0.1f, 1}), 0.6f, 0.6f, 10, 0.0007f, 0, e.id);
     }
 }
 
@@ -572,23 +593,28 @@ void Stage::impacts(Fx& fx) {
             if (a->held && h.speed < 1.2f) continue;
             if (voices++ < 5) fx.play(st && (st->mat == phys::M_METAL) && h.speed > 1.5f ? Snd::Clank : Snd::Thud, h.p, sat(h.speed * 0.20f), rng.range(0.88f, 1.12f));
             if (h.speed > 1.4f) fx.haptic(sat(h.speed / 6), 1);
-            float force = h.speed / 6.2f;
+            float force = h.speed / 3.9f;
             if (h.speed > 0.8f) {
                 vec3 r = worldToRest(*a, h.p);
-                feel(*a, S_IMPACT, smooth(0.6f, 5.2f, h.speed), -1, h.p, partAt(r));
-                if (h.speed > 1.8f) hurt(*a, r, force, fx);
+                // it knows whom it has to thank for the fall
+                const Actor* other_ = other >= 0 ? find(phys.bodies[size_t(other)].user) : nullptr;
+                const int blame = a->struckT > 0 ? a->struckBy : other_ && !other_->e.dead && !a->held && length(phys.bodies[size_t(other)].v) > 0.8f ? other_->e.id : -1;
+                const float hard = a->gait.kind == Gait::Air || a->gait.kind == Gait::Land ? 0.f : smooth(0.55f, 3.3f, h.speed);
+                if (hard > 0.02f) feel(*a, S_IMPACT, hard, blame, h.p, partAt(r));
+                if (h.speed > 1.35f) hurt(*a, r, force, fx);
+                if (h.speed > 0.9f) a->gait.daze = std::max(a->gait.daze, 0.3f + 1.2f * hard);
                 if (a->guide.kind != Guide::None && h.speed > 1.1f) letGo(*a);
                 if (a->item >= 0 && h.speed > 1.6f && rng.chance(0.5f)) dropItem(*a);
                 // a fair throw tells how tough it is
-                if (a->thrown > 0 && h.speed > 2.0f && !a->e.dead) a->e.seenTough = sat(a->e.tough + 0.03f * rng.normal()), a->thrown = 0.4f;
+                if (a->thrown > 0 && h.speed > 1.15f && !a->e.dead) a->e.seenTough = sat(a->e.tough + 0.03f * rng.normal()), a->thrown = 0.4f;
                 // printed on whatever it hit
                 if (h.speed > 1.2f && a->e.bleeding() > 0.1f) {
                     vec2 uv;
                     for (size_t k = 0; k < fluids.patches.size(); k++)
                         if (fluids.patches[k].at(h.p, 0.02f, uv)) {
                             float s = sat(a->e.bleeding());
-                            fluids.stain(int(k), uv, 0.010f + 0.004f * h.speed, 2, {0.16f * s, 0, 0, 0}, rng.range(0, 6));
-                            fluids.spray(h.p + h.n * 0.004f, h.n * (side ? -1.f : 1.f), 0.9f, 1, int(10 * s * h.speed), 0.0008f, 0, a->e.id);
+                            fluids.stain(int(k), uv, 0.012f + 0.006f * h.speed, 2, {0.18f * s, 0, 0, 0}, rng.range(0, 6));
+                            fluids.spray(h.p + h.n * 0.004f, h.n * (side ? -1.f : 1.f), 1.0f, 1, int(26 * s * h.speed), 0.0010f, 0, a->e.id);
                         }
                 }
             }
@@ -597,6 +623,48 @@ void Stage::impacts(Fx& fx) {
 }
 
 // ------------------------------------------------------------------------------------------- what they notice
+// What it is doing and to whom shows in the face before anything else does.
+void Stage::mood(Actor& a, Anim::In& in) {
+    using namespace will;
+    const Mind& m = a.e.mind;
+    in.pinned = a.pinned, in.gloat = a.gloat, in.guilt = a.guilt;
+    const Relation* r = nullptr;
+    if (a.foe >= 0) r = m.knows(a.foe);
+    if (!a.will.busy) { if (r) in.hate = std::max(-r->like, 0.f); return; }
+    const Offer& now = a.will.now;
+    if (!r && now.who >= 0) r = m.knows(now.who);
+    if (r) in.hate = std::max(-r->like, 0.f), in.fond = std::max(r->like, 0.f);
+    const uint32_t k = uint32_t(a.e.id * 7 + a.will.done);
+    auto one = [&](std::initializer_list<Mien> l) { return *(l.begin() + k % l.size()); };
+    const float scum = m.scum();
+    switch (now.deed) {
+        case D_MOCK: in.wish = one({Mien::TongueOut, Mien::Sneer, Mien::Gloat, Mien::Laugh, Mien::Scornful}); break;
+        case D_INSULT: in.wish = one({Mien::Scornful, Mien::Sneer, Mien::Annoyed}); break;
+        case D_BULLY: case D_SKIN: in.wish = one({Mien::Gloat, Mien::Sneer, Mien::Roar}); break;
+        case D_ROB: case D_TOLL: case D_HOARD: in.wish = Mien::Greedy; break;
+        case D_EAT: in.wish = a.a.chew > 0 ? Mien::Smile : Mien::Greedy; break;
+        case D_THREAT: in.wish = one({Mien::Glare, Mien::Scheming, Mien::Smug}); break;
+        case D_GREET: in.wish = scum > 0.5f ? Mien::Smug : Mien::Smile; break;
+        case D_PLOT: in.plot = 0.8f, in.wish = one({Mien::Scheming, Mien::Thinking}); break;
+        case D_TRAP: in.plot = 1, in.wish = a.will.step == 0 ? Mien::Innocent : a.will.step == 1 ? Mien::Scheming : Mien::Gloat; break;
+        case D_OFFER: in.wish = a.will.step < 2 ? Mien::Begging : Mien::Innocent; break;
+        case D_SHIELD: in.wish = one({Mien::Glare, Mien::Roar, Mien::Indignant}); break;
+        case D_HELP: case D_COMFORT: case D_NURSE: case D_DRAG: case D_SHARE: in.wish = Mien::Tender; break;
+        case D_FIGHT: case D_STAB: case D_STRIKE: case D_WALL: in.wish = one({Mien::Furious, Mien::Roar, Mien::Glare}); break;
+        case D_GLARE: in.wish = one({Mien::Grudge, Mien::Glare}); break;
+        case D_SULK: in.wish = one({Mien::Sad, Mien::Jealous, Mien::Annoyed}); break;
+        case D_MOURN: in.wish = m.trait[EMPATHY] > 0.35f ? Mien::Grief : Mien::Greedy; break;
+        case D_PLAY: in.wish = Mien::Beam; break;
+        case D_HUM: in.wish = Mien::Smile; break;
+        case D_RALLY: in.wish = Mien::Proud; break;
+        case D_LOOK: in.wish = Mien::Curious; break;
+        case D_SWAT: in.wish = Mien::Annoyed; break;
+        case D_BEG: in.wish = Mien::Begging; break;
+        case D_RUMOUR: in.wish = one({Mien::Scheming, Mien::Smug, Mien::Curious}); break;
+        default: break;
+    }
+}
+
 void Stage::perceive(Actor& a, float dt, const Hand& hand, Fx& fx) {
     Eraser& e = a.e;
     Mind& m = e.mind;
@@ -662,17 +730,24 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
     const Body& b = phys.bodies[size_t(a.body)];
     vec3 vel = b.v;
     auto run = [&](vec3 rest, vec3 n, float bleed, float width, int key) {
-        float q = bleed * press;
+        const float q = bleed * press;
         if (q < 0.02f) return;
-        vec3 at = restToWorld(a, rest), out = body::dirWorld(a.g, n);
-        // arterial: thrown out with every beat, in a thread that breaks up as it falls
-        if (q > 0.22f && a.a.pulse > 0.35f) {
-            float sp = (0.25f + 0.85f * q) * a.a.pulse;
-            vec3 side = rng.dir();
-            for (int k = 0; k < 2; k++) {
-                int link = -1;
-                if (!fluids.drops.empty() && fluids.drops.back().owner == e.id && fluids.drops.back().age < 0.03f) link = int(fluids.drops.size()) - 1;
-                fluids.emit(at + side * (width * 0.0002f), vel + normalize(out + vec3{0.12f * noise1(time * 1.7f, uint32_t(e.id + key)), 0.35f, 0.12f * noise1(time * 1.3f, uint32_t(e.id + key + 9))}) * (sp * rng.range(0.85f, 1.1f)), rng.range(0.0005f, 0.0011f), 0, e.id, link);
+        const vec3 at = restToWorld(a, rest), out = body::dirWorld(a.g, n);
+        // Arterial: it is driven out with every beat and never quite stops between them. Each vessel has its own jet, which
+        // holds together for a while, bends as it falls and draws a line where it lands.
+        if (q > 0.10f) {
+            const int jets = q > 0.5f && width > 6 ? 3 : q > 0.24f && width > 3 ? 2 : 1;
+            for (int j = 0; j < jets; j++) {
+                const uint32_t sd = uint32_t(e.id * 31 + key * 7 + j);
+                const float beat = 0.30f + 0.95f * a.a.pulse, sp = (0.28f + 1.05f * std::sqrt(q)) * beat * (1 - 0.18f * float(j));
+                float want = (0.5f + 2.3f * q) * (0.45f + a.a.pulse) * dt * 120;
+                const vec3 spread = normalize(cross(out, vec3{0.2f, 1, 0.3f})) * ((float(j) - 0.5f * float(jets - 1)) * width * 0.00055f);
+                const vec3 dir = normalize(out + vec3{0.34f * noise1(time * 1.1f, sd), 0.30f + 0.22f * noise1(time * 0.9f, sd + 5), 0.34f * noise1(time * 1.0f, sd + 9)});
+                for (; want > 0 && rng.f() < want; want -= 1) {
+                    int link = -1;
+                    if (!fluids.drops.empty() && fluids.drops.back().owner == e.id && fluids.drops.back().age < 0.03f && fluids.drops.back().stream == int(sd)) link = int(fluids.drops.size()) - 1;
+                    fluids.emit(at + spread + rng.dir() * 0.0004f, vel + dir * (sp * rng.range(0.90f, 1.06f)) + rng.dir() * 0.035f, rng.range(0.0006f, 0.0013f), 0, e.id, link, int(sd));
+                }
             }
         }
         // the rest wells up and runs down the skin
@@ -689,12 +764,19 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
                 float d = len2(r - rest) - width * width * 0.2f;
                 if (e.holds(r * 0.98f) && d < bd) bd = d, best = r, bn = rn;
             }
-            if (bd < sq(width + 9)) fluids.onBody(a.tile, best, bn, 1.1f + 1.6f * q, 5, {0.030f * q + 0.006f, 0, 0, 0});
+            if (bd < sq(width + 9)) fluids.onBody(a.tile, best, bn, 1.3f + 1.9f * q, 5, {0.045f * q + 0.008f, 0, 0, 0});
         }
         a.dripT -= dt * q;
         if (a.dripT <= 0) {
-            a.dripT = rng.range(0.03f, 0.10f);
-            fluids.emit(at + vec3{0, -0.001f, 0}, vel * 0.8f + out * 0.05f, rng.range(0.0009f, 0.0016f), 0, e.id);
+            a.dripT = rng.range(0.018f, 0.055f);
+            fluids.emit(at + vec3{0, -0.001f, 0}, vel * 0.8f + out * 0.05f, rng.range(0.0010f, 0.0018f), 0, e.id);
+            // what has run down the body gathers underneath, for as long as it keeps coming
+            if (!a.air && !a.held) {
+                vec2 uv;
+                const vec3 under = a.lying ? vec3{at.x, boxOf(a).c.y - 0.012f, at.z} : foot(a) + vec3{rng.range(-0.012f, 0.012f), 0, rng.range(-0.008f, 0.008f)};
+                for (size_t k = 0; k < fluids.patches.size(); k++)
+                    if (fluids.patches[k].n.y > 0.7f && fluids.patches[k].at(under, 0.020f, uv)) { fluids.pour(int(k), uv, rng.range(0.010f, 0.026f)); break; }
+            }
         }
     };
     vec3 c = e.centre();
@@ -711,10 +793,42 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
         if (l.cut < 0.999f && l.bleed > 0.02f) {
             vec3 at = l.cut < 0.05f ? a.arms[s].s : lerp(a.arms[s].s, a.arms[s].w, l.cut), out = normalize(a.arms[s].w - a.arms[s].s);
             float q = l.bleed * press;
-            if (a.a.pulse > 0.4f && rng.f() < q) fluids.emit(at, vel + out * (0.2f + 0.6f * q) + rng.dir() * 0.06f, rng.range(0.0005f, 0.0010f), 0, e.id);
+            // a thin jet out of the stump
+            for (float want = (0.35f + 1.5f * q) * (0.35f + a.a.pulse) * dt * 120; want > 0 && rng.f() < want; want -= 1)
+                fluids.emit(at, vel + out * ((0.22f + 0.85f * std::sqrt(q)) * (0.35f + 0.9f * a.a.pulse)) + rng.dir() * 0.05f, rng.range(0.0005f, 0.0011f), 0, e.id, -1, e.id * 31 + 900 + s);
             l.blood = sat(l.blood + dt * 0.3f * q);
         }
         if (l.blood > 0) { float t = std::min(l.blood, dt * 0.02f); l.blood -= t, l.dried = sat(l.dried + 0.8f * t); }
+    }
+    // ---- from inside: out of the mouth, out of the eyes, and now and then it comes up in a gush
+    if (e.ill > 0.55f && rng.f() < dt * 0.010f * e.ill) e.inner = sat(e.inner + 0.25f);
+    if (e.mouth > 0.04f || e.eyes > 0.04f || a.retch > 0 || e.inner > 0.12f) {
+        if (a.tile < 0) a.tile = tiles->take(e.id, fx);
+        const float lip = 47.6f + e.look.faceY;
+        if (a.tile >= 0 && rng.f() < e.mouth * dt * 26) fluids.onBody(a.tile, {rng.range(-3.4f, 3.4f), lip, 8}, {0, 0, 1}, rng.range(0.7f, 1.4f), 5, {0.060f * e.mouth, 0, 0, 0});
+        if (a.tile >= 0 && rng.f() < e.eyes * dt * 22) fluids.onBody(a.tile, {(rng.chance(0.5f) ? 1.f : -1.f) * (e.look.spacing + rng.range(-1.2f, 1.2f)), 55.2f + e.look.faceY, 8}, {0, 0, 1}, rng.range(0.6f, 1.0f), 5, {0.055f * e.eyes, 0, 0, 0});
+        if (e.mouth > 0.4f && rng.f() < e.mouth * dt * 5) fluids.emit(restToWorld(a, {rng.range(-2, 2), lip - 1, 9.4f}), vel + body::dirWorld(a.g, {0, 0, 0.10f}), rng.range(0.0008f, 0.0013f), 0, e.id);
+        if (!e.dead && e.inner > 0.12f) {
+            a.retchT -= dt * (0.4f + e.inner);
+            if (a.retchT <= 0 && m.phys[AWAKE] > 0.1f) {
+                a.retchT = rng.range(3, 7.5f), a.retch = rng.range(0.45f, 0.95f) * (0.5f + 0.5f * e.inner);
+                e.inner *= 0.78f, e.mouth = 1, a.a.gore = a.retch + 1.1f;
+                a.gait.press = 0.13f, a.gait.daze = std::max(a.gait.daze, 0.3f), a.a.reel = std::max(a.a.reel, 0.5f);
+                if (a.speaking <= 0.3f) cry(a, Voice::Disgust, 0.7f, fx);
+                fx.play(Snd::Splat, foot(a), 0.35f, 1.35f), fx.play(Snd::Pour, foot(a), 0.22f, 1.5f);
+            }
+        }
+        if (a.retch > 0) {
+            a.retch -= dt;
+            const vec3 mouth = restToWorld(a, {0, lip + 1.4f, 9}), dir = body::dirWorld(a.g, {0.12f * noise1(time * 5, uint32_t(e.id)), -0.10f, 1});
+            const float push = 0.32f + 0.42f * sat(a.retch * 2) + 0.12f * std::sin(time * 31);
+            for (int k = 0; k < 4; k++) fluids.emit(mouth + rng.dir() * 0.0014f, vel + dir * (push * rng.range(0.8f, 1.15f)) + rng.dir() * 0.07f, rng.range(0.0008f, 0.0019f), 0, e.id, k && !fluids.drops.empty() ? int(fluids.drops.size()) - 1 : -1, e.id * 31 + 990);
+        }
+    }
+    // it stands in what has been spilt
+    if (!a.air && !a.held && a.upAxis.y > 0.6f) {
+        vec2 uv;
+        for (const Patch& p : fluids.patches) if (p.n.y > 0.7f && p.at(foot(a), 0.012f, uv)) { a.sole = std::max(a.sole, sat(1.3f * p.wetAt(uv))); break; }
     }
     // tears
     float cry = e.dead ? 0 : m.phys[TEARS];
@@ -734,7 +848,7 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
         vec2 uv;
         vec3 at = foot(a);
         for (size_t k = 0; k < fluids.patches.size(); k++)
-            if (fluids.patches[k].at(at, 0.012f, uv)) fluids.stain(int(k), uv, 0.010f + 0.010f * rng.f(), 5, {0.05f * sat(all), 0, 0, 0});
+            if (fluids.patches[k].at(at, 0.012f, uv)) fluids.stain(int(k), uv, 0.012f + 0.012f * rng.f(), 5, {0.07f * sat(all), 0, 0, 0});
     }
 }
 
@@ -880,7 +994,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         a.air = a.airT > 0.07f;
         bool wasLying = a.lying;
         a.lying = !a.held && !a.air && a.guide.kind == Guide::None && a.upAxis.y < 0.55f;
-        if (a.lying && !wasLying && !e.dead && a.guide.kind == Guide::None && !(a.will.busy && a.order.left > 0 && a.order.act == Act::Crawl)) feel(a, S_TOPPLED, a.place == AT_HOME ? 0.25f : a.bolted ? 0.3f : 0.7f);
+        if (a.lying && !wasLying && !e.dead && a.guide.kind == Guide::None && a.gait.kind != Gait::Lower && !(a.will.busy && a.order.left > 0 && a.order.act == Act::Crawl)) feel(a, S_TOPPLED, (a.place == AT_HOME ? 0.25f : a.bolted ? 0.3f : 0.55f) * (corners(a) ? 0.6f : 1.2f), a.struckT > 0 ? a.struckBy : -1, foot(a));
         a.thrown = std::max(0.f, a.thrown - dt);
         if (!e.dead) perceive(a, dt, hand, fx);
         Context c = e.context(a.place);
@@ -894,6 +1008,8 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         if (!e.dead) e.mind.tick(c);
         society(a, dt, fx);
         if (a.body < 0) continue;
+        gait(a, dt, fx);
+        a.struckT = std::max(0.f, a.struckT - dt);
         bleeding(a, dt, fx);
         if (a.held) {
             float res = e.mind.resistance();
@@ -907,12 +1023,12 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         // ---- picture
         e.toGpu(a.g);
         Anim::In in;
-        in.dt = dt, in.eye = eye, in.held = a.held, in.lying = a.lying, in.airborne = a.air && !a.held, in.boxed = a.place == AT_BOX;
+        in.dt = dt, in.eye = eye, in.held = a.held, in.lying = a.lying, in.airborne = a.air && !a.held && a.gait.kind != Gait::Air, in.boxed = a.place == AT_BOX;
         in.hand = hand.there ? hand.p : eye;
         float hd = c.handDistance;
         in.handNear = a.held ? 1.f : hand.there ? sat(1.25f - hd / 0.16f) : 0;
         in.vel = b.v;
-        in.stretch = a.stretch, in.neckY = a.neckY, in.neck = a.neck;
+        in.stretch = a.stretch + a.gait.spring, in.stride = a.gait.swing, in.neckY = a.neckY, in.neck = a.neck;
         in.sleeveTug = a.tug;
         in.order = a.order, in.talking = a.speaking > 0, in.place = a.place;
         in.quietTime = c.asleep;
@@ -929,6 +1045,24 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         if (e.mind.need[N_SHIPPING] > 0.5f && in.lookPull < 0.5f && e.mind.emo[HOPE] > 0.3f) in.look = foot(a) + exitDir * 0.5f, in.lookPull = 0.45f;
         if (a.regardT > 0) in.look = a.regard, in.lookPull = 0.75f;
         if (a.order.left > 0 && a.order.act != Act::Punch && a.order.act != Act::Climb && a.order.act != Act::Crawl && a.regardT <= 0) in.look = a.order.target, in.lookPull = std::max(in.lookPull, 0.6f);
+        // what stands about it: neither hand nor head may enter
+        phys::Box around[8];
+        if (a.place != AT_BOX && !a.hidden) {
+            const vec3 mid = b.p;
+            for (auto& o : actors) {
+                if (o.get() == &a || o->hidden || in.nears >= 6) continue;
+                const phys::Box x = boxOf(*o);
+                if (len2(x.c - mid) < 0.092f * 0.092f) around[in.nears++] = x;
+            }
+            for (const phys::Static& w : phys.statics) {
+                if (in.nears >= 8) break;
+                if (!w.on || w.h.y < 0.004f) continue;
+                const vec3 q = mid - w.c, l{dot(q, w.r.c[0]), dot(q, w.r.c[1]), dot(q, w.r.c[2])}, d = vmax(vabs(l) - w.h, vec3{});
+                if (len2(d) < 0.034f * 0.034f) around[in.nears++] = {w.c, w.r, w.h};
+            }
+            in.near = around;
+        }
+        mood(a, in);
         a.a.voiceLevel = level ? level(e.id) : 0;
         a.a.update(e, a.g, in);
         if (a.squash > 0) a.a.pose0.x = -0.93f * a.squash, a.a.pose0.y *= 1 - a.squash, a.a.pose0.z *= 1 - a.squash;
