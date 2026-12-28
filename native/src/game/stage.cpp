@@ -278,6 +278,33 @@ void Stage::restore() {
     }
 }
 
+void Stage::repaint(Actor& a, Fx& fx) {
+    const Eraser& e = a.e;
+    float raw = 0;
+    for (const Wound& w : e.wound) if (w.on() && w.healed < 0.6f) raw += 0.5f;
+    for (const Nick& n : e.nick) if (n.r > 0 && n.raw > 0.5f && n.healed < 0.6f) raw += 0.2f;
+    if (raw + e.bruise + e.dirt < 0.15f) return;
+    if (a.tile < 0) a.tile = tiles->take(e.id, fx);
+    if (a.tile < 0) return;
+    Rng r(e.seed ^ 77);
+    auto side = [&](vec3 p) { return std::fabs(p.x) > 13.5f ? vec3{sgn(p.x), 0, 0} : vec3{0, 0, p.z >= 0 ? 1.f : -1.f}; };
+    auto blot = [&](vec3 at, float spread, int n, float k) {
+        for (int i = 0; i < n; i++) {
+            vec3 p = at + vec3{r.normal(), r.normal() - 0.8f, r.normal()} * spread;
+            p = vmin(vmax(p, e.lo), e.hi);
+            if (std::fabs(p.x) < 13 && std::fabs(p.z) < 7.5f) p.z = p.z >= 0 ? 8.f : -8.f;
+            fluids.onBody(a.tile, p, side(p), r.range(1.2f, 4.5f), r.chance(0.5f) ? 0 : 1, {0, 0, k * r.range(0.3f, 0.9f), 0}, r.range(0, 6));
+        }
+    };
+    vec3 c = e.centre();
+    for (const Wound& w : e.wound) if (w.on() && w.healed < 0.9f) blot(c + w.n * (w.d - dot(w.n, c)), 6, 9, 1 - w.healed);
+    for (const Nick& n : e.nick) if (n.r > 0 && n.raw > 0.5f && n.healed < 0.9f) blot(n.c, 2 + n.r, 4, 1 - n.healed);
+    for (int i = 0; i < int(e.dirt * 14); i++) {
+        vec3 p{r.range(-15, 15), r.range(0, 70), r.chance(0.7f) ? 8.f : -8.f};
+        fluids.onBody(a.tile, p, side(p), r.range(3, 9), 6, {0, 0, 0, 0.5f * e.dirt}, r.range(0, 6));
+    }
+}
+
 // ----------------------------------------------------------------------------------------------- feelings
 void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part part) {
     if (a.e.dead) return;
@@ -1095,7 +1122,9 @@ void Stage::draw(SceneView& v) {
     };
     for (auto& up : actors) {
         Actor& a = *up;
+        if (a.hidden) continue;
         EraserDraw d;
+        d.inHand = a.held;
         d.g = a.g, d.face = a.a.face, d.showFace = true, d.showSleeve = !a.e.naked(), d.filmTile = a.tile;
         phys::Box b = boxOf(a);
         if (a.squash > 0) b.c -= b.r.c[1] * (b.h.y * a.squash), b.h.y *= 1 - 0.93f * a.squash;

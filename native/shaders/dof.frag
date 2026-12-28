@@ -15,7 +15,10 @@ void main() {
     vec3 a = unpack(texCL(src, uv, 0.0).rgb);
     float w = 1.0;
     float amt = abs(c0);
-    float ang = 2.4 * hash12(gl_FragCoord.xy);
+    // a 4x4 ordered turn of the pattern: the average over each block removes it completely
+    ivec2 q4 = ivec2(gl_FragCoord.xy) & 3;
+    int by = ((q4.x ^ q4.y) & 1) * 8 + (q4.y & 1) * 4 + (((q4.x ^ q4.y) >> 1) & 1) * 2 + ((q4.y >> 1) & 1);
+    float ang = 2.39996 * float(by) / 16.0;
     for (int i = 1; i < 26; i++) {
         float r = sqrt(float(i) / 25.0);
         float t = float(i) * 2.39996 + ang;

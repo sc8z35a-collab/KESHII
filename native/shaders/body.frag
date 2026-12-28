@@ -17,6 +17,20 @@ layout(location = 9) flat in vec3 restN;
 layout(location = 10) flat in uint I;
 layout(location = 0) out vec4 o;
 
+// Mould grows in round colonies of different ages. x: density, y: age
+vec2 colonies(vec2 p, float cell, float sd) {
+    vec2 g = floor(p / cell), best = vec2(0);
+    float fray = (vnoise(vec3(p * 1.7, sd * 9.0)) - 0.5) * 0.9 + (vnoise(vec3(p * 5.3, sd * 5.0)) - 0.5) * 0.35;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 c = g + vec2(i, j);
+        float h = hash12(c + sd * 37.0), h2 = hash12(c.yx + sd * 91.0 + 7.0), h3 = hash12(c * 1.7 + 3.0 + sd * 13.0);
+        float r = cell * (0.10 + 0.55 * h3 * h3 * h3 + 0.12 * h3);
+        float d = length(p - (c + 0.15 + 0.7 * vec2(h, h2)) * cell) + fray;
+        float k = 1.0 - smoothstep(r * 0.25, r, d);
+        if (k > best.x) best = vec2(k, h3);
+    }
+    return best;
+}
 void main() {
     Eraser e = E.e[I];
     int which;
@@ -83,10 +97,23 @@ void main() {
     s.eye = eyeMask;
 
     // ---- dirt, mould, wear, rot
-    float dirt = smoothstep(0.62 - 0.35 * e.skinA.x, 0.92 - 0.3 * e.skinA.x, fbm(rest * 0.55 + e.seed * 21.0) + 0.18 * (1.0 - smoothstep(0.0, 3.0, min(15.0 - abs(rest.x), 70.0 - rest.y)))) * sat(e.skinA.x * 1.5) * (1.0 - eyeMask);
-    alb = mix(alb, vec3(0.125, 0.098, 0.072), dirt * 0.75);
-    float mold = smoothstep(0.60, 0.72, fbm(rest * 0.42 + e.seed * 60.0) + e.skinA.z * 0.28 - 0.05) * smoothstep(0.35, 0.6, vnoise(rest * 4.0)) * sat(e.skinA.z * 2.0) * (1.0 - eyeMask);
-    alb = mix(alb, vec3(0.055, 0.085, 0.045), mold * 0.85);
+    // grime: a greasy film, thicker along edges, near the floor and where hands go
+    float dk = e.skinA.x, rimD = min(15.0 - abs(rest.x), min(70.0 - rest.y, 8.0 - abs(rest.z) + 6.0 * step(0.5, an.z)));
+    float smear = fbm(vec3(rest.x * 0.30, rest.y * 0.085, rest.z * 0.30) + e.seed * 21.0), grit = vnoise(rest * 1.9 + e.seed * 3.0);
+    float dirt = sat(smear * 1.15 - 0.42 + 0.30 * (1.0 - smoothstep(0.0, 2.2, rimD)) + 0.32 * (1.0 - smoothstep(0.0, 16.0, rest.y)) + 0.16 * (grit - 0.5)) * sat(dk * 1.9) * (1.0 - eyeMask);
+    alb = mix(alb, alb * mix(vec3(0.70, 0.62, 0.50), vec3(0.33, 0.27, 0.20), sat(dirt * 1.4)), sat(dirt * 1.8) * (0.35 + 0.65 * dk));
+    alb = mix(alb, vec3(0.13, 0.105, 0.08), 0.34 * dk * smoothstep(0.62, 0.86, grit) * smoothstep(0.40, 0.72, smear) * sat(dirt * 2.0));
+    float mold = 0.0;
+    if (e.skinA.z > 0.02) {
+        float where = smoothstep(0.66 - 0.36 * e.skinA.z, 0.86 - 0.30 * e.skinA.z, fbm(rest * 0.115 + e.seed * 60.0));
+        vec2 c1 = colonies(duv, 3.4, e.seed), c2 = colonies(duv + 11.0, 1.25, e.seed + 0.37);
+        mold = max(c1.x, 0.75 * c2.x) * where * sat(e.skinA.z * 2.2) * (1.0 - eyeMask);
+        vec3 col = mix(vec3(0.16, 0.19, 0.125), vec3(0.028, 0.034, 0.026), c1.y);
+        // a pale halo of threads round the spots
+        alb = mix(alb, alb * vec3(0.66, 0.72, 0.56), 0.6 * where * sat(e.skinA.z * 2.0) * (1.0 - eyeMask));
+        alb = mix(alb, col, mold * 0.86);
+    }
+    s.rough = mix(s.rough, 0.85, max(dirt, mold) * 0.6);
     alb = mix(alb, alb * vec3(0.62, 0.52, 0.34), e.skinA.w * (0.6 + 0.4 * lo));
     s.rough = mix(s.rough, 0.85, max(dirt, mold) * 0.6);
 

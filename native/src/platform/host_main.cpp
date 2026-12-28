@@ -4,8 +4,14 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <algorithm>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <sstream>
+
+#include "game/game.h"
 #include "render/renderer.h"
-#include "sim/anim.h"
 
 static std::string assetDir = "../assets";
 
@@ -293,6 +299,201 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
     dev.destroyImage(img);
 }
 
+// ------------------------------------------------------------------------------- the real game, played by a script
+struct Player {
+    gfx::Device& dev;
+    Renderer& R;
+    uint32_t w, h;
+    gfx::Image img;
+    Game G;
+    SceneView v;
+    std::map<int, float> voices;
+    std::map<int, vec2> fingers;
+    double cpu = 0, worst = 0, simulated = 0;
+    int frames = 0, said = 0, noises = 0;
+    std::map<int, int> heard;
+    bool ok = true;
+
+    Player(gfx::Device& d, Renderer& r, uint32_t W, uint32_t H, uint64_t seed) : dev(d), R(r), w(W), h(H) {
+        img = dev.image({w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT});
+        R.resize(w, h);
+        G.init(&R, seed);
+        G.resize(float(w), float(h));
+    }
+    void draw(bool full) {
+        const float rot[4] = {1, 0, 0, 1};
+        v.filmOnly = !full;
+        dev.begin();
+        R.draw(v, img.view, img.h, {w, h}, rot, img.fmt);
+        dev.end();
+    }
+    void step(bool full = false) {
+        Fx fx;
+        const float dt = 1.f / 60;
+        double t0 = nowSeconds();
+        G.frame(dt, v, fx, [&](int id) { auto k = voices.find(id); return k == voices.end() ? 0.f : sat(k->second * 3) * (0.6f + 0.4f * std::sin(k->second * 31)); });
+        double t = nowSeconds() - t0;
+        cpu += t, worst = std::max(worst, t), frames++, simulated += dt;
+        for (auto& k : voices) k.second -= dt;
+        for (const SoundReq& s : fx.sounds) {
+            if (s.id == Snd::Count) voices[s.who] = 0.9f, said++;
+            else noises++, heard[int(s.id)]++;
+        }
+        if (full || !v.splats.empty() || !v.clearTiles.empty() || !v.tileFlow.empty() || v.sceneFlow) draw(full);
+    }
+    void wait(float s) { for (int n = std::max(1, int(s * 60)); n > 0; n--) step(); }
+    void shot(const std::string& name) {
+        step(true);
+        dev.waitIdle();
+        img.layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        Bytes px = dev.readImage(img, 4);
+        writePng(name.c_str(), int(w), int(h), px.data());
+        logf("%7.1f s  %s", simulated, name.c_str());
+    }
+    // Names of places on the screen.
+    vec2 at(const std::string& what) {
+        vec2 p{-1, -1};
+        const float A = G.aspect();
+        auto body = [&](const Actor& a) { G.project(G.stage().boxOf(a).c + vec3{0, 0.006f, 0}, p); };
+        if (what[0] == '#') { p = G.buttonPos(atoi(what.c_str() + 1)); }
+        else if (what == "belt") {
+            const Actor* best = nullptr;
+            for (auto& a : G.factory.actors) if (a->place == mind::AT_BELT && (!best || G.factory.foot(*a).x > G.factory.foot(*best).x)) best = a.get();
+            if (best) body(*best);
+        } else if (what == "table") G.project({0, 0.036f + 0.036f, 0}, p);
+        else if (what == "tray") G.project(TRAY + vec3{0, 0.034f, 0}, p);
+        else if (what == "chute") G.project(CHUTE + vec3{0, 0.04f, 0}, p);
+        else if (what == "scrap") G.project({-0.135f, 0.12f, -0.345f}, p);
+        else if (what == "carton") G.project(STAND_AT + STAND * vec3{0, 0.04f, 0}, p);
+        else if (what == "press") G.project(PRESS + vec3{0, 0.04f, 0}, p);
+        else if (what == "ram") G.project(PRESS + vec3{0.02f, 0.20f, 0}, p);
+        else if (what == "lift") G.project(LIFT + vec3{0, 0.04f, 0}, p);
+        else if (what == "paper") G.project(SHEET + vec3{0, 0.03f, 0}, p);
+        else if (what == "bin") G.project(HOME_BIN + vec3{0, 0.12f, 0}, p);
+        else if (what == "tank") G.project({0, 0.03f, 0}, p);
+        else if (what.rfind("slot", 0) == 0) {
+            for (auto& a : G.factory.actors) if (a->place == mind::AT_TRAY && a->slot == atoi(what.c_str() + 4)) body(*a);
+        } else if (what.rfind("best", 0) == 0) {
+            const Actor* b = nullptr;
+            for (auto& a : G.factory.actors) if (a->place == mind::AT_TRAY && (!b || a->e.score() > b->e.score())) b = a.get();
+            if (b) body(*b);
+        } else if (what.rfind("any", 0) == 0) {
+            int n = atoi(what.c_str() + 3);
+            for (auto& a : G.stage().actors) if (!a->held && !a->e.dead && n-- == 0) { body(*a); break; }
+        } else if (what.rfind("bit", 0) == 0) {
+            if (!G.stage().bits.empty()) G.project(G.stage().phys.bodies[size_t(G.stage().bits[0].body)].p, p);
+        } else if (what.rfind("sleeve", 0) == 0) {
+            if (!G.stage().loose.empty()) G.project(G.stage().phys.bodies[size_t(G.stage().loose[0].body)].p, p);
+        } else {
+            float x = 0, y = 0;
+            if (sscanf(what.c_str(), "%f,%f", &x, &y) == 2) p = {x < 1.0001f && x > -1 ? x * A : x, y};
+        }
+        if (p.x < 0) logf("no such place on the screen: %s", what.c_str());
+        return p;
+    }
+    void put(int f, int ph, vec2 p) { fingers[f] = p, G.touch(f, ph, p.x * float(h), p.y * float(h)); }
+    void slide(int f, vec2 to, float sec) {
+        vec2 a = fingers[f];
+        int n = std::max(1, int(sec * 60));
+        for (int i = 1; i <= n; i++) put(f, 1, a + (to - a) * smooth(0, 1, float(i) / float(n))), step();
+    }
+    void tap(vec2 p) { put(0, 0, p), wait(0.05f), put(0, 2, p), wait(0.05f); }
+    bool carry(vec2 a, vec2 b, float sec = 0.35f) {
+        if (a.x < 0 || b.x < 0) return false;
+        put(0, 0, a), wait(0.05f), slide(0, b, sec), wait(0.25f), put(0, 2, fingers[0]), wait(0.35f);
+        return true;
+    }
+    void state() {
+        static const char* PH[] = {"title", "work", "result", "phone", "home", "hospital"};
+        logf("%7.1f s  %s view %d day %d money %d food %.0f drink %.0f | belt %d tray %d packed %d boxes %d parcels %d | line %d pit %d home %d pocket %d | bits %d loose %d drops %d flies %d | suspicion %.2f fines %d | said %d noises %d | cpu %.2f ms avg %.2f max",
+             simulated, PH[int(G.phase)], int(G.view), G.day, G.money, G.food, G.drink, int(std::count_if(G.factory.actors.begin(), G.factory.actors.end(), [](auto& a) { return a->place == mind::AT_BELT; })), G.trayCount(), G.packed(), G.tally.boxes, int(G.parcels.size()),
+             int(G.factory.actors.size()), int(G.pit.actors.size()), int(G.home.actors.size()), int(G.pocket.size()), int(G.stage().bits.size()), int(G.stage().loose.size()), int(v.strands.size()), int(G.stage().flies.size()), G.suspicion, G.tally.fines(), said, noises, cpu / std::max(frames, 1) * 1000, worst * 1000);
+        worst = cpu = 0, frames = 0;
+    }
+    void who() {
+        Stage& s = G.stage();
+        for (const Strand& k : v.strands) logf("  strand %.3f %.3f %.3f r %.4f -> %.3f %.3f %.3f r %.4f", k.a.x, k.a.y, k.a.z, k.ra, k.b.x, k.b.y, k.b.z, k.rb);
+        for (auto& a : s.actors) {
+            vec3 f = s.foot(*a), b = s.phys.bodies[size_t(a->body)].p;
+            const mind::Mind& m = a->e.mind;
+            logf("  %3d place %d slot %2d foot %.3f %.3f %.3f body %.3f %.3f %.3f up %.2f %s%s%s act %d dmg %.2f blood %.2f | fear %.2f panic %.2f anger %.2f rage %.2f shame %.2f joy %.2f sad %.2f despair %.2f pain %.2f res %.2f", a->e.id, int(a->place), a->slot, f.x, f.y, f.z, b.x, b.y, b.z, a->upAxis.y, a->lying ? "lying " : "", a->held ? "held " : "", a->e.dead ? "dead " : "", int(a->a.act[0]), a->e.damage(), a->e.blood,
+                 m.emo[mind::FEAR], m.emo[mind::PANIC], m.emo[mind::ANGER], m.emo[mind::RAGE], m.emo[mind::SHAME], m.emo[mind::JOY], m.emo[mind::SADNESS], m.emo[mind::DESPAIR], m.painTotal(), m.resistance());
+        }
+    }
+    // Inspects, sorts and packs one box the way a player would.
+    bool box() {
+        for (int guard = 0; guard < 60 && G.trayCount() < 15 && G.trayCount() + G.packed() < 10 + G.packed(); guard++) {
+            if (G.view != View::Inspect) tap(G.buttonPos(B_INSPECT)), wait(1.2f);
+            vec2 p = at("belt");
+            if (p.x < 0) { wait(0.5f); continue; }
+            carry(p, at("tray"));
+        }
+        int tray = G.trayCount();
+        if (G.view != View::Pack) tap(G.buttonPos(B_PACK)), wait(1.2f);
+        for (int guard = 0; guard < 30 && G.packed() < 10 && G.trayCount() > 0; guard++) carry(at("best"), at("carton"));
+        logf("packed %d of %d", G.packed(), tray);
+        if (G.packed() < 10) return false;
+        int before = G.tally.boxes;
+        vec2 a, b;
+        G.project(STAND_AT + STAND * vec3{0, 0.03f, -0.09f}, a);
+        put(0, 0, a), wait(0.05f), slide(0, a + vec2{0, 0.42f}, 0.5f), put(0, 2, fingers[0]), wait(0.4f);
+        G.project(STAND_AT + STAND * vec3{-0.08f, 0.03f, 0}, a), G.project(STAND_AT + STAND * vec3{0.08f, 0.03f, 0}, b);
+        put(0, 0, a), wait(0.05f), slide(0, a + vec2{0.55f, 0}, 0.6f), put(0, 2, fingers[0]), wait(1.6f);
+        return G.tally.boxes == before + 1;
+    }
+    void run(std::istream& in, const std::string& dir) {
+        std::string line;
+        while (std::getline(in, line)) {
+            std::istringstream s(line);
+            std::string c, x, y;
+            float t = 0.3f;
+            if (!(s >> c) || c[0] == '/') continue;
+            if (c == "wait") s >> t, wait(t);
+            else if (c == "shot") s >> x, shot(dir + "/" + x + ".png");
+            else if (c == "state") state();
+            else if (c == "who") who();
+            else if (c == "tap") s >> x, tap(at(x));
+            else if (c == "carry") {
+                s >> x >> y >> t;
+                vec2 a = at(x);
+                if (a.x < 0) { logf("could not carry %s to %s", x.c_str(), y.c_str()); continue; }
+                put(0, 0, a), wait(0.05f);
+                slide(0, at(y), t), wait(0.5f), slide(0, at(y), 0.15f), wait(0.25f), slide(0, at(y), 0.05f), put(0, 2, fingers[0]), wait(0.35f);
+            }
+            else if (c == "down") { int f; s >> f >> x; put(f, 0, at(x)), wait(0.05f); }
+            else if (c == "move") { int f; s >> f >> x >> t; slide(f, at(x), t); }
+            else if (c == "shift") { int f; vec2 d; s >> f >> d.x >> d.y >> t; slide(f, fingers[f] + d, t); }
+            else if (c == "up") { int f; s >> f; put(f, 2, fingers[f]), wait(0.05f); }
+            else if (c == "flick") { int f; vec2 d; s >> f >> d.x >> d.y; for (int i = 0; i < 6; i++) put(f, 1, fingers[f] + d * (1.f / 60)), step(); put(f, 2, fingers[f]), step(); }
+            else if (c == "box") { int n = 1; s >> n; for (int i = 0; i < n; i++) if (!box()) logf("box %d went wrong", i), ok = false; }
+            else if (c == "set") {
+                s >> x >> t;
+                if (x == "money") G.money = int(t);
+                else if (x == "age") G.factory.age = t;
+                else if (x == "pitage") G.pit.age = t;
+                else if (x == "taught") G.taught = uint32_t(t);
+                else if (x == "boxes") G.tally.boxes = int(t);
+                else if (x == "suspicion") G.suspicion = t;
+                else if (x == "clock") G.clock = t;
+            } else if (c == "save") ok &= G.save();
+            else if (c == "load") { bool r = G.load(); logf("load: %d", r), ok &= r; }
+            else logf("unknown command %s", c.c_str());
+        }
+    }
+};
+static bool play(gfx::Device& dev, Renderer& R, const char* script, const char* dir, uint32_t w, uint32_t h) {
+    Player* p = new Player(dev, R, w, h, 20261228);
+    if (!strcmp(script, "-")) p->run(std::cin, dir);
+    else { std::ifstream f(script); p->run(f, dir); }
+    p->state();
+    dev.waitIdle();
+    logf("validation errors: %d", dev.validationErrors);
+    bool ok = p->ok;
+    dev.destroyImage(p->img);
+    delete p;
+    return ok;
+}
+
 int main(int argc, char** argv) {
     if (const char* a = getenv("KESHII_ASSETS")) assetDir = a;
     g_dataDir = getenv("KESHII_DATA") ? getenv("KESHII_DATA") : ".";
@@ -303,9 +504,11 @@ int main(int argc, char** argv) {
     r.init(dev);
     const char* mode = argc > 1 ? argv[1] : "table";
     uint32_t w = argc > 3 ? uint32_t(atoi(argv[3])) : 1386, h = argc > 4 ? uint32_t(atoi(argv[4])) : 640;
-    lookdev(dev, r, mode, argc > 2 ? argv[2] : "out.png", w, h);
+    bool ok = true;
+    if (!strcmp(mode, "play")) ok = play(dev, r, argc > 5 ? argv[5] : "-", argc > 2 ? argv[2] : ".", w, h);
+    else lookdev(dev, r, mode, argc > 2 ? argv[2] : "out.png", w, h);
     r.destroy();
     int bad = dev.validationErrors;
     dev.destroy();
-    return bad ? 3 : 0;
+    return bad ? 3 : ok ? 0 : 4;
 }

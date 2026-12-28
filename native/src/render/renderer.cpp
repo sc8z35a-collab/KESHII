@@ -447,6 +447,10 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         F->ptPos[F->nPoint] = sc.ptPos[i];
         F->ptCol[F->nPoint++] = {sc.ptCol[i].xyz() * g[sc.ptGroup[i]], 0};
     }
+    if (s.lamp.w > 0) {
+        int k = std::min(F->nPoint, 3);
+        F->ptPos[k] = {s.lamp.x, s.lamp.y, s.lamp.z, 0.05f}, F->ptCol[k] = vec4{1.0f, 0.95f, 0.88f, 0} * s.lamp.w, F->nPoint = k + 1;
+    }
     // Nearest light probe to what the player is looking at, blended by inverse distance for the diffuse part.
     float wsum = 0;
     int best = 0;
@@ -551,7 +555,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         float dist[4] = {1e9f, 1e9f, 1e9f, 1e9f};
         e.nBox = 0;
         for (uint32_t i = 0; i < nb; i++) {
-            if (i == vis[k].src) continue;
+            if (i == vis[k].src || (src.inHand && s.handBox >= 0 && i == s.erasers.size() + size_t(s.handBox))) continue;
             if (i < s.erasers.size() && s.erasers[i].box.hx <= 0) continue;
             float d2 = len2(B[i].c - src.box.c);
             if (d2 > 0.16f * 0.16f) continue;

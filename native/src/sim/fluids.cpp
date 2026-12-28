@@ -113,7 +113,11 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                     vec3 l{dot(q - g.box.c, g.box.r.c[0]), dot(q - g.box.c, g.box.r.c[1]), dot(q - g.box.c, g.box.r.c[2])};
                     vec3 rest = g.lo + (l + g.box.h) * 1000.f;
                     vec3 rn{dot(hitN, g.box.r.c[0]), dot(hitN, g.box.r.c[1]), dot(hitN, g.box.r.c[2])};
-                    if (g.tile >= 0) onBody(g.tile, rest, rn, spread * 0.8f, 0, am * 1.3f);
+                    if (g.tile >= 0) {
+                        // no two drops are alike
+                        float q1 = rng.f(), big = 0.28f + 0.95f * q1 * q1;
+                        onBody(g.tile, rest, rn, spread * 0.85f * big, rng.chance(0.3f) ? 5 : 0, am * (0.8f + 0.7f * (1 - q1)), rng.range(0, 6.28f));
+                    }
                 }
             }
             drops[i] = drops.back();

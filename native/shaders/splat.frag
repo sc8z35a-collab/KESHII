@@ -14,7 +14,9 @@ void main() {
     float r = length(L), a = atan(L.y, L.x), sd = s.seed * 91.0;
     float n = vnoise(vec2(a * 2.4 + sd, r * 1.5)), m = 0.0;
     if (s.kind == 0) {                              // falling drop: round, scalloped rim, a few satellites
-        float e = 0.80 + 0.16 * vnoise(vec2(a * 5.0 + sd, 1.0)) + 0.10 * sin(a * 13.0 + sd);
+        // the rim is never regular: a few long tongues, many short ones
+        vec2 ci = L / max(r, 1e-3);
+        float e = 0.60 + 0.24 * vnoise(ci * 1.3 + sd) + 0.42 * pow(vnoise(ci * 3.4 + sd * 1.7), 3.0) + 0.16 * pow(vnoise(ci * 8.5 + sd * 2.3), 2.0);
         m = smoothstep(e, e - 0.22, r) * (0.75 + 0.6 * smoothstep(e - 0.5, e - 0.12, r));
         vec2 g = L * 3.4 + sd;
         vec2 c = floor(g);

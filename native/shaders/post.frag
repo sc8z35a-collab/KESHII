@@ -28,7 +28,7 @@ void main() {
     e = sat((e + (a + b + d + f) * w) / (1.0 + 4.0 * w));
     vec3 h = unpack(min(e, vec3(0.998)));
     if (useDof > 0.5) {
-        vec4 q = texC(dof, uv);
+        vec4 q = 0.25 * (texC(dof, uv + t * vec2(2, 2)) + texC(dof, uv + t * vec2(-2, 2)) + texC(dof, uv + t * vec2(-2, -2)) + texC(dof, uv + t * vec2(2, -2)));
         h = mix(h, q.rgb, q.a);
     }
     h = mix(h, texC(bloom, uv).rgb, bloomAmt);

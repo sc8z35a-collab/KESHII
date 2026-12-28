@@ -410,6 +410,12 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         // nerves
         h.wrist += vec3{noise1(t * 11, uint32_t(e.id) * 9 + uint32_t(s)), noise1(t * 12, uint32_t(e.id) * 9 + 3 + uint32_t(s)), noise1(t * 10, uint32_t(e.id) * 9 + 6 + uint32_t(s))} * (1.5f * tr);
         if (side < 0) h = h.mirrored();
+        if (in.boxed) {
+            // shoulder to shoulder between cardboard walls: the arms stay in front
+            float x = h.wrist.x * float(side);
+            h.wrist = {float(side) * clampf(x, -5, 11), clampf(h.wrist.y, 14, 60), std::max(h.wrist.z, 11.5f)};
+            h.elbow = {float(side) * 0.25f, -0.7f, 0.9f};
+        }
         bool snap = a == Act::Punch || a == Act::Flail || a == Act::Swat || a == Act::Beg || a == Act::Scratch || a == Act::RubHands;
         float k = 1 - std::exp(-dt * (snap ? 26.f : a == Act::Limp ? 5.f : 9.f + 9 * vig) * slow);
         hand[s] = body::mix(hand[s], h, actT[s] < 0.18f ? k * 0.7f : k);

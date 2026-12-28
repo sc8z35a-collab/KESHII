@@ -1,4 +1,4 @@
-// The game: one inspector, a line, a pit, a flat with a tank. Rules live in rules.h, minds in sim/.
+// The game: one inspector, a line, a pit, a room with a tank. Rules live in rules.h, minds in sim/.
 #pragma once
 #include "game/icons.h"
 #include "game/stage.h"
@@ -6,98 +6,115 @@
 enum class Phase : uint8_t { Title, Work, Result, Phone, Home, Hospital };
 enum class View : uint8_t { Inspect, Pack, Pit, Tank, Desk };
 enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE };
+enum Btn : int {
+    B_NONE, B_START, B_RESTART, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_INSPECT, B_PACK, B_BELOW, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
+    B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK, B_PLUS = 40, B_MINUS = 60
+};
+// Where the finger points while something is held.
+enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET };
+// Things that react to a finger without being picked up.
+enum Spot : int { P_NONE, P_LID, P_TAPE, P_RAM, P_PARCEL };
 
 struct Touch {
-    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Air };
+    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part };
     int id = -1;
     Role role = Idle;
-    int button = 0;
+    int button = 0, part = 0;
     vec2 p, p0, last, v;           // in screen heights: y 0..1 downward, x 0..aspect
     float t = 0, travel = 0;
-    bool fresh = false;
+    bool fresh = true, up = false, lost = false, lifted = false;
+    int kind = 0, target = 0;      // what it came down on (Stage::Pick)
+    vec3 hit;
 };
 
-// Everything between the stand and the curtain.
-struct Carton {
-    float lid = 0;                 // 0 open .. 1 shut
-    bool shutting = false;
-    float tape = 0;                // 0..1 pulled across
-    float label = 0;               // stamp animation, 0..1
-    float slide = 0;               // new flat carton arriving, 1 -> 0
+struct Carton {                    // the open one on the stand
+    float lid = 0, tape = 0, label = 0;
+    float arrive = 1;              // a new flat one slides in, 0..1
+    bool shut = false, sealed = false;
+    template <class A> void io(A& a) { a(lid)(tape)(label)(shut)(sealed); }
 };
-struct Parcel {
+struct Parcel {                    // sealed, on its way out
     std::vector<std::unique_ptr<Actor>> in;
     float s = 0;                   // way travelled: 0 stand, 1 on the rollers, 2 behind the curtain
-    float wait = 6;                // seconds on the rollers
+    float wait = 6;                // seconds it stands on the rollers
     float whole = 1;               // how much of the cardboard is still holding
-    float bulge = 0, bulgeTo = 0, shake = 0, knock = 1;
+    float bulge = 0, bulgeTo = 0, shake = 0, knock = 2;
     vec2 at;
-    bool calm = false;
-    float score = 0;
-    bool bad = false;
-    template <class A>
-    void io(A& a) { a(in)(s)(wait)(whole)(score)(bad); }
+    bool wild = false, counted = false, bad = false;
+    float seed = 0;
+    template <class A> void io(A& a) { a(in)(s)(wait)(whole)(wild)(counted)(bad)(seed); }
 };
-
 struct Tally {                     // one day's books
-    int boxes = 0, bad = 0, cruelty = 0, theft = 0, filth = 0, good = 0;
-    int pay = 0, extra = 0, fines = 0, raise = 0;
-    template <class A>
-    void io(A& a) { a(boxes)(bad)(cruelty)(theft)(filth)(good)(pay)(extra)(fines)(raise); }
+    int boxes = 0, bad = 0, recycled = 0, returned = 0;
+    int pay = 0, extra = 0, fineBox = 0, fineCruelty = 0, fineTheft = 0, fineFilth = 0, raise = 0;
+    int fines() const { return fineBox + fineCruelty + fineTheft + fineFilth; }
 };
 
 struct Held {
-    int kind = 0;                  // Stage::Pick kinds, plus 5 white crumbs 6 black crumbs 7 noodles 8 drink 9 new sleeve
-    int id = 0;
-    int touch = -1, second = -1;
-    float dist = 0.4f, t = 0, yaw = 0, roll = 0;
-    vec3 grip, at, vel;
-    // two fingers
-    vec2 a0, b0;
-    float gap0 = 0, force = 0, pullT = 0, peak = 0, creak = 0;
-    bool coat = false, low = false;
-    float rub = 0, edge = 0;
-    int pattern = -1;
-    float ml = 0;
+    enum Mode : uint8_t { None, Coat, Pull, Arm, Stroke };
+    int kind = 0;                  // Stage::Pick kinds, then 5 white crumbs 6 black crumbs 7 noodles 8 drink 9 new sleeve
+    int id = 0, finger = -1, second = -1;
+    int zone = 0, pattern = -1;
+    float dist = 0.3f, t = 0, ml = 0;
+    vec3 at, vel, grip;
+    quat q;
+    float close = 0;               // 0 carried .. 1 examined with both hands
+    float raise = 0;               // held above the heads of those below
+    // the other hand
+    Mode mode = None;
+    int side = 0;
+    vec2 b0, axis;
+    float gap0 = 0, gap = 0, force = 0, holdT = 0, breakT = 0, creakT = 0, feelT = 0, jerk = 0;
+    // scrubbing back and forth
+    float rub = 0, turnT = 0, shakeT = 0;
+    vec2 dir;
+    int turns = 0;
 };
 
-struct Quad;
+enum MeshId : int {
+    M_CARTON, M_LID, M_TAPE, M_LABEL, M_SCISSOR_A, M_SCISSOR_B, M_KNIFE_, M_CLOTH, M_RAM, M_CAGE, M_FLY, M_WING, M_BIN, M_SHEET, M_HEAP, M_NOODLE, M_FEEDER, M_HOPPER, M_JAR, M_CAMERA, M_LED,
+    M_CAMARM, M_ROD, M_SLAB, M_BLOCK, MESHES
+};
+enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER };
+constexpr int ITEMS = 6;
 
 class Game {
   public:
     // ---- platform side
-    void init(class Renderer* r);
+    void init(Renderer* r, uint64_t seed);
     void resize(float w, float h) { pw = w, ph = h; }
     void touch(int id, int phase, float x, float y);       // phase 0 down 1 move 2 up 3 cancel; pixels
     void frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>& voiceLevel);
-    void back();                                           // system gesture
-    void pause();                                          // leaving the foreground: everything is stored
+    bool back();                                           // system gesture; false: leave the app
+    void suspend();                                        // leaving the foreground: everything is stored
     bool save();
     bool load();
     void newGame();
 
     float loops[int(Loop::Count)] = {};
     vec3 ear, earRight{1, 0, 0};
+    float muffle = 0;                                      // 0 open air .. 1 behind walls
     bool soundOn = true, buzzOn = true;
 
     // ---- stored
-    int money = rules::START_MONEY, day = 0, wage = rules::PAY_START, extraTally = 0;
+    int money = rules::START_MONEY, day = 1, wage = rules::PAY_START, extraTally = 0;
     float food = 70, drink = 70;
     int house = 0;
     bool feeder = false;
     float feederWhite = 0, feederBlack = 0, jarWhite = 0, jarBlack = 0;
     int noodles = 0, drinks = 0;
     std::vector<int> coats;                                // sleeves bought, by pattern
-    std::vector<std::unique_ptr<Actor>> pocket, back_;     // stolen today; on their way back from the pit
+    std::vector<std::unique_ptr<Actor>> pocket, returning; // stolen today; on their way back from the pit
     std::vector<Parcel> parcels;
     Tally tally;
-    float suspicion = 0;
+    Carton carton;
+    float suspicion = 0, clock = 0;                        // clock: seconds into the shift
     uint32_t taught = 0;                                   // gestures already learned
-    Phase phase = Phase::Title, resume = Phase::Work;
     int nextId = 1;
-    float clock = 0;                                       // seconds into the shift
     Stage factory, pit, home;
     Rng rng;
+    Phase phase = Phase::Title, saved = Phase::Work;
+    bool started = false;                                  // there is a game to continue
 
     // ---- the moment
     float pw = 2772, ph = 1280;
@@ -107,115 +124,155 @@ class Game {
     std::vector<Touch> touches;
     int tool = T_HAND;
     Held held;
-    Carton carton;
-    float phaseT = 0, viewT = 0, fade = 1, fadeTo = 0;
     bool paused = false;
     Renderer* R = nullptr;
 
     Stage& stage() { return view == View::Pit ? pit : view == View::Tank || view == View::Desk ? home : factory; }
-    void go(Phase p);
-    void go(View v);
+    const Stage& stage() const { return const_cast<Game*>(this)->stage(); }
+    float aspect() const { return pw / ph; }
     void ray(vec2 p, vec3& o, vec3& d) const;
     bool project(vec3 w, vec2& p) const;                   // screen heights
-    float aspect() const { return pw / ph; }
-    vec3 slotFoot(int i) const;                            // pass tray
-    vec3 boxSlot(int i, quat& q) const;                    // carton on the stand
+    Touch* finger(int id);
     int packed() const;
-    float standBox(vec3 local, vec3& w) const;
+    int trayCount() const;
+    bool settled() const { return !fading_ && fade_ < 0.05f; }
+    vec3 trayFoot(int i) const;
+    void boxSlot(int i, vec3& foot, quat& q) const;
+    vec3 tankSize() const;
+    vec2 buttonPos(int id) const;                          // screen heights, for hints and the bot; x < 0: not on screen
+    int homeCount() const { return int(home.actors.size()); }
 
     template <class A>
-    void io(A& a);
-
-    struct Region { int id; float x, y, w, h; };           // active buttons, points (height 1080)
-    std::vector<Region> regions;
-    int buttonAt(vec2 p) const;
+    void io(A& a) {
+        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(coats)(pocket)(returning)(parcels)(tally)(carton);
+        a(suspicion)(clock)(taught)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
+    }
 
   private:
-    // flow.cpp
-    void press(int id);
-    void enterWork(bool fresh);
+    struct Region { int id; float x, y, w, h; };           // points: the screen is 1080 high
+    struct Slide { int id; vec3 from, to; quat q0, q1; float t, dur; int then; };
+    struct Next { bool on = false, phase = false; Phase p{}; View v{}; };
+
+    // ---- flow.cpp
+    void go(Phase p);
+    void go(View v);
+    void arrive();
+    void press(int id, Fx& fx);
+    void beginShift();
     void finishShift();
-    void closeBooks();
     void sleep();
-    void arrivals();
+    void populatePit();
+    std::unique_ptr<Actor> make(float quality, float ageDays);
+    void touchDown(Touch& t, Fx& fx);
+    void touchMove(Touch& t, vec2 d, float dt, Fx& fx);
+    void touchUp(Touch& t, Fx& fx);
+    int buttonAt(vec2 p) const;
     void directCamera(float dt);
-    void gestures(float dt, Fx& fx);
+    void findHand(float dt);
     void compose(SceneView& v, float dt, Fx& fx);
     void mix(float dt);
-    void films(bool store);
-    // shift.cpp
+    void storeFilms();
+    // ---- shift.cpp
     void shift(float dt, Fx& fx);
     void line(float dt, Fx& fx);
+    void turntable(float dt, Fx& fx);
     void packing(float dt, Fx& fx);
     void rollers(float dt, Fx& fx);
+    void parcelPose(const Parcel& p, vec3& at, mat3& r) const;
+    void burst(Parcel& p, Fx& fx);
     void watchers(float dt, Fx& fx);
     void squatters(float dt, Fx& fx);
     void pitWork(float dt, Fx& fx);
-    void burst(Parcel& p, Fx& fx);
     void intoPit(std::unique_ptr<Actor> a, bool chute);
-    // hands.cpp
-    void grab(Touch& t, const Stage::Pick& k, Fx& fx);
+    // ---- hands.cpp
+    int partAt(vec3 o, vec3 d, float before, int& index) const;
+    void partMove(Touch& t, vec2 d, float dt, Fx& fx);
+    void grab(Touch& t, Fx& fx);
+    void takeOut(Touch& t, int kind, Fx& fx);
     void carry(float dt, Fx& fx);
-    void twoFingers(float dt, Fx& fx);
-    void release(Touch& t, Fx& fx);
-    void letGo(vec3 vel, Fx& fx);
+    void secondHand(Touch& t, Fx& fx);
+    void twoHands(float dt, Fx& fx);
+    void tear(Actor& a, float violence, Fx& fx);
+    void release(vec2 v, Fx& fx);
+    void drop(vec3 vel, Fx& fx);                           // whatever is held is no longer held
+    void putDown(Actor& a, vec3 foot, float yaw, float dur, int then);
+    void slides(float dt, Fx& fx);
+    void poke(Touch& t, Fx& fx);
     void useTool(Touch& t, float dt, Fx& fx);
-    void rubbing(float dt, Fx& fx);
-    void stroke(Touch& t, float dt, Fx& fx);
-    float reachFor(vec2 p, float grip, int& zone) const;
-    int zoneOf(vec3 w) const;
-    // living.cpp
-    void homeTick(float dt, Fx& fx);
+    void endTool(Touch& t, Fx& fx);
+    void cutAlong(int id, vec2 a, vec2 b, int kind, Fx& fx);
+    void rubbing(Actor& a, float dt, Fx& fx);
+    int zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const;
+    float floorAt(vec3 p) const;
+    // ---- living.cpp
+    void living(float dt, Fx& fx);
     void drawHome(SceneView& v);
-    // hud.cpp
+    void moveIn(std::unique_ptr<Actor> a);
+    void rebuildTank();
+    // ---- hud.cpp
     void hud(SceneView& v, float dt);
+    void results(SceneView& v, const Actor& a, vec2 at, float alpha);
+    void hints(SceneView& v, float dt);
     void drawFactory(SceneView& v);
     void drawPit(SceneView& v);
     void drawTools(SceneView& v);
-    void drawFlies(SceneView& v, Stage& s);
-    void drawCrumbs(SceneView& v, Stage& s);
+    void drawSwarm(SceneView& v, Stage& s);
     PropDraw& prop(SceneView& v, int mesh, const mat4& m);
+    void quad(SceneView& v, int mode, float x, float y, float w, float h, vec4 col, vec4 par, uint32_t tex = 0, vec4 uv = {0, 0, 1, 1}, float rot = 0);
+    void icon(SceneView& v, Icon i, float cx, float cy, float size, vec4 col, float rot = 0);
+    void tag(SceneView& v, long n, float x, float y, float h, vec4 col, int align, int sign = 0);      // a number on a dark plate
+    float number(SceneView& v, long n, float x, float y, float h, vec4 col, int align = 0, int sign = 0);     // sign: 1 yen 2 plus 4 minus 8 percent 16 times
+    void button(SceneView& v, int id, Icon i, float cx, float cy, float size, bool on = false, float alpha = 1);
+    void ringed(SceneView& v, Icon i, float cx, float cy, float size, float value, vec4 col, float alpha);
+    void picture(SceneView& v, int item, float x, float y, float size, float alpha);
 
-    std::vector<Touch> ended_;
-    Hand hand_;
-    vec3 handWas_;
-    bool handThere_ = false;
     std::function<float(int)> level_;
-    // camera
-    float yaw_ = 0, pitch_ = 0, tan_ = 0.5f, orbit_ = 0.35f, tilt_ = -0.35f, dist_ = 0.62f, orbitV_ = 0, pan_ = 0, panY_ = 0, zoom_ = 1, focus_ = 0.5f, shake_ = 0;
-    vec3 pos_{0, 0.2f, 0.47f};
-    float pinch0_ = 0, zoom0_ = 1, edgeT_ = 0;
-    // line
-    float spawnT_ = 0, tableT_ = 0;
-    int onTable_ = 0;
-    float beltRun_ = 0;
-    // machines in the pit
-    float ram_ = 1, ramV_ = 0, press_ = 0, lift_ = 0, liftWait_ = 0;
-    int inPress_ = 0, inLift_ = 0, liftState_ = 0;
-    // watchers
-    float bossWait_ = 90, bossT_ = -1, scold_ = 0, camYaw_ = 0, camPitch_ = 0.4f, flicker_ = 1, flickT_ = 8, hushT_ = 25, dread_ = 0;
-    int scoldFine_ = 0, stepAt_ = 0;
-    // tools
-    vec3 toolAt_, toolDir_{0, 1, 0}, wipeLast_;
-    float jaw_ = 0, clothWet_ = 0, clothBlood_ = 0, clothDirt_ = 0, toolShow_ = 0;
-    bool cutting_ = false, wiping_ = false;
-    int cutId_ = 0;
-    vec2 cutIn_, cutOut_;
-    // screens
-    int cart_[6] = {};
-    float moneyShown_ = 0, countT_ = 0, buyT_ = 0;
-    int fineShown_ = 0;
-    float hintT_ = 0, idleT_ = 0, hold_ = 0;
-    int look_ = 0;                                         // eraser whose results are on show
-    float lookT_ = 0;
-    float eatT_ = 0;
-    std::vector<Splat> owed_[3];                           // stains made while a place was out of sight
-    bool filmReady_[3] = {};
-    int meshes_[40];
-    uint32_t uiTex_ = 0, pics_[8] = {};
-    vec2 scrib_;
-    struct Slide { int id; vec3 from, to; quat q0, q1; float t, dur; int then; };
+    Next next_;
+    bool fading_ = false;
+    float fade_ = 1, phaseT_ = 0, viewT_ = 0, shiftT_ = 0;
+    Hand hand_;
+    std::vector<Region> regions_;
     std::vector<Slide> slides_;
-    void slideTo(Actor& a, vec3 foot, float yaw, float dur, int then);
-    void slides(float dt, Fx& fx);
+    std::vector<Splat> owed_[3];                           // stains made while a place was out of sight
+    std::vector<int> owedClear_;
+    Bytes films_[3];
+    bool filmsWaiting_ = false;
+    // camera
+    vec3 pos_{0, 0.2f, 0.47f}, focusAt_;
+    float yaw_ = 0, yawV_ = 0, pitch_ = 0, tan_ = 0.5f, shake_ = 0, focus_ = 0.5f, aperture_ = 0, edge_ = 0;
+    float orbit_ = 0.45f, orbitV_ = 0, tilt_ = -0.30f, dist_ = 0.52f, pinch_ = 0;
+    vec3 look_;
+    // line
+    float beltRun_ = 0, spawnT_ = 0, spun_ = 0, tableRest_ = 0, boxNudge_ = 0;
+    int onTable_ = 0, tableStatic_ = -1, chuteLid_ = -1;
+    int shown_ = 0;                                        // whose test results are beside it
+    float shownT_ = 0, coinT_ = 0, glow_ = 0;
+    int coin_ = 0;
+    // machines in the pit
+    float ram_ = 1, ramV_ = 0, lift_ = 0, liftT_ = 0, green_ = 0, red_ = 0, pitAwake_ = 0, scrape_ = 0;
+    bool ramPull_ = false, crushed_ = false;
+    int inPress_ = 0, inLift_ = 0, liftState_ = 0;
+    // those who watch
+    float bossWait_ = 100, bossT_ = -1, camYaw_ = 0, flicker_ = 1, flickT_ = 9, dread_ = 0, scoldT_ = 0, stepT_ = 0;
+    int scold_ = 0;
+    // tools
+    vec3 toolAt_, toolN_{0, 1, 0}, wipeLast_;
+    vec2 cutIn_, toolDir_{0, -1};
+    float jaw_ = 0.6f, clothBlood_ = 0, clothDirt_ = 0, wipeT_ = 0;
+    vec3 clothLag_;
+    int cutId_ = 0, wipePatch_ = -1;
+    bool toolOn_ = false;
+    // screens
+    int cart_[ITEMS] = {};
+    float moneyShown_ = 0, hintT_ = 0, idle_ = 0, pocketFlash_ = 0, touchGlow_ = 0;
+    int hint_ = 0;
+    int mesh_[MESHES];
+    uint32_t uiTex_ = 0, shopTex_ = 0;
 };
+constexpr float PACK_YAW = 0.68f;
+const mat3 STAND{{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}};
+const vec3 STAND_AT{0.49085f, 0.05759f, -0.00059f};        // floor of the carton
+const vec3 BELT_END{-0.098f, 0.0402f, -0.074f}, BELT_DIR{0.8f, 0, 0.6f}, CHUTE{-0.232f, 0, -0.004f}, TRAY{0.222f, 0.007f, -0.082f};
+const vec3 PRESS{-0.455f, 0.046f, -0.235f}, LIFT{0.470f, 0.009f, -0.300f};
+constexpr float DESK_Y = -0.125f;
+const vec3 SHEET{0.02f, DESK_Y, 0.275f}, JAR_WHITE{0.225f, DESK_Y, 0.215f}, JAR_BLACK{0.290f, DESK_Y, 0.235f}, HOME_BIN{-0.40f, DESK_Y, 0.06f};

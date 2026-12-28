@@ -553,8 +553,21 @@ def pics(which):
         m.link(b.outputs[0], o.inputs['Surface'])
         return m.m
 
+    def thin(n, c):
+        """A sheet too thin to bend light: see-through with a reflection on top."""
+        m = Mat(n)
+        t, g, x, f = m.n('ShaderNodeBsdfTransparent'), m.n('ShaderNodeBsdfGlossy'), m.n('ShaderNodeMixShader'), m.n('ShaderNodeFresnel')
+        t.inputs[0].default_value = (*c, 1)
+        g.inputs['Roughness'].default_value = 0.04
+        f.inputs['IOR'].default_value = 1.5
+        m.link(f.outputs[0], x.inputs[0]), m.link(t.outputs[0], x.inputs[1]), m.link(g.outputs[0], x.inputs[2])
+        o = [k for k in m.m.node_tree.nodes if k.type == 'OUTPUT_MATERIAL']
+        o = o[0] if o else m.n('ShaderNodeOutputMaterial')
+        m.link(x.outputs[0], o.inputs['Surface'])
+        return m.m
+
     def acryl(w, d, h):
-        g, e = clear('acryl'), plain('acryl_edge', (0.50, 0.74, 0.70), 0.2)
+        g, e = thin('acryl', (0.95, 0.985, 0.98)), plain('acryl_edge', (0.50, 0.74, 0.70), 0.2)
         t = 0.0035
         for x, y, a, b in ((-w / 2, 0, t, d), (w / 2, 0, t, d), (0, -d / 2, w, t), (0, d / 2, w, t)):
             box('p', (a, b, h), (x, y, h / 2), g, 0.0004)
@@ -601,7 +614,7 @@ def pics(which):
         for i, (n, x, y, a) in enumerate(((13, -0.030, 0.012, 14), (7, 0.0, 0.0, -8), (4, 0.031, 0.010, 20))):
             wrapped(n, (x, y, 0.0205), (0, 0, a))
             box('hole', (0.0296, 0.0156, 0.0006), (x, y, 0.0410), plain('hole', (0.05, 0.05, 0.05), 0.8), 0, rot=(0, 0, a))
-        studio(0.072, (0, 0, 0.018), 12, -22)
+        studio(0.098, (0, 0, 0.018), 12, -22)
     elif which.startswith('tank'):
         n = int(which[4])
         w, d, h = ((0.28, 0.18, 0.13), (0.36, 0.22, 0.14), (0.46, 0.28, 0.15))[n - 2]
@@ -611,7 +624,7 @@ def pics(which):
         for i in range(k):
             x, y = (i - (k - 1) / 2) * w * 0.80 / k, rnd.uniform(-0.2, 0.2) * d
             box('body', (0.030, 0.016, 0.070), (x, y, 0.039), white, 0.0016, 4, (0, 0, rnd.uniform(-20, 20)))
-        studio(0.40, (0, 0, h * 0.42), 26, -20)
+        studio(0.47, (0, 0, h * 0.42), 26, -20)
     elif which == 'feeder':
         ivory, teal = plain('ivory', (0.76, 0.74, 0.67), 0.35), plain('teal', (0.05, 0.26, 0.26), 0.3)
         box('base', (0.050, 0.036, 0.006), (0, 0, 0.003), teal, 0.0018, 4)
@@ -619,7 +632,7 @@ def pics(which):
         for s_ in (-1, 1):
             box('rim', (0.0018, 0.036, 0.0060), (s_ * 0.0241, 0, 0.0080), teal, 0.0007)
         box('rim', (0.050, 0.0018, 0.0060), (0, -0.0171, 0.0080), teal, 0.0007)
-        cyl('hopper', 0.0152, 0.068, (0, 0.006, 0.0525), clear('hop'), seg=72, bevel=0.0005)
+        cyl('hopper', 0.0152, 0.068, (0, 0.006, 0.0525), thin('hop', (0.96, 0.985, 0.98)), seg=72, bevel=0.0005)
         rh = random.Random(2)
         for i in range(420):
             a, r, z = rh.uniform(0, 2 * math.pi), 0.0135 * math.sqrt(rh.random()), rh.uniform(0.020, 0.062)

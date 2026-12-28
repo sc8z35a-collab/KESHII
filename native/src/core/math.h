@@ -53,6 +53,7 @@ inline float sq(float x) { return x * x; }
 inline float sat(float x) { return clampf(x, 0.f, 1.f); }
 inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 inline vec3 lerp(vec3 a, vec3 b, float t) { return a + (b - a) * t; }
+inline vec2 lerp(vec2 a, vec2 b, float t) { return a + (b - a) * t; }
 inline vec4 lerp(vec4 a, vec4 b, float t) { return {lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t), lerp(a.w, b.w, t)}; }
 inline float smooth(float a, float b, float x) {
     float t = sat((x - a) / (b - a));

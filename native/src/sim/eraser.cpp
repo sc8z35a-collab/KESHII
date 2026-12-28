@@ -178,6 +178,39 @@ bool Eraser::gouge(vec3 at, float r, bool raw) {
     return true;
 }
 
+void Eraser::abrade(float mm) {
+    if (mm <= 0) return;
+    size_t slot = 4;
+    for (size_t i = 0; i < 4; i++) if (wound[i].on() && wound[i].n.y < -0.985f) slot = i;
+    if (slot == 4) {
+        for (size_t i = 0; i < 4; i++) if (!wound[i].on()) { slot = i; break; }
+        if (slot == 4) return;                       // nothing but scars down there
+        Wound& w = wound[slot];
+        w = Wound{};
+        w.n = {0, -1, 0}, w.full = 0, w.d = -0.05f, w.depth = 0.05f, w.jag = 0.12f, w.days = 40, w.fresh = 0.25f, w.healed = 0.85f;
+    }
+    Wound& w = wound[slot];
+    w.d -= mm, w.depth = std::max(w.depth, w.full - w.d);
+    // skin is a millimetre thick; below it the rubbing draws blood
+    w.healed = std::max(0.f, w.healed - mm * 0.55f), w.jag = std::max(w.jag * 0.98f, 0.12f);
+    if (w.healed < 0.35f) w.bleed = std::min(0.45f, w.bleed + mm * 0.10f), w.fresh = std::min(1.f, w.fresh + mm * 0.4f);
+    measure();
+}
+float Eraser::share(vec3 n, float d) const {
+    if (dot(n, {0, 58, 5}) > d) n = -n, d = -d;
+    int out = 0, all = 0;
+    for (int x = 0; x < 15; x++) for (int y = 0; y < 35; y++) for (int z = 0; z < 8; z++) {
+        vec3 p{float(x) * 2 - 14, float(y) * 2 + 1, float(z) * 2 - 7};
+        all++, out += holds(p) && dot(n, p) > d;
+    }
+    return float(out) / float(all);
+}
+void Eraser::shave(vec3 n, float d) {
+    Severed chip;
+    if (!cut(n, d, 0.05f, chip)) return;
+    for (Wound& w : wound) if (w.on() && w.fresh >= 1 && w.bleed > 0) w.bleed = 0.05f, w.fresh = 0.3f, w.healed = 0.6f, w.days = std::min(w.days, 45.f);
+}
+
 float Eraser::bleeding() const {
     float b = 0;
     for (const Wound& w : wound) if (w.on()) b += w.bleed;

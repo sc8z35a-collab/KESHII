@@ -27,6 +27,7 @@ struct Camera {
 };
 
 struct EraserDraw {
+    bool inHand = false;
     EraserGpu g{};
     FaceGpu face{};
     bool showFace = false, showBody = true, showSleeve = true;
@@ -78,6 +79,8 @@ struct SceneView {
     std::vector<EraserDraw> erasers;
     std::vector<ArmDraw> arms;
     std::vector<BoxGpu> extraBoxes;
+    vec4 lamp{0, 0, 0, 0};         // the inspector's own light: position, strength
+    int handBox = -1;              // which of them is the hand; it does not darken what it holds
     std::vector<PropDraw> props;
     std::vector<Splat> splats;
     std::vector<Strand> strands;

@@ -34,6 +34,7 @@ struct Actor {
     float handKind = 0;
     int visits = 0;                // came back from the pit
     bool passed = false, escapee = false, homeOwned = false;
+    bool hidden = false;           // under a lid
     vec3 restP;                    // saved pose
     quat restQ;
     // this frame's picture
@@ -158,6 +159,7 @@ class Stage {
     void settle();                 // stores poses before saving
     void restore();                // rebuilds bodies after loading
     void refit(Actor& a);          // body shape after a loss
+    void repaint(Actor& a, Fx& fx);     // blood and dirt on a skin whose picture was lost
 
     // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly
     struct Pick { int kind = 0, id = 0; float t = 1e9f; vec3 p; };

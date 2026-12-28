@@ -96,6 +96,9 @@ struct Eraser {
     bool cut(vec3 n, float d, float jag, struct Severed& piece);
     bool severArm(int side, float at, struct Severed& piece);
     bool gouge(vec3 at, float r, bool raw);          // a bite or a shaving
+    void abrade(float mm);                           // the base wears away on paper
+    float share(vec3 n, float d) const;              // how much lies beyond a plane, 0..1 of the whole body
+    void shave(vec3 n, float d);                     // a slice so thin that only skin is lost
     float bleeding() const;
     void bleed(float dt);                            // clotting and blood loss, once per tick
 
