@@ -1,6 +1,6 @@
 """Disposal pit: a stained concrete basin in a basement, press on the left, lift on the right.
 
-usage: python3 pit.py preview|final|probe [age 0|1] [width] [spp]
+usage: python3 pit.py preview|final|wide|probe [age 0|1] [width] [spp]
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -150,6 +150,8 @@ if __name__ == '__main__':
         bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = 3456, 1460
         export_meta(f'{OUT}/{name}.json', cam)
         render_exr(f'{OUT}/{name}.exr', 3456, 1460, int(sys.argv[3]) if len(sys.argv) > 3 else 56)
+    elif mode == 'wide':
+        wide_exr(f'{OUT}/pit_a{int(age)}_wide.exr', EYE, int(sys.argv[3]) if len(sys.argv) > 3 else 4096, int(sys.argv[4]) if len(sys.argv) > 4 else 20)
     elif mode == 'proxy':
         bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = 3456, 1460
         export_meta(f'{OUT}/pit_v1.json', cam)

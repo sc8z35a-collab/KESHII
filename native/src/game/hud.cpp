@@ -254,6 +254,17 @@ void Game::hud(SceneView& v, float dt) {
     icon(v, Icon::Drink, x + 146, y + 60, 26, fade(drink < 31 ? RED : DIM, up)), quad(v, 1, x + 168, y + 56, 92, 7, {0, 0, 0, 0.45f * up}, {3.5f, 0, 0, 0}), quad(v, 1, x + 168, y + 56, 92 * drink / 100, 7, fade(drink < 31 ? RED : PAPER_, 0.9f * up), {3.5f, 0, 0, 0});
     button(v, B_PAUSE, Icon::Pause, W - 74, 66, 72, false, 0.7f * up);
 
+    if (snip.id) {
+        // the handles: held down, they close
+        bladeMarks(v, up);
+        const float s = 190, cx = W - M - 250, cy = H - 170;
+        bool on = false;
+        for (const Touch& t : touches) on |= t.role == Touch::Button && t.button == B_SQUEEZE;
+        button(v, B_SQUEEZE, tool == T_KNIFE ? Icon::Knife : Icon::Scissors, cx, cy, s, false, up);
+        quad(v, 2, cx - s * 0.60f, cy - s * 0.60f, s * 1.2f, s * 1.2f, fade(PAPER_, 0.25f * up), {1, 12, 0, 0});
+        if (snip.deep > 0.1f) quad(v, 2, cx - s * 0.60f, cy - s * 0.60f, s * 1.2f, s * 1.2f, fade(RED, up), {sat(snip.deep / snip.need), 12, 0, 0});
+        if (snip.grip > 0.02f) quad(v, 2, cx - s * 0.50f, cy - s * 0.50f, s, s, fade(on ? AMBER : DIM, up), {sat(snip.grip), 7, 0, 0});
+    }
     if (phase == Phase::Work) {
         // ---- the day's boxes: five to do, ten more allowed
         float bx = W / 2 - 7 * 34;
@@ -267,16 +278,18 @@ void Game::hud(SceneView& v, float dt) {
         // tools on the left, places on the right: where the thumbs are
         button(v, B_SCISSORS, Icon::Scissors, M + 8, H - 330, B, tool == T_SCISSORS, up);
         button(v, B_CLOTH, Icon::Cloth, M + 8, H - 206, B, tool == T_CLOTH, up);
-        button(v, B_INSPECT, Icon::Lens, W - M - 8, H - 454, B, view == View::Inspect, up);
-        button(v, B_PACK, Icon::Carton, W - M - 8, H - 330, B, view == View::Pack, up);
-        button(v, B_BELOW, Icon::Pit, W - M - 8, H - 206, B, pitView, up);
-        int inside = packed(), tray = trayCount();
-        if (inside || tray) tag(v, inside, W - M - 84, H - 330, 28, fade(inside >= BOX_SIZE ? AMBER : PAPER_, up), 2);
-        tag(v, long(pit.actors.size()), W - M - 84, H - 206, 28, fade(int(pit.actors.size()) >= PIT_CAP ? RED : DIM, up), 2);
+        const Touch* carrier = held.kind == 1 ? finger(held.finger) : nullptr;
+        const int over = carrier ? buttonAt(carrier->p) : 0;
+        // down to the pit, or up again; whoever is carried there goes the same way
+        button(v, B_BELOW, pitView ? Icon::Up : Icon::Pit, W - M - 8, H - 206, B, over == B_BELOW, up);
+        if (pitView) { if (!returning.empty()) tag(v, long(returning.size()), W - M - 84, H - 206, 28, fade(GREEN, up), 2); }
+        else tag(v, long(pit.actors.size()), W - M - 84, H - 206, 28, fade(int(pit.actors.size()) >= PIT_CAP ? RED : DIM, up), 2);
+        int inside = packed();
+        if (vec2 c; !pitView && inside && !carton.shut && project(STAND_AT + STAND * vec3{0, 0.055f, -0.085f}, c) && c.x > 0.05f && c.x < aspect() - 0.22f && c.y > 0.05f)
+            tag(v, inside, c.x * 1080, c.y * 1080, 30, fade(inside >= BOX_SIZE ? AMBER : PAPER_, up), 1);
         if (!pitView) {
             // the pocket: three bulges
-            bool target = held.kind == 1 && finger(held.finger) && buttonAt(finger(held.finger)->p) == B_POCKET;
-            button(v, B_POCKET, Icon::Pocket, M + 8, H - 82, B, target, up);
+            button(v, B_POCKET, Icon::Pocket, M + 8, H - 82, B, over == B_POCKET, up);
             for (int i = 0; i < POCKET_MAX; i++) quad(v, 1, M + 76 + float(i) * 24, H - 88, 14, 14, i < int(pocket.size()) ? fade(AMBER, up) : vec4{0.8f, 0.8f, 0.8f, 0.25f * up}, {7, 0, 0, 0});
         }
         if (tally.boxes >= MIN_BOXES && !pitView) {
@@ -331,54 +344,6 @@ void Game::hud(SceneView& v, float dt) {
         icon(v, Icon::Rubber, W / 2 - 46, 46, 34, fade(DIM, up)), number(v, homeCount(), W / 2 - 18, 46, 30, fade(homeCount() > HOUSE_CAP[house] ? RED : PAPER_, up), 0);
         if (feeder) icon(v, Icon::Feeder, W / 2 + 74, 46, 34, fade(DIM, up)), number(v, lround(feederWhite + feederBlack), W / 2 + 102, 46, 30, fade(feederWhite + feederBlack < 20 ? RED : PAPER_, up), 0);
     }
-    if (GESTURE_HINTS) hints(v, dt);
-}
-
-// A ghost of a finger shows a gesture once, until it has been made.
-void Game::hints(SceneView& v, float dt) {
-    enum { H_TABLE = 1, H_COAT = 2, H_THROW = 4, H_TRAY = 8, H_PACK = 16, H_CLOSE = 32, H_TAPE = 64, H_CHUTE = 128, H_LOOK = 256, H_RAM = 512 };
-    auto know = [&](uint32_t b) { taught |= b; };
-    if (onTable_) know(H_TABLE);
-    if (held.mode == Held::Coat && held.gap > held.gap0 + 0.05f) know(H_COAT);
-    for (auto& a : factory.actors) if (a->thrown > 0) know(H_THROW);
-    if (trayCount()) know(H_TRAY);
-    if (packed()) know(H_PACK | H_LOOK);
-    if (carton.shut) know(H_CLOSE);
-    if (carton.tape > 0.9f) know(H_TAPE);
-    if (int(pit.actors.size()) > 9) know(H_CHUTE);
-    if (ram_ < 0.5f) know(H_RAM);
-    if (phase != Phase::Work || paused || !settled() || (view == View::Pit && (taught & H_RAM || !inPress_)) || idle_ < 2.2f) { hintT_ = 0; return; }
-    hintT_ += dt;
-    vec2 a{}, b{};
-    bool two = false, ok = false;
-    auto at = [&](vec3 w, vec2& p) { return project(w, p); };
-    const Actor* first = nullptr;
-    for (auto& k : factory.actors) if (k->place == AT_BELT && (!first || factory.foot(*k).x > factory.foot(*first).x)) first = k.get();
-    if (view == View::Pit) ok = at(PRESS + vec3{0.03f, 0.22f, 0}, a), b = a;
-    else if (view == View::Inspect) {
-        if (!(taught & H_TABLE) && first) ok = at(factory.foot(*first) + vec3{0, 0.03f, 0}, a) && at({0, 0.055f, 0.01f}, b);
-        else if (!(taught & H_THROW) && onTable_) ok = at({0, 0.06f, 0}, a), b = {a.x + 0.05f, a.y - 0.45f};
-        else if (!(taught & H_COAT) && onTable_) two = ok = at({0, 0.07f, 0}, a), b = {a.x, a.y + 0.02f};
-        else if (!(taught & H_TRAY) && onTable_) ok = at({0, 0.055f, 0}, a) && at(TRAY + vec3{0, 0.03f, 0}, b);
-        else if (!(taught & H_PACK) && trayCount() >= BOX_SIZE) ok = true, a = {aspect() * 0.80f, 0.35f}, b = {aspect() * 0.55f, 0.35f};
-    } else {
-        if (!(taught & H_PACK) && trayCount()) ok = at(TRAY + vec3{0, 0.03f, 0}, a) && at(STAND_AT + STAND * vec3{-0.02f, 0.02f, 0.03f}, b);
-        else if (!(taught & H_CLOSE) && packed() >= BOX_SIZE) ok = at(STAND_AT + STAND * vec3{0, 0.03f, -0.09f}, a) && at(STAND_AT + STAND * vec3{0, 0.03f, 0.05f}, b);
-        else if (!(taught & H_TAPE) && carton.shut) ok = at(STAND_AT + STAND * vec3{-0.08f, 0.03f, 0}, a) && at(STAND_AT + STAND * vec3{0.08f, 0.03f, 0}, b);
-    }
-    if (!ok) { hintT_ = 0; return; }
-    float t = std::fmod(hintT_, 2.4f), k = smooth(0.25f, 1.5f, t), al = 0.75f * smooth(0, 0.25f, t) * smooth(2.1f, 1.6f, t);
-    const float S = 118;
-    if (two) {
-        for (int i = 0; i < 2; i++) {
-            float x = (a.x + (i ? 1.f : -1.f) * (0.03f + 0.10f * k)) * 1080, y = a.y * 1080;
-            quad(v, 1, x - 26, y - 26, 52, 52, fade(PAPER_, 0.35f * al), {26, 0, 0, 0}), icon(v, Icon::Finger, x + 8, y + 52, S, fade(PAPER_, al));
-        }
-        return;
-    }
-    vec2 p = lerp(a, b, k);
-    quad(v, 1, p.x * 1080 - 26, p.y * 1080 - 26, 52, 52, fade(PAPER_, 0.35f * al), {26, 0, 0, 0});
-    icon(v, Icon::Finger, p.x * 1080 + 8, p.y * 1080 + 52, S, fade(PAPER_, al));
 }
 
 // ---------------------------------------------------------------------------------------- things on the bench
@@ -446,25 +411,21 @@ void Game::drawPit(SceneView& v) {
     c.par = {0.08f, 0.45f + 0.35f * pit.age, 0, 0};
     auto lamp = [&](vec3 at, vec4 col) {
         // the little glass eye of the camera, much enlarged
-        prop(v, M_LED, trs(at - vec3{0.0108f, 0.0080f, 0.0290f} * 3.2f, {}, {3.2f, 3.2f, 3.2f})).tint = col;
+        prop(v, M_LED, trs(at - vec3{0.0108f, 0.0080f, 0.0290f} * 5.0f, {}, {5.0f, 5.0f, 5.0f})).tint = col;
     };
-    lamp({LIFT.x - 0.092f, 0.205f, LIFT.z + 0.066f}, green_ > 0 ? vec4{0.10f, 1, 0.25f, 3.2f * sat(green_)} : red_ > 0 ? vec4{1, 0.05f, 0.02f, 3.0f * sat(red_ * 2)} : vec4{0.2f, 0.2f, 0.18f, 0.05f});
+    // Green as it is painted: free. While somebody is carried it already tells what the scales make of him.
+    bool poor = amber_ > 0, blink = liftState_ && std::fmod(phaseT_, 0.5f) < 0.22f;
+    if (const Actor* a = held.kind == 1 ? pit.find(held.id) : nullptr) poor |= a->e.dead || a->e.score() < GATE_SCORE;
+    if (poor || blink || red_ > 0)
+        lamp({LIFT.x - 0.092f, 0.200f, LIFT.z + 0.066f}, red_ > 0 ? vec4{1, 0.05f, 0.02f, 3.0f * sat(red_ * 2)} : blink ? vec4{0.02f, 0.05f, 0.02f, 0.05f} : vec4{1, 0.42f, 0.03f, 3.2f});
     BoxGpu g;
     g.c = PRESS + vec3{0, ram_ * 0.326f + 0.02f, 0}, g.hx = 0.07f, g.hy = 0.02f, g.hz = 0.06f, g.pad = ram_ * 0.326f;
     v.extraBoxes.push_back(g);
 }
 void Game::drawTools(SceneView& v) {
+    drawBlade(v);
     if (!toolOn_ || paused) {
         // held items from the shop
-    } else if (tool == T_SCISSORS) {
-        // blades point the way they are going, handles toward the hand
-        vec3 dir = normalize(cam.right * toolDir_.x - cam.up * toolDir_.y), n = normalize(toolN_);
-        dir = normalize(dir - n * dot(dir, n) + n * -0.25f);
-        vec3 x = normalize(cross(dir, n)), z = cross(x, dir);
-        mat3 m{{x, dir, z}};
-        vec3 at = toolAt_ - dir * 0.045f + n * 0.004f;
-        quat q = fromMat(m);
-        for (int k = 0; k < 2; k++) prop(v, k ? M_SCISSOR_B : M_SCISSOR_A, trs(at, q * axisAngle({0, 0, 1}, (k ? -1.f : 1.f) * jaw_ * 0.5f))).par = {clampf(0.2f + stage().fluids.patches[0].bloody() * 2, 0, 0.7f), 0, 0, 0};
     } else if (tool == T_CLOTH) {
         vec3 n = toolN_, side = std::fabs(n.y) > 0.7f ? vec3{1, 0, 0} : cam.right;
         vec3 z = normalize(cross(side, n));
@@ -473,10 +434,6 @@ void Game::drawTools(SceneView& v) {
         PropDraw& p = prop(v, M_CLOTH, place(toolAt_ + n * 0.0015f, {{side, n, z}}));
         p.kind = 1, p.ext = {dot(clothLag_, side), dot(clothLag_, n), dot(clothLag_, z), 0};
         p.par = {sat(clothBlood_ * 0.12f), sat(0.15f + clothDirt_), 0.6f, 0};
-    } else if (tool == T_KNIFE) {
-        vec3 dir = normalize(cam.right * toolDir_.x - cam.up * toolDir_.y), n = normalize(toolN_);
-        vec3 up = normalize(n * 0.55f - dir * 0.8f), x = normalize(cross(up, dir));
-        prop(v, M_KNIFE_, place(toolAt_, {{x, up, cross(x, up)}})).par.x = cutId_ ? 0.4f : 0.05f;
     }
     // ---- what the fingers hold besides erasers
     if (held.kind == 5 || held.kind == 6) {

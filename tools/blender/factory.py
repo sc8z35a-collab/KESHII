@@ -1,6 +1,6 @@
 """Inspection line and packing station, seen from one nodal point.
 
-usage: python3 factory.py preview|final [age 0|1] [view 1|2]
+usage: python3 factory.py preview|final [age 0|1] [view 1|2]   or   wide [age 0|1] [width] [spp]
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -293,7 +293,7 @@ if __name__ == '__main__':
     if mode == 'proxy':
         common_mod.PROXY = True
     age = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
-    view = int(sys.argv[3]) if len(sys.argv) > 3 else 1
+    view = int(sys.argv[3]) if len(sys.argv) > 3 and mode != 'wide' else 1
     reset()
     build(age)
     cam = camera('cam', EYE, PITCH, YAW[view], HFOV, dof=0.56, fstop=9.0)
@@ -306,6 +306,8 @@ if __name__ == '__main__':
         bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = 3456, 1460
         export_meta(f'{OUT}/{name}.json', cam)
         render_exr(f'{OUT}/{name}.exr', 3456, 1460, int(sys.argv[4]) if len(sys.argv) > 4 else 56)
+    elif mode == 'wide':
+        wide_exr(f'{OUT}/factory_a{int(age)}_wide.exr', EYE, int(sys.argv[3]) if len(sys.argv) > 3 else 4096, int(sys.argv[4]) if len(sys.argv) > 4 else 20)
     elif mode == 'proxy':
         bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = 3456, 1460
         for v in (1, 2):

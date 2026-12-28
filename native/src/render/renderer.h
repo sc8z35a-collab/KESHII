@@ -105,9 +105,11 @@ struct ScenePlates {
     std::string name;
     bool around = false;             // one panorama and a close-up of the desk instead of plates
     vec3 panoAt;
+    gfx::Image wide[4];                            // clean, its light shares, aged, its light shares
     vec4 desk;                       // width, depth, height
     gfx::Image pano, panoLg, deskT, deskLg;
     bool loaded = false;
+    float dust = 0;
     int plates = 0;
     gfx::Image img[2][4];
     mat4 vp[2];

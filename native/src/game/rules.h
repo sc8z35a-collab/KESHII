@@ -2,7 +2,6 @@
 #pragma once
 
 namespace rules {
-constexpr bool GESTURE_HINTS = false;   // A-8: no tutorial for now, not even a ghost finger
 // ---- a shift
 constexpr int BOX_SIZE = 10;            // erasers per carton
 constexpr int MIN_BOXES = 5;            // quota: the day may end from here on

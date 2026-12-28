@@ -3,7 +3,6 @@
 
 using namespace mind;
 using namespace rules;
-constexpr float CRUMB_BULK = 8;                        // loose crumbs take this many times the room of solid rubber
 
 static quat upright(vec3 at, vec3 eye) { return axisAngle({0, 1, 0}, std::atan2(eye.x - at.x, eye.z - at.z)); }
 static float hitPlane(vec3 o, vec3 d, vec3 p, vec3 n) {
@@ -17,7 +16,7 @@ float Game::floorAt(vec3 p) const {
         if (std::fabs(p.x - LIFT.x) < 0.08f && std::fabs(p.z - LIFT.z) < 0.07f) return LIFT.y;
         return -0.010f + 0.0238f * sat(length(vec2{p.x - 0.02f, p.z + 0.24f}));
     }
-    if (view == View::Tank || view == View::Desk) {
+    if (atHome()) {
         vec3 s = tankSize();
         return std::fabs(p.x) < s.x / 2 && std::fabs(p.z) < s.z / 2 && p.y > -0.02f ? 0 : DESK_Y;
     }
@@ -44,7 +43,7 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
         if (on(LIFT, Y, 0.012f, 0.085f, 0.085f, at, k)) { t = k, foot = LIFT; return Z_LIFT; }
         return Z_AIR;
     }
-    if (view == View::Tank || view == View::Desk) {
+    if (atHome()) {
         vec3 s = tankSize();
         k = hitPlane(o, d, {0, 0.040f, 0}, Y);
         if (k > 0) {
@@ -87,7 +86,7 @@ int Game::partAt(vec3 o, vec3 d, float before, int& index) const {
         if (t > 0 && inPress_ && !crushed_ && (before > 1e8f || before > t + 0.2f)) return P_RAM;
         return P_NONE;
     }
-    if (view != View::Pack && view != View::Inspect) return P_NONE;
+    if (view != View::Bench) return P_NONE;
     if (packed() >= BOX_SIZE && carton.arrive >= 1 && !carton.sealed) {
         phys::Box b{STAND_AT + STAND * vec3{0, 0.02f, -0.02f}, STAND, {0.098f, 0.03f, 0.115f}};
         t = phys::rayBox(o, d, b);
@@ -152,7 +151,7 @@ void Game::grab(Touch& t, Fx& fx) {
     h.kind = t.kind, h.id = t.target, h.finger = t.id;
     vec3 o, d;
     ray(t.p, o, d);
-    h.dist = clampf(length(t.hit - o), 0.12f, 1.2f), h.at = t.hit;
+    h.dist = clampf(length(t.hit - o), 0.12f, 1.2f), h.at = t.hit, h.reach = std::max(0.245f, h.dist - 0.03f);
     t.lifted = true;
     if (t.kind == 1) {
         Actor* a = s.find(t.target);
@@ -226,10 +225,12 @@ void Game::carry(float dt, Fx& fx) {
     if (held.kind != 1 && (zone == Z_CARTON || zone == Z_TABLE || zone == Z_TRAY || zone == Z_PRESS || zone == Z_LIFT)) zone = Z_AIR;
     if (zone == Z_CARTON && (carton.shut || carton.arrive < 1 || (packed() >= BOX_SIZE))) zone = Z_AIR;
     if (zone != held.zone) { held.zone = zone; if (zone != Z_AIR) fx.haptic(0.12f); }
-    const bool home_ = view == View::Tank || view == View::Desk;
+    const bool home_ = atHome();
     float near = view == View::Pit ? 0.33f : home_ ? clampf(dist_ * 0.62f, 0.16f, 0.36f) : 0.245f;
+    // a far lens needs a longer arm, or it would fill the picture
+    if (!home_) near = clampf(armsLength(0.60f), near, held.reach);
     if (held.kind == 2 || held.kind == 3) near *= 0.85f;
-    if (g) near = 0.172f;
+    if (g) near = std::min(near, clampf(armsLength(0.66f), 0.12f, 0.6f));
     // ---- scrubbing: quick strokes back and forth press it down onto whatever lies under the finger
     float speed = length(f->v);
     held.turnT -= dt;
@@ -283,12 +284,6 @@ void Game::carry(float dt, Fx& fx) {
             f->role = Touch::Idle;
             return;
         }
-        // over the edge of the screen the other bench waits
-        if (s.site == FACTORY && !g) {
-            float x = f->p.x / aspect();
-            edge_ = x > 0.93f && view == View::Inspect ? edge_ + dt : x < 0.07f && view == View::Pack ? edge_ + dt : 0;
-            if (edge_ > 0.28f) edge_ = -0.6f, go(view == View::Pack ? View::Inspect : View::Pack);
-        }
     } else if (held.kind == 2 || held.kind == 3) {
         int bi = -1;
         if (held.kind == 2) { if (Bit* b = s.bit(held.id)) bi = b->body; } else if (Loose* l = s.looseSleeve(held.id)) bi = l->body;
@@ -296,11 +291,7 @@ void Game::carry(float dt, Fx& fx) {
         phys::Body& b = s.phys.bodies[size_t(bi)];
         b.held = true, b.grip = {}, b.target = at, b.targetQ = held.q, b.holdForce = 2, b.holdTorque = 0.03f, b.wake();
     }
-    if (home_ && !g) {
-        float y = f->p.y;
-        edge_ = (y > 0.91f && view == View::Tank) || (y < 0.09f && view == View::Desk) ? edge_ + dt : std::min(edge_ + dt, 0.f);
-        if (edge_ > 0.25f) edge_ = -0.7f, go(view == View::Tank ? View::Desk : View::Tank);
-    }
+    if (!g && held.t > 0.15f) edgePan(f->p, dt);
     if (g && held.kind == 1) twoHands(dt, fx);
     if (a && held.mode != Held::Pull && held.kind) a->stretch = approach(a->stretch, 0, 14, dt), a->neck = approach(a->neck, 0, 11, dt), a->tug = held.mode == Held::Coat ? a->tug : approach(a->tug, 0, 8, dt);      // rubber springs back
 }
@@ -316,7 +307,7 @@ void Game::rubbing(Actor& a, float dt, Fx& fx) {
         if (c.y < f.y) f = c;
     }
     float ground = floorAt(f);
-    bool paper = (view == View::Tank || view == View::Desk) && std::fabs(f.x - SHEET.x) < 0.148f && std::fabs(f.z - SHEET.z) < 0.105f && ground < -0.1f;
+    bool paper = (atHome()) && std::fabs(f.x - SHEET.x) < 0.148f && std::fabs(f.z - SHEET.z) < 0.105f && ground < -0.1f;
     float v = length(vec2{held.vel.x, held.vel.z});
     bool on = held.turns >= 2 && f.y - ground < 0.0045f && v > 0.12f;
     held.rub = on ? held.rub + dt : 0;
@@ -372,7 +363,7 @@ void Game::secondHand(Touch& t, Fx& fx) {
         float dw = length(r - s * clampf(dot(r, s) / std::max(dot(s, s), 1e-6f), 0, 1.25f));
         if (dw < best) best = dw, side = k;
     }
-    bool firm = view == View::Pack;                        // the last test before the box: with everything on
+    bool firm = view == View::Bench && f->p.x > 0 && held.at.x > 0.30f;       // the last test, beside the box: with everything on
     held.side = std::max(side, 0);
     held.mode = side >= 0 && !firm ? Held::Arm : a->e.naked() || firm ? Held::Pull : Held::Coat;
     stage().feel(*a, S_TOUCH, 0.8f, -1, held.at);
@@ -385,7 +376,8 @@ void Game::twoHands(float dt, Fx& fx) {
     Touch *f = finger(held.finger), *g = finger(held.second);
     if (!a || !f || !g) return;
     Eraser& e = a->e;
-    float gap = length(g->p - f->p), scale = 2 * cam.tanX / aspect() * std::max(dot(held.at - cam.pos, cam.fwd), 0.1f);
+    const float depth = std::max(dot(held.at - cam.pos, cam.fwd), 0.1f), far = depth;
+    float gap = length(g->p - f->p), scale = 2 * cam.tanX / aspect() * depth;
     float was = held.gap;
     held.gap = gap;
     held.jerk = approach(held.jerk, std::max(0.f, (gap - was) / dt) * scale, 12, dt);
@@ -425,7 +417,7 @@ void Game::twoHands(float dt, Fx& fx) {
     if (held.mode == Held::Arm) {
         const float hold = 9 + 13 * e.tough;               // newtons an arm holds
         held.force = pull * 2600;
-        a->order = {Act::Reach, cam.pos + cam.right * ((g->p.x / aspect() * 2 - 1) * cam.tanX * 0.17f) + cam.up * ((1 - g->p.y * 2) * cam.tanX / aspect() * 0.17f) + cam.fwd * 0.165f, 1.4f, 0.2f};
+        a->order = {Act::Reach, cam.pos + cam.right * ((g->p.x / aspect() * 2 - 1) * cam.tanX * far) + cam.up * ((1 - g->p.y * 2) * cam.tanX / aspect() * far) + cam.fwd * (far - 0.006f), 1.4f, 0.2f};
         if (held.feelT < 0 && held.force > 2) held.feelT = 0.3f, s.feel(*a, S_STRETCH, sat(held.force / hold), -1, held.at, held.side ? P_ARM_R : P_ARM_L), fx.haptic(0.2f + 0.3f * sat(held.force / hold));
         if (held.force > hold) {
             held.breakT += dt;
@@ -440,8 +432,8 @@ void Game::twoHands(float dt, Fx& fx) {
     float limit = (PULL_BREAK_BASE + PULL_BREAK_SPAN * e.pull) * (1 - 0.8f * e.damage()) * (1 - 0.35f * e.crack);
     held.force = pull * 3600;
     float k = held.force / limit;
-    vec3 far = s.worldToRest(*a, cam.pos + cam.right * ((g->p.x / aspect() * 2 - 1) * cam.tanX * 0.17f) + cam.up * ((1 - g->p.y * 2) * cam.tanX / aspect() * 0.17f) + cam.fwd * 0.172f);
-    a->neckY = clampf(far.y < 35 ? 20.f : 41.f, 14, 46);
+    vec3 end = s.worldToRest(*a, cam.pos + cam.right * ((g->p.x / aspect() * 2 - 1) * cam.tanX * depth) + cam.up * ((1 - g->p.y * 2) * cam.tanX / aspect() * depth) + cam.fwd * depth);
+    a->neckY = clampf(end.y < 35 ? 20.f : 41.f, 14, 46);
     a->stretch = 0.055f * std::min(held.force / 30, 2.2f) + 0.05f * sat(k), a->neck = 0.55f * smooth(0.55f, 1, k);
     if (held.force > 3 && held.feelT < 0) held.feelT = 0.34f, s.feel(*a, S_STRETCH, sat(0.25f + 0.75f * k), -1, held.at, P_BELLY);
     if (held.force > 6 && held.creakT < 0) held.creakT = lerp(0.35f, 0.12f, sat(k)), fx.play(Snd::Creak, held.at, 0.15f + 0.4f * sat(k), 0.8f + 0.6f * sat(k));
@@ -605,6 +597,8 @@ void Game::release(vec2 v, Fx& fx) {
     }
     float speed = length(v);
     int zone = zoneFor(o, d, t, foot);
+    // the way to the other floor is also a way for whoever is carried
+    if (b == B_BELOW && h.kind == 1) speed = 0, zone = view == View::Pit ? Z_LIFT : Z_CHUTE;
     // ---- pieces and sleeves
     if (h.kind == 2 || h.kind == 3) {
         if (h.kind == 3) {
@@ -729,9 +723,11 @@ void Game::release(vec2 v, Fx& fx) {
             putDown(*a, PRESS, std::atan2(cam.pos.x - PRESS.x, cam.pos.z - PRESS.z), 0.24f, Z_PRESS);
             return;
         case Z_LIFT:
-            if (inLift_ || liftState_) break;
+            if (liftState_ || a->e.dead) { if (a->e.dead) red_ = 1.6f, fx.play(Snd::Deny, LIFT, 0.6f, 0.9f); break; }
             drop({}, fx);
+            liftFor_ = a->e.id, liftT_ = 0;
             putDown(*a, LIFT, std::atan2(cam.pos.x - LIFT.x, cam.pos.z - LIFT.z), 0.24f, Z_LIFT);
+            fx.haptic(0.4f, 1);
             return;
         case Z_TANK: {
             vec3 z = tankSize();
@@ -791,8 +787,7 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
     ray(t.p, o, d);
     Stage::Pick k = s.pick(o, d, 0.001f);
     float speed = length(t.v);
-    if (speed > 0.15f) toolDir_ = lerp(toolDir_, t.v * (1 / speed), 0.25f);
-    if (tool == T_CLOTH) {
+    {
         // the nearest wall or floor under the finger
         int hit = -1;
         float best = 1e9f;
@@ -842,75 +837,4 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
         clothBlood_ = std::max(0.f, clothBlood_ - dt * 0.35f);  // it is rinsed now and then
         return;
     }
-    // ---- a blade
-    int kind = tool == T_KNIFE ? 2 : 1;
-    int over = k.kind == 1 || k.kind == 2 ? k.id : 0;
-    float depth = over ? k.t : cutId_ ? length(toolAt_ - o) : std::min(d.y < -0.05f ? (floorAt(toolAt_) + 0.03f - o.y) / d.y : 0.5f, view == View::Pit ? 1.0f : 0.75f);
-    toolAt_ = lerp(toolAt_, o + d * depth, dt > 0 ? 1 - std::exp(-22 * dt) : 1.f), toolN_ = -d;
-    if (over && !cutId_ && k.kind == 1) {
-        cutId_ = over, cutIn_ = t.last;
-        if (Actor* a = s.find(over)) s.feel(*a, kind == 1 ? S_SCISSORS_NEAR : S_KNIFE_NEAR, 1, -1, k.p);
-        fx.play(Snd::Blade, k.p, 0.35f, 1.1f);
-    } else if (cutId_ && over != cutId_) {
-        cutAlong(cutId_, cutIn_, t.p, kind, fx);
-        cutId_ = 0;
-    }
-    jaw_ = approach(jaw_, cutId_ ? 0.28f : 0.62f, 12, dt);
-}
-void Game::endTool(Touch& t, Fx& fx) {
-    if (cutId_ && (tool == T_SCISSORS || tool == T_KNIFE)) {
-        // stopped half way: it snips as far as it got, if that was far enough
-        if (length(t.p - cutIn_) > 0.05f) {
-            vec2 n = (t.p - cutIn_) * (1 / length(t.p - cutIn_));
-            cutAlong(cutId_, cutIn_, t.p + n * 0.02f, tool == T_KNIFE ? 2 : 1, fx);
-        } else if (Actor* a = stage().find(cutId_)) stage().feel(*a, S_POKE, 1, -1, toolAt_), fx.haptic(0.4f);
-    }
-    cutId_ = 0;
-}
-// Cuts along a stroke across the screen: the plane through the eye and both ends of it.
-void Game::cutAlong(int id, vec2 a, vec2 b, int kind, Fx& fx) {
-    Stage& s = stage();
-    Actor* w = s.find(id);
-    jaw_ = 0.02f;
-    if (!w || length(b - a) < 0.02f) return;
-    vec3 o, da, db;
-    ray(a, o, da), ray(b, o, db);
-    // arms that lie across the stroke go first
-    for (int k = 0; k < 2; k++) {
-        if (w->e.arm[size_t(k)].cut < 0.08f) continue;
-        vec2 q[3];
-        if (!project(w->arms[k].s, q[0]) || !project(w->arms[k].e, q[1]) || !project(w->arms[k].w, q[2])) continue;
-        for (int i = 0; i < 2; i++) {
-            vec2 r = b - a, e = q[i + 1] - q[i], m = q[i] - a;
-            float den = r.x * e.y - r.y * e.x;
-            if (std::fabs(den) < 1e-7f) continue;
-            float u = (m.x * e.y - m.y * e.x) / den, v = (m.x * r.y - m.y * r.x) / den;
-            float at = (float(i) + v) * 0.5f;
-            if (u > 0 && u < 1 && v >= 0 && v <= 1 && at > 0.08f && at < w->e.arm[size_t(k)].cut) { s.severArm(*w, k, at, kind, fx); break; }
-        }
-    }
-    vec3 n = normalize(cross(da, db));
-    vec3 r = body::dirLocal(w->g, n);
-    float d = dot(r, s.worldToRest(*w, cam.pos));
-    bool escapee = w->escapee;
-    size_t deeds = s.misdeeds.size();
-    // a skilled blade takes nothing but skin
-    if (kind == 2) {
-        float beyond = w->e.share(r, d);
-        if (beyond > 0.0005f && beyond < 0.045f && s.site == HOME) {
-            w->e.shave(r, d);
-            s.refit(*w);
-            float ml = beyond * 33.6f * CRUMB_BULK;
-            vec3 at = toolAt_;
-            float y = floorAt(at);
-            s.crumbs.push_back({{at.x, y, at.z}, ml + 0.021f, false, 0});
-            s.fluids.spray(at, {0, 0.6f, 0.3f}, 0.4f, 1, 26, 0.0008f, 2, id);
-            s.feel(*w, S_KNIFE_CUT, 0.45f, -1, at);
-            fx.play(Snd::Slice, at, 0.6f, 1.3f), fx.haptic(0.35f, 1);
-            return;
-        }
-    }
-    s.sever(*w, r, d, kind, fx);
-    if (escapee || s.site != FACTORY) s.misdeeds.resize(deeds);        // whoever ran away may be dealt with
-    shake_ = std::min(1.f, shake_ + 0.35f);
 }

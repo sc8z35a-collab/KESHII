@@ -571,7 +571,8 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
     if (hands && hd < 0.20f) offer(D_BEG, f, 1, sat(1.2f - hd / 0.2f));
     if (hands && hd < 0.045f) offer(D_STRIKE, f, 1, 0.5f);
     if (!line && hd < 0.22f) offer(D_FLEE, refuge(a, hand_.p), 0.03f, 0.55f * sat(1.3f - hd / 0.22f));
-    if (line && (a.place == AT_BELT || a.place == AT_TABLE) && hands) {
+    // one bolting unsettles the rest, but they do not all go at once
+    if (line && (a.place == AT_BELT || a.place == AT_TABLE) && hands && boltT <= 0 && std::count_if(actors.begin(), actors.end(), [](auto& o) { return o->bolted && o->place == AT_LOOSE; }) < 3) {
         // over the edge of the belt, or off the turntable
         vec3 side = a.place == AT_BELT ? vec3{-0.6f, 0, 0.8f} : normalize(vec3{f.x * 0.2f - 0.25f, 0, 0.45f});
         Offer o;
@@ -1256,7 +1257,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.step == 0) {
                 vec3 d = normalize(vec3{now.at.x - f.x, 0, now.at.z - f.z});
                 b.wake(), b.w += cross(vec3{0, 1, 0}, d) * 9.f, b.v += d * 0.22f + vec3{0, 0.12f, 0};
-                a.bolted = true, a.place = AT_LOOSE;
+                a.bolted = true, a.place = AT_LOOSE, boltT = rng.range(5, 16);
                 talk(a, Topic::Run, 0.7f, fx), feel(a, S_ESCAPED, 0.4f), next();
             } else if (w.t > 0.9f) {
                 if (w.step == 1) now.at = refuge(a, eye), now.reach = 0.03f, w.step = 2, w.was = f;

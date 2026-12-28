@@ -168,6 +168,14 @@ void Fluids::stain(int patch, vec2 uv, float radius, int kind, vec4 amount, floa
     s.grime[cy][cx] = std::min(1.f, s.grime[cy][cx] + k * std::min(amount.w, 1.f));
 }
 
+void Fluids::veil(int patch, float dirt) {
+    Patch& s = patches[size_t(patch)];
+    Splat w;
+    w.patch = patch, w.uv = {0.5f, 0.5f}, w.size = {1.5f, 1.5f}, w.kind = 7, w.amount = {0, 0, 0, dirt};
+    splats.push_back(w);
+    for (auto& row : s.grime) for (float& g : row) g = sat(g + dirt);
+}
+
 float Fluids::wipe(int patch, vec2 a, vec2 b, float radius, float clean) {
     Patch& s = patches[size_t(patch)];
     vec2 d = b - a;

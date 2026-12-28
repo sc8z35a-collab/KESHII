@@ -55,11 +55,15 @@ void main() {
         }
         T += c * w; L += l * w; W += w;
     }
-    if (W <= 0.0) {
-        nearest = clamp(nearest, vec2(0.001), vec2(0.999));
-        T = mix(texCL(F.plateTex[ni].x, nearest, 0.0).rgb, texCL(F.plateTex[ni].z, nearest, 0.0).rgb, age);
-        L = mix(texCL(F.plateTex[ni].y, nearest, 0.0).rg, texCL(F.plateTex[ni].w, nearest, 0.0).rg, age);
+    if (W < 1.0) {
+        // beyond them: the window around the same eye, 95 degrees left to 125 right, 50 up to straight down
+        vec3 d = normalize(P - F.wideAt);
+        vec2 uv = clamp(vec2((atan(d.x, -d.z) * 57.29578 + 95.0) / 220.0, (50.0 - asin(clamp(d.y, -1.0, 1.0)) * 57.29578) / 140.0), 0.001, 0.999);
+        float w = 1.0 - W;
+        T += w * mix(texCL(F.wideTex.x, uv, 0.0).rgb, texCL(F.wideTex.z, uv, 0.0).rgb, age);
+        L += w * mix(texCL(F.wideTex.y, uv, 0.0).rg, texCL(F.wideTex.w, uv, 0.0).rg, age);
         W = 1.0;
+        nearest = clamp(nearest, vec2(0.001), vec2(0.999));
     }
     T /= W; L /= W;
     vec2 oc = texC(F.occTex, gl_FragCoord.xy * F.res.zw).rg;

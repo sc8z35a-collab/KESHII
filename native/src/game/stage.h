@@ -242,6 +242,7 @@ class Stage {
     void letGo(Actor& a);                     // off the ladder, out of the helper's hands
     void dropItem(Actor& a, vec3 vel = {});
     void stab(Actor& a, Actor& victim, Fx& fx);
+    float boltT = 0;                          // seconds until somebody else on the line may dare to run
     int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
 
     // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly, 10 toy or weapon

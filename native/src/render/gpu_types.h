@@ -33,9 +33,11 @@ struct FrameGpu {
     vec4 focus;
     vec4 haze;
     uint32_t deskTex, deskLg, miscTex, pad0;
+    uvec4 wideTex;
+    vec3 wideAt; float pad1;
 };
 static_assert(sizeof(RectLightGpu) == 80 && sizeof(FilmPatchGpu) == 64 && sizeof(BoxGpu) == 64);
-static_assert(sizeof(FrameGpu) == 192 + 16 + 16 + 48 + 128 + 32 + 16 + 16 + 480 + 128 + 144 + 64 + 384 + 48);
+static_assert(sizeof(FrameGpu) == 192 + 16 + 16 + 48 + 128 + 32 + 16 + 16 + 480 + 128 + 144 + 64 + 384 + 48 + 32);
 
 struct EraserGpu {
     vec3 r0; float tx; vec3 r1; float ty; vec3 r2; float tz;

@@ -395,6 +395,12 @@ struct Player {
         else if (what == "ram") G.project(PRESS + vec3{0.02f, 0.20f, 0}, p);
         else if (what == "lift") G.project(LIFT + vec3{0, 0.04f, 0}, p);
         else if (what == "paper") G.project(SHEET + vec3{0, 0.03f, 0}, p);
+        else if (what == "blade") { if (G.snip.id) G.project(G.bladeSpot_, p); }
+        else if (what == "grip") { if (G.snip.id) G.project(G.bladeGrip_, p); }
+        else if (what.rfind("arm", 0) == 0) {
+            int side = what[3] == 'R', n = atoi(what.c_str() + 4);
+            for (auto& a : G.stage().actors) if (!a->held && !a->e.dead && n-- == 0) { G.project(a->arms[side].e, p); break; }
+        }
         else if (what == "bin") G.project(HOME_BIN + vec3{0, 0.12f, 0}, p);
         else if (what == "tank") G.project({0, 0.03f, 0}, p);
         else if (what.rfind("slot", 0) == 0) {
@@ -429,6 +435,27 @@ struct Player {
         put(0, 0, a), wait(0.05f), slide(0, b, sec), wait(0.25f), put(0, 2, fingers[0]), wait(0.35f);
         return true;
     }
+    // Turns the head with a finger until the place stands well inside the picture.
+    void face(const std::string& what) {
+        for (int k = 0; k < 6; k++) {
+            vec3 w = what == "carton" ? STAND_AT + STAND * vec3{0, 0.04f, 0} : what == "belt" ? BELT_END : what == "lift" ? LIFT : what == "press" ? PRESS : what == "tray" ? TRAY : what == "chute" ? CHUTE : vec3{0, 0.05f, 0};
+            vec3 r = w - G.cam.pos;
+            float yaw = std::atan2(r.x, -r.z), pitch = std::asin(r.y / length(r)), dy = yaw - G.gaze().yaw, dp = pitch - G.gaze().pitch;
+            if (std::fabs(dy) < 0.10f && std::fabs(dp) < 0.15f) return;
+            vec2 a = empty(), d{clampf(-dy * 0.8f, -0.5f, 0.5f), clampf(dp * 0.8f, -0.3f, 0.3f)};
+            put(0, 0, a), wait(0.03f), slide(0, a + d, 0.25f), wait(0.15f), put(0, 2, fingers[0]), wait(0.15f);
+        }
+    }
+    // Somewhere on the screen with nothing under it.
+    vec2 empty() {
+        for (int i = 0; i < 400; i++) {
+            vec2 p{(0.35f + 0.3f * float(i % 20) / 20) * G.aspect(), 0.12f + 0.7f * float(i / 20) / 20};
+            vec3 o, d;
+            G.ray(p, o, d);
+            if (!G.buttonAt(p) && !G.stage().pick(o, d, 0.02f).kind) return p;
+        }
+        return {0.5f * G.aspect(), 0.1f};
+    }
     void state() {
         static const char* PH[] = {"work", "result", "phone", "home", "hospital"};
         logf("%7.1f s  %s view %d day %d money %d food %.0f drink %.0f | belt %d tray %d packed %d boxes %d parcels %d | line %d pit %d home %d pocket %d | bits %d loose %d drops %d flies %d | suspicion %.2f fines %d | said %d noises %d | cpu %.2f ms avg %.2f max",
@@ -453,13 +480,14 @@ struct Player {
     // Inspects, sorts and packs one box the way a player would.
     bool box() {
         for (int guard = 0; guard < 60 && G.trayCount() < 15 && G.trayCount() + G.packed() < 10 + G.packed(); guard++) {
-            if (G.view != View::Inspect) tap(G.buttonPos(B_INSPECT)), wait(1.2f);
+            if (G.view != View::Bench) tap(G.buttonPos(B_BELOW)), wait(1.2f);
+            face("belt");
             vec2 p = at("belt");
             if (p.x < 0) { wait(0.5f); continue; }
             carry(p, at("tray"));
         }
         int tray = G.trayCount();
-        if (G.view != View::Pack) tap(G.buttonPos(B_PACK)), wait(1.2f);
+        face("carton");
         for (int guard = 0; guard < 30 && G.packed() < 10 && G.trayCount() > 0; guard++) carry(at("best"), at("carton"));
         logf("packed %d of %d", G.packed(), tray);
         if (G.packed() < 10) return false;
@@ -495,13 +523,33 @@ struct Player {
             else if (c == "shift") { int f; vec2 d; s >> f >> d.x >> d.y >> t; slide(f, fingers[f] + d, t); }
             else if (c == "up") { int f; s >> f; put(f, 2, fingers[f]), wait(0.05f); }
             else if (c == "flick") { int f; vec2 d; s >> f >> d.x >> d.y; for (int i = 0; i < 6; i++) put(f, 1, fingers[f] + d * (1.f / 60)), step(); put(f, 2, fingers[f]), step(); }
+            else if (c == "face") s >> x, face(x);
+            else if (c == "look") {                        // one finger on nothing, by so much of the screen
+                vec2 d, a = empty();
+                s >> d.x >> d.y >> t;
+                put(0, 0, a), wait(0.03f), slide(0, a + d, t), put(0, 2, fingers[0]), wait(0.05f);
+            }
+            else if (c == "pinch") {                       // two fingers around a place, apart by a factor
+                float k = 2;
+                s >> x >> k >> t;
+                vec2 m = at(x);
+                float r = k > 1 ? 0.10f : 0.36f;
+                put(0, 0, m - vec2{r, 0}), wait(0.02f), put(1, 0, m + vec2{r, 0}), wait(0.02f);
+                int n = std::max(1, int(t * 60));
+                for (int i = 1; i <= n; i++) { float q = r * lerp(1.f, k, float(i) / float(n)); put(0, 1, m - vec2{q, 0}), put(1, 1, m + vec2{q, 0}), step(); }
+                put(0, 2, fingers[0]), put(1, 2, fingers[1]), wait(0.05f);
+            }
             else if (c == "box") { int n = 1; s >> n; for (int i = 0; i < n; i++) if (!box()) logf("box %d went wrong", i), ok = false; }
             else if (c == "set") {
                 s >> x >> t;
                 if (x == "money") G.money = int(t);
-                else if (x == "age") G.factory.age = t;
-                else if (x == "pitage") G.pit.age = t;
-                else if (x == "taught") G.taught = uint32_t(t);
+                else if (x == "age" || x == "pitage") {
+                    Stage& q = x == "age" ? G.factory : G.pit;
+                    R.resetFilm(q.site, t), q.age = t;
+                }
+                else if (x == "yaw") G.gaze().yaw = t;
+                else if (x == "pitch") G.gaze().pitch = t;
+                else if (x == "lens") G.gaze().lens = t;
                 else if (x == "boxes") G.tally.boxes = int(t);
                 else if (x == "suspicion") G.suspicion = t;
                 else if (x == "clock") G.clock = t;

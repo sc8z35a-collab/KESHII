@@ -209,6 +209,9 @@ void Renderer::loadScene(int idx) {
             const char* suf[4] = {"_a0", "_a0", "_a1", "_a1"};
             for (int q = 0; q < 4; q++) s.img[s.plates][q] = loadKtex(*d_, readAsset((s.name + suf[q] + v + (q & 1 ? "_lg" : "") + ".ktex").c_str()));
             s.plates++;
+        } else if (k == "wide") {
+            const char* suf[4] = {"_a0_wide", "_a0_wide_lg", "_a1_wide", "_a1_wide_lg"};
+            for (int q = 0; q < 4; q++) s.wide[q] = loadKtex(*d_, readAsset((s.name + suf[q] + ".ktex").c_str()));
         } else if (k == "pano") {
             s.around = true, s.panoAt = s.eye = v3(l);
             s.pano = loadKtex(*d_, readAsset((s.name + "_pano.ktex").c_str())), s.panoLg = loadKtex(*d_, readAsset((s.name + "_pano_lg.ktex").c_str()));
@@ -273,11 +276,12 @@ void Renderer::makeSceneFilm(int idx) {
     ScenePlates& s = scenes_[idx];
     if (s.film.empty()) return;
     for (auto& i : film_[idx]) i = d_->image({s.filmW, s.filmH, FILM, FILM_USE});
-    resetFilm(idx, 0);
+    resetFilm(idx, s.dust);
 }
 
 void Renderer::resetFilm(int idx, float age) {
     ScenePlates& s = scenes_[idx];
+    s.dust = age;                      // a place not seen yet starts like this
     if (s.film.empty()) return;
     d_->waitIdle();
     d_->immediate([&](VkCommandBuffer c) {
@@ -607,6 +611,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     }
     F->filmTex = sc.film.empty() ? 0 : film_[s.scene][0].id;
     F->miscTex = miscTex_;
+    F->wideTex = {sc.wide[0].id, sc.wide[1].id, sc.wide[2].id, sc.wide[3].id}, F->wideAt = sc.eye;
     if (sc.around) {
         F->plateTex[0] = {sc.pano.id, sc.panoLg.id, sc.deskT.id, sc.deskLg.id};
         F->plateVP[0].m[0] = sc.panoAt.x, F->plateVP[0].m[1] = sc.panoAt.y, F->plateVP[0].m[2] = sc.panoAt.z;
@@ -959,7 +964,7 @@ void Renderer::destroy() {
         for (auto& a : s.img)
             for (auto& i : a) d_->destroyImage(i);
         for (auto& p : s.probes) d_->destroyImage(p.cube);
-        for (Image* i : {&s.pano, &s.panoLg, &s.deskT, &s.deskLg}) d_->destroyImage(*i);
+        for (Image* i : {&s.pano, &s.panoLg, &s.deskT, &s.deskLg, &s.wide[0], &s.wide[1], &s.wide[2], &s.wide[3]}) d_->destroyImage(*i);
         kill(s.proxy);
     }
 }

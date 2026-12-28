@@ -662,6 +662,26 @@ def pano_exr(path, loc, w, h, samples):
     bpy.context.scene.camera = old
 
 
+WIDE = ((-95.0, 125.0), (-90.0, 50.0))          # degrees sideways and up that the player can turn to see
+
+
+def wide_exr(path, loc, w, samples):
+    """What lies around, above and below the plates, from the same nodal point: an equirectangular window."""
+    (a, b), (c, d) = WIDE
+    cd = bpy.data.cameras.new('wide')
+    cd.type = 'PANO'
+    cd.panorama_type = 'EQUIRECTANGULAR'
+    cd.longitude_min, cd.longitude_max, cd.latitude_min, cd.latitude_max = (math.radians(x) for x in (a, b, c, d))
+    cd.clip_start = 0.01
+    o = link(bpy.data.objects.new('wide', cd))
+    o.location = loc
+    o.rotation_euler = Euler((math.radians(90), 0, 0), 'XYZ')
+    old = bpy.context.scene.camera
+    bpy.context.scene.camera = o
+    render_exr(path, w, int(round(w * (d - c) / (b - a) / 4)) * 4, samples, passes=False)
+    bpy.context.scene.camera = old
+
+
 def export_meta(path, cam, extra=None):
     """Camera and rectangular lights in game space."""
     bpy.context.view_layer.update()

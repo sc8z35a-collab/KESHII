@@ -58,6 +58,7 @@ class Fluids {
     void threads(std::vector<Strand>& out) const;
 
     void stain(int patch, vec2 uv, float radius, int kind, vec4 amount, float rot = 0, float aspect = 1);
+    void veil(int patch, float dirt);      // an even layer of dust over all of it
     // Rubbing with something soft; returns how much came off. clean: 1 fresh cloth .. 0 useless.
     float wipe(int patch, vec2 a, vec2 b, float radius, float clean);
     // Onto the skin of an eraser: rest-space point (mm) and the normal of the side it is on.

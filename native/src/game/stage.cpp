@@ -82,7 +82,7 @@ void Stage::build(int s) {
         addStatic({0.2f, 0.5f, 0.40f}, {1.4f, 0.6f, 0.05f}, M_WOOD, ST_WALL), addStatic({0.2f, 0.5f, -0.74f}, {1.4f, 0.6f, 0.10f}, M_CONCRETE, ST_WALL);
         addStatic({-0.95f, 0.5f, -0.1f}, {0.05f, 0.6f, 0.8f}, M_METAL, ST_WALL), addStatic({1.50f, 0.5f, -0.1f}, {0.05f, 0.6f, 0.8f}, M_METAL, ST_WALL);
         exitDir = {1, 0.1f, -0.2f};
-        fluids.patches = {patch({-0.40f, 0, -0.17f}, {1, 0, 0}, 0.88f, {0, 0, 1}, 0.42f, {0, 1, 0}), patch({-0.075f, 0.036f, -0.075f}, {1, 0, 0}, 0.15f, {0, 0, 1}, 0.15f, {0, 1, 0}),
+        fluids.patches = {patch({-0.90f, 0, -0.17f}, {1, 0, 0}, 1.62f, {0, 0, 1}, 0.555f, {0, 1, 0}), patch({-0.075f, 0.036f, -0.075f}, {1, 0, 0}, 0.15f, {0, 0, 1}, 0.15f, {0, 1, 0}),
                           patch({-0.25f, 0.006f, -0.515f}, {1, 0, 0}, 0.60f, {0, 0, 1}, 0.34f, {0, 1, 0}), patch({-0.28f, 0.40f, -0.52f}, {1, 0, 0}, 0.66f, {0, -1, 0}, 0.40f, {0, 0, 1})};
     } else if (s == PIT) {
         lo = {-0.60f, -0.02f, -0.60f}, hi = {0.60f, 0.42f, 0.15f};
@@ -819,6 +819,7 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
 
 // --------------------------------------------------------------------------------------------------- one step
 void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(int)>& level) {
+    boltT = std::max(0.f, boltT - dt);
     time += dt;
     for (size_t i = 0; i < later_.size();) {
         later_[i].t -= dt;

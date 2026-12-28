@@ -71,6 +71,31 @@ void Game::shift(float dt, Fx& fx) {
     if (shownT_ <= 0 && !held.kind) shown_ = 0;
 }
 
+// Whoever came up in the lift stands at the head of the line when the inspector is back: the others make room.
+void Game::bringBack() {
+    const float GAP = 0.050f;
+    const size_t LINE = 8;                                 // as many as the belt carries in the open
+    std::vector<std::pair<float, int>> line;
+    for (auto& a : factory.actors)
+        if (a->place == AT_BELT && !a->held) line.push_back({-dot(factory.foot(*a) - BELT_END, BELT_DIR), a->e.id});
+    std::sort(line.begin(), line.end());
+    std::vector<std::unique_ptr<Actor>> up;
+    while (!returning.empty() && up.size() < LINE) up.push_back(std::move(returning.front())), returning.erase(returning.begin());
+    const size_t n = up.size();
+    for (size_t i = line.size(); i-- > 0;) {
+        if (i + n >= LINE) { returning.insert(returning.begin(), factory.take(line[i].second)); continue; }       // back behind the wall, to come again
+        Actor* a = factory.find(line[i].second);
+        factory.phys.bodies[size_t(a->body)].p += BELT_DIR * (-GAP * float(n));
+        factory.phys.bodies[size_t(a->body)].v = {};
+    }
+    for (size_t i = 0; i < n; i++) {
+        up[i]->place = AT_BELT;
+        factory.spawn(std::move(up[i]), BELT_END + BELT_DIR * (-0.018f - GAP * float(i)), 0.42f + rng.range(-0.2f, 0.2f));
+    }
+    for (auto& a : returning) if (a->tile >= 0) tiles.drop(a->tile), a->tile = -1;
+    if (std::fabs(look[0].yaw) > 0.35f) look[0].yaw = restGaze(false).yaw;
+}
+
 // ------------------------------------------------------------------------------------------------- the belt
 void Game::line(float dt, Fx& fx) {
     const float START = -0.44f, GAP = 0.050f;
@@ -97,7 +122,7 @@ void Game::line(float dt, Fx& fx) {
     if (n < 14 && spawnT_ <= 0 && (n == 0 || last > START + GAP) && int(factory.actors.size()) < 60) {
         spawnT_ = 0.05f;
         std::unique_ptr<Actor> a;
-        if (!returning.empty() && rng.chance(0.4f)) a = std::move(returning.front()), returning.erase(returning.begin());
+        if (!returning.empty()) a = std::move(returning.front()), returning.erase(returning.begin());
         else a = make(0.6f, 0);
         vec3 at = BELT_END + BELT_DIR * (n == 0 ? START : std::min(START, last - GAP)) + vec3{-0.6f, 0, 0.8f} * rng.range(-0.004f, 0.004f);
         a->place = AT_BELT;
@@ -460,48 +485,46 @@ void Game::pitWork(float dt, Fx& fx) {
         } else if (ram_ > 0.62f && !crushed_ && !slides_.size()) pit.phys.bodies[size_t(under->body)].held = false;
     }
     // ---- the lift back to the line
-    green_ = std::max(0.f, green_ - dt * 0.7f), red_ = std::max(0.f, red_ - dt * 0.9f);
+    green_ = std::max(0.f, green_ - dt * 0.7f), amber_ = std::max(0.f, amber_ - dt * 0.7f), red_ = std::max(0.f, red_ - dt * 0.9f);
+    auto inCage = [&](const Actor& a) {
+        vec3 c = pit.boxOf(a).c;
+        return !a.held && std::fabs(c.x - LIFT.x) < 0.052f && std::fabs(c.z - LIFT.z) < 0.044f && c.y < 0.075f + lift_ * 0.4f;
+    };
     if (liftState_ == 0) {
-        Actor* on = nullptr;
-        for (auto& a : pit.actors) {
-            vec3 c = pit.boxOf(*a).c;
-            if (!a->held && std::fabs(c.x - LIFT.x) < 0.052f && std::fabs(c.z - LIFT.z) < 0.044f && c.y < 0.075f) on = a.get();
-        }
-        id = on ? on->e.id : 0;
-        if (id != inLift_) inLift_ = id, liftT_ = 0;
-        lift_ = approach(lift_, 0, 2.5f, dt);
-        if (on && lift_ < 0.02f) {
-            float was = liftT_;
+        // The one the inspector put in goes up, whoever it is: choosing is his business. The lamp only says what the scales think.
+        Actor* on = liftFor_ ? pit.find(liftFor_) : nullptr;
+        if (on && on->held) on = nullptr;
+        lift_ = approach(lift_, 0, 5, dt);
+        if (on && lift_ < 0.03f && inCage(*on)) {
             liftT_ += dt;
-            if (was < 1.3f && liftT_ >= 1.3f) {
-                bool ok = !on->e.dead && on->e.score() >= GATE_SCORE;
-                if (ok) {
-                    liftState_ = 1, green_ = 3, on->place = AT_GATE;
-                    pit.feel(*on, S_LIFT_ACCEPT, 1, -1, LIFT + vec3{0, 0.4f, 0});
-                    pit.tell(S_SEE_CHOSEN, LIFT, 1.3f, 1, id, id);
-                    fx.play(Snd::Accept, LIFT, 0.8f, 1), fx.haptic(0.6f, 1);
-                    tally.returned++;
-                } else {
-                    red_ = 1.6f;
-                    pit.feel(*on, S_LIFT_REJECT, 1, -1, LIFT);
-                    fx.play(Snd::Deny, LIFT, 0.8f, 0.9f), fx.haptic(0.6f, 1);
-                }
+            if (liftT_ > 0.45f) {
+                bool fit = !on->e.dead && on->e.score() >= GATE_SCORE;
+                liftState_ = 1, inLift_ = on->e.id, liftFor_ = 0, liftT_ = 0, lift_ = 0;
+                (fit ? green_ : amber_) = 3, on->place = AT_GATE;
+                // whoever stands in the way is shoved out
+                for (auto& w : pit.actors)
+                    if (w->e.id != inLift_ && inCage(*w)) pit.phys.bodies[size_t(w->body)].impulse(vec3{-0.05f, 0.02f, 0.035f}, pit.boxOf(*w).c), pit.feel(*w, S_PUSHED, 0.8f);
+                pit.feel(*on, S_LIFT_ACCEPT, 1, -1, LIFT + vec3{0, 0.4f, 0});
+                pit.tell(S_SEE_CHOSEN, LIFT, 1.3f, 1, inLift_, inLift_);
+                fx.play(Snd::Accept, LIFT, 0.8f, 1), fx.play(Snd::Clank, LIFT, 0.5f, 0.9f), fx.haptic(0.7f, 1);
+                tally.returned++;
             }
-        }
+        } else if (!on) liftFor_ = 0, liftT_ = 0;
+        else if (!slides_.size() && (liftT_ -= dt) < -1.5f) liftFor_ = 0, liftT_ = 0;      // it got away
     } else {
-        lift_ += dt * 0.30f;
+        lift_ += dt * 0.55f;
         if (Actor* a = pit.find(inLift_)) {
             phys::Body& b = pit.phys.bodies[size_t(a->body)];
             b.held = true, b.grip = {}, b.holdForce = 3, b.targetQ = axisAngle({0, 1, 0}, yawTo(LIFT, cam.pos)), b.target = LIFT + vec3{0, lift_ * 0.40f - a->e.lo.y * 0.001f, 0} + rotate(b.targetQ, a->e.centre() * 0.001f), b.wake();
             if (lift_ >= 1) {
-                fx.play(Snd::Gate, LIFT + vec3{0, 0.4f, 0}, 0.7f, 1);
+                fx.play(Snd::Gate, LIFT + vec3{0, 0.4f, 0}, 0.7f, 1), fx.haptic(0.4f, 1);
                 auto up = pit.take(inLift_);
                 up->visits++, up->place = AT_BELT, up->e.mind.snapped = false, up->order = {};
                 tiles.drop(up->tile), up->tile = -1;
                 returning.push_back(std::move(up));
                 liftState_ = 0, inLift_ = 0;
             }
-        } else liftState_ = 0;
+        } else liftState_ = 0, inLift_ = 0;
     }
     pit.tick(dt, hand_, fx, level_);
     pit.misdeeds.clear();                              // nobody up there cares
