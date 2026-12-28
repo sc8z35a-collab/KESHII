@@ -1,6 +1,7 @@
 """Digits and icons as one distance-field atlas, plus the C++ table that finds them.
 
-usage: python3 make_ui.py <font.ttf>
+usage: python3 make_ui.py <font.ttf> <japanese font.ttf>
+The second font is only needed for the one label there is, on the screen of the phone (sheet A-8, no. 7).
 """
 import math, os, sys
 import numpy as np
@@ -228,6 +229,76 @@ def Up(p): p.line([(50, 92), (50, 16)], 12); arrow(p, 50, 8, 0, -1, 24, 12)
 @icon
 def Turn(p): p.arc(50, 50, 38, -60, 210, 10); arrow(p, 71, 17, -0.9, -0.55, 17, 10)
 
+@icon
+def Door(p):            # two leaves standing open
+    p.frame(28, 10, 72, 92, 3, 6); p.poly([(28, 10), (4, 22), (4, 100), (28, 92)], 255, 3); p.poly([(72, 10), (96, 22), (96, 100), (72, 92)], 255, 3)
+    p.line([(20, 46), (20, 62)], 5, 0); p.line([(80, 46), (80, 62)], 5, 0)
+@icon
+def Hatch(p):           # the lid of the glass house, raised
+    p.poly([(8, 46), (90, 8), (95, 18), (13, 56)], 255, 3); p.frame(8, 54, 92, 96, 4, 7); p.line([(50, 96), (50, 62)], 7); arrow(p, 50, 58, 0, -1, 15, 8)
+@icon
+def Drape(p):
+    p.poly([(14, 10), (86, 10), (98, 92), (84, 84), (70, 94), (57, 84), (43, 94), (30, 84), (16, 94), (2, 88)], 255, 5)
+    p.line([(33, 26), (27, 72)], 4.5, 0); p.line([(50, 26), (50, 74)], 4.5, 0); p.line([(67, 26), (73, 72)], 4.5, 0)
+@icon
+def Needle(p):
+    p.line([(10, 90), (70, 30)], 7); p.poly([(66, 26), (74, 34), (98, 2)], 255, 1); p.disc(15, 85, 10); p.line([(12, 88), (18, 82)], 4, 0)
+@icon
+def Dagger(p):
+    p.poly([(42, 58), (58, 58), (58, 22), (50, 2), (42, 18)], 255, 2); p.box(26, 58, 74, 67, 3); p.box(41, 66, 59, 97, 4); p.line([(44, 78), (56, 78)], 4, 0); p.line([(44, 87), (56, 87)], 4, 0)
+@icon
+def Watch(p):           # the household camera
+    p.disc(50, 38, 34); p.disc(50, 38, 20, 0); p.disc(50, 38, 11); p.poly([(42, 70), (58, 70), (62, 86), (38, 86)], 255, 2); p.box(20, 84, 80, 97, 5)
+@icon
+def Glove(p):
+    p.line([(33, 24), (33, 56)], 14); p.line([(49, 12), (49, 56)], 14); p.line([(65, 18), (65, 56)], 14); p.line([(80, 32), (80, 60)], 13); p.line([(14, 52), (30, 70)], 14)
+    p.poly([(26, 50), (86, 50), (84, 74), (76, 82), (34, 82), (24, 70)], 255, 4); p.box(30, 86, 82, 98, 3)
+@icon
+def Wash(p):            # a tap
+    p.box(6, 22, 60, 40, 4); p.line([(60, 31), (76, 34), (80, 50)], 14); p.line([(32, 22), (32, 8)], 9); p.line([(16, 6), (48, 6)], 9)
+    p.disc(80, 78, 10); p.poly([(80, 58), (88, 74), (72, 74)], 255, 2); p.disc(54, 86, 6)
+@icon
+def Rank(p):            # chevrons
+    for i in range(3): p.line([(16, 40 + i * 25), (50, 14 + i * 25), (84, 40 + i * 25)], 13)
+@icon
+def Rent(p):
+    p.poly([(38, 4), (76, 40), (64, 40), (64, 78), (12, 78), (12, 40), (0, 40)], 255, 3); p.disc(72, 70, 30, 0); p.disc(72, 70, 25)
+    p.line([(63, 56), (72, 70), (81, 56)], 5, 0); p.line([(72, 70), (72, 86)], 5, 0); p.line([(64, 74), (80, 74)], 4.5, 0)
+@icon
+def Rest(p):            # a day off: the cup stands on the table
+    p.poly([(12, 38), (72, 38), (66, 80), (18, 80)], 255, 6); p.ring(74, 54, 12, 7); p.box(4, 88, 84, 97, 3); p.line([(30, 26), (36, 16), (30, 6)], 6); p.line([(52, 26), (58, 16), (52, 6)], 6)
+@icon
+def Trend(p): p.line([(4, 82), (32, 52), (52, 66), (88, 24)], 11); arrow(p, 94, 16, 0.7, -0.75, 22, 11)
+@icon
+def Slump(p): p.line([(4, 18), (32, 46), (52, 34), (88, 76)], 11); arrow(p, 94, 84, 0.7, 0.75, 22, 11)
+@icon
+def Hole(p):            # broken wall, darkness behind
+    p.box(4, 4, 96, 96, 4); p.poly([(30, 96), (24, 70), (36, 52), (32, 40), (50, 30), (68, 42), (66, 56), (78, 72), (72, 96)], 0)
+    p.line([(4, 28), (30, 28)], 4, 0); p.line([(70, 28), (96, 28)], 4, 0); p.line([(50, 6), (50, 26)], 4, 0); p.line([(4, 60), (22, 60)], 4, 0); p.line([(82, 60), (96, 60)], 4, 0)
+@icon
+def Patch(p):           # a trowel to close it
+    p.poly([(4, 60), (54, 22), (62, 58), (40, 80)], 255, 4); p.line([(58, 40), (72, 38), (80, 26)], 7); p.poly([(76, 28), (86, 34), (100, 10), (88, 2)], 255, 4); p.box(4, 88, 96, 97, 2)
+@icon
+def Audit(p):           # the visitor from the head office
+    p.disc(50, 20, 17); p.poly([(18, 96), (22, 52), (40, 42), (60, 42), (78, 52), (82, 96)], 255, 4); p.poly([(42, 42), (58, 42), (50, 74)], 0); p.poly([(47, 46), (53, 46), (55, 66), (50, 73), (45, 66)], 255, 1)
+@icon
+def Mould(p):
+    for x, y, r in ((34, 36, 20), (62, 28, 13), (70, 56, 18), (40, 70, 15), (17, 60, 8), (56, 88, 8), (88, 32, 7), (18, 14, 6)): p.disc(x, y, r)
+    for x, y, r in ((30, 32, 6), (42, 42, 4), (70, 56, 6), (40, 70, 4)): p.disc(x, y, r, 0)
+@icon
+def Boost(p):           # both prices and orders are up: a heart over the counter
+    p.disc(30, 34, 24); p.disc(70, 34, 24); p.poly([(8, 44), (92, 44), (50, 92)], 255, 4); p.box(46, 24, 54, 58, 1, 0); p.box(33, 37, 67, 45, 1, 0)
+@icon
+def Swap(p): p.line([(8, 32), (80, 32)], 10); arrow(p, 92, 32, 1, 0, 20, 10); p.line([(92, 68), (20, 68)], 10); arrow(p, 8, 68, -1, 0, 20, 10)
+@icon
+def Record(p): p.ring(50, 50, 40, 8); p.disc(50, 50, 24)
+@icon
+def Chair(p):           # the manager's chair
+    p.box(24, 2, 76, 52, 10); p.box(14, 50, 86, 66, 6); p.line([(8, 34), (8, 56)], 9); p.line([(92, 34), (92, 56)], 9); p.line([(50, 66), (50, 84)], 9); p.line([(20, 94), (50, 82), (80, 94)], 8)
+@icon
+def Leave(p):           # everybody through the gate into the morning
+    p.disc(74, 26, 17); p.line([(2, 94), (98, 94)], 8); p.box(8, 52, 22, 88, 3); p.box(30, 60, 42, 88, 3); p.box(50, 66, 60, 88, 3)
+
 
 def sdf(im):
     a = np.asarray(im, np.float32) / 255 > 0.5
@@ -236,7 +307,7 @@ def sdf(im):
     return np.asarray(Image.fromarray((v * 255).astype(np.uint8)).resize((CELL, CELL), Image.LANCZOS))
 
 
-def main(font):
+def main(font, kana):
     cells, adv = [], []
     f = ImageFont.truetype(font, int(S * 0.94))
     asc = f.getbbox('0')
@@ -251,6 +322,12 @@ def main(font):
         p = Pen()
         fn(p)
         cells.append(sdf(p.im))
+    g = ImageFont.truetype(kana, int(S * 0.70))
+    for n, ch in (('Ji', '自'), ('Bun', '分'), ('No', 'の')):
+        im = Image.new('L', (S, S), 0)
+        ImageDraw.Draw(im).text((S / 2, S / 2), ch, font=g, fill=255, anchor='mm', stroke_width=int(S * 0.012), stroke_fill=255)
+        cells.append(sdf(im))
+        I[n] = None
     rows = (len(cells) + COLS - 1) // COLS
     H = (rows * CELL + 3) // 4 * 4
     at = np.zeros((H, COLS * CELL), np.uint8)
@@ -267,4 +344,4 @@ def main(font):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2])

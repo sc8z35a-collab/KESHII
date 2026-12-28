@@ -388,6 +388,101 @@ def build():
     C(0.0085, 0.008, (0, 0.012, 0.0150), shell, seg=32, bevel=0.0015)
     C(0.0170, 0.005, (0, 0.012, 0.0465), shell, seg=40, bevel=0.0012)
 
+    # ---- the glass house: ladder of one storey (origin at its foot against the wall), toys, weapons, clasp, cover
+    group('ladder')
+    wire = mat('steel2', (0.95, 0.96, 0.98))
+    for s in (-1, 1):
+        T([(s * 0.0125, -0.0036, 0.0), (s * 0.0125, -0.0036, 0.0878)], 0.00125, wire, 10, bez=False)
+        for z in (0.012, 0.074):
+            C(0.0009, 0.0034, (s * 0.0125, -0.0018, z), wire, (90, 0, 0), 10, 0)
+            C(0.0024, 0.0008, (s * 0.0125, -0.0005, z), wire, (90, 0, 0), 14, 0.0002)
+        ell((0.0017, 0.0017, 0.0017), (s * 0.0125, -0.0036, 0.0882), mat('plastic', (0.05, 0.22, 0.22)), u=14, v=8)
+    for k in range(1, 8):
+        z = 0.0125 * k - 0.0002
+        if z < 0.0865:
+            C(0.00105, 0.0250, (0, -0.0036, z), wire, (0, 90, 0), 10, 0)
+    group('ball')
+    ell((0.0085, 0.0085, 0.0085), (0, 0, 0), mat('plastic', (0.78, 0.055, 0.040)), u=36, v=22)
+    T([(0.00845 * math.cos(a), 0.00845 * math.sin(a), 0) for a in np.linspace(0, 2 * math.pi, 41)[:-1]], 0.0009, mat('plastic', (0.88, 0.86, 0.80)), 8, True)
+    T([(0.00845 * math.cos(a), 0, 0.00845 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 41)[:-1]], 0.0009, mat('plastic', (0.88, 0.86, 0.80)), 8, True)
+    group('toyblock')
+    B((0.015, 0.015, 0.015), (0, 0, 0), mat('plastic', (0.80, 0.52, 0.06)), 0.0016, 4)
+    for ax in range(3):
+        for s in (-1, 1):
+            q = [0, 0, 0]
+            q[ax] = s * 0.0075
+            C(0.0036, 0.0008, tuple(q), mat('plastic', (0.05, 0.22, 0.45)), ((0, 90, 0), (90, 0, 0), (0, 0, 0))[ax], 28, 0.0003)
+    group('needle')         # the point is up; the eye below
+    C(0.00058, 0.0270, (0, 0, -0.0015), steel, seg=12, bevel=0)
+    C(0.00058, 0.0055, (0, 0, 0.01475), steel, seg=12, bevel=0, r2=0.00006)
+    T([(0.00042 + 0.0, 0, -0.0150), (0.00085, 0, -0.0160), (0.00042, 0, -0.0172), (-0.00042, 0, -0.0172), (-0.00085, 0, -0.0160), (-0.00042, 0, -0.0150)], 0.00034, steel, 8, True)
+    group('blade')          # as long as a toothpick, sharp as a razor
+    poly([(-0.0021, -0.002), (0.0021, -0.002), (0.0021, 0.0150), (0.0004, 0.0215), (-0.0021, 0.0185)], 0.00055, steel, 0.0002)
+    poly([(0.0021, -0.002), (0.0025, -0.001), (0.0025, 0.0148), (0.0004, 0.0215), (0.0021, 0.0150)], 0.00018, steel2, 0)
+    poly([(-0.0024, -0.0215), (0.0024, -0.0215), (0.0028, -0.016), (0.0024, -0.0015), (-0.0024, -0.0015), (-0.0028, -0.016)], 0.0026, dark, 0.0007, seg=3)
+    for z in (-0.0165, -0.0065):
+        C(0.0007, 0.0029, (0, 0, z), steel2, (90, 0, 0), 14, 0.0001)
+    group('clasp')          # on the edge of the left door; the lever turns about its own pin
+    B((0.0100, 0.0022, 0.0150), (-0.0062, -0.0012, 0), steel2, 0.0007, 3)
+    C(0.0032, 0.0030, (-0.0062, -0.0032, 0), steel, (90, 0, 0), 28, 0.0005)
+    group('catch')          # on the edge of the right door
+    B((0.0085, 0.0026, 0.0110), (0.0058, -0.0013, 0), steel2, 0.0007, 3)
+    T([(0.0040, -0.0030, 0.0036), (0.0076, -0.0046, 0.0036), (0.0076, -0.0046, -0.0036), (0.0040, -0.0030, -0.0036)], 0.0007, steel, 8, bez=False)
+    group('lever')          # from its pin toward +x
+    B((0.0170, 0.0020, 0.0052), (0.0070, -0.0050, 0), steel2, 0.0009, 3)
+    B((0.0046, 0.0032, 0.0066), (0.0158, -0.0056, 0), mat('plastic', (0.62, 0.045, 0.035)), 0.0012, 3)
+    group('knob')           # of the hatch in the roof
+    C(0.0045, 0.0040, (0, 0, 0.0020), steel2, seg=30, bevel=0.0006, r2=0.0030)
+    ell((0.0062, 0.0062, 0.0045), (0, 0, 0.0070), mat('plastic', (0.05, 0.22, 0.22)), u=30, v=16)
+    group('drape')          # a cloth over a box of size 1: stretched to the size of the house
+    dc = mat('cloth', (0.34, 0.40, 0.52))
+
+    def fold(a, z):
+        """How far the hanging cloth stands off at the perimeter position a, z from the hem up."""
+        k = 1 - z
+        return 0.016 + k * (0.018 + 0.020 * nz(a * 5.0, 1.0, 2.0) + 0.012 * math.sin(a * 41 + 2.2 * nz(a * 3.0, 4.0, 0.5)) + 0.007 * nz(a * 23, z * 2.0, 7.0))
+
+    def wallc(u, v):
+        a = u * 4.0
+        s = int(min(a, 3.999))
+        t = a - s
+        x, y = ((t - 0.5, -0.5), (0.5, t - 0.5), (0.5 - t, 0.5), (-0.5, 0.5 - t))[s]
+        z = v
+        # rounded corners
+        r = 0.045
+        cx, cy = max(-0.5 + r, min(0.5 - r, x)), max(-0.5 + r, min(0.5 - r, y))
+        dx, dy = x - cx, y - cy
+        l = math.hypot(dx, dy)
+        if l > 1e-6:
+            x, y = cx + dx / l * r, cy + dy / l * r
+        nx, ny = (dx / l, dy / l) if l > 1e-6 else ((0, -1), (1, 0), (0, 1), (-1, 0))[s]
+        f = fold(u, z) if u < 0.985 else fold(u, z) * (1 - (u - 0.985) / 0.015) + fold(0, z) * (u - 0.985) / 0.015
+        top = min(1.0, (1 - z) * 16)
+        rr = math.sqrt(max(0.0, 1 - (1 - top) ** 2))
+        return (x + nx * f * rr, y + ny * f * rr, 0.004 + z * 1.006 + 0.010 * (1 - z) * nz(u * 11, 3.0, 1.0))
+    grid(280, 26, wallc, dc, (1.6, 0.35))
+
+    def topc(u, v):
+        x, y = u - 0.5, v - 0.5
+        r = 0.045
+        cx, cy = max(-0.5 + r, min(0.5 - r, x)), max(-0.5 + r, min(0.5 - r, y))
+        dx, dy = x - cx, y - cy
+        l = math.hypot(dx, dy)
+        if l > r:
+            x, y = cx + dx / l * r, cy + dy / l * r
+        e = min(1.0, min(0.5 - abs(x), 0.5 - abs(y)) * 14)
+        return (x, y, 1.010 + 0.006 * nz(x * 7, y * 7, 3.0) * e - 0.010 * e * (1 - 4 * x * x) * (1 - 4 * y * y))
+    grid(44, 30, topc, dc, (0.5, 0.3))
+    group('watchcam')       # a household camera on its foot, looking along -y; origin under the foot
+    wh = mat('plastic', (0.80, 0.80, 0.78))
+    C(0.0190, 0.0050, (0, 0, 0.0025), wh, seg=56, bevel=0.0016)
+    C(0.0060, 0.0140, (0, 0, 0.0110), wh, seg=30, bevel=0.0010)
+    ell((0.0170, 0.0170, 0.0170), (0, 0, 0.0310), wh, u=48, v=30)
+    C(0.0120, 0.0040, (0, -0.0142, 0.0310), dark, (90, 0, 0), 48, 0.0012)
+    C(0.0058, 0.0030, (0, -0.0160, 0.0310), mat('fly', (0.02, 0.02, 0.05)), (90, 0, 0), 32, 0.0012)
+    group('watchcam_led')
+    C(0.0009, 0.0012, (0.0082, -0.0160, 0.0310), mat('glow', (0.1, 1.0, 0.25), 1.0), (90, 0, 0), 12, 0.0002)
+
     # ---- simple building blocks
     group('rod')            # radius 1, height 1, along z
     C(1.0, 1.0, (0, 0, 0.5), steel2, seg=20, bevel=0)
@@ -441,7 +536,7 @@ def export(path):
         # occlusion by the prop itself
         ext = float(np.linalg.norm(P.max(0) - P.min(0)))
         ao = np.ones(len(P), np.float32)
-        if name not in ('tape', 'slab', 'wing', 'rod', 'block', 'hopper', 'jar', 'sheet', 'camera_led'):
+        if name not in ('tape', 'slab', 'wing', 'rod', 'block', 'hopper', 'jar', 'sheet', 'camera_led', 'watchcam_led', 'needle'):
             tree = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(int(x) for x in t) for t in I.reshape(-1, 3)])
             reach, eps = ext * 0.45, ext * 2e-4
             key = {}
@@ -616,15 +711,92 @@ def pics(which):
             box('hole', (0.0296, 0.0156, 0.0006), (x, y, 0.0410), plain('hole', (0.05, 0.05, 0.05), 0.8), 0, rot=(0, 0, a))
         studio(0.098, (0, 0, 0.018), 12, -22)
     elif which.startswith('tank'):
+        # the plans of native/src/game/tank.h
         n = int(which[4])
-        w, d, h = ((0.28, 0.18, 0.13), (0.36, 0.22, 0.14), (0.46, 0.28, 0.15))[n - 2]
+        w, d, fl, lad = ((0.30, 0.150, 2, ((-0.105, 0), (0.0, 0), (0.070, 0))),
+                         (0.38, 0.150, 2, ((-0.140, 0), (-0.010, 0), (0.105, 0))),
+                         (0.48, 0.160, 3, ((-0.190, 0), (-0.070, 0), (0.040, 0), (0.145, 0), (-0.130, 1), (0.0, 1), (0.120, 1))),
+                         (0.56, 0.170, 4, ((-0.210, 0), (-0.030, 0), (0.150, 0), (-0.150, 1), (0.030, 1), (0.210, 1), (-0.120, 2), (0.0, 2), (0.120, 2))))[n - 1]
+        h = 0.088 * fl
         acryl(w, d, h)
+        g, e, wire = bpy.data.materials['acryl'], bpy.data.materials['acryl_edge'], plain('wire', (0.50, 0.51, 0.53), 0.25, 1.0)
+        for k in range(1, fl):
+            z = 0.088 * k - 0.0015
+            box('floor', (w - 0.004, d - 0.030, 0.003), (0, -0.015, z), g, 0.0002)
+            box('floor', (w - 0.004, 0.0012, 0.0032), (0, -d / 2 + 0.002, z), e, 0.0001)
+            x = -w / 2 + 0.002
+            for lx in [q[0] for q in lad if q[1] == k - 1] + [w / 2 + 0.019]:
+                if lx - 0.021 - x > 0.002:
+                    box('floor', (lx - 0.021 - x, 0.030, 0.003), ((x + lx - 0.021) / 2, d / 2 - 0.015, z), g, 0.0002)
+                x = lx + 0.021
+        for lx, k in lad:
+            for s_ in (-1, 1):
+                cyl('rail', 0.0013, 0.088, (lx + s_ * 0.0125, d / 2 - 0.0056, 0.088 * k + 0.044), wire, seg=12, bevel=0)
+            for r in range(1, 8):
+                cyl('rung', 0.0011, 0.025, (lx, d / 2 - 0.0056, 0.088 * k + 0.0125 * r), wire, (0, 90, 0), 10, 0)
+        if n == 4:
+            frost = clear('frost', (0.93, 0.96, 0.96), 0.55)
+            for s_ in (-1, 1):
+                box('wall', (0.0024, d - 0.046, 0.085), (s_ * (w / 2 - 0.100), 0.023, 0.264 + 0.0425), frost, 0.0002)
         rnd = random.Random(n)
-        k = {2: 3, 3: 5, 4: 8}[n]
-        for i in range(k):
-            x, y = (i - (k - 1) / 2) * w * 0.80 / k, rnd.uniform(-0.2, 0.2) * d
-            box('body', (0.030, 0.016, 0.070), (x, y, 0.039), white, 0.0016, 4, (0, 0, rnd.uniform(-20, 20)))
-        studio(0.47, (0, 0, h * 0.42), 26, -20)
+        for k in range(fl):
+            m = max(1, round(w / 0.17))
+            for i in range(m):
+                x, y = (i - (m - 1) / 2) * w * 0.82 / m + rnd.uniform(-0.02, 0.02), rnd.uniform(-0.35, -0.05) * d
+                box('body', (0.030, 0.016, 0.070), (x, y, 0.088 * k + 0.0365), white, 0.0016, 4, (0, 0, rnd.uniform(-25, 25)))
+        studio(0.58, (0, 0, 0.174), 22, -14)
+    elif which == 'needles':
+        st = plain('st', (0.62, 0.63, 0.65), 0.18, 1.0)
+        for i in range(10):
+            a = -22 + i * 4.9
+            x = -0.0145 + i * 0.0032
+            cyl('n', 0.00062, 0.033, (x, 0.0004 * (i % 3), 0.0185), st, (0, a * 0.55, 0), 16, 0)
+            t = math.radians(a * 0.55)
+            cyl('t', 0.00062, 0.0055, (x + math.sin(t) * 0.01925, 0.0004 * (i % 3), 0.0185 + math.cos(t) * 0.01925), st, (0, a * 0.55, 0), 16, 0, 0.00004)
+        box('card', (0.044, 0.0008, 0.017), (0, 0.0022, 0.0085), plain('card', (0.05, 0.13, 0.30), 0.5), 0.0010, 3)
+        box('band', (0.044, 0.0012, 0.0030), (0, -0.0004, 0.0110), plain('band', (0.80, 0.78, 0.70), 0.5), 0.0004)
+        studio(0.032, (0, 0, 0.0200), 14, -10)
+    elif which == 'blade':
+        st, dk = plain('st', (0.62, 0.63, 0.65), 0.14, 1.0), plain('dk', (0.05, 0.05, 0.055), 0.4)
+        CUR[0] = 'pic'
+        GROUP['pic'] = []
+        for o in (poly([(-0.0021, -0.002), (0.0021, -0.002), (0.0021, 0.0150), (0.0004, 0.0215), (-0.0021, 0.0185)], 0.00055, st, 0.0002),
+                  poly([(-0.0024, -0.0215), (0.0024, -0.0215), (0.0028, -0.016), (0.0024, -0.0015), (-0.0024, -0.0015), (-0.0028, -0.016)], 0.0026, dk, 0.0007, seg=3)):
+            o.rotation_euler = (0, math.radians(32), 0)
+        studio(0.0255, (0, 0, 0), 16, -12)
+    elif which == 'cover':
+        cl = plain('cl', (0.10, 0.14, 0.24), 0.95)
+        for k in range(4):
+            def f(u, v, k=k):
+                x, y = (u - 0.5) * (0.17 - 0.004 * k), (v - 0.5) * (0.12 - 0.003 * k)
+                e = min(1.0, min(u, 1 - u) * 22, min(v, 1 - v) * 16)
+                r = math.sqrt(max(0.0, 1 - (1 - e) ** 2))
+                return (x + 0.0020 * nz(y * 40, k * 3.1, 1.0), y + 0.0020 * nz(x * 40, k * 2.3, 5.0), k * 0.0085 + 0.0085 * r + 0.0030 * nz(x * 22, y * 22, k * 4.0) * e)
+            grid(90, 70, f, cl, (1, 1))
+
+            def f2(u, v, k=k):
+                a = u * 4
+                t = a - int(min(a, 3.999))
+                q = ((t, 0), (1, t), (1 - t, 1), (0, 1 - t))[int(min(a, 3.999))]
+                p = f(*q)
+                return (p[0], p[1], k * 0.0085 - 0.001 + (p[2] - k * 0.0085 + 0.001) * v)
+            grid(240, 1, f2, cl, (1, 1))
+        studio(0.135, (0, 0, 0.014), 28, -26)
+    elif which == 'watchcam':
+        wh, dk = plain('wh', (0.80, 0.80, 0.78), 0.35), plain('dk', (0.02, 0.02, 0.025), 0.2)
+        cyl('foot', 0.0190, 0.0050, (0, 0, 0.0025), wh, seg=96, bevel=0.0016)
+        cyl('neck', 0.0060, 0.0140, (0, 0, 0.0110), wh, seg=48, bevel=0.0010)
+        ell((0.0170, 0.0170, 0.0170), (0, 0, 0.0310), wh, u=96, v=60)
+        cyl('eye', 0.0120, 0.0040, (0, -0.0142, 0.0310), dk, (90, 0, 0), 96, 0.0012)
+        cyl('lens', 0.0058, 0.0030, (0, -0.0160, 0.0310), plain('ln', (0.02, 0.03, 0.09), 0.05), (90, 0, 0), 64, 0.0012)
+        studio(0.047, (0, 0, 0.0240), 24, -10)
+    elif which.startswith('good'):
+        n = int(which[4:])
+        box('body', (0.030, 0.016, 0.070), (0, 0, 0.035), white, 0.0016, 4)
+        wrapped(n, (0, 0, 0.0205))
+        studio(0.062, (0, 0, 0.035), 26, -12)
+        render_png(f'{OUT}/pic_{which}.png', 256, 256, 40)
+        return
     elif which == 'feeder':
         ivory, teal = plain('ivory', (0.76, 0.74, 0.67), 0.35), plain('teal', (0.05, 0.26, 0.26), 0.3)
         box('base', (0.050, 0.036, 0.006), (0, 0, 0.003), teal, 0.0018, 4)
@@ -645,7 +817,7 @@ def pics(which):
     render_png(f'{OUT}/pic_{which}.png', 512, 512, 48)
 
 
-PICS = ['noodle', 'drink', 'eraser', 'sleeve', 'tank2', 'tank3', 'tank4', 'feeder']
+PICS = ['noodle', 'drink', 'eraser', 'sleeve', 'tank2', 'tank3', 'tank4', 'feeder', 'needles', 'blade', 'cover', 'watchcam', 'tank1'] + ['good%d' % i for i in range(20)]
 
 if __name__ == '__main__':
     if sys.argv[1] == 'pics':
