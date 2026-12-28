@@ -91,7 +91,6 @@ void Device::init(bool headless, bool validate) {
     f12.bufferDeviceAddress = f12.descriptorIndexing = f12.runtimeDescriptorArray = f12.descriptorBindingPartiallyBound = VK_TRUE;
     f12.descriptorBindingSampledImageUpdateAfterBind = f12.shaderSampledImageArrayNonUniformIndexing = f12.scalarBlockLayout = f12.hostQueryReset = VK_TRUE;
     f12.descriptorBindingUpdateUnusedWhilePending = VK_TRUE;
-    f12.shaderFloat16 = VK_TRUE;
     VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     f2.pNext = &f12;
     f2.features.textureCompressionBC = f2.features.samplerAnisotropy = f2.features.independentBlend = VK_TRUE;
