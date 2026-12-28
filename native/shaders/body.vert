@@ -16,35 +16,60 @@ layout(location = 7) out vec3 oFill;
 layout(location = 8) out vec3 oFillC;
 layout(location = 9) flat out vec3 oRestN;
 layout(location = 10) flat out uint oI;
-float faceH(Eraser e, vec3 p) {
-    if (e.faceRect.z == 0.0) return 0.0;
+invariant gl_Position;                    // skin and wounds are drawn one over the other
+float faceH(vec4 rect, vec3 p) {
+    if (rect.z == 0.0) return 0.0;
     vec2 uv = vec2((p.x + 15.0) / 30.0, (70.0 - p.y) / 28.0);
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
     float edge = min(min(uv.x, 1.0 - uv.x) * 30.0, (1.0 - uv.y) * 28.0);
     // relief only; openings stay in the shading so the silhouette does not tear
-    return max(texCL(F.faceB, e.faceRect.xy + clamp(uv, 0.004, 0.996) * e.faceRect.zw, 0.0).r, -0.45) * smoothstep(0.0, 2.0, edge);
+    return max(texCL(F.faceB, rect.xy + clamp(uv, 0.004, 0.996) * rect.zw, 0.0).r, -0.45) * smoothstep(0.0, 2.0, edge);
 }
 void main() {
-    V v = M.v[gl_VertexIndex];
-    Eraser e = E.e[first + gl_InstanceIndex];
-    vec3 p = v.p;
-    if (v.n.z > 0.5) p.z += faceH(e, p);
-    // tangent frame by differences through the whole deformation
-    vec3 up = abs(v.n.y) > 0.9 ? vec3(0, 0, 1) : vec3(0, 1, 0);
-    vec3 tx = normalize(cross(up, v.n)), ty = cross(v.n, tx);
+    uint k = first + gl_InstanceIndex;
+    vec3 p = M.v[gl_VertexIndex].p, rn = M.v[gl_VertexIndex].n;
+    oRest = p;
+    oRestN = rn;
+    oI = k;
+    if (rn.z > 0.5) p.z += faceH(E.e[k].faceRect, p);
+    // tangent frame by differences through the whole deformation; one loop keeps the program short
+    vec3 up = abs(rn.y) > 0.9 ? vec3(0, 0, 1) : vec3(0, 1, 0);
+    vec3 tx = normalize(cross(up, rn)), ty = cross(rn, tx);
     const float EPS = 0.35;
-    vec3 a = body(e, p), b = body(e, p + tx * EPS), c = body(e, p + ty * EPS);
-    vec3 nq = cross(b - a, c - a);
-    nq = dot(nq, nq) > 1e-10 ? normalize(nq) : v.n;
-    vec3 w = toWorld(e, a);
+    bool wounded = (E.e[k].flags & WOUNDED) != 0u;
+    vec3 a = vec3(0), b = vec3(0), c = vec3(0), base = vec3(0);
+#ifdef LITE
+    const int N = 3;
+    oX = vec3(1, 0, 0), oY = vec3(0, 1, 0);
+#else
+    const int N = 6;
+#endif
+    [[dont_unroll]] for (int j = 0; j < N; j++) {
+        vec3 q = p;
+        if (j == 1) q += tx * EPS;
+        else if (j == 2) q += ty * EPS;
+        else if (j == 4) q.x += 1.0;
+        else if (j == 5) q.y += 1.0;
+        if (j < 3) {
+            if (wounded) q = carve(E, k, q);
+            if (j == 0) oCarved = q;
+            q = mould(E, k, q);
+        }
+        q = pose(E, k, q);
+        if (j == 0) a = q;
+        else if (j == 1) b = q;
+        else if (j == 2) c = q;
+        else if (j == 3) base = q;
+        else if (j == 4) oX = normalize(q - base);
+        else oY = normalize(q - base);
+    }
+    vec3 n = cross(b - a, c - a);
+    n = dot(n, n) > 1e-10 ? normalize(n) : rn;
+    vec3 w = toWorld(E, k, a);
     oP = w;
-    oN = normalize(dirWorld(e, nq));
-    oX = dirWorld(e, normalize(pose(e, p + vec3(1, 0, 0)) - pose(e, p)));
-    oY = dirWorld(e, normalize(pose(e, p + vec3(0, 1, 0)) - pose(e, p)));
-    oRest = v.p;
-    oCarved = carve(e, p);
-    oRestN = v.n;
+    oN = normalize(dirWorld(E, k, n));
+    oX = dirWorld(E, k, oX);
+    oY = dirWorld(E, k, oY);
     vertexLight(F, w, oKey, oFill, oFillC);
-    oI = first + gl_InstanceIndex;
     gl_Position = F.vp * vec4(w, 1.0);
 }

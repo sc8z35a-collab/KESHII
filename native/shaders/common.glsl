@@ -2,6 +2,7 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_scalar_block_layout : require
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_control_flow_attributes : require
 
 layout(set = 0, binding = 0) uniform texture2D T2[];
 layout(set = 0, binding = 1) uniform textureCube TC[];
@@ -53,17 +54,18 @@ float hash1(uint n) { n = (n << 13U) ^ n; n = n * (n * n * 15731U + 789221U) + 1
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 hash22(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+// Smooth value noise with a single fetch. The table is always the first texture: red holds a random number for every
+// lattice point, green the one 37 to the right and 239 below, which stands for the next layer of a 3D lattice.
 float vnoise(vec2 p) {
     vec2 i = floor(p), f = p - i;
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+    return textureLod(sampler2D(T2[0], SM[1]), (mod(i, 256.0) + f + 0.5) / 256.0, 0.0).r;
 }
 float vnoise(vec3 p) {
     vec3 i = floor(p), f = p - i;
     f = f * f * (3.0 - 2.0 * f);
-    float a = mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), f.x), mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), f.x), f.y);
-    float b = mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y);
-    return mix(a, b, f.z);
+    vec2 r = textureLod(sampler2D(T2[0], SM[1]), (mod(i.xy + vec2(37.0, 239.0) * i.z, 256.0) + f.xy + 0.5) / 256.0, 0.0).rg;
+    return mix(r.x, r.y, f.z);
 }
 float fbm(vec2 p) { return vnoise(p) * 0.5 + vnoise(p * 2.03 + 17.1) * 0.25 + vnoise(p * 4.1 + 5.3) * 0.125 + vnoise(p * 8.2 + 9.7) * 0.0625; }
 float fbm(vec3 p) { return vnoise(p) * 0.5 + vnoise(p * 2.03 + 17.1) * 0.25 + vnoise(p * 4.1 + 5.3) * 0.125; }

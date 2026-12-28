@@ -110,7 +110,7 @@ void App::run() {
             } else if (!active || !cur) {
                 if (!asleep) {
                     l.unlock();
-                    if (G) G->suspend(), dev.saveCache();
+                    if (G) G->suspend(), R.settle(), dev.saveCache();
                     l.lock();
                     asleep = true;
                     cv.notify_all();
@@ -152,6 +152,17 @@ void App::run() {
         }
         if (!dev.begin()) { usleep(2000); continue; }
         double now = nowSeconds();
+        const bool r90 = dev.swapTransform & VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, r270 = dev.swapTransform & VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR, r180 = dev.swapTransform & VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR;
+        const float rot[4] = {r90 || r270 ? 0.f : r180 ? -1.f : 1.f, r90 ? -1.f : r270 ? 1.f : 0.f, r90 ? 1.f : r270 ? -1.f : 0.f, r90 || r270 ? 0.f : r180 ? -1.f : 1.f};
+        bool all;
+        while (!(all = R.prepare(dev.swapFmt)) && nowSeconds() - now < 0.06) {}
+        if (!all) {
+            dev.split();
+            R.drawProgress(dev.swapViews[dev.swapIndex], dev.swapImages[dev.swapIndex], dev.swapExtent, rot, dev.swapFmt);
+            dev.end();
+            last = 0;
+            continue;
+        }
         double real = last > 0 ? std::min(now - last, 0.1) : 1.0 / double(gov.fps);
         last = now;
         // a smooth step that never drifts away from the clock
@@ -166,8 +177,6 @@ void App::run() {
         std::erase_if(voices, [&](auto& k) { return (k.second -= float(dt)) <= 0; });
         for (const SoundReq& s : fx.sounds) if (s.id == Snd::Count) voices[s.who] = 0.9f;
 
-        const bool r90 = dev.swapTransform & VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, r270 = dev.swapTransform & VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR, r180 = dev.swapTransform & VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR;
-        const float rot[4] = {r90 || r270 ? 0.f : r180 ? -1.f : 1.f, r90 ? -1.f : r270 ? 1.f : 0.f, r90 ? 1.f : r270 ? -1.f : 0.f, r90 || r270 ? 0.f : r180 ? -1.f : 1.f};
         R.draw(v, dev.swapViews[dev.swapIndex], dev.swapImages[dev.swapIndex], dev.swapExtent, rot, dev.swapFmt);
         double cpu = nowSeconds() - now;
         dev.end();

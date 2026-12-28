@@ -460,6 +460,7 @@ VkPipeline Device::graphics(const PipeDesc& d) {
     ri.depthAttachmentFormat = d.depth;
     VkGraphicsPipelineCreateInfo gi{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
     gi.pNext = &ri;
+    gi.flags = d.flags;
     gi.stageCount = ns;
     gi.pStages = st;
     gi.pVertexInputState = &vi;
@@ -471,10 +472,12 @@ VkPipeline Device::graphics(const PipeDesc& d) {
     gi.pColorBlendState = &cb;
     gi.pDynamicState = &dy;
     gi.layout = layout;
-    VkPipeline p;
-    VK(vkCreateGraphicsPipelines(dev, cache, 1, &gi, nullptr, &p));
+    VkPipeline p = VK_NULL_HANDLE;
+    VkResult r = vkCreateGraphicsPipelines(dev, cache, 1, &gi, nullptr, &p);
     for (uint32_t i = 0; i < ns; i++) vkDestroyShaderModule(dev, st[i].module, nullptr);
-    return p;
+    if (r == VK_ERROR_DEVICE_LOST) check(r, "vkCreateGraphicsPipelines");
+    if (r != VK_SUCCESS) logf("the driver refuses a pipeline: %d", int(r));
+    return r == VK_SUCCESS ? p : VK_NULL_HANDLE;
 }
 
 void Device::immediate(const std::function<void(VkCommandBuffer)>& f) {

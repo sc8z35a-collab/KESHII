@@ -24,9 +24,13 @@ foreach(S ${SHADERS})
   add_custom_command(OUTPUT ${GEN}/${N}.inc
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/shaders ${S} -o ${GEN}/${N}.inc
     DEPENDS ${S} ${SHADER_LIBS} VERBATIM)
-  list(APPEND OUTS ${GEN}/${N}.inc)
-  string(APPEND TABLE "static const uint32_t k_${ID}[] = {\n#include \"${N}.inc\"\n};\n")
-  string(APPEND LOOKUP "    if (!strcmp(n, \"${N}\")) return {k_${ID}, sizeof k_${ID}};\n")
+  # the lite version stands in where a graphics driver refuses the full one
+  add_custom_command(OUTPUT ${GEN}/${N}.lite.inc
+    COMMAND ${GLSLC} --target-env=vulkan1.3 -O -DLITE -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/shaders ${S} -o ${GEN}/${N}.lite.inc
+    DEPENDS ${S} ${SHADER_LIBS} VERBATIM)
+  list(APPEND OUTS ${GEN}/${N}.inc ${GEN}/${N}.lite.inc)
+  string(APPEND TABLE "static const uint32_t k_${ID}[] = {\n#include \"${N}.inc\"\n};\nstatic const uint32_t l_${ID}[] = {\n#include \"${N}.lite.inc\"\n};\n")
+  string(APPEND LOOKUP "    if (!strcmp(n, \"${N}\")) return {k_${ID}, sizeof k_${ID}};\n    if (!strcmp(n, \"lite/${N}\")) return {l_${ID}, sizeof l_${ID}};\n")
 endforeach()
 file(GENERATE OUTPUT ${GEN}/shaders.cpp CONTENT "#include <cstring>\n#include \"render/shaders.h\"\n#include \"core/util.h\"\n${TABLE}std::pair<const uint32_t*, size_t> shaderCode(const char* n) {\n${LOOKUP}    fatal(\"no shader %s\", n);\n}\n")
 add_custom_target(shaders DEPENDS ${OUTS})

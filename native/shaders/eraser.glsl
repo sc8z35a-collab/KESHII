@@ -16,7 +16,7 @@ struct Eraser {
     vec4 tint;        // skin colour multiplier, greyness
     vec4 faceRect;    // atlas uv offset, scale (scale 0: no face tile this frame)
     vec4 filmRect;    // body film atlas uv offset, scale
-    float seed; float faceTexel; uint flags; uint nBox;        // flags: 1 has face, 2 piece (no organs glow), 4 dead
+    float seed; float faceTexel; uint flags; uint nBox;        // flags: 1 has face, 2 piece (no organs glow), 4 dead, 16 has cuts or bites
     vec4 sleeve;      // y offset mm, looseness mm, crumple, pattern
     vec4 sleeveB;     // wear, dirt, wet, torn
     uint boxIdx[4];
@@ -30,86 +30,102 @@ layout(buffer_reference, scalar) readonly buffer BoxRef { Box b[]; };
 
 const vec3 HALF = vec3(15.0, 35.0, 8.0);
 
+#ifdef LITE
+float rag(vec3 p, float seed) { return vnoise(p * 0.45 + seed * 37.0) - 0.5; }
+#else
 float rag(vec3 p, float seed) { return vnoise(p * 0.45 + seed * 37.0) * 0.6 + vnoise(p * 1.35 + seed * 11.0) * 0.3 + vnoise(p * 3.7) * 0.14 - 0.52; }
+#endif
+
+// Every function below takes the buffer and an index and loads only what it needs: a copy of the whole structure, indexed by
+// loops, needs more registers than the graphics chip has, and its driver then refuses the program.
+#define WOUNDED 16u
 
 // Signed amount (mm) by which a rest-space point lies beyond the cuts and bites; >0 is missing.
-float missing(Eraser e, vec3 p, out int which) {
-    float m = -1e3;
+float missing(EraserRef R, uint k, vec3 p, out int which) {
+    float m = -1e3, sd = R.e[k].seed, r1 = rag(p, sd), r2 = rag(p * 1.7, sd + 5.0) * 0.5;
     which = -1;
-    for (int i = 0; i < 4; i++) {
-        if (e.cut[i].w > 900.0) continue;
-        float d = dot(e.cut[i].xyz, p) - e.cut[i].w + rag(p, e.seed + float(i)) * e.cutI[i].x;
-        if (d > m) m = d, which = i;
+    [[dont_unroll]] for (int i = 0; i < 4; i++) {
+        vec4 c = R.e[k].cut[i];
+        float d = c.w > 900.0 ? -1e3 : dot(c.xyz, p) - c.w + r1 * R.e[k].cutI[i].x;
+        if (d > m) { m = d; which = i; }
     }
-    for (int i = 0; i < 6; i++) {
-        if (e.bite[i].w <= 0.0) continue;
-        float d = e.bite[i].w - length(p - e.bite[i].xyz) + rag(p * 1.7, e.seed + float(i) * 3.0) * 0.5;
-        if (d > m) m = d, which = 4 + i;
+    [[dont_unroll]] for (int i = 0; i < 6; i++) {
+        vec4 b = R.e[k].bite[i];
+        float d = b.w <= 0.0 ? -1e3 : b.w - length(p - b.xyz) + r2;
+        if (d > m) { m = d; which = 4 + i; }
     }
     return m;
 }
 
 // Rest space -> posed space. Mirrored in sim/body.cpp for attachment points.
-vec3 pose(Eraser e, vec3 p) {
-    float st = 1.0 + e.pose0.x;
+vec3 pose(EraserRef R, uint k, vec3 p) {
+    vec4 a0 = R.e[k].pose0, a1 = R.e[k].pose1;
+    float st = 1.0 + a0.x;
     float xz = inversesqrt(max(st, 0.2));
-    xz *= 1.0 - e.pose1.y * exp(-sq((p.y - e.pose1.x) / 7.5) * 0.5);
-    xz *= 1.0 + e.pose1.z * exp(-sq((p.y - 26.0) / 13.0) * 0.5) + e.pose1.w * exp(-sq((p.y - 20.0) / 18.0) * 0.5);
+    xz *= 1.0 - a1.y * exp(-sq((p.y - a1.x) / 7.5) * 0.5);
+    xz *= 1.0 + a1.z * exp(-sq((p.y - 26.0) / 13.0) * 0.5) + a1.w * exp(-sq((p.y - 20.0) / 18.0) * 0.5);
     vec3 q = vec3(p.x * xz, p.y * st, p.z * xz);
-    for (int i = 0; i < 2; i++) {
-        if (e.press[i].w == 0.0) continue;
-        vec3 d = q - e.press[i].xyz;
-        float r = e.pressN[i].w, k = dot(d, d) / (r * r);
-        q += e.pressN[i].xyz * e.press[i].w * (exp(-k * 1.6) - 0.32 * exp(-k * 0.45));
+    [[dont_unroll]] for (int i = 0; i < 2; i++) {
+        vec4 c = R.e[k].press[i], n = R.e[k].pressN[i];
+        if (c.w == 0.0) continue;
+        vec3 d = q - c.xyz;
+        float h = dot(d, d) / (n.w * n.w);
+        q += n.xyz * c.w * (exp(-h * 1.6) - 0.32 * exp(-h * 0.45));
     }
-    float a = e.pose0.w * p.y / 70.0, c = cos(a), s = sin(a);
+    float a = a0.w * p.y / 70.0, c = cos(a), s = sin(a);
     q.xz = vec2(c * q.x + s * q.z, -s * q.x + c * q.z);
     // constant-curvature bend from the base
-    float bx = e.pose0.y, bz = e.pose0.z, th = length(vec2(bx, bz));
+    float th = length(a0.yz);
     if (th > 1e-3) {
-        vec2 dir = vec2(bz, bx) / th;             // bends toward this x/z direction
-        float L = 70.0 * st, k = th / L, phi = q.y * k;
+        vec2 dir = a0.zy / th;                    // bends toward this x/z direction
+        float L = 70.0 * st, g = th / L, phi = q.y * g;
         float lat = dot(q.xz, dir);
-        float R = 1.0 / k - lat;
+        float r = 1.0 / g - lat, o = 1.0 / g - r * cos(phi);
         vec2 rest = q.xz - dir * lat;
-        q = vec3(rest.x + dir.x * (1.0 / k - R * cos(phi)), R * sin(phi), rest.y + dir.y * (1.0 / k - R * cos(phi)));
+        q = vec3(rest.x + dir.x * o, r * sin(phi), rest.y + dir.y * o);
     }
     return q;
 }
 
-vec3 mould(Eraser e, vec3 p) {
-    float s = e.seed * 40.0, w = e.def0.x;
-    p += w * vec3(sin(p.y * 0.075 + s) + 0.5 * sin(p.y * 0.19 + s * 1.7), 0.8 * sin(p.x * 0.16 + s * 2.1) * p.y / 70.0, sin(p.y * 0.085 + s * 1.3 + 2.0) * 0.7);
+vec3 mould(EraserRef R, uint k, vec3 p) {
+    vec4 d = R.e[k].def0;
+    float s = R.e[k].seed * 40.0;
+    p += d.x * vec3(sin(p.y * 0.075 + s) + 0.5 * sin(p.y * 0.19 + s * 1.7), 0.8 * sin(p.x * 0.16 + s * 2.1) * p.y / 70.0, sin(p.y * 0.085 + s * 1.3 + 2.0) * 0.7);
     float t = p.y / 70.0 - 0.5;
-    p.x *= 1.0 + e.def0.y * t;
-    p.z *= 1.0 + e.def0.z * t;
-    p.y += e.def0.w * p.x / 15.0 * smoothstep(38.0, 70.0, p.y);
+    p.x *= 1.0 + d.y * t;
+    p.z *= 1.0 + d.z * t;
+    p.y += d.w * p.x / 15.0 * smoothstep(38.0, 70.0, p.y);
     return p;
 }
 
-// Slides removed vertices onto the cut faces so that the mesh closes itself with a cross-section.
-vec3 carve(Eraser e, vec3 p) {
-    for (int k = 0; k < 2; k++)
-        for (int i = 0; i < 4; i++) {
-            if (e.cut[i].w > 900.0) continue;
-            vec3 n = e.cut[i].xyz, a = abs(n);
-            float d = dot(n, p) - e.cut[i].w + rag(p, e.seed + float(i)) * e.cutI[i].x;
-            if (d <= 0.0) continue;
-            if (a.y >= a.x && a.y >= a.z) p.y -= d / n.y;
-            else if (a.x >= a.z) p.x -= d / n.x;
-            else p.z -= d / n.z;
-        }
-    for (int i = 0; i < 6; i++) {
-        if (e.bite[i].w <= 0.0) continue;
-        vec3 d = p - e.bite[i].xyz;
-        float l = length(d), R = e.bite[i].w + rag(p * 1.7, e.seed + float(i) * 3.0) * 0.5;
-        if (l < R) p = e.bite[i].xyz + d / max(l, 1e-3) * R;
+vec3 slide(vec3 p, vec3 n, float d) {
+    vec3 a = abs(n);
+    if (a.y >= a.x && a.y >= a.z) p.y -= d / n.y;
+    else if (a.x >= a.z) p.x -= d / n.x;
+    else p.z -= d / n.z;
+    return p;
+}
+// Slides removed vertices onto the cut faces so that the mesh closes itself with a cross-section: first to where the
+// rough surface can reach at most, then onto it.
+vec3 carve(EraserRef R, uint k, vec3 p) {
+    float sd = R.e[k].seed, r = -0.52;
+    [[dont_unroll]] for (int i = 0; i < 12; i++) {
+        if (i == 8) r = rag(p, sd);
+        vec4 c = R.e[k].cut[i & 3];
+        float d = c.w > 900.0 ? 0.0 : dot(c.xyz, p) - c.w + r * R.e[k].cutI[i & 3].x;
+        if (d > 0.0) p = slide(p, c.xyz, d);
+    }
+    r = rag(p * 1.7, sd + 5.0) * 0.5;
+    [[dont_unroll]] for (int i = 0; i < 6; i++) {
+        vec4 b = R.e[k].bite[i];
+        vec3 d = p - b.xyz;
+        float l = length(d), q = b.w > 0.0 ? b.w + r : 0.0;
+        if (l < q) p = b.xyz + d / max(l, 1e-3) * q;
     }
     return p;
 }
-vec3 body(Eraser e, vec3 p) { return pose(e, mould(e, carve(e, p))); }
-vec3 toWorld(Eraser e, vec3 q) { return (e.r0 * q.x + e.r1 * q.y + e.r2 * q.z) * 0.001 + vec3(e.tx, e.ty, e.tz); }
-vec3 dirWorld(Eraser e, vec3 d) { return e.r0 * d.x + e.r1 * d.y + e.r2 * d.z; }
+vec3 toWorld(EraserRef R, uint k, vec3 q) { return (R.e[k].r0 * q.x + R.e[k].r1 * q.y + R.e[k].r2 * q.z) * 0.001 + vec3(R.e[k].tx, R.e[k].ty, R.e[k].tz); }
+vec3 dirWorld(EraserRef R, uint k, vec3 d) { return R.e[k].r0 * d.x + R.e[k].r1 * d.y + R.e[k].r2 * d.z; }
 
 // Body film tile: four sides unrolled (92 x 70 mm), caps below, cut face last.
 vec2 filmUv(vec3 p, vec3 n) {

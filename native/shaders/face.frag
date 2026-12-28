@@ -50,7 +50,7 @@ void main() {
     float O = f.mouth0.x * 6.2;
 
     // ---- large forms: cheeks, muzzle, chin, brow bone
-    float ck = f.lid[0].y * 0.5 + max(f.mouth0.z, 0.0) * 0.7;
+    float ck = R.f[idx].lid[0].y * 0.5 + max(f.mouth0.z, 0.0) * 0.7;
     float cx = abs(p.x);
     int sidx = p.x < 0.0 ? 0 : 1;
     h += bump2(vec2(cx - 8.6, p.y + 3.4 - ck * 0.8), vec2(3.6, 3.0)) * (0.42 + 0.5 * ck);
@@ -70,7 +70,7 @@ void main() {
 
     // ---- expression lines
     float smile = f.mouth0.z;
-    for (int s = 0; s < 2; s++) {
+    [[dont_unroll]] for (int s = 0; s < 2; s++) {
         float sg = s == 0 ? -1.0 : 1.0;
         float sn = s == 0 ? f.mouth1.x : f.mouth1.y;
         // nasolabial fold
@@ -82,13 +82,13 @@ void main() {
         h -= groove(dist, 0.34) * 0.42 * amt;
         cav *= 1.0 - 0.36 * groove(dist, 0.42) * amt;
         // brow furrow
-        float fur = f.brow[s].z;
+        float fur = R.f[idx].brow[s].z;
         float gx = p.x - sg * (0.95 + 0.10 * (p.y - 6.0)) ;
         float gy = smoothstep(2.6, 4.6, p.y) * smoothstep(9.6, 7.6, p.y);
         h -= groove(gx, 0.27) * gy * 0.5 * fur;
         cav *= 1.0 - 0.45 * groove(gx, 0.34) * gy * fur;
     }
-    float lift = 0.5 * (f.brow[0].x + f.brow[1].x) + 0.4 * max(0.0, 0.5 * (f.brow[0].y + f.brow[1].y));
+    float lift = 0.5 * (R.f[idx].brow[0].x + R.f[idx].brow[1].x) + 0.4 * max(0.0, 0.5 * (R.f[idx].brow[0].y + R.f[idx].brow[1].y));
     for (int i = 0; i < 3; i++) {
         float y0 = 9.4 + float(i) * 1.35 + 0.35 * sin(p.x * 0.35 + float(i) + sd * 20.0) + lift * 0.6;
         float k = clamp(lift * 1.1 + lineAge * 0.55, 0.0, 1.0) * smoothstep(11.5, 6.0, cx);
@@ -119,11 +119,11 @@ void main() {
     skin = mix(skin, vec3(0.33, 0.24, 0.40), sat(bump2(vec2(p.x - 5.8 * sign(sd - 0.5), p.y + 1.5), vec2(4.6, 3.6)) * f.skin1.z * (0.7 + 0.5 * fine)) * 0.75);
 
     // ---- brows: a ridge with short dark strokes
-    for (int s = 0; s < 2; s++) {
+    [[dont_unroll]] for (int s = 0; s < 2; s++) {
         float sg = s == 0 ? -1.0 : 1.0;
         vec2 q = vec2(p.x * sg - f.geo.x, p.y);
         float u = q.x / (eyeW * 1.12);                     // -1 inner .. 1 outer
-        vec4 b = f.brow[s];
+        vec4 b = R.f[idx].brow[s];
         float yb = 2.6 + eyeH + 1.35 + b.x * 1.9 + b.y * 1.7 * smoothstep(0.5, -1.0, u) - b.y * 0.35 * smoothstep(-0.3, 1.0, u) + (0.55 + b.w * 0.9) * (1.0 - u * u) - 0.65 * smoothstep(0.3, 1.1, u);
         float inU = smoothstep(-1.18, -0.92, u) * smoothstep(1.18, 0.85, u);
         float dy = q.y - yb;
@@ -135,11 +135,11 @@ void main() {
     }
 
     // ---- eyes
-    for (int s = 0; s < 2; s++) {
+    [[dont_unroll]] for (int s = 0; s < 2; s++) {
         float sg = s == 0 ? -1.0 : 1.0;
         vec2 q = vec2(p.x * sg - f.geo.x, p.y - 2.6);      // +x toward the temple
-        vec4 L = f.lid[s];
-        float swell = f.eye[s].w;
+        vec4 L = R.f[idx].lid[s];
+        float swell = R.f[idx].eye[s].w;
         float R_ = eyeW * 1.10, zc = R_ * 0.60;
         float r2 = dot(q, q);
         float ball = r2 < R_ * R_ ? sqrt(R_ * R_ - r2) - zc : -3.0;
@@ -181,21 +181,21 @@ void main() {
 
         // the eyeball itself
         vec3 n = vec3(q.x * sg, q.y, sqrt(max(R_ * R_ - r2, 0.01))) / R_;
-        vec2 gz = f.gaze[s] * vec2(0.62, 0.50);
+        vec2 gz = R.f[idx].gaze[s] * vec2(0.62, 0.50);
         vec3 G = normalize(vec3(gz, 1.0));
         vec3 gx = normalize(vec3(1.0, 0.0, -G.x / G.z)), gy = cross(G, gx);
         vec2 loc = vec2(dot(n, gx), dot(n, gy));             // sine of the angle from the pupil axis
         float ir = 0.565;
         vec2 ip = loc + par * 0.075 * smoothstep(ir * 1.05, ir * 0.6, length(loc));   // iris sits below the cornea
         float r = length(ip) / ir, an = atan(ip.y, ip.x);
-        float pu = clamp(f.eye[s].x, 0.12, 0.92);
+        float pu = clamp(R.f[idx].eye[s].x, 0.12, 0.92);
         float fib = vnoise(vec2(an * 9.5, r * 2.2) + f.iris.w * 40.0) * 0.6 + vnoise(vec2(an * 24.0, r * 3.5) + 7.0) * 0.4;
         vec3 ic = f.iris.rgb * (0.42 + 1.15 * fib) * mix(0.62, 1.30, smoothstep(pu, 1.0, r) * smoothstep(1.02, 0.72, r) + 0.35 * smoothstep(pu + 0.16, pu, r));
         ic *= smoothstep(1.02, 0.84, r);
         ic = mix(ic, vec3(0.004), smoothstep(pu + 0.045, pu - 0.03, r + 0.02 * (fib - 0.5)));
         ic *= 1.0 + 0.55 * smoothstep(0.2, 1.0, dot(normalize(ip + 1e-4), normalize(vec2(-0.3, -1.0)))) * smoothstep(pu, 1.0, r);   // light focused across the iris
         ic = mix(ic, vec3(0.55, 0.57, 0.60), 0.62 * f.mark.w);
-        float red = f.eye[s].y;
+        float red = R.f[idx].eye[s].y;
         vec3 sc = mix(vec3(0.76, 0.735, 0.70), vec3(0.74, 0.62, 0.42), 0.45 * lineAge + 0.4 * f.skin1.y);
         float edge = length(q / vec2(eyeW, eyeH));
         float vr = abs(vnoise(vec2(an * 3.2 + 2.0 * vnoise(loc * 7.0), length(loc) * 5.5) + sd * 20.0 + float(s) * 9.0) - 0.5);
@@ -207,7 +207,7 @@ void main() {
         // the upper lid shades the ball
         float ao = mix(0.30, 1.0, smoothstep(0.0, 1.55, yU - q.y)) * mix(0.68, 1.0, smoothstep(0.0, 0.7, q.y - yL)) * mix(0.55, 1.0, smoothstep(0.0, 0.9, (1.0 - at) * eyeW));
         float cornea = 0.34 * smoothstep(1.12, 0.35, length(loc) / ir);
-        float men = groove(q.y - yL - 0.12, 0.20) * (0.35 + 1.1 * f.eye[s].z);
+        float men = groove(q.y - yL - 0.12, 0.20) * (0.35 + 1.1 * R.f[idx].eye[s].z);
         float eh = ball + cornea + men * 0.32;
 
         h = mix(hs, eh, inside);
@@ -218,7 +218,7 @@ void main() {
         kind = mix(kind, 1.0, inside);
         if (inside < 0.5 && open < 0.4) h += groove(d - 0.1, 0.25) * 0.10;
         // tears welling over
-        float tr = f.eye[s].z;
+        float tr = R.f[idx].eye[s].z;
         float fall = groove(q.x + 0.5 + 0.35 * sin(q.y * 0.9 + sd * 9.0), 0.50 + 0.12 * sin(q.y * 2.3 - t * 2.0)) * smoothstep(yL + 0.3, yL - 0.4, q.y) * smoothstep(0.45, 1.0, tr);
         h += fall * 0.24;
         rough = mix(rough, 0.05, fall);
@@ -303,7 +303,7 @@ void main() {
                 ro = mix(ro, 0.13, a);
             }
             // strings of saliva
-            float sv = groove(m.x - W * 0.34 * sin(sd * 60.0) - 0.12 * sin(m.y * 1.5), 0.075) * smoothstep(1.2, 3.2, gap) * f.eye[0].z;
+            float sv = groove(m.x - W * 0.34 * sin(sd * 60.0) - 0.12 * sin(m.y * 1.5), 0.075) * smoothstep(1.2, 3.2, gap) * R.f[idx].eye[0].z;
             c = mix(c, vec3(0.62, 0.58, 0.56), sv * 0.55);
             zh = mix(zh, -0.3, sv);
             float ao = smoothstep(0.0, 0.9, -d) * 0.45 + 0.55;

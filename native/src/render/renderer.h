@@ -1,5 +1,6 @@
 // Draws one frame of a scene description. Knows nothing about game rules.
 #pragma once
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -143,16 +144,24 @@ class Renderer {
     Bytes saveFilm(int scene);
     void restoreFilm(int scene, const Bytes& b);
     void resetFilm(int scene, float age);
+    // Pictures have been shown without trouble, or the player left: the present programs can be trusted.
+    void settle();
+    // Translates one more program for this graphics chip; true when none is left. The first start takes a few seconds.
+    bool prepare(VkFormat out);
+    void drawProgress(VkImageView target, VkImage image, VkExtent2D ext, const float rot[4], VkFormat fmt);
 
   private:
     struct Tile { vec4 rect; };
     void buildMeshes();
     void loadProps();
-    void buildPipelines(VkFormat out);
+    void planPipelines(VkFormat out);
     void makeTargets();
     void drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress frame);
     void makeSceneFilm(int idx);
     VkPipeline pipe(const char* vs, const char* fs, gfx::PipeDesc d);
+    void makeNoise();
+    void readSteps();
+    void writeSteps(const std::string& trying);
     void bindIndex(VkCommandBuffer c, const Mesh& m) { vkCmdBindIndexBuffer(c, m.i.h, 0, VK_INDEX_TYPE_UINT32); }
 
     gfx::Device* d_ = nullptr;
@@ -164,9 +173,15 @@ class Renderer {
     std::vector<PropMesh> props_;
     uint32_t miscTex_ = 0;
     std::map<std::string, gfx::Image> tex_;
+    gfx::Image noise_;
+    std::map<std::string, int> steps_;     // which stand-in of every program this driver accepts
+    uint64_t stepsKey_ = 0;
+    int shown_ = 0;
     VkFormat outFmt_ = VK_FORMAT_UNDEFINED;
     VkPipeline pPre_{}, pOcc_{}, pPlate_{}, pBody_{}, pSleeve_{}, pArm_{}, pFace_{}, pBloomD_{}, pBloomU_{}, pDof_{}, pPost_{}, pUi_{};
-    VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{}, pProp_{}, pGlass_{}, pHome_{};
+    VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{}, pProp_{}, pGlass_{}, pHome_{}, pWound_{};
     std::vector<VkPipeline> all_;
+    std::vector<std::function<void()>> todo_;
+    size_t done_ = 0;
     double filmAcc_ = 0;
 };

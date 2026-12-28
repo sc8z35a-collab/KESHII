@@ -80,7 +80,7 @@ void main() {
     s.ao = 1.0;
     float shadow = 1.0;
     vec3 L = normalize(kF + vec3(1e-6));
-    for (uint i = 0; i < a.nBox; i++) {
+    [[dont_unroll]] for (uint i = 0; i < a.nBox; i++) {
         Box b = B.b[a.boxIdx + i];
         shadow *= boxShadow(P + n * 0.0016, L, b, 0.3);
         s.ao *= 1.0 - 0.8 * boxOcc(P, n, b);

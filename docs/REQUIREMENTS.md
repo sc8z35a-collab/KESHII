@@ -156,6 +156,22 @@
 
 > おれが初号機を欲しがってたのは早くやりたいからであってここまで待たされるなら悦に初号機じゃなくてもいいし。
 
+### A-10 POCO F7 での初号機の記録(2026-12-28)
+> gpu: Adreno (TM) 825, vulkan 1.3.284
+> ready after 0.14 s
+> render size 2216x1024
+> swapchain 1280x2772 images=4 transform=2
+> vulkan -13: vkCreateGraphicsPipelines(dev, cache, 1, &gi, nullptr, &p)
+>
+> reason 4 status 0 rss 0 MB
+> crash
+> reason 5 status 0 rss 0 MB
+> crash
+> SIGABRT SI_QUEUE
+> (libc.so / libkeshii.so の呼び出し位置)
+>
+> これはなに？
+
 ---
 
 ## B. 解釈の記録
@@ -278,3 +294,4 @@
 | 95 | 形見: 残った外装を抱える、取り合う、無関心 | A-8 | ☐ |
 | 96 | 停電(1 日 0.3 %)。監視カメラが止まり、明かりはスマホだけ。反乱は仕掛けず、条件がそろったときだけ起きる | A-8 | ☐ |
 | 97 | 実機・仮想端末テストはしない。待たせず、早く渡すことを優先 | A-9 | ☑ |
+| 98 | POCO F7 で起動する。描画プログラムを GPU に断られても落ちず、軽い版に切り替わる | A-10 | ◐ |

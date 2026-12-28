@@ -29,6 +29,7 @@ import android.window.OnBackInvokedDispatcher;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 
 /** The thinnest possible shell: a surface, fingers, the vibration motor and the life cycle. Everything else is native. */
@@ -54,6 +55,16 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // whatever goes wrong on this side is left for the next start as well
+        Thread.UncaughtExceptionHandler usual = Thread.getDefaultUncaughtExceptionHandler();
+        File note = new File(getFilesDir(), "last_error.txt");
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            try {
+                Files.writeString(note.toPath(), t.getName() + ": " + android.util.Log.getStackTraceString(e), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            } catch (Throwable ignored) {
+            }
+            if (usual != null) usual.uncaughtException(t, e);
+        });
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setDecorFitsSystemWindows(false);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
@@ -179,6 +190,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (motor == null) return;
         float s = Math.clamp(strength, 0.02f, 1f);
         hands.post(() -> {
+            if (motor == null) return;
             VibrationEffect e;
             if (primitives) {
                 VibrationEffect.Composition c = VibrationEffect.startComposition();
@@ -187,7 +199,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 e = c.compose();
             } else if (amplitude) e = VibrationEffect.createOneShot(kind == 0 ? 10 : kind == 1 ? 22 : 60, Math.max(1, Math.round(255 * s)));
             else e = VibrationEffect.createPredefined(kind == 0 ? VibrationEffect.EFFECT_TICK : kind == 1 ? VibrationEffect.EFFECT_CLICK : VibrationEffect.EFFECT_HEAVY_CLICK);
-            motor.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA));
+            try {
+                motor.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA));
+            } catch (RuntimeException broken) {
+                motor = null;                   // better no vibration than no game
+            }
         });
     }
 
@@ -214,7 +230,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 }
             }
             p.edit().putLong("seen", newest).apply();
-        } catch (Exception e) {
+        } catch (Throwable e) {
             out.append(e);
         }
         return out.length() == 0 ? null : out.toString();

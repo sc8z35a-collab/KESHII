@@ -55,6 +55,7 @@ struct PipeDesc {
     VkPrimitiveTopology topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     int specCount = 0;
     int32_t spec[4] = {};
+    VkPipelineCreateFlags flags = 0;
 };
 
 struct Frame {
@@ -115,7 +116,7 @@ struct Device {
     Image image(const ImageDesc& d);
     void destroyImage(Image& i);
     VkImageView mipView(const Image& i, uint32_t mip);
-    VkPipeline graphics(const PipeDesc& d);
+    VkPipeline graphics(const PipeDesc& d);    // null when the driver refuses
     VkPipeline compute(const uint32_t* cs, size_t bytes);
     void immediate(const std::function<void(VkCommandBuffer)>& f);
     void uploadImage(Image& i, const void* data, VkDeviceSize size, const std::vector<VkBufferImageCopy>& regions);

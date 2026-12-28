@@ -14,38 +14,49 @@ layout(location = 5) out vec3 oFillC;
 layout(location = 6) flat out uint oI;
 layout(location = 7) out float oPart;
 layout(location = 8) flat out vec3 oRestN;
-vec3 place(Eraser e, vec3 p) {
-    float crush = e.sleeve.z;
+vec3 place(uint k, vec3 p) {
+    vec4 sl = E.e[k].sleeve;
+    float crush = sl.z, seed = E.e[k].seed;
     // creases: a few folded facets instead of smooth noise
-    vec3 f = floor(p * vec3(0.10, 0.13, 0.0) + e.seed * 9.0);
-    float a = hash13(f + 1.7) - 0.5, b = vnoise(p * 0.22 + e.seed * 31.0) - 0.5;
+    vec3 f = floor(p * vec3(0.10, 0.13, 0.0) + seed * 9.0);
+    float a = hash13(f + 1.7) - 0.5, b = vnoise(p * 0.22 + seed * 31.0) - 0.5;
     vec3 q = p;
-    q.xz *= 1.0 + e.sleeve.y * 0.045;
-    q.z *= 1.0 - 0.62 * crush * (0.6 + 0.4 * sin(p.y * 0.12 + e.seed * 20.0));
+    q.xz *= 1.0 + sl.y * 0.045;
+    q.z *= 1.0 - 0.62 * crush * (0.6 + 0.4 * sin(p.y * 0.12 + seed * 20.0));
     q.x *= 1.0 + 0.14 * crush;
     q += vec3(a * 1.6, 0.0, (a + b) * 3.2) * crush;
-    float flare = e.sleeveB.w * smoothstep(30.0, 42.0, p.y);
-    q.xz *= 1.0 + 0.10 * flare * (0.5 + 0.5 * sin(p.x * 0.6 + e.seed * 12.0));
-    q.y += e.sleeve.x;
-    return pose(e, q);
+    float flare = E.e[k].sleeveB.w * smoothstep(30.0, 42.0, p.y);
+    q.xz *= 1.0 + 0.10 * flare * (0.5 + 0.5 * sin(p.x * 0.6 + seed * 12.0));
+    q.y += sl.x;
+    return pose(E, k, q);
 }
 void main() {
+    uint k = first + gl_InstanceIndex;
     V v = M.v[gl_VertexIndex];
-    Eraser e = E.e[first + gl_InstanceIndex];
     vec3 p = v.p;
     // torn upper edge
-    if (e.sleeveB.w > 0.0 && p.y > 20.0) p.y -= e.sleeveB.w * 13.0 * max(0.0, vnoise(vec2(atan(p.x, p.z) * 3.1, e.seed * 40.0)) - 0.35) * smoothstep(20.0, 42.0, p.y);
+    float torn = E.e[k].sleeveB.w;
+    if (torn > 0.0 && p.y > 20.0) p.y -= torn * 13.0 * max(0.0, vnoise(vec2(atan(p.x, p.z) * 3.1, E.e[k].seed * 40.0)) - 0.35) * smoothstep(20.0, 42.0, p.y);
     vec3 up = abs(v.n.y) > 0.9 ? vec3(0, 0, 1) : vec3(0, 1, 0);
     vec3 tx = normalize(cross(up, v.n)), ty = cross(v.n, tx);
-    vec3 a = place(e, p), b = place(e, p + tx * 0.5), c = place(e, p + ty * 0.5);
+    vec3 a = vec3(0), b = vec3(0), c = vec3(0);
+    [[dont_unroll]] for (int j = 0; j < 3; j++) {
+        vec3 q = p;
+        if (j == 1) q += tx * 0.5;
+        else if (j == 2) q += ty * 0.5;
+        q = place(k, q);
+        if (j == 0) a = q;
+        else if (j == 1) b = q;
+        else c = q;
+    }
     vec3 n = normalize(cross(b - a, c - a));
-    vec3 w = toWorld(e, a);
+    vec3 w = toWorld(E, k, a);
     oP = w;
-    oN = dirWorld(e, n);
+    oN = dirWorld(E, k, n);
     oRest = v.p;
     oRestN = v.n;
     oPart = v.part;
-    oI = first + gl_InstanceIndex;
+    oI = k;
     vertexLight(F, w, oKey, oFill, oFillC);
     gl_Position = F.vp * vec4(w, 1.0);
 }

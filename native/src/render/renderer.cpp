@@ -1,6 +1,7 @@
 #include "render/renderer.h"
 
 #include <cstring>
+#include <functional>
 #include <sstream>
 
 #include "render/shaders.h"
@@ -16,16 +17,103 @@ static const VkImageUsageFlags FILM_USE =
 constexpr uint32_t FACE_ATLAS = 2048;
 constexpr uint32_t TILE_W = 192, TILE_H = 176, TILES_X = 10, TILES_Y = 10;
 
-VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
-    auto v = shaderCode(vs);
-    p.vs = v.first, p.vsBytes = v.second;
-    if (fs) {
-        auto f = shaderCode(fs);
-        p.fs = f.first, p.fsBytes = f.second;
+// A graphics driver may refuse a program or even crash while translating it. Every program therefore has simpler versions, and
+// the one that works is remembered from the first start on. A line that begins with "?" was being tried when the game ended.
+static constexpr int LAST_STEP = 3;            // 0 full, 1 lite, 2 lite without the driver's optimiser, 3 left out
+
+void Renderer::readSteps() {
+    uint64_t k = 1469598103934665603ull;
+    auto mix = [&](uint64_t v) { k = (k ^ v) * 1099511628211ull; };
+    mix(d_->props.driverVersion), mix(d_->props.deviceID), mix(d_->props.vendorID);
+    for (const char* n : {"body.vert", "body.frag", "wound.frag", "sleeve.frag", "arm.vert", "arm.frag", "face.frag", "film.frag", "plate.frag", "prop.frag", "post.frag"}) {
+        auto c = shaderCode(n);
+        for (size_t i = 0; i < c.second / 4; i++) mix(c.first[i]);
     }
-    VkPipeline r = d_->graphics(p);
+    stepsKey_ = k;
+    Bytes b;
+    if (!readFile(g_dataDir + "/programs.txt", b)) return;
+    std::istringstream in(std::string(b.begin(), b.end()));
+    std::string line;
+    if (!std::getline(in, line) || line != std::to_string(k)) return;
+    while (std::getline(in, line)) {
+        std::istringstream l(line);
+        std::string n;
+        int v = 0;
+        l >> n;
+        const bool died = n == "?";
+        if (died) l >> n;
+        if (l >> v) steps_[n] = std::clamp(v + (died ? 1 : 0), 0, LAST_STEP);
+        if (died) logf("the last start ended at %s %d", n.c_str(), v);
+    }
+}
+void Renderer::writeSteps(const std::string& trying) {
+    std::string o = std::to_string(stepsKey_) + "\n";
+    for (auto& [n, v] : steps_) o += (n == trying ? "? " : "") + n + " " + std::to_string(v) + "\n";
+    writeFileAtomic(g_dataDir + "/programs.txt", o.data(), o.size());
+}
+void Renderer::settle() {
+    if (todo_.empty() || done_ < todo_.size() || shown_ < 0) return;
+    shown_ = -1;
+    writeSteps("");
+}
+
+VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
+    const std::string name = std::to_string(all_.size()) + ":" + (fs ? fs : vs);
+    const bool known = steps_.count(name) > 0;
+    int& step = steps_[name];
+    VkPipeline r = VK_NULL_HANDLE;
+    for (step = std::max(step, std::min(steps_["pictures"], 1)); step < LAST_STEP; step++) {
+        if (!known || step) writeSteps(name);
+        auto code = [&](const char* n) { return shaderCode((step ? std::string("lite/") + n : std::string(n)).c_str()); };
+        auto v = code(vs);
+        p.vs = v.first, p.vsBytes = v.second;
+        if (fs) {
+            auto f = code(fs);
+            p.fs = f.first, p.fsBytes = f.second;
+        }
+        p.flags = step == 2 ? VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT : 0;
+        double t0 = nowSeconds();
+        r = d_->graphics(p);
+        if (nowSeconds() - t0 > 0.4) logf("%s: %.2f s", name.c_str(), nowSeconds() - t0);
+        if (r) break;
+        logf("%s: step %d refused", name.c_str(), step);
+    }
+    if (!r) {
+        // draws nothing, so that everything else goes on
+        auto v = shaderCode("none.vert");
+        PipeDesc q = p;
+        q.vs = v.first, q.vsBytes = v.second, q.fs = nullptr, q.fsBytes = 0, q.flags = 0, q.colorWrite = false, q.alphaToCoverage = false;
+        r = d_->graphics(q);
+        if (!r) fatal("no version of %s works", name.c_str());
+    }
     all_.push_back(r);
     return r;
+}
+
+static uint16_t half(float f) {
+    if (!(f > 6e-5f)) return 0;
+    int e;
+    float m = std::frexp(std::min(f, 60000.f), &e);
+    return uint16_t(((e + 14) << 10) | int((m * 2 - 1) * 1023.5f));
+}
+// The table behind vnoise() in common.glsl. It has to be the first texture of all.
+void Renderer::makeNoise() {
+    constexpr uint32_t N = 256;
+    auto at = [](uint32_t x, uint32_t y) {
+        uint32_t h = (x % N) * 374761393u + (y % N) * 668265263u + 144665u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        h = (h ^ (h >> 16)) * 2246822519u;
+        return half(float((h ^ (h >> 15)) >> 8) / 16777216.f);
+    };
+    std::vector<uint16_t> t(N * N * 2);
+    for (uint32_t y = 0; y < N; y++)
+        for (uint32_t x = 0; x < N; x++) t[(y * N + x) * 2] = at(x, y), t[(y * N + x) * 2 + 1] = at(x + 37, y + 239);
+    noise_ = d_->image({N, N, VK_FORMAT_R16G16_SFLOAT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT});
+    if (noise_.id != 0) fatal("the noise table is not the first texture");
+    VkBufferImageCopy r{};
+    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    r.imageExtent = {N, N, 1};
+    d_->uploadImage(noise_, t.data(), t.size() * 2, {r});
 }
 
 void Renderer::loadProps() {
@@ -64,6 +152,7 @@ int Renderer::mesh(const char* name) const {
 
 void Renderer::init(Device& dev) {
     d_ = &dev;
+    makeNoise();
     loadProps();
     buildMeshes();
     ImageDesc a{FACE_ATLAS, FACE_ATLAS, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT};
@@ -207,12 +296,6 @@ static float unhalf(uint16_t h) {
     float f = e == 0 ? std::ldexp(float(m), -24) : std::ldexp(float(m + 1024), e - 25);
     return h & 0x8000 ? -f : f;
 }
-static uint16_t half(float f) {
-    if (!(f > 6e-5f)) return 0;
-    int e;
-    float m = std::frexp(std::min(f, 60000.f), &e);
-    return uint16_t(((e + 14) << 10) | int((m * 2 - 1) * 1023.5f));
-}
 static const float FILM_SCALE[4] = {1.f, 1.f, 1.5f, 2.f};
 
 Bytes Renderer::saveFilm(int idx) {
@@ -328,62 +411,106 @@ void Renderer::drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress f
     }
 }
 
-void Renderer::buildPipelines(VkFormat out) {
-    outFmt_ = out;
+void Renderer::planPipelines(VkFormat out) {
+    auto add = [&](VkPipeline& to, const char* vs, const char* fs, const PipeDesc& d) { todo_.push_back([this, &to, vs, fs, d] { to = pipe(vs, fs, d); }); };
     PipeDesc m;
     m.color = {HDR};
     m.depth = DEP;
     m.samples = MS;
     m.depthTest = m.depthWrite = true;
-    pPlate_ = pipe("plate.vert", "plate.frag", m);
-    pHome_ = pipe("plate.vert", "home.frag", m);
-    pProp_ = pipe("prop.vert", "prop.frag", m);
+    add(pPlate_, "plate.vert", "plate.frag", m);
+    add(pHome_, "plate.vert", "home.frag", m);
+    add(pProp_, "prop.vert", "prop.frag", m);
     PipeDesc gl = m;
     gl.depthWrite = false;
     gl.blend = {Blend::Premul};
-    pGlass_ = pipe("prop.vert", "glass.frag", gl);
-    pBody_ = pipe("body.vert", "body.frag", m);
-    pSleeve_ = pipe("sleeve.vert", "sleeve.frag", m);
-    pArm_ = pipe("arm.vert", "arm.frag", m);
+    add(pGlass_, "prop.vert", "glass.frag", gl);
+    add(pBody_, "body.vert", "body.frag", m);
+    PipeDesc wo = m;
+    wo.depthWrite = false;
+    wo.blend = {Blend::Alpha};
+    add(pWound_, "body.vert", "wound.frag", wo);
+    add(pSleeve_, "sleeve.vert", "sleeve.frag", m);
+    add(pArm_, "arm.vert", "arm.frag", m);
     PipeDesc dr = m;
     dr.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
-    pDrop_ = pipe("drop.vert", "drop.frag", dr);
+    add(pDrop_, "drop.vert", "drop.frag", dr);
     PipeDesc fl;
     fl.color = {FILM};
     fl.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
-    pFilm_ = pipe("quad.vert", "film.frag", fl);
+    add(pFilm_, "quad.vert", "film.frag", fl);
     fl.blend = {Blend::Add};
-    pSplat_ = pipe("splat.vert", "splat.frag", fl);
+    add(pSplat_, "splat.vert", "splat.frag", fl);
     fl.blend = {Blend::Mul};
-    pWipe_ = pipe("splat.vert", "splat.frag", fl);
+    add(pWipe_, "splat.vert", "splat.frag", fl);
     PipeDesc p;
     p.color = {VK_FORMAT_R8G8B8A8_UNORM};
     p.depth = DEP;
     p.depthTest = p.depthWrite = true;
-    pPre_ = pipe("plate.vert", "pre.frag", p);
+    add(pPre_, "plate.vert", "pre.frag", p);
     PipeDesc q;
     q.color = {VK_FORMAT_R8G8_UNORM};
     q.blend = {Blend::Mul};
     q.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
-    pOcc_ = pipe("occ.vert", "occ.frag", q);
+    add(pOcc_, "occ.vert", "occ.frag", q);
     PipeDesc f;
     f.color = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT};
     f.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
-    pFace_ = pipe("quad.vert", "face.frag", f);
+    add(pFace_, "quad.vert", "face.frag", f);
     PipeDesc b;
     b.color = {HDR};
-    pBloomD_ = pipe("full.vert", "bloom.frag", b);
+    add(pBloomD_, "full.vert", "bloom.frag", b);
     b.blend = {Blend::Add};
-    pBloomU_ = pipe("full.vert", "bloom.frag", b);
+    add(pBloomU_, "full.vert", "bloom.frag", b);
     PipeDesc df;
     df.color = {VK_FORMAT_R16G16B16A16_SFLOAT};
-    pDof_ = pipe("full.vert", "dof.frag", df);
+    add(pDof_, "full.vert", "dof.frag", df);
     PipeDesc o;
     o.color = {out};
-    pPost_ = pipe("post.vert", "post.frag", o);
+    add(pPost_, "post.vert", "post.frag", o);
     o.blend = {Blend::Alpha};
     o.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
-    pUi_ = pipe("ui.vert", "ui.frag", o);
+    add(pUi_, "ui.vert", "ui.frag", o);
+}
+
+bool Renderer::prepare(VkFormat out) {
+    if (outFmt_ == VK_FORMAT_UNDEFINED) {
+        outFmt_ = out;
+        readSteps();
+        planPipelines(out);
+    }
+    if (done_ >= todo_.size()) return true;
+    todo_[done_++]();
+    if (done_ < todo_.size()) return false;
+    writeSteps("pictures");
+    return true;
+}
+
+// A thin bar without words, while the first start translates the programs.
+void Renderer::drawProgress(VkImageView target, VkImage image, VkExtent2D ext, const float rot[4], VkFormat fmt) {
+    VkCommandBuffer c = d_->cur().cmd;
+    Image out;
+    out.h = image, out.fmt = fmt;
+    barrier(c, out, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT, true);
+    {
+        Target t;
+        t.view = target, t.load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        auto p = beginPass(c, ext.width, ext.height, {t});
+        auto bar = [&](float x0, float x1, float grey) {
+            auto at = [&](float x, float y) { return vec2{(rot[0] * x + rot[1] * y + 1) * 0.5f * float(ext.width), (rot[2] * x + rot[3] * y + 1) * 0.5f * float(ext.height)}; };
+            vec2 a = at(x0, 0.800f), b = at(x1, 0.806f);
+            VkClearAttachment k{VK_IMAGE_ASPECT_COLOR_BIT, 0, {}};
+            k.clearValue.color = {{grey, grey, grey, 1}};
+            VkClearRect r{{{int32_t(std::min(a.x, b.x)), int32_t(std::min(a.y, b.y))}, {uint32_t(std::fabs(a.x - b.x)) + 1, uint32_t(std::fabs(a.y - b.y)) + 1}}, 0, 1};
+            vkCmdClearAttachments(c, 1, &k, 1, &r);
+        };
+        bar(-0.16f, 0.16f, 0.05f);
+        bar(-0.16f, -0.16f + 0.32f * float(done_) / float(std::max<size_t>(1, todo_.size())), 0.55f);
+    }
+    barrier(c, out, d_->swap ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, d_->swap ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            d_->swap ? 0 : VK_ACCESS_2_MEMORY_READ_BIT);
 }
 
 void Renderer::resize(uint32_t w, uint32_t h) {
@@ -414,7 +541,7 @@ void Renderer::resize(uint32_t w, uint32_t h) {
 }
 
 void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage, VkExtent2D ext, const float rot[4], VkFormat fmt) {
-    if (outFmt_ == VK_FORMAT_UNDEFINED) buildPipelines(fmt);
+    while (!prepare(fmt)) {}
     loadScene(s.scene);
     ScenePlates& sc = scenes_[s.scene];
     VkCommandBuffer c = d_->cur().cmd;
@@ -520,7 +647,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     std::vector<FaceTile> tiles;
     float sx = 0, sy = 0, rowH = 0;
     size_t nHi = 0;
-    std::vector<uint32_t> bodyHi, bodyLo, sleeveHi, sleeveLo;
+    std::vector<uint32_t> bodyHi, bodyLo, woundHi, woundLo, sleeveHi, sleeveLo;
     std::vector<int> slot(s.erasers.size(), -1);
     for (size_t k = 0; k < ne; k++) {
         const auto& src = s.erasers[vis[k].src];
@@ -567,11 +694,16 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
                     break;
                 }
         }
+        for (const vec4& q : e.cut) if (q.w <= 900) e.flags |= 16u;
+        for (const vec4& q : e.bite) if (q.w > 0) e.flags |= 16u;
         if (!src.showSleeve && !(e.flags & 8u)) e.sleeve.w = -1;
         E[k] = e;
         bool hi = vis[k].px > 90 && nHi < 10;
         if (hi) nHi++;
-        if (src.showBody) (hi ? bodyHi : bodyLo).push_back(uint32_t(k));
+        if (src.showBody) {
+            (hi ? bodyHi : bodyLo).push_back(uint32_t(k));
+            if (e.flags & 16u) (hi ? woundHi : woundLo).push_back(uint32_t(k));
+        }
         if (src.showSleeve) (hi ? sleeveHi : sleeveLo).push_back(uint32_t(k));
     }
     VkDeviceAddress aa;
@@ -712,6 +844,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
             }
         };
         drawSet(pBody_, body_, bodyHi, bodyLo);
+        drawSet(pWound_, body_, woundHi, woundLo);
         drawSet(pSleeve_, sleeve_, sleeveHi, sleeveLo);
         drawProps(pProp_, solid);
         if (!ag.empty()) {
@@ -805,6 +938,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     barrier(c, out, d_->swap ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
             VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, d_->swap ? VK_PIPELINE_STAGE_2_NONE : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
             d_->swap ? 0 : VK_ACCESS_2_MEMORY_READ_BIT);
+    if (shown_ >= 0 && ++shown_ > 120) settle();
 }
 
 void Renderer::destroy() {
@@ -817,6 +951,7 @@ void Renderer::destroy() {
         for (auto& i : f) d_->destroyImage(i);
     for (auto& t : tex_) d_->destroyImage(t.second);
     tex_.clear();
+    d_->destroyImage(noise_);
     auto kill = [&](Mesh& m) { d_->destroyBuffer(m.v), d_->destroyBuffer(m.i); };
     for (int l = 0; l < 2; l++) kill(body_[l]), kill(sleeve_[l]), kill(arm_[l]);
     kill(propBuf_);

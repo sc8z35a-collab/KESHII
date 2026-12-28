@@ -1,0 +1,84 @@
+#version 460
+#include "common.glsl"
+#include "eraser.glsl"
+#include "shade.glsl"
+#include "flesh.glsl"
+// Cross-sections: flesh, scars and what runs over them, laid over the skin that body.frag has drawn.
+layout(push_constant, scalar) uniform PC { FrameRef F; EraserRef E; uvec2 pad0; BoxRef B; uint first; };
+layout(location = 0) in vec3 P;
+layout(location = 1) in vec3 N;
+layout(location = 2) in vec3 X;
+layout(location = 3) in vec3 Y;
+layout(location = 4) in vec3 rest;
+layout(location = 5) in vec3 carved;
+layout(location = 6) in vec3 kF;
+layout(location = 7) in vec3 fF;
+layout(location = 8) in vec3 fC;
+layout(location = 9) flat in vec3 restN;
+layout(location = 10) flat in uint I;
+layout(location = 0) out vec4 o;
+void main() {
+    int which;
+    float mis = missing(E, I, rest, which);
+    vec4 wi;                                                  // how raw, healed, grey, fresh
+    if (which < 0) wi = vec4(0);
+    else if (which < 4) wi = vec4(1.0, E.e[I].cutI[which].yzw);
+    else wi = E.e[I].biteI[which - 4];
+    float skinned = smoothstep(0.75, 1.0, wi.y);
+    // moulding chips and old bites show rubber, not flesh
+    float a = smoothstep(-0.05, 0.10, mis) * max(wi.x, skinned);
+    float seed = E.e[I].seed;
+    float ridge = vnoise(vec3(carved.xz * 0.9, carved.y * 0.4) + seed);
+    vec3 n = normalize(N), dp1 = dFdx(P), dp2 = dFdy(P);
+    vec3 r1 = cross(dp2, n), r2 = cross(n, dp1);
+    float det = dot(dp1, r1);
+    float fr = 0.2;
+#ifdef LITE
+    vec4 fl = vec4(mix(vec3(0.23, 0.018, 0.016), vec3(0.43, 0.062, 0.05), vnoise(carved * vec3(4.5, 1.1, 4.5))) * (0.4 + 0.6 * wi.w), 0.0);
+#else
+    vec4 fl = flesh(carved, seed, E.e[I].beat, wi.w, fr);
+#endif
+    float relief = mix(fl.w, ridge * 0.35, wi.y);
+    vec3 gr = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * 0.001;
+    if (a < 0.004) discard;
+    if (abs(det) > 1e-14) n = normalize(abs(det) * n - gr * 0.9);
+
+    vec3 scar = mix(vec3(0.80, 0.755, 0.735), vec3(0.135, 0.135, 0.145), wi.z) * (0.86 + 0.22 * vnoise(carved * 1.6)) * E.e[I].tint.rgb;
+    scar = mix(scar, scar * vec3(1.0, 0.72, 0.69), 0.35 * (1.0 - wi.z) * smoothstep(0.4, 0.7, ridge));
+    Surf s;
+    s.p = P;
+    s.v = normalize(F.cam - P);
+    s.alb = mix(fl.rgb, scar, skinned);
+    s.metal = 0.0;
+    s.f0 = 0.042;
+    s.rough = mix(fr, 0.55, wi.y);
+    s.wet = (1.0 - wi.y) * wi.w * 0.9;
+    s.wrap = mix(vec3(0.5, 0.16, 0.12), vec3(0.40, 0.30, 0.26), wi.y);
+    s.trans = vec3(0.17, 0.085, 0.065) * wi.y;
+    s.eye = 0.0;
+    s.cav = 1.0 - 0.35 * smoothstep(0.7, 0.0, mis) * (1.0 - wi.y);
+
+    // liquid on the cut face
+    vec4 rect = E.e[I].filmRect;
+    vec4 film = rect.z > 0.0 ? texCL(F.bodyFilm, rect.xy + filmUv(carved, n) * rect.zw, 0.0) : vec4(0);
+    s.alb = driedOver(s.alb, film.b * 1.25);
+    s.alb = bloodOver(s.alb, film.r);
+    s.alb = mix(s.alb, vec3(0.115, 0.09, 0.065), sat(film.a) * 0.72);
+    s.wet = max(s.wet, sat(film.r * 14.0 + film.g * 9.0));
+
+    s.ao = E.e[I].sleeve.w >= 0.0 ? mix(0.42, 1.0, smoothstep(-0.2, 3.2, rest.y - (42.0 + E.e[I].sleeve.x))) : 1.0;
+    float shadow = 1.0;
+#ifndef LITE
+    vec3 L = normalize(kF + vec3(1e-6));
+    [[dont_unroll]] for (uint i = 0; i < E.e[I].nBox; i++) {
+        Box b = B.b[E.e[I].boxIdx[i]];
+        shadow *= boxShadow(P + n * 0.0006, L, b, 0.26);
+        s.ao *= 1.0 - boxOcc(P, n, b);
+    }
+#endif
+    if (dot(n, s.v) < 0.0) n = normalize(n - s.v * dot(n, s.v) * 1.05);
+    s.n = n;
+    vec3 c = shade(F, s, kF, fF, fC, keyColor(F), shadow);
+    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(P - F.cam)));
+    o = vec4(pack(c, F.exposure), a);
+}
