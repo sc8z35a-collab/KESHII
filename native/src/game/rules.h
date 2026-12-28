@@ -16,6 +16,35 @@ constexpr int EXTRA_PER_BOX = 60;               // on top, for every box beyond 
 constexpr int RAISE_STEP = 20, RAISE_EXTRA = 6; // one step after this many good extra boxes
 constexpr int FINE_BAD_BOX = 60, FINE_CRUELTY = 200, FINE_THEFT = 500, FINE_FILTH = 100;
 constexpr int START_MONEY = 700;
+constexpr int HOLIDAY_EXTRA = 90;               // on top of every box made on a day off
+constexpr int BOOM_EXTRA = 30;                  // on top of every box while the whole country wants an eraser
+
+// ---- the calendar
+constexpr int RENT = 3000, MONTH = 30;          // the company dormitory, taken every thirty days
+constexpr int REST_EVERY = 7;                   // every seventh day is free
+constexpr int LAST_DAY = 209;                   // the first generation has lived its four years
+constexpr int LIFE_SPEED = 7;                   // days an eraser ages while the inspector lives one
+constexpr int UNSOLD_FROM = 180, UNSOLD = 3;    // boxes in a month from which on this many come back
+constexpr int SALE_DAYS = 3;                    // so long they are sold cheaply before that
+
+// ---- the career: pay is all that changes
+constexpr float RANK_AT[3] = {25, 50, 75};      // merit for team leader, trainer, deputy manager; a manager would need 100
+constexpr float MERIT_MAX = 99;
+constexpr int RANK_RAISE = 30;                  // yen per box with every step
+constexpr float CHAIR_MERIT = 96;               // close enough: now somebody from head office sits in the chair
+constexpr int CHAIR_DAYS = 12;                  // or after so many days as deputy
+
+// ---- the market
+constexpr int SHELF = 10;                       // erasers on offer every day
+constexpr float OWN_SHARE = 0.10f;              // of these from the inspector's own boxes
+constexpr int ABROAD_MAX = 24;                  // how many of his own are followed on their way
+constexpr float CONTRARY = 0.03f;               // born without the wish to be shipped
+
+// ---- somebody from head office
+constexpr int AUDIT_FROM = 16, AUDIT_SPAN = 22; // days between two visits: at least, and how many more at most
+constexpr float AUDIT_SECONDS = 34;             // how long he stands there
+constexpr int FINE_AUDIT = 250;                 // for each one that points at the inspector and is believed
+constexpr int AUDIT_BONUS = 300;                // nobody has anything to say against him, and somebody speaks up for him
 
 // ---- the inspector's body
 constexpr float GAUGE_MAX = 100, FOOD_PER_DAY = 40, DRINK_PER_DAY = 30;
@@ -29,6 +58,8 @@ constexpr int HOUSE_CAP[4] = {7, 9, 15, 24};
 constexpr int HOUSE_PRICE[4] = {0, 500, 3950, 6950};
 constexpr float DISPENSER_ML = 1000;
 constexpr int NEEDLE_PRICE = 200, NEEDLE_PACK = 10, BLADE_PRICE = 500, COVER_PRICE = 2300;
+constexpr int CAMERA_PRICE = 1480, ANNEX_PRICE = 5800;
+constexpr int ANNEX_CAP = 7;
 
 // ---- the pistol and the mounting board
 constexpr int PELLET_PRICE = 200, PELLET_PACK = 1000, PELLETS_START = 1000;

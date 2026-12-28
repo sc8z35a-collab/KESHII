@@ -111,6 +111,16 @@ void Game::edgePan(vec2 p, float dt) {
 float Game::restDist() const { return view == View::Desk ? 0.44f : clampf(std::max(0.42f + 0.35f * tankSize().x, tankSize().y / 0.34f), 0.3f, 1.15f); }
 
 void Game::directCamera(float dt) {
+    if (view == View::Watch) {
+        // the small camera on the shelf: it neither turns nor zooms, and it never blinks
+        const vec3 t = tankSize();
+        const vec3 at{0.30f + 0.5f * t.x, 0.20f + 0.75f * t.y, 0.52f + 0.4f * t.y}, to{-0.02f, t.y * 0.34f, 0.05f}, f = normalize(to - at);
+        cam.pos = pos_ = at;
+        cam.look(std::atan2(f.x, -f.z), std::asin(f.y), 0);
+        cam.tanX = tan_ = 0.62f, focus_ = length(to - at), aperture_ = 0;
+        ear = at, earRight = cam.right;
+        return;
+    }
     int looking = 0;
     for (const Touch& t : touches) looking += t.role == Touch::Look;
     const float T = phaseT_ + shiftT_;

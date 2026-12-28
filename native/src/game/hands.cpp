@@ -188,6 +188,7 @@ void Game::grab(Touch& t, Fx& fx) {
         shown_ = a->e.id, shownT_ = 3;
         if (!a->passed && s.site == FACTORY) s.tell(S_SEE_CHOSEN, t.hit, 0.3f, 0.15f, a->e.id, a->e.id);
         a->passed = false;
+        if (leftBox && t.kind == 1 && h.kind == 1) h.hope = 1;
         fx.play(a->e.naked() ? Snd::Squish : Snd::Tap, t.hit, 0.25f, 1), fx.haptic(0.3f);
     } else if (t.kind == 2) {
         Bit* b = s.bit(t.target);
@@ -289,6 +290,7 @@ void Game::carry(float dt, Fx& fx) {
     float want = zone != Z_AIR || press ? t : near;
     held.dist = approach(held.dist, want, held.t < 0.25f ? 9 : 15, dt);
     held.raise = approach(held.raise, zone == Z_TRAY ? 0.070f : press || zone != Z_AIR ? 0.f : 0.006f, 12, dt);
+    if (len2(vec3{tremor_.x, tremor_.y, 0}) > 1e-9f) ray(p + tremor_ * (g ? 0.5f : 1.f), o, d);          // an empty stomach
     vec3 at = o + d * held.dist + vec3{0, held.raise, 0};
     vec3 was = held.at;
     held.at = at;
@@ -310,6 +312,10 @@ void Game::carry(float dt, Fx& fx) {
         b.through = !home_ || zone == Z_TANK || home.storeyOf(s.boxOf(*a).c) >= 0;      // in and out by the open side, never through closed glass
         b.holdForce = press ? 5.f : 4.f, b.holdTorque = press ? 0.25f : 0.10f, b.holdRate = 30, b.holdRateQ = 16;
         shown_ = held.id, shownT_ = 2;
+        // so near to being shipped: whoever takes that away again has broken a promise
+        if (zone == Z_CARTON) held.hope = std::min(1.f, held.hope + dt * 1.3f);
+        // how it is held stays in the flesh
+        a->e.mind.hold(dt, length(v), length(dv) / dt);
         // tossed about
         held.shakeT -= dt;
         if (length(dv) / dt > 28 && held.shakeT < 0 && !press) held.shakeT = 0.4f, s.feel(*a, S_SHAKE, sat(length(dv) / dt / 90)), a->a.reel = std::min(1.f, a->a.reel + 0.3f);
@@ -463,6 +469,7 @@ void Game::twoHands(float dt, Fx& fx) {
         if (before - e.sleeve.shift > 0.25f && held.creakT < 0) held.creakT = 0.12f, fx.play(Snd::SleeveSlide, held.at, 0.5f, rng.range(0.9f, 1.2f));
         if (e.sleeve.shift < -24) {
             if (Loose* l = s.strip(*a, fx, true)) {
+                step(*a, G_STRIP, fx);
                 fx.haptic(0.6f, 1);
                 phys::Body& b = s.phys.bodies[size_t(l->body)];
                 b.v = cam.right * (sgn(g->p.x - f->p.x) * 0.25f) + vec3{0, -0.2f, 0};
@@ -473,6 +480,7 @@ void Game::twoHands(float dt, Fx& fx) {
     }
     if (held.mode == Held::Arm) {
         const float hold = 9 + 13 * e.tough;               // newtons an arm holds
+        if (a->sly > 0.05f && pull > 0.0010f) unmask(*a, fx);     // the hand comes away from what it was hiding
         held.force = pull * 2600;
         a->order = {Act::Reach, cam.pos + cam.right * ((g->p.x / aspect() * 2 - 1) * cam.tanX * far) + cam.up * ((1 - g->p.y * 2) * cam.tanX / aspect() * far) + cam.fwd * (far - 0.006f), 1.4f, 0.2f};
         if (held.feelT < 0 && held.force > 2) held.feelT = 0.3f, s.feel(*a, S_STRETCH, sat(held.force / hold), -1, held.at, held.side ? P_ARM_R : P_ARM_L), fx.haptic(0.2f + 0.3f * sat(held.force / hold));
@@ -499,6 +507,7 @@ void Game::twoHands(float dt, Fx& fx) {
         held.holdT += dt;
         if (held.holdT > 0.5f && e.seenPull < 0) {
             e.seenPull = sat(e.pull + 0.02f * rng.normal());
+            step(*a, G_PULL, fx);
             fx.play(Snd::Accept, held.at, 0.35f, 1.3f), fx.haptic(0.6f, 1);
             s.feel(*a, S_SHIP_HINT, 0.7f);
         }
@@ -687,20 +696,9 @@ void Game::release(vec2 v, Fx& fx) {
         return;
     }
     // ---- into the pocket
-    if (b == B_POCKET && h.kind == 1 && a && s.site == FACTORY) {
-        if (int(pocket.size()) < POCKET_MAX && !a->e.dead) {
-            s.feel(*a, S_POCKETED, 1);
-            vec3 at = h.at;
-            bool runaway = a->escapee;
-            drop({}, fx);
-            auto up = factory.take(h.id);
-            up->place = AT_POCKET, up->escapee = false, up->tile = (tiles.drop(up->tile), -1);
-            pocket.push_back(std::move(up));
-            // taking a runaway home is the one theft nobody minds
-            if (!runaway) factory.misdeeds.push_back({2, 0.8f, at});
-            fx.play(Snd::Swish, ear, 0.6f, 0.7f), fx.haptic(0.5f, 1);
-            return;
-        }
+    if (b == B_POCKET && h.kind == 1 && a && s.site != PIT) {
+        // three at work; on the last morning at home, everybody
+        if ((s.site == HOME || int(pocket.size()) < POCKET_MAX) && !a->e.dead) { intoPocket(*a, fx); return; }
         fx.play(Snd::Deny, ear, 0.3f, 1), pocketFlash_ = 1;
         drop({}, fx);
         bool taken = false;
@@ -758,13 +756,18 @@ void Game::release(vec2 v, Fx& fx) {
     }
     if (!a) { held = {}; return; }
     a->tug = 0, a->stretch = a->neck = 0;
+    if (h.hope > 0.40f && zone != Z_CARTON && s.site == FACTORY && !a->e.dead && !a->e.mind.contrary) {
+        s.feel(*a, S_PROMISE, h.hope, -1, h.at), s.tell(S_SEE_PROMISE, h.at, 1.0f, 0.4f + 0.5f * h.hope, h.id, h.id);
+        a->regard = cam.pos, a->regardT = 5, a->order = {a->e.mind.trait[TEMPER] > 0.45f ? Act::ShakeFist : Act::ReachNothing, a->e.mind.trait[TEMPER] > 0.45f ? cam.pos : STAND_AT, 1.3f, 3};
+    }
     // ---- thrown
     if (speed > 1.75f && h.t > 0.08f) {
         float k = std::min(speed, 6.5f);
         vec3 dir;
         if (v.y > 0.62f * speed) dir = normalize(cam.fwd * 0.9f - vec3{0, 1.6f, 0} + cam.right * (v.x / speed) * 0.4f);                 // slammed down
         else dir = normalize(cam.fwd * 1.5f + cam.right * (v.x / speed) * 1.1f + vec3{0, 0.32f + 0.35f * std::max(0.f, -v.y / speed), 0});
-        vec3 vel = dir * (THROW_BASE + THROW_SPAN * k);
+        vec3 vel = dir * (THROW_BASE + THROW_SPAN * k * (1 + 0.35f * unsteady()));
+        step(*a, G_THROW, fx);
         phys::Body& body = s.phys.bodies[size_t(a->body)];
         drop(vel, fx);
         body.w = cam.right * (-1.7f * k * (0.5f + rng.f())) + vec3{0, rng.range(-3, 3), rng.range(-3, 3)};
@@ -787,6 +790,7 @@ void Game::release(vec2 v, Fx& fx) {
             for (auto& w : s.actors)                        // one at a time
                 if (w->e.id != h.id && w->place == AT_TABLE) s.phys.bodies[size_t(w->body)].impulse({0.02f, 0.012f, 0.01f}, s.foot(*w) + vec3{0, 0.05f, 0}), s.feel(*w, S_PUSHED, 0.5f);
             putDown(*a, {0, 0.036f, 0}, yaw, 0.20f, Z_TABLE);
+            step(*a, G_TABLE, fx);
             return;
         case Z_TRAY: {
             int best = -1;
@@ -802,6 +806,7 @@ void Game::release(vec2 v, Fx& fx) {
             vec3 to = trayFoot(best);
             putDown(*a, to, std::atan2(cam.pos.x - to.x, cam.pos.z - to.z), 0.26f, Z_TRAY);
             a->place = AT_TRAY, a->slot = best, a->passed = true, a->escapee = false;
+            step(*a, G_TRAY, fx);
             s.feel(*a, S_PASSED, 1, -1, to);
             s.tell(S_SEE_CHOSEN, to, 0.7f, 0.5f, a->e.id, a->e.id);
             return;
@@ -823,6 +828,7 @@ void Game::release(vec2 v, Fx& fx) {
             drop({}, fx);
             a->place = AT_BOX, a->slot = best, a->escapee = false;
             putDown(*a, {}, 0, 0.20f, Z_CARTON);
+            step(*a, G_BOX, fx);
             s.feel(*a, S_BOXED, 1, -1, STAND_AT);
             s.tell(S_SEE_CHOSEN, STAND_AT, 0.6f, 0.6f, a->e.id, a->e.id);
             fx.haptic(0.35f, 1);
@@ -830,6 +836,7 @@ void Game::release(vec2 v, Fx& fx) {
         }
         case Z_CHUTE:
             if (s.phys.statics[size_t(chuteLid_)].on) { fx.play(Snd::Deny, CHUTE, 0.6f, 0.8f), red_ = 1.5f; break; }
+            step(*a, G_PIT, fx), career.pitted++;
             drop({(CHUTE.x - h.at.x) * 3, -0.35f, (CHUTE.z - h.at.z) * 3}, fx);
             s.feel(*a, S_CHUTE_DROP, 1, -1, CHUTE);
             s.tell(S_SEE_THROWN, CHUTE, 0.5f, 0.5f, a->e.id, a->e.id);
@@ -899,6 +906,7 @@ void Game::poke(Touch& t, Fx& fx) {
     if (!b.held) b.impulse(d * 0.004f, t.hit);
     vec3 r = s.worldToRest(*a, t.hit);
     s.feel(*a, S_POKE, 0.7f, -1, t.hit, r.y > 44 ? P_FACE : P_BELLY);
+    if (a->sly > 0.05f && rng.chance(0.6f)) unmask(*a, fx);
     a->a.pulse = std::min(1.f, a->a.pulse + 0.3f);
     if (a->tile >= 0 && r.y > 40) s.fluids.onBody(a->tile, r, {0, 0, 1}, 2, 8, {0.3f, 0.5f, 0, 0});     // wipes a tear away
     shown_ = a->e.id, shownT_ = 3;

@@ -339,6 +339,8 @@ void Stage::repaint(Actor& a, Fx& fx) {
 // ----------------------------------------------------------------------------------------------- feelings
 void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part part) {
     if (a.e.dead) return;
+    // it saw that coming
+    if (a.braced > 0.1f && (s == S_THROWN || s == S_STRETCH || s == S_SLEEVE_TUG || s == S_SLEEVE_OFF || s == S_IMPACT || s == S_GRAB || s == S_LIFT || s == S_PINNED)) strength *= 1 - 0.40f * a.braced;
     Event ev{s, strength, source, where, part};
     a.e.mind.feel(ev);
     a.a.jolt(a.e, ev);
@@ -385,7 +387,7 @@ void Stage::dress(Actor& a, const Sleeve& s, Fx& fx) {
 }
 void Stage::kill(Actor& a, Fx& fx) {
     if (a.e.dead) return;
-    a.e.dead = true;
+    a.e.dead = true, deaths++;
     a.order = {};
     cry(a, Voice::Death, 0.8f, fx);
     tell(S_SEE_DEATH, foot(a), 0.7f, 1, a.e.id, a.e.id);
@@ -629,7 +631,7 @@ void Stage::impacts(Fx& fx) {
 void Stage::mood(Actor& a, Anim::In& in) {
     using namespace will;
     const Mind& m = a.e.mind;
-    in.pinned = a.pinned, in.gloat = a.gloat, in.guilt = a.guilt;
+    in.pinned = a.pinned, in.gloat = a.gloat, in.guilt = a.guilt, in.poker = a.sly;
     const Relation* r = nullptr;
     if (a.foe >= 0) r = m.knows(a.foe);
     if (!a.will.busy) { if (r) in.hate = std::max(-r->like, 0.f); return; }
@@ -1134,7 +1136,7 @@ void Stage::night(float white, float black) {
         float w = white, b = black;
         if (auto it = eatenWhite.find(a->e.id); it != eatenWhite.end()) w += it->second;
         if (auto it = eatenBlack.find(a->e.id); it != eatenBlack.end()) b += it->second;
-        a->e.night(a->place, filth, w, b, int(actors.size()) - 1);
+        for (int k = 0; k < rules::LIFE_SPEED && !(k && a->e.dead); k++) a->e.night(a->place, filth, w, b, int(actors.size()) - 1);      // their week is his day
         a->order = {}, a->foe = -1;
         refit(*a);
     }

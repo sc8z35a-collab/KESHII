@@ -115,6 +115,18 @@ static const Appraisal TABLE[] = {
     {S_SWEEP, 1, 0, 0, .15f, .6f, .3f, 0, -.8f, 0, .8f, 1, .9f, 3, C_PRESS, -1, .8f, false},
     {S_TRAPPED, .92f, .05f, 0, 0, .3f, 1, 0, -.3f, -.8f, .6f, 1, 1, 3, -1, -1, 1.2f, false},
     {S_NURSED, -.2f, 0, .05f, 0, 0, 0, .40f, 0, 1, .2f, -.1f, 1.4f, 2, -1, O_CARE, 2.5f, false},
+    {S_PROMISE, .25f, 0, 0, 0, .9f, 1, 0, -.9f, -.4f, .8f, .8f, 1.8f, 3, C_BOX, O_PIT, 3, false},
+    {S_SEE_PROMISE, .25f, 0, 0, 0, .3f, .35f, 0, -.35f, 0, .5f, .4f, 1, 1, -1, -1, 4, false},
+    {S_GLOVE, .62f, 0, 0, .35f, 0, 0, 0, -.1f, 0, .4f, .6f, 1.1f, 2, C_HAND, -1, 5, false},
+    {S_HUSHED, -.35f, 0, 0, 0, 0, 0, .35f, 0, .3f, 0, -.35f, 1, 1, C_HAND, O_CARE, 1.5f, false},
+    {S_ACCUSED, .35f, 0, .35f, 0, .2f, .95f, 0, -.3f, -.6f, .5f, .7f, 1.2f, 2, -1, -1, 3, false},
+    {S_BETRAYED, .30f, 0, 0, 0, .8f, 1, 0, 0, -1, .8f, .8f, 1.8f, 3, -1, -1, 4, false},
+    {S_JUDGED, .70f, 0, .7f, 0, .3f, .5f, 0, 0, -1, .5f, .7f, 1.6f, 3, -1, -1, 2, false},
+    {S_FORGIVEN, -.3f, 0, .1f, 0, 0, 0, .6f, 0, .9f, .3f, -.2f, 1.2f, 2, -1, -1, 4, false},
+    {S_FUSED, .35f, 0, .1f, .2f, 0, .1f, 0, 0, .3f, 1, .6f, 2, 3, -1, -1, 10, false},
+    {S_PARTED, 0, 0, 0, 0, .7f, 0, 0, 0, -.7f, .4f, .3f, 1.5f, 2, -1, -1, 8, false},
+    {S_FORESEEN, .35f, 0, 0, 0, 0, 0, 0, 0, 0, 0, .35f, .6f, 1, -1, -1, 2, false},
+    {S_WARNED, .30f, 0, 0, 0, 0, 0, 0, 0, .3f, .4f, .4f, .7f, 1, -1, -1, 3, false},
 };
 static_assert(sizeof(TABLE) / sizeof(TABLE[0]) == STIM_COUNT);
 const Appraisal& appraisal(Stim s) { return TABLE[s < STIM_COUNT ? s : 0]; }
@@ -426,7 +438,9 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     float despair = emo[DESPAIR];
     float threat = a.threat * (0.70f + 0.75f * trait[COWARD]) * (1.25f - control) + a.threat * 0.8f * (cuePain + 0.6f * cuePit);
     // A hand means whatever this one has learned that hands mean.
-    if (a.cue == C_HAND || a.cue == C_LIFTED) threat *= 0.45f + 0.9f * belief[B_HAND_CRUEL] - 0.35f * cueCare;
+    if (a.cue == C_HAND || a.cue == C_LIFTED) threat *= std::max(0.05f, 0.45f + 0.9f * belief[B_HAND_CRUEL] - 0.35f * cueCare) * (1.50f - 1.10f * grip);      // and the flesh remembers as well
+    if (e.type == S_SQUEEZE || e.type == S_THROWN || e.type == S_TEAR || e.type == S_CUT || e.type == S_SHAKE || e.type == S_RUBBED || e.type == S_PINNED || e.type == S_KNIFE_CUT) grip = std::max(0.f, grip - 0.11f * s);
+    if (e.type == S_STROKE || e.type == S_HUSHED || e.type == S_WIPED) grip += 0.05f * s * (1 - grip);
     if (ctx_.place == AT_PIT || ctx_.place == AT_PRESS) threat *= 1.1f;
     threat = std::max(threat, 0.f);
     float hurt = a.hurt * (0.6f + 0.8f * trait[PAINFUL]);
@@ -436,8 +450,12 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     float loss = std::max(a.loss, 0.f), insult = std::max(a.insult, 0.f);
     float fight = trait[TEMPER] * (0.6f + 0.6f * trait[IMPULSE]) * (1.15f - 0.75f * threat * trait[COWARD]);
     float anger = (insult * 0.95f + loss * 0.45f + hurt * 0.35f + std::max(disgust, 0.f) * 0.18f) * std::max(fight, 0.05f);
-    float ship = a.ship * (0.55f + 0.6f * trait[GREED]) + std::max(a.ship, 0.f) * 0.3f * cueShip;
+    // The rare one that does not want to go: the carton is a grave to it, a pocket the way out.
+    const float going = contrary ? (a.ship > 0 ? -0.85f : 0.25f) * a.ship : a.ship;
+    if (contrary && a.ship > 0.4f) threat = std::max(threat, 0.7f * a.ship);
+    float ship = going * (0.55f + 0.6f * trait[GREED]) + std::max(going, 0.f) * 0.3f * cueShip;
     float gain = a.gain * (0.6f + 0.5f * trait[GREED]);
+    if (contrary && e.type == S_POCKETED) gain = 0.9f, threat = 0;
 
     // Others' luck and misery: they barely care, unless they have learned to.
     float bond = 0;
@@ -456,6 +474,8 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
             anger += 0.8f * wrong * trait[TEMPER];
         }
         if (e.type == S_NURSED) r.like = clampf(r.like + 0.28f * s, -1, 1), r.respect = sat(r.respect + 0.15f * s);
+        if (e.type == S_ACCUSED || e.type == S_BETRAYED || e.type == S_JUDGED) r.like = clampf(r.like - (e.type == S_JUDGED ? 0.2f : 0.55f) * s * (0.5f + trait[GRUDGE]), -1, 1);
+        if (e.type == S_FORGIVEN || e.type == S_WARNED) r.like = clampf(r.like + 0.20f * s, -1, 1);
         if (e.type == S_HELPED || e.type == S_COMFORTED || e.type == S_GANG) r.like = clampf(r.like + 0.22f * s * (0.5f + trait[SOCIAL] + social), -1, 1), r.respect = sat(r.respect + 0.1f * s);
     }
     float care = trait[EMPATHY] * 0.6f + social * 0.5f + 0.4f * std::max(bond, 0.f);
@@ -530,7 +550,14 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
         case S_PART_LOST: to(B_INTACT, 0, 0.7f), to(B_WORTH, 0.3f, 0.2f), to(B_SHIP, 0.2f, 0.25f); break;
         case S_ATE_BLACK: to(B_FED, 0.8f, 0.3f); break;
         case S_ESCAPED: to(B_ESCAPE, 1, 0.8f); break;
-        case S_POCKETED: to(B_SHIP, 0.2f, 0.4f); break;
+        case S_POCKETED: to(B_SHIP, 0.2f, 0.4f); if (contrary) to(B_HAND_KIND, 1, 0.8f), to(B_HAND_CRUEL, 0, 0.5f); break;
+        case S_PROMISE:                         // hoped for it, had it, lost it: nothing weighs more against a hand
+            to(B_FAIR, 0, 0.9f), to(B_HAND_KIND, 0, 0.7f), to(B_HAND_CRUEL, 1, 0.45f), to(B_SHIP, 0.1f, 0.7f);
+            trait[TRUSTING] = std::max(0.02f, trait[TRUSTING] - 0.16f * s), add(ANGER, 0.5f * s * (0.4f + trait[GRUDGE]));
+            break;
+        case S_SEE_PROMISE: to(B_FAIR, 0, 0.30f), to(B_HAND_KIND, 0, 0.30f), to(B_SHIP, 0.25f, 0.2f), trait[TRUSTING] = std::max(0.02f, trait[TRUSTING] - 0.04f * s); break;
+        case S_GLOVE: to(B_HAND_CRUEL, 1, 0.12f), to(B_CUT, 0.8f, 0.2f); break;
+        case S_HUSHED: to(B_HAND_KIND, 1, 0.14f), to(B_HAND_CRUEL, 0, 0.05f), emo[PANIC] *= 1 - 0.5f * s, emo[FEAR] *= 1 - 0.35f * s, emo[DISTRESS] *= 1 - 0.35f * s; break;
         case S_HOME: to(B_PIT, 0, 0.9f), to(B_SHIP, 0.1f, 0.8f); break;
         case S_MANAGER: to(B_WATCHED, 1, 0.6f); break;
         case S_SWEEP: to(B_DEATH, 1, 0.6f), to(B_HAND_CRUEL, 1, 0.2f); break;
@@ -546,6 +573,13 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     if (w > 0.5f) remember(e, gain + ship - threat - hurt - loss, (std::fabs(gain + ship) + threat + hurt + loss + shame) * 0.4f * e.strength);
     // Quiet ones swallow it.
     if (quiet && !snapped) suppressed = sat(suppressed + 0.10f * s * (anger + insult + shame));
+}
+
+// How firmly, how steadily: that is learned without a thought, and forgotten slowly.
+void Mind::hold(float dt, float speed, float jerk) {
+    const float rough = sat((jerk - 11) / 45) + 0.5f * sat((speed - 1.0f) / 1.6f);
+    if (rough > 0.10f) grip = approach(grip, 0, 0.55f * rough * (0.6f + 0.6f * trait[MEMORY]), dt);
+    else grip = approach(grip, 0.92f, 0.020f * (0.5f + trait[TRUSTING] + 0.5f * trait[LEARNING]), dt);
 }
 
 // ---------------------------------------------------------------------------------------------------------- tick

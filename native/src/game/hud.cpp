@@ -79,7 +79,7 @@ void Game::button(SceneView& v, int id, Icon i, float cx, float cy, float size, 
 }
 void Game::picture(SceneView& v, int item, float x, float y, float size, float alpha) {
     // the order of tools/pack_shop.py
-    const int CELL[ITEMS] = {0, 1, 2, 3, 4 + std::min(house, 2), 7, 8, 9, 10, 11};
+    const int CELL[ITEMS] = {0, 1, 2, 3, 4 + std::min(house, 2), 7, 8, 9, 10, 11, 12, 13};
     const float cx = float(CELL[item] % 4) / 4, cy = float(CELL[item] / 4) / 4;
     quad(v, 3, x, y, size, size, {1, 1, 1, alpha}, {0, 0, 0, 0}, shopTex_, {cx, cy, cx + 0.25f, cy + 0.25f});
 }
@@ -91,25 +91,32 @@ void Game::results(SceneView& v, const Actor& a, vec2 at, float alpha) {
     float x = at.x * 1080, y = at.y * 1080, s = 74;
     auto tone = [&](float q) { return q > 0.62f ? GREEN : q > 0.34f ? AMBER : RED; };
     int n = 0;
-    auto put = [&](Icon i, float val, bool known, float live) {
+    // what today's customer insists on counts for more than all the rest: good enough, or not
+    const int wish = factory.find(e.id) ? int(career.wish) : int(W_ANY);
+    auto put = [&](Icon i, float val, bool known, float live, int asks) {
         if (!known && live <= 0) return;
         float cy = y + float(n++) * (s + 16);
-        ringed(v, i, x, cy, s, known ? val : live, known ? tone(val) : DIM, alpha);
+        const bool matters = known && wish == asks, good = val >= bar(wish) - 0.01f;
+        ringed(v, i, x, cy, s, known ? val : live, !known ? DIM : matters ? (good ? GREEN : RED) : tone(val), alpha);
+        if (matters) icon(v, good ? Icon::Check : Icon::Cross, x - s * 0.62f, cy, 30, fade(good ? GREEN : RED, alpha));
         if (known) tag(v, lround(val * 100), x + s * 0.80f, cy, 25, fade(PAPER_, alpha), 0);
     };
     bool here = onTable_ == e.id;
-    put(Icon::Shape, e.seenShape, e.seenShape >= 0, here && e.seenShape < 0 ? spun_ : 0);
-    put(Icon::Tough, e.seenTough, e.seenTough >= 0, 0);
+    put(Icon::Shape, e.seenShape, e.seenShape >= 0, here && e.seenShape < 0 ? spun_ : 0, W_SHAPE);
+    put(Icon::Tough, e.seenTough, e.seenTough >= 0, 0, W_TOUGH);
     bool pulling = held.id == e.id && (held.mode == Held::Pull || held.mode == Held::Arm) && held.force > 1;
     if (pulling && e.seenPull < 0) {
         float cy = y + float(n++) * (s + 16);
         ringed(v, Icon::Pull, x, cy, s, held.force / PULL_PASS_N, held.force >= PULL_PASS_N ? GREEN : AMBER, alpha);
-    } else put(Icon::Pull, e.seenPull, e.seenPull >= 0, 0);
+    } else put(Icon::Pull, e.seenPull, e.seenPull >= 0, 0, W_PULL);
     if (e.damage() > 0.01f) {
         float cy = y + float(n++) * (s + 16);
         ringed(v, Icon::Loss, x, cy, s, e.damage() / DAMAGE_OK, e.damage() > DAMAGE_OK ? RED : AMBER, alpha);
         tag(v, lround(e.damage() * 100), x + s * 0.80f, cy, 25, fade(e.damage() > DAMAGE_OK ? RED : PAPER_, alpha), 0, 8);
+        if (wish == W_WHOLE) { const bool good = worth(e, wish) >= bar(wish); icon(v, good ? Icon::Check : Icon::Cross, x - s * 0.62f, cy, 30, fade(good ? GREEN : RED, alpha)); }
     }
+    if (wish == W_CLEAN) put(Icon::Drop, worth(e, wish), true, 0, W_CLEAN);
+    if (wish == W_COAT) put(Icon::Coat, worth(e, wish), true, 0, W_COAT);
 }
 
 void Game::hud(SceneView& v, float dt) {
@@ -140,11 +147,13 @@ void Game::hud(SceneView& v, float dt) {
             struct Row { Icon i; long n; long yen; vec4 c; };
             std::vector<Row> rows;
             rows.push_back({Icon::Carton, std::min(tally.boxes, MIN_BOXES), long(tally.pay), PAPER_});
-            if (tally.extra) rows.push_back({Icon::Add, tally.boxes - MIN_BOXES, long(tally.extra), PAPER_});
+            if (tally.extra) rows.push_back({Icon::Add, std::max(0, tally.boxes - MIN_BOXES), long(tally.extra), career.extra ? AMBER : PAPER_});
             if (tally.fineBox) rows.push_back({Icon::Loss, tally.bad, -long(tally.fineBox), RED});
             if (tally.fineCruelty) rows.push_back({Icon::Eye, 0, -long(tally.fineCruelty), RED});
             if (tally.fineTheft) rows.push_back({Icon::Pocket, 0, -long(tally.fineTheft), RED});
             if (tally.fineFilth) rows.push_back({Icon::Drop, 0, -long(tally.fineFilth), RED});
+            if (tally.audit) rows.push_back({Icon::Audit, 0, long(tally.audit), tally.audit < 0 ? RED : GREEN});
+            if (tally.rent) rows.push_back({Icon::Rent, 0, -long(tally.rent), RED});
             rows[0].n = tally.boxes;
             float y = H * 0.5f - float(rows.size()) * 50 - 90, x0 = W / 2 - 330, x1 = W / 2 + 330;
             icon(v, Icon::Sun, x0 + 22, y - 74, 44, fade(DIM, up)), number(v, day, x0 + 64, y - 74, 34, fade(DIM, up));
@@ -159,6 +168,21 @@ void Game::hud(SceneView& v, float dt) {
             quad(v, 1, x0, ry - 62, x1 - x0, 2, fade(DIM, 0.4f * a), {0, 0, 0, 0});
             icon(v, Icon::Coin, x0 + 26, ry + 10, 66, fade(AMBER, a)), number(v, money, x1, ry + 10, 66, fade(AMBER, a), 2, 1);
             if (tally.raise) icon(v, Icon::Up, x1 + 70, y, 46, fade(GREEN, a)), number(v, wage, x1 + 104, y, 36, fade(GREEN, a), 0, 1);
+            {
+                // where he stands: a figure that never reaches a hundred, four steps, and a chair behind a lock
+                const float cx = std::max(190.f, x0 - 260), cy = H * 0.44f, b = up * smooth(0.3f, 0.9f, t), beat = tally.promoted ? 0.5f + 0.5f * std::sin(phaseT_ * 6) : 0;
+                const vec4 c = tally.promoted ? GREEN : AMBER;
+                quad(v, 2, cx - 110, cy - 110, 220, 220, fade(PAPER_, 0.14f * b), {1, 12, 0, 0});
+                quad(v, 2, cx - 110, cy - 110, 220, 220, fade(c, b), {career.merit / 100 * smooth(0.4f, 1.6f, t), 12, 0, 0});
+                if (tally.promoted) quad(v, 2, cx - 128, cy - 128, 256, 256, fade(GREEN, 0.7f * beat * b), {1, 6, 0, 0}), icon(v, Icon::Up, cx + 122, cy - 96, 56, fade(GREEN, b));
+                icon(v, Icon::Rank, cx, cy - 40, 62, fade(PAPER_, b)), number(v, long(career.merit), cx, cy + 36, 58, fade(PAPER_, b), 1);
+                for (int i = 0; i < 4; i++) {
+                    const bool got = i <= career.rank;
+                    quad(v, 1, cx - 112 + float(i) * 44, cy + 152, 26, 26, got ? fade(c, b) : fade(PAPER_, 0.12f * b), {13, 0, 0, 0});
+                }
+                icon(v, Icon::Chair, cx + 92, cy + 165, 46, fade(PAPER_, (career.rank >= 3 ? 0.75f : 0.25f) * b));
+                if (career.chair == 2) icon(v, Icon::Lock, cx + 122, cy + 184, 28, fade(RED, b));
+            }
             if (t > 1.6f) button(v, B_NEXT, Icon::Phone, W / 2, H - 96, 118, false, up * smooth(1.6f, 2, t));
             return;
         }
@@ -182,8 +206,8 @@ void Game::hud(SceneView& v, float dt) {
                 for (size_t i = from; i < v.ui.size(); i++) v.ui[i].par.x = 0;
                 return w;
             };
-            int sum = 0;
-            auto price = [&](int i) { return priceOf(i, house); };
+            int sum = shelfSum();
+            auto price = [&](int i) { return i == I_ERASER ? marketPrice() : priceOf(i, house); };
             for (int i = 0; i < ITEMS; i++) sum += cart_[i] * price(i);
             // top bar: purse, stomach, thirst, day
             float ty = sy + 58;
@@ -198,23 +222,39 @@ void Game::hud(SceneView& v, float dt) {
             float hw = digits(HOUSE_CAP[house], sx + 1112 + 74, ty, 32, fade(ink, 0.55f), 0, 0);
             (void)hw;
             quad(v, 0, sx + 1112 + 34, ty - 24, 48, 48, fade(ink, 0.55f), {0, 0, 0, 0}, uiTex_, cell(int(Icon::Slash)));
-            // goods: two shelves of five
-            const float gap = 20, cw = (sw - 100 - gap * 4) / 5, ch = 282, pic = 176, bs = 70;
-            for (int i = 0; i < ITEMS; i++) {
-                const float x = sx + 50 + float(i % 5) * (cw + gap), gy = sy + 112 + float(i / 5) * (ch + gap);
-                const bool one = i == I_FEEDER || i == I_HOUSE || i == I_COVER;
-                const bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3) || (i == I_COVER && drape);
+            // how long until the rent is due, and which day it is
+            plain(Icon::Rent, sx + sw - 330, ty, 42, ink), digits(MONTH - day % MONTH, sx + sw - 296, ty, 32, MONTH - day % MONTH <= 3 ? vec4{RED.x, RED.y, RED.z, up} : ink, 0, 0);
+            plain(Icon::Sun, sx + sw - 190, ty, 42, ink), digits(day, sx + sw - 156, ty, 32, ink, 0, 0);
+            if (shelfOpen_) drawShelf(v, sx, sy, sw, sh, up, sum);
+            // goods: two shelves of six
+            const float gap = 16, cw = (sw - 80 - gap * 5) / 6, ch = 282, pic = 156, bs = 64;
+            for (int i = 0; i < ITEMS && !shelfOpen_; i++) {
+                const float x = sx + 40 + float(i % 6) * (cw + gap), gy = sy + 112 + float(i / 6) * (ch + gap);
+                const bool one = i == I_FEEDER || i == I_HOUSE || i == I_COVER || i == I_CAMERA || i == I_ANNEX;
+                const bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3) || (i == I_COVER && drape) || (i == I_CAMERA && camera) || (i == I_ANNEX && annex);
                 quad(v, 1, x, gy, cw, ch, {1, 1, 1, up}, {26, 0, 0, 0});
-                picture(v, i, x + 10, gy + 12, pic, up * (gone ? 0.25f : 1.f));
+                picture(v, i, x + 6, gy + 12, pic, up * (gone ? 0.25f : 1.f));
                 const float rx = x + pic + (cw - pic) * 0.5f;
                 if (gone) { plain(Icon::Check, rx, gy + ch * 0.45f, 60, {0.25f, 0.62f, 0.30f, up}); continue; }
-                digits(price(i), rx, gy + 66, 34, ink, 1, 1);
+                digits(price(i), rx, gy + 66, 32, i == I_ERASER && std::fabs(career.boom) > 0.2f ? (career.boom > 0 ? vec4{0.10f, 0.50f, 0.16f, up} : vec4{0.78f, 0.12f, 0.08f, up}) : ink, 1, 1);
+                if (i == I_ERASER) {
+                    // up and down with the fashion; the shelf itself is behind this tile
+                    if (std::fabs(career.boom) > 0.2f) plain(career.boom > 0 ? Icon::Trend : Icon::Slump, rx, gy + 122, 50, career.boom > 0 ? vec4{0.10f, 0.50f, 0.16f, up} : vec4{0.78f, 0.12f, 0.08f, up});
+                    int n = 0;
+                    for (bool p : pick_) n += p;
+                    const float by = gy + ch - 48;
+                    quad(v, 1, x + 16, by - bs / 2, cw - 32, bs, {0.96f, 0.63f, 0.14f, up}, {bs / 2, 0, 0, 0});
+                    plain(Icon::Rubber, x + cw / 2 - 34, by, 34, ink), plain(Icon::Right, x + cw / 2 + 34, by, 30, ink);
+                    if (n) digits(n, x + cw - 24, gy + 30, 30, ink, 2, 16);
+                    regions_.push_back({B_SHELF, x, gy, cw, ch});
+                    continue;
+                }
                 const int pack = i == I_NEEDLES ? NEEDLE_PACK : i == I_PELLETS ? PELLET_PACK : 0;
                 if (pack) digits(pack, rx, gy + 116, 25, fade(ink, 0.6f), 1, 16);
                 if (i == I_HOUSE) plain(Icon::Rubber, rx - 24, gy + 118, 26, fade(ink, 0.6f)), digits(HOUSE_CAP[std::min(house + 1, 3)], rx - 4, gy + 118, 24, fade(ink, 0.7f), 0, 0);
                 // minus, count, plus
                 const float by = gy + ch - 48;
-                const bool can = sum + price(i) <= money && !(one && cart_[i]) && !(i == I_ERASER && homeCount() + cart_[i] >= HOUSE_CAP[std::min(3, house + cart_[I_HOUSE])]);
+                const bool can = sum + price(i) <= money && !(one && cart_[i]);
                 quad(v, 1, x + 16, by - bs / 2, bs, bs, {0.90f, 0.91f, 0.93f, up * (cart_[i] ? 1.f : 0.45f)}, {bs / 2, 0, 0, 0}), plain(Icon::Minus, x + 16 + bs / 2, by, 28, fade(ink, cart_[i] ? 1 : 0.35f));
                 quad(v, 1, x + cw - 16 - bs, by - bs / 2, bs, bs, {0.96f, 0.63f, 0.14f, up * (can ? 1.f : 0.3f)}, {bs / 2, 0, 0, 0}), plain(Icon::Plus, x + cw - 16 - bs / 2, by, 28, fade(ink, can ? 1 : 0.35f));
                 digits(cart_[i], x + cw / 2, by, 36, fade(ink, cart_[i] ? 1 : 0.35f), 1, 0);
@@ -234,7 +274,7 @@ void Game::hud(SceneView& v, float dt) {
                 regions_.push_back({id, x - 56, cy - 56, 112, 112});
             };
             bag(B_EAT, Icon::Food, noodles, sx + 130), bag(B_SIP, Icon::Drink, drinks, sx + 320);
-            quad(v, 1, sx + sw - 200, cy - 62, 124, 124, {0.12f, 0.13f, 0.16f, up}, {62, 0, 0, 0}), plain(Icon::House, sx + sw - 138, cy, 60, {0.95f, 0.95f, 0.95f, up});
+            quad(v, 1, sx + sw - 200, cy - 62, 124, 124, {0.12f, 0.13f, 0.16f, up}, {62, 0, 0, 0}), plain(shelfOpen_ ? Icon::Left : Icon::House, sx + sw - 138, cy, 60, {0.95f, 0.95f, 0.95f, up});
             regions_.push_back({B_NEXT, sx + sw - 200, cy - 62, 124, 124});
             return;
         }
@@ -246,8 +286,12 @@ void Game::hud(SceneView& v, float dt) {
             if (phaseT_ > 1.5f) button(v, B_NEXT, Icon::Sun, W / 2, H * 0.80f, 118, false, up);
             return;
         }
+        case Phase::Sum: drawSum(v, up); return;
+        case Phase::Chair: drawChair(v, up); return;
+        case Phase::Leave: drawLeave(v, up); return;
         default: break;
     }
+    if (view == View::Watch) { drawWatch(v, up); return; }
 
     // ---- purse, top left
     float x = 58, y = 62;
@@ -273,6 +317,12 @@ void Game::hud(SceneView& v, float dt) {
         button(v, B_GUN, Icon::Gun, cx, cy, B, tool == T_PISTOL, up);
         if (tool == T_PISTOL) tag(v, pellets, cx + 50, cy - 42, 22, fade(pellets < 20 ? RED : PAPER_, up), 0);
     };
+    // his own hand: what sticks to it, and the tap
+    if (glove > 0.06f || washT_ > 0) {
+        const float gx = M + 136, gy = H - 206;
+        button(v, B_WASH, washT_ > 0 ? Icon::Wash : Icon::Glove, gx, gy, B, false, up);
+        quad(v, 2, gx - 60, gy - 60, 120, 120, fade(RED, up), {sat(glove), 9, 0, 0});
+    }
     // somebody is being carried: the mounting board can take it
     if (const Touch* f = held.kind == 1 ? finger(held.finger) : nullptr) {
         vec3 at;
@@ -290,6 +340,15 @@ void Game::hud(SceneView& v, float dt) {
             quad(v, 1, cx - s / 2, 40 - s / 2, s, s, done ? fade(AMBER, up) : vec4{0, 0, 0, 0.5f * up}, {must ? 4.f : 2.f, 0, 0, 0});
             if (!done) quad(v, 1, cx - s / 2, 40 - s / 2, s, s, fade(PAPER_, (must ? 0.7f : 0.30f) * up), {must ? 4.f : 2.f, must ? 2.f : 1.4f, 0, 0});
         }
+        // the order of the day; a free day given up; a country gone mad about erasers
+        static const Icon WISH[WISHES] = {Icon::Check, Icon::Shape, Icon::Tough, Icon::Pull, Icon::Loss, Icon::Drop, Icon::Coat};
+        if (career.wish != W_ANY) {
+            const float wx = bx - 62, k = 1 + 0.35f * smooth(3.2f, 2.6f, shiftT_);
+            quad(v, 1, wx - 30 * k, 40 - 30 * k, 60 * k, 60 * k, fade(AMBER, 0.95f * up), {30 * k, 0, 0, 0}), icon(v, WISH[career.wish], wx, 40, 36 * k, fade({0.10f, 0.07f, 0.02f, 1}, up));
+        }
+        const float ex = bx + MIN_BOXES * big + (MAX_BOXES - MIN_BOXES) * small + 46;
+        if (career.extra) icon(v, Icon::Rest, ex, 40, 40, fade(AMBER, up));
+        if (std::fabs(career.boom) > 0.35f) icon(v, career.boom > 0 ? Icon::Trend : Icon::Slump, ex + (career.extra ? 54.f : 0.f), 40, 38, fade(career.boom > 0 ? GREEN : RED, up));
         bool pitView = view == View::Pit;
         // tools on the left, places on the right: where the thumbs are
         button(v, B_SCISSORS, Icon::Scissors, M + 8, H - 330, B, tool == T_SCISSORS, up);
@@ -322,6 +381,14 @@ void Game::hud(SceneView& v, float dt) {
             float pulse = tally.boxes >= MAX_BOXES ? 0.75f + 0.25f * std::sin(phaseT_ * 5) : 1;
             button(v, B_FINISH, Icon::Exit, W - M - 8, H - 82, B, tally.boxes >= MAX_BOXES, up * pulse);
         }
+        if (camera && !pitView) button(v, B_WATCH, Icon::Watch, W - M - 8, H - 330, B, false, up);
+        // somebody from head office
+        if (!pitView && auditT_ > 0) {
+            const float k = auditT_ > 4 ? 1.f : 0.6f + 0.4f * std::sin(phaseT_ * 7);
+            quad(v, 1, W - 268, 30, 74, 74, {0.02f, 0.02f, 0.02f, 0.6f * up}, {37, 0, 0, 0});
+            quad(v, 2, W - 271, 27, 80, 80, fade(blame_ > 0 ? RED : AMBER, up), {sat(auditT_ / AUDIT_SECONDS), 6, 0, 0});
+            icon(v, Icon::Audit, W - 231, 67, 44, fade(blame_ > 0 ? RED : PAPER_, up * k));
+        }
         // whose eyes are on the inspector
         if (!pitView && (suspicion > 0.35f || bossT_ > 0 || scoldT_ > 0)) {
             float a = up * std::max(sat((suspicion - 0.35f) * 2), bossT_ > 4 && bossT_ < 13 ? 1.f : 0.f);
@@ -331,9 +398,9 @@ void Game::hud(SceneView& v, float dt) {
             // the stamp comes down on the wage slip
             float k = smooth(3.2f, 2.95f, scoldT_), a = smooth(0, 0.6f, scoldT_), s = lerp(620, 300, k);
             quad(v, 1, 0, 0, W, H, {0.25f, 0, 0, 0.20f * a}, {0, 0, 0, 0});
-            icon(v, scold_ == 2 ? Icon::Pocket : Icon::Eye, W / 2, H * 0.40f, s * 0.8f, fade(RED, a * k), -0.12f);
+            icon(v, scold_ == 3 ? Icon::Audit : scold_ == 2 ? Icon::Pocket : Icon::Eye, W / 2, H * 0.40f, s * 0.8f, fade(RED, a * k), -0.12f);
             icon(v, Icon::Cross, W / 2, H * 0.40f, s, fade(RED, a * k), -0.12f);
-            number(v, -long(scold_ == 2 ? FINE_THEFT : FINE_CRUELTY), W / 2, H * 0.62f, 78, fade(RED, a * k), 1, 1);
+            number(v, -long(scold_ == 3 ? scoldYen_ : scold_ == 2 ? FINE_THEFT : FINE_CRUELTY), W / 2, H * 0.62f, 78, fade(RED, a * k), 1, 1);
         }
         // ---- test results beside the one in question
         if (shown_) {
@@ -349,6 +416,11 @@ void Game::hud(SceneView& v, float dt) {
         if (held.kind == 1 && held.zone == Z_CHUTE && factory.phys.statics[size_t(chuteLid_)].on) icon(v, Icon::Lock, held.kind ? finger(held.finger) ? finger(held.finger)->p.x * 1080 : W / 2 : W / 2, H * 0.55f, 70, fade(RED, up));
     } else {
         // ---- at home
+        if (career.off) {
+            // a free day; going to work all the same pays better
+            icon(v, Icon::Rest, W - 160, 66, 46, fade(AMBER, up));
+            button(v, B_WORK, Icon::Boot, W - M - 8, H - 454, B, false, up), tag(v, HOLIDAY_EXTRA, W - M - 74, H - 454, 24, fade(GREEN, up), 2, 3);
+        }
         button(v, B_SHOP, Icon::Phone, W - M - 8, H - 330, B, false, up);
         button(v, B_SLEEP, Icon::Moon, W - M - 8, H - 82, B, false, up);
         button(v, B_DESK, view == View::Desk ? Icon::Tank : Icon::Jar, W - M - 8, H - 206, B, false, up);
@@ -369,7 +441,22 @@ void Game::hud(SceneView& v, float dt) {
             // what can be thrown away finds the bin at the edge of the screen, wherever the bin itself may stand
             const bool waste = held.kind == 2 || held.kind == 3 || held.kind == 10 || (a && a->e.dead);
             if (waste) button(v, B_BIN, Icon::Bin, M + 8, H - 470, 124, buttonAt(f->p) == B_BIN, up);
+            else if (a && !a->e.dead) button(v, B_POCKET, Icon::Pocket, M + 8, H - 470, 124, buttonAt(f->p) == B_POCKET, up);
             if (vec2 q; waste && project(HOME_BIN + vec3{0, 0.125f, 0}, q)) icon(v, Icon::Bin, q.x * 1080, q.y * 1080, held.zone == Z_SCRAP ? 74.f : 54.f, fade(held.zone == Z_SCRAP ? AMBER : PAPER_, up));
+        }
+        if (!pocket.empty()) {
+            // some of them in the pocket; and once all of them are, there is a way out of here
+            const int all = homeCount() + int(pocket.size());
+            if (!held.kind) button(v, B_POCKET, Icon::Pocket, M + 8, H - 470, B, false, up);
+            tag(v, long(pocket.size()), M + 74, H - 500, 26, fade(AMBER, up), 0);
+            number(v, all, M + 84, H - 456, 22, fade(DIM, up), 0);
+            if (homeCount() == 0 && !held.kind) {
+                float hold = 0;
+                for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_LEAVE) hold = sat(t.t / LEAVE_HOLD);
+                button(v, B_LEAVE, Icon::Leave, W / 2, H - 82, 128, false, up);
+                quad(v, 2, W / 2 - 76, H - 158, 152, 152, fade(AMBER, up * (0.35f + 0.25f * std::sin(phaseT_ * 2))), {1, 7, 0, 0});
+                if (hold > 0) quad(v, 2, W / 2 - 76, H - 158, 152, 152, fade(AMBER, up), {hold, 10, 0, 0});
+            }
         }
         // supplies along the lower edge: drag them to where they are wanted, or tap to consume
         float sx = M + 150, sy = H - 82;

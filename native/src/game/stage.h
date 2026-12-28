@@ -78,6 +78,15 @@ struct Actor {
     int struckBy = -1;             // who did that to it
     float struckT = 0;
     float retch = 0, retchT = 0;   // bringing up blood
+    float reunion = 0;             // seconds until it recognises him: sold, and bought by the very same hand
+    // ---- before the inspector's eyes
+    uint8_t step = 0;              // the last thing he did with it (Step)
+    float wise = 0;                // how well it has read the order in which he does things, 0..1
+    float braced = 0;              // ready for what comes next
+    float sly = 0;                 // hides a flaw behind its hand and smiles
+    bool faked = false;            // the figure beside it is not the true one
+    float tellT = 0;               // until it has something to say about itself or its neighbour; 0: has not thought about it yet
+    bool heard = false;            // the visitor has had its answer
     bool pinned = false;           // stuck to the board with four needles
     float pinT = 99;               // since when
     float gloat = 0, guilt = 0;    // what it has just done to another still shows
@@ -100,7 +109,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(restP)(restQ); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -252,6 +261,7 @@ class Stage {
     vec3 restToWorld(const Actor& a, vec3 mm) const;
     vec3 worldToRest(const Actor& a, vec3 w) const;
     phys::Box boxOf(const Actor& a) const;
+    vec3 sorest(const Actor& a) const;        // the worst wound, rest space
     float filthAt(vec3 p) const;
     void settle();                 // stores poses before saving
     void restore();                // rebuilds bodies after loading
@@ -278,6 +288,7 @@ class Stage {
     vec3 menace;                              // something that takes everybody it reaches
     float menaceR = 0;
     float boltT = 0;                          // seconds until somebody else on the line may dare to run
+    int deaths = 0;                           // since somebody last counted
     int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
 
     // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly, 10 toy or weapon
@@ -314,7 +325,6 @@ class Stage {
     struct Pitfall { vec3 at; float r; };                    // where falling in is the end of somebody, and they know it
     int pitfalls(vec3 from, Pitfall* out) const;
     void mood(Actor& a, Anim::In& in);
-    vec3 sorest(const Actor& a) const;                       // the worst wound, rest space
     float vim(const Actor& a) const;                         // strength at this moment, about 1
     bool able(const Actor& a) const;                         // could stand
     vec3 carried(const Actor& a) const;

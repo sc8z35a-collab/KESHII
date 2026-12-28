@@ -4,13 +4,13 @@
 #include "game/icons.h"
 #include "game/stage.h"
 
-enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital };
-enum class View : uint8_t { Bench, Pit, Tank, Desk };
+enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital, Sum, Chair, Leave };
+enum class View : uint8_t { Bench, Pit, Tank, Desk, Watch };      // Watch: the room at home through a small camera
 enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
-    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 60
+    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 60, B_PICK = 80, B_WASH = 90
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD };
@@ -59,13 +59,47 @@ struct Parcel {                    // sealed, on its way out
     float bulge = 0, bulgeTo = 0, shake = 0, knock = 2;
     vec2 at;
     bool wild = false, counted = false, bad = false;
+    int paid = 0;
     float seed = 0;
-    template <class A> void io(A& a) { a(in)(s)(wait)(whole)(wild)(counted)(bad)(seed); }
+    template <class A> void io(A& a) { a(in)(s)(wait)(whole)(wild)(counted)(bad)(paid)(seed); }
 };
 struct Tally {                     // one day's books
     int boxes = 0, bad = 0, recycled = 0, returned = 0;
-    int pay = 0, extra = 0, fineBox = 0, fineCruelty = 0, fineTheft = 0, fineFilth = 0, raise = 0;
-    int fines() const { return fineBox + fineCruelty + fineTheft + fineFilth; }
+    int pay = 0, extra = 0, fineBox = 0, fineCruelty = 0, fineTheft = 0, fineFilth = 0, raise = 0, rent = 0, audit = 0;
+    float worth = 0;               // of all those packed, added up
+    bool promoted = false;
+    int fines() const { return fineBox + fineCruelty + fineTheft + fineFilth - audit; }      // what the visitor thought of him goes either way
+};
+
+// What today's customer insists on; an icon beside the boxes says so.
+enum Wish : uint8_t { W_ANY, W_SHAPE, W_TOUGH, W_PULL, W_WHOLE, W_CLEAN, W_COAT, WISHES };
+struct Career {                    // what becomes of the inspector
+    float merit = 10, pace = 5;    // merit 0..99 and never more; how many boxes a day the firm has got used to
+    float boom = 0, boomTo = 0;    // -1 nobody wants an eraser .. 1 everybody does
+    int boomDays = 5;
+    int rank = 0, deputy = 0;      // 0 on the line 1 team leader 2 trainer 3 deputy manager; days since then
+    int rents = 0;                 // paid so far
+    uint8_t chair = 0;             // 0 not yet, 1 tomorrow morning, 2 seen: it went to somebody else
+    uint8_t wish = W_ANY;
+    bool off = false;              // it is a free day and he is at home
+    bool extra = false;            // ... or he went to work all the same
+    int month = 0;                 // boxes since the first of it
+    int boxes = 0, shipped = 0, pitted = 0, recycled = 0, died = 0, days = 0;      // since the first morning
+    template <class A> void io(A& a) { a(merit)(pace)(boom)(boomTo)(boomDays)(rank)(deputy)(rents)(chair)(wish)(off)(extra)(month)(boxes)(shipped)(pitted)(recycled)(died)(days); }
+};
+struct Abroad {                    // one of his own, out in the world
+    std::unique_ptr<Actor> a;
+    int left = 0, back = 0;        // the day it was shipped; the day it lands in the pit, unsold; 0: it does not
+    float joy = 0;                 // how glad it was to go
+    bool best = false;             // among the three gladdest of this month
+    template <class A> void io(A& s) { s(a)(left)(back)(joy)(best); }
+};
+struct Listing {                   // on offer today
+    uint64_t seed = 0;
+    int pattern = 0, price = 0, own = 0;      // own: the id of one of his
+    float quality = 0.7f, age = 60;
+    bool gone = false, sale = false;
+    template <class A> void io(A& a) { a(seed)(pattern)(price)(own)(quality)(age)(gone)(sale); }
 };
 
 struct Held {
@@ -77,6 +111,7 @@ struct Held {
     vec3 at, vel, grip;
     quat q;
     float close = 0;               // 0 carried .. 1 examined with both hands
+    float hope = 0;                // how sure it was of being shipped: held over the carton, or taken out of it
     float raise = 0;               // held above the heads of those below
     // the other hand
     Mode mode = None;
@@ -89,16 +124,19 @@ struct Held {
     int turns = 0;
 };
 
+// What he does with them, in whatever order he likes; the queue is watching.
+enum Step : uint8_t { G_NONE, G_TABLE, G_THROW, G_STRIP, G_PULL, G_PIN, G_TRAY, G_BOX, G_PIT, STEPS };
+
 enum MeshId : int {
     M_CARTON, M_LID, M_TAPE, M_LABEL, M_SCISSOR_A, M_SCISSOR_B, M_KNIFE_, M_CLOTH, M_RAM, M_CAGE, M_FLY, M_WING, M_BIN, M_SHEET, M_HEAP, M_NOODLE, M_FEEDER, M_HOPPER, M_JAR, M_CAMERA, M_LED,
     M_CAMARM, M_ROD, M_SLAB, M_BLOCK,
     M_LADDER, M_BALL, M_TOYBLOCK, M_NEEDLE, M_BLADE_, M_CLASP, M_CATCH, M_LEVER, M_KNOB, M_DRAPE, M_PISTOL, M_GUNSLIDE, M_BOARD, M_NOZZLE, M_HOSE, MESHES
 };
-enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS };
-constexpr int ITEMS = 10;
+enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS, I_CAMERA, I_ANNEX };
+constexpr int ITEMS = 12;
 inline int priceOf(int item, int house) {
     using namespace rules;
-    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE};
+    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE, CAMERA_PRICE, ANNEX_PRICE};
     return P[item];
 }
 
@@ -133,12 +171,19 @@ class Game {
     int noodles = 0, drinks = 0;
     int needles = 0, blades = 0, pellets = rules::PELLETS_START;
     bool drape = false;                                    // owns the cloth for the glass house
+    bool camera = false, annex = false;                    // the small camera at home; a second, smaller glass house
     float blend = 0.7f;                                    // share of white crumbs the feeder hands out
     std::vector<int> coats;                                // sleeves bought, by pattern
     std::vector<std::unique_ptr<Actor>> pocket, returning; // stolen today; on their way back from the pit
     std::vector<Parcel> parcels;
     Tally tally;
     Carton carton;
+    Career career;
+    float glove = 0;                                       // blood left on his hand
+    float routine[STEPS][STEPS] = {};                      // what he usually does after what
+    float auditIn = 24;                                    // days until somebody comes from head office
+    std::vector<Abroad> abroad;
+    std::vector<Listing> shelf;
     float suspicion = 0, clock = 0;                        // clock: seconds into the shift
     Gaze look[2] = {restGaze(false), restGaze(true)};      // on the bench and into the pit, as it was left
     int nextId = 1;
@@ -184,7 +229,7 @@ class Game {
 
     template <class A>
     void io(A& a) {
-        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(pellets)(drape)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton);
+        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
         a(suspicion)(clock)(look)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
     }
 
@@ -273,6 +318,42 @@ class Game {
     void toys(int level);
     vec3 freeSpot(int storey, int except = 0) const;
     void doors(float dt, Fx& fx);
+    // ---- career.cpp
+    void charge(int yen);                                  // fines and refunds never push the purse below nothing
+    int boxPay() const;
+    float bar(int wish) const;
+    float worth(const Eraser& e, int wish) const;          // how it does by that measure, 0..1
+    bool fits(const Eraser& e) const;
+    void assess();
+    void payRent();
+    void shipOut(std::unique_ptr<Actor> a);
+    void monthEnd();
+    void dawn();
+    void market();
+    void stock();
+    int marketPrice() const;
+    void buyShelf();
+    int shelfSum() const;
+    void meet(Actor& a, Fx& fx);
+    void drawSum(SceneView& v, float up);
+    void drawChair(SceneView& v, float up);
+    void drawLeave(SceneView& v, float up);
+    void drawWatch(SceneView& v, float up);
+    void leaving(float dt, Fx& fx);
+    void drawShelf(SceneView& v, float sx, float sy, float sw, float sh, float up, int sum);
+    // ---- pocket.cpp
+    float unsteady() const;                                // hungry or thirsty hands
+    void handState(float dt, Fx& fx);
+    void stainFrom(Actor& a, float dt);
+    void outOfPocket(Touch& t, Fx& fx);
+    void intoPocket(Actor& a, Fx& fx);
+    void pocketLife(float dt, Fx& fx);
+    // ---- wiles.cpp
+    void step(Actor& a, Step what, Fx& fx);
+    Step expected(const Actor& a, float& sure) const;
+    void wiles(float dt, Fx& fx);
+    void unmask(Actor& a, Fx& fx);
+    void audit(float dt, Fx& fx);
     // ---- range.cpp
     void boardStatics(Stage& s);
     Actor* onBoard(Stage& s) const;
@@ -354,11 +435,19 @@ class Game {
     bool latching_ = false;
     // screens
     int cart_[ITEMS] = {};
+    bool pick_[rules::SHELF] = {};                         // chosen from today's shelf
+    bool shelfOpen_ = false;
     float moneyShown_ = 0, pocketFlash_ = 0;
+    // his own hand
+    vec2 tremor_;
+    float twitch_ = 0, twitchT_ = 3, washT_ = 0, stirT_ = 4, stir_ = 0, hushT_ = 0, gloveT_ = 0;
+    // the visitor from head office
+    float auditT_ = -1, auditAt_ = 0, blame_ = 0, praise_ = 0, tattleT_ = 6;
+    int auditDone_ = 0, scoldYen_ = 0;
     int mesh_[MESHES];
-    uint32_t uiTex_ = 0, shopTex_ = 0;
+    uint32_t uiTex_ = 0, shopTex_ = 0, goodsTex_ = 0, chairTex_ = 0, roadTex_ = 0;
 };
-constexpr float RESTART_HOLD = 1.8f, SWEEP_HOLD = 0.7f;
+constexpr float RESTART_HOLD = 1.8f, SWEEP_HOLD = 0.7f, LEAVE_HOLD = 1.8f;
 constexpr float CRUMB_BULK = 8;                            // loose crumbs take this many times the room of solid rubber
 const mat3 STAND{{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}};
 const vec3 STAND_AT{0.49085f, 0.05759f, -0.00059f};        // floor of the carton

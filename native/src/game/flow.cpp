@@ -4,14 +4,14 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 7;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 8;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
                                         "camera_led", "camera_arm", "rod", "slab", "block", "ladder", "ball", "toyblock", "needle", "blade", "clasp", "catch", "lever", "knob", "drape", "pistol", "gunslide", "board", "nozzle", "hose"};
     R = r;
     for (int i = 0; i < MESHES; i++) mesh_[i] = R ? R->mesh(NAMES[i]) : -1;
-    if (R) uiTex_ = R->texture("ui"), shopTex_ = R->texture("shop");
+    if (R) uiTex_ = R->texture("ui"), shopTex_ = R->texture("shop"), goodsTex_ = R->texture("goods"), chairTex_ = R->texture("chair"), roadTex_ = R->texture("road");
     rng = Rng(seed);
     Bytes pack;
     if (!g_readAsset || !g_readAsset("sounds.pack", pack) || !bank.open(std::move(pack))) logf("no sounds");
@@ -142,6 +142,8 @@ void Game::populatePit() {
 void Game::newGame() {
     money = START_MONEY, day = 1, wage = PAY_START, extraTally = 0, food = 70, drink = 70, house = 0, feeder = false;
     feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = blades = 0, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
+    career = {}, abroad.clear(), shelf.clear(), camera = annex = false, glove = 0, auditIn = 24, memset(routine, 0, sizeof routine);
+    auditT_ = -1, auditAt_ = blame_ = praise_ = 0;
     suspicion = 0, clock = 0, nextId = 1, held = {}, snip = {}, slides_.clear();
     look[0] = restGaze(false), look[1] = restGaze(true);
     for (Stage* s : {&factory, &pit, &home}) {
@@ -157,6 +159,7 @@ void Game::newGame() {
     populatePit();
     moneyShown_ = float(money);
     started = true;
+    stock();
     beginShift();
 }
 
@@ -173,7 +176,7 @@ void Game::go(Phase p) {
 }
 void Game::go(View v) {
     if (next_.on || v == view) return;
-    if (view == View::Pit || v == View::Pit) next_ = {true, false, phase, v}, fading_ = true;
+    if (view == View::Pit || v == View::Pit || view == View::Watch || v == View::Watch) next_ = {true, false, phase, v}, fading_ = true;
     else view = v, viewT_ = 0;
 }
 void Game::arrive() {
@@ -187,6 +190,8 @@ void Game::arrive() {
         view = phase == Phase::Home ? View::Tank : View::Bench;
         shown_ = 0, coinT_ = 0;
         for (int& c : cart_) c = 0;
+        for (bool& p : pick_) p = false;
+        shelfOpen_ = false;
         if (phase == Phase::Home) orbit_ = 0.45f, tilt_ = -0.30f, dist_ = restDist(), pan_ = {}, look_ = {0, tankSize().y * 0.42f, 0};
     } else view = next_.v;
     viewT_ = 0, tool = T_HAND, toolOn_ = lean_ = false, yawV_ = pitchV_ = orbitV_ = tiltV_ = glide_ = 0;
@@ -223,9 +228,9 @@ void Game::finishShift() {
         auto a = factory.take(id);
         if (!a) continue;
         a->e.mind.feel(S_NOT_CHOSEN, 1);
-        if (!a->e.dead) intoPit(std::move(a), false);
+        if (!a->e.dead) career.pitted++, intoPit(std::move(a), false);
     }
-    for (Parcel& p : parcels) for (auto& a : p.in) tiles.drop(a->tile);
+    for (Parcel& p : parcels) for (auto& a : p.in) shipOut(std::move(a));
     parcels.clear();
     factory.crumbs.clear(), factory.bits.clear();
     float blood = 0;
@@ -234,7 +239,8 @@ void Game::finishShift() {
     int extra = std::max(0, tally.boxes - MIN_BOXES);
     if (tally.bad == 0) extraTally += extra;
     while (extraTally >= RAISE_EXTRA && wage < PAY_MAX) extraTally -= RAISE_EXTRA, wage += RAISE_STEP, tally.raise += RAISE_STEP;
-    money = std::max(0, money - tally.fines());
+    charge(tally.fines());
+    assess(), payRent();
     for (auto& a : pocket) moveIn(std::move(a));
     pocket.clear();
     go(Phase::Result);
@@ -267,18 +273,23 @@ void Game::sleep() {
     std::vector<int> gone;
     for (auto& a : pit.actors) if (a->e.dead && a->e.deadDays > 12) gone.push_back(a->e.id);
     for (int id : gone) if (auto a = pit.take(id)) tiles.drop(a->tile);
+    payRent();                                             // a day off is no way round it
+    for (auto& a : pocket) moveIn(std::move(a));
+    pocket.clear();
     day++, food -= FOOD_PER_DAY, drink -= DRINK_PER_DAY;
+    dawn();
     if (food <= 0 || drink <= 0) {
-        money = std::max(0, money - HOSPITAL), food = std::max(food, 45.f), drink = std::max(drink, 45.f);
-        home.night(0, 0), pit.night(0, 0), factory.night(0, 0), day++;
+        charge(HOSPITAL), food = std::max(food, 45.f), drink = std::max(drink, 45.f);
+        home.night(0, 0), pit.night(0, 0), factory.night(0, 0), day++, dawn();
         go(Phase::Hospital);
-    } else go(Phase::Work);
+    } else go(career.chair == 1 ? Phase::Chair : career.off ? Phase::Home : Phase::Work);
     beginShift();
 }
 void Game::press(int id, Fx& fx) {
     fx.play(Snd::Click, ear, 0.35f, 1), fx.haptic(0.25f);
     if (int i = id - int(B_PLUS); i >= 0 && i < ITEMS) { cart_[i]++; return; }
     if (int i = id - int(B_MINUS); i >= 0 && i < ITEMS) { cart_[i] = std::max(0, cart_[i] - 1); return; }
+    if (int i = id - int(B_PICK); i >= 0 && i < SHELF) { pick_[i] = !pick_[i]; return; }
     switch (id) {
         case B_PAUSE: paused = true; break;
         case B_RESUME: paused = false; break;
@@ -289,6 +300,13 @@ void Game::press(int id, Fx& fx) {
         case B_CLOTH: tool = tool == T_CLOTH ? T_HAND : T_CLOTH, clothBlood_ = clothDirt_ = 0; fx.play(Snd::Swish, ear, 0.4f, 0.8f); break;
         case B_KNIFE: tool = tool == T_KNIFE ? T_HAND : T_KNIFE; if (tool) fx.play(Snd::Blade, ear, 0.4f, 1.3f); break;
         case B_FINISH: finishShift(); break;
+        case B_WASH: washT_ = 1.5f, fx.play(Snd::Pour, ear, 0.7f, 0.9f), fx.haptic(0.3f); break;
+        case B_WATCH: go(view == View::Watch ? View::Bench : View::Watch), fx.play(Snd::Click, ear, 0.4f, 1.4f); break;
+        case B_POCKET:                                     // at home a tap lets them all out again
+            if (phase != Phase::Home || pocket.empty()) break;
+            for (auto& a : pocket) moveIn(std::move(a));
+            pocket.clear(), fx.play(Snd::Swish, ear, 0.5f, 1.1f);
+            break;
         case B_GUN: tool = tool == T_PISTOL ? T_HAND : T_PISTOL, trigger_ = false; fx.play(tool ? Snd::Click : Snd::Swish, ear, 0.6f, tool ? 0.7f : 0.9f); break;
         case B_DOOR:                                       // held: shut it and push the lever home; tapped: open it
             if (latching_) latching_ = false; else if (home.cage.cloth) home.cover(false, fx); else home.openDoor(true, fx);
@@ -301,17 +319,23 @@ void Game::press(int id, Fx& fx) {
         case B_MIX_MORE: blend = std::min(1.f, blend + 0.1f), fx.play(Snd::Click, ear, 0.3f, 1.2f); break;
         case B_MIX_LESS: blend = std::max(0.f, blend - 0.1f), fx.play(Snd::Click, ear, 0.3f, 0.9f); break;
         case B_NEXT:
-            if (phase == Phase::Result) go(Phase::Phone);
+            if (phase == Phase::Result) go(day == LAST_DAY ? Phase::Sum : Phase::Phone);
+            else if (phase == Phase::Sum) go(Phase::Phone);
+            else if (phase == Phase::Phone && shelfOpen_) shelfOpen_ = false;
             else if (phase == Phase::Phone) go(Phase::Home);
-            else if (phase == Phase::Hospital) go(Phase::Work);
+            else if (phase == Phase::Hospital) go(career.chair == 1 ? Phase::Chair : career.off ? Phase::Home : Phase::Work);
+            else if (phase == Phase::Chair) career.chair = 2, go(career.off ? Phase::Home : Phase::Work);
+            else if (phase == Phase::Leave) newGame(), go(Phase::Work);
             break;
+        case B_SHELF: shelfOpen_ = !shelfOpen_, fx.play(Snd::Swish, ear, 0.3f, 1.3f); break;
+        case B_WORK: career.off = false, career.extra = true, beginShift(), go(Phase::Work); break;      // on a free day: more pay
         case B_SHOP: go(Phase::Phone); break;
         case B_DESK: go(view == View::Desk ? View::Tank : View::Desk), pan_ = {}, distTo_ = restDist(), glide_ = 1; break;
         case B_EAT: if (noodles > 0) noodles--, food = std::min(GAUGE_MAX, food + NOODLE_FOOD), fx.play(Snd::Crunch, ear, 0.4f, 0.7f); break;
         case B_SIP: if (drinks > 0) drinks--, drink = std::min(GAUGE_MAX, drink + DRINK_WATER), fx.play(Snd::Pour, ear, 0.5f, 1.1f); break;
         case B_SLEEP: sleep(); break;
         case B_BUY: {
-            int sum = 0;
+            int sum = shelfSum();
             for (int i = 0; i < ITEMS; i++) sum += cart_[i] * priceOf(i, house);
             if (!sum || sum > money) { fx.play(Snd::Deny, ear, 0.4f, 1); break; }
             money -= sum, coin_ = -sum, coinT_ = 2;
@@ -319,7 +343,7 @@ void Game::press(int id, Fx& fx) {
             needles += cart_[I_NEEDLES] * NEEDLE_PACK, blades += cart_[I_BLADE], pellets += cart_[I_PELLETS] * PELLET_PACK, drape = drape || cart_[I_COVER];
             if (cart_[I_HOUSE]) house = std::min(3, house + 1), rebuildTank();
             if (cart_[I_FEEDER] && !feeder) feeder = true, rebuildTank();
-            for (int i = 0; i < cart_[I_ERASER]; i++) moveIn(make(0.72f, rng.range(20, 365)));
+            buyShelf();
             for (int i = 0; i < cart_[I_SLEEVE]; i++) coats.push_back(rng.below(SLEEVE_KINDS));
             for (int& c : cart_) c = 0;
             fx.play(Snd::Coin, ear, 0.8f, 1), fx.haptic(0.5f, 1);
@@ -373,7 +397,7 @@ void Game::touchDown(Touch& t, Fx& fx) {
         return;
     }
     if (phase == Phase::Result && phaseT_ > 0.5f && settled()) { t.role = Touch::Button, t.button = B_NEXT; return; }
-    if (paused || !settled() || (phase != Phase::Work && phase != Phase::Home)) return;
+    if (paused || !settled() || (phase != Phase::Work && phase != Phase::Home) || view == View::Watch) return;
     if (held.kind) {
         // near what is held: the other hand; far away: the head turns while the hand stays
         vec2 c;
@@ -418,6 +442,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
     switch (t.role) {
         case Touch::Button:
             // some icons hand something out when pulled
+            if (t.button == B_POCKET && length(t.p - t.p0) > 0.045f && !held.kind && !paused) { outOfPocket(t, fx); break; }
             if (length(t.p - t.p0) > 0.045f && !held.kind && phase == Phase::Home && !paused) {
                 int kind = t.button == B_JAR_WHITE ? 5 : t.button == B_JAR_BLACK ? 6 : t.button == B_EAT ? 7 : t.button == B_SIP ? 8 : t.button == B_COATS ? 9 : t.button == B_NEEDLE ? 11 : t.button == B_BLADE ? 12 : 0;
                 if (kind) takeOut(t, kind, fx);
@@ -536,6 +561,12 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
             break;
         }
     for (Touch& t : touches)
+        if (!paused && t.role == Touch::Button && t.button == B_LEAVE && t.t > LEAVE_HOLD && !t.lost && homeCount() == 0 && !pocket.empty()) {
+            // the only end there is: out of the door, with all of them
+            t.role = Touch::Idle, fx.play(Snd::Door, ear, 0.9f, 0.8f), fx.haptic(0.8f, 1), go(Phase::Leave);
+            break;
+        }
+    for (Touch& t : touches)
         if (!paused && t.role == Touch::Button && t.button == B_SWEEP && t.t > SWEEP_HOLD && !t.lost) {
             t.role = Touch::Idle;
             if (sweep_.on || money < SWEEP_PRICE || (pit.actors.empty() && pit.bits.empty() && pit.loose.empty())) { fx.play(Snd::Deny, ear, 0.4f, 1); break; }
@@ -545,15 +576,18 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     std::erase_if(touches, [](const Touch& t) { return t.up; });
     findHand(dt);
     directCamera(dt);
+    if (!paused && (phase == Phase::Work || phase == Phase::Home)) handState(dt, fx), pocketLife(dt, fx);
     if (!paused) blade(dt, fx);
     for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos;
     if (!paused) {
         switch (phase) {
             case Phase::Work: shift(dt, fx); break;
             case Phase::Home: living(dt, fx); break;
+            case Phase::Leave: leaving(dt, fx); break;
             default: break;
         }
         if (phase == Phase::Work || phase == Phase::Home) range(dt, fx);
+        for (Stage* s : {&factory, &pit, &home}) career.died += s->deaths, s->deaths = 0;
     }
     compose(v, dt, fx);
     mix(dt);
@@ -597,6 +631,7 @@ void Game::compose(SceneView& v, float dt, Fx& fx) {
     } else {
         v.vignette = 0.45f;
         drawHome(v);
+        if (view == View::Watch) v.vignette = 0.95f, v.grain = 0.15f, v.gain = {0.62f, 0.70f, 0.62f}, v.bloom = 0.02f;
     }
     drawSwarm(v, s);
     drawTools(v);
@@ -614,7 +649,7 @@ audio::Scene Game::hearing() const {
     audio::Scene s;
     for (int i = 0; i < int(Loop::Count); i++) s.loops[i] = loops[i];
     s.ear = ear, s.right = earRight, s.muffle = muffle, s.gain = soundOn ? 1.f : 0.f;
-    s.site = phase == Phase::Work ? (view == View::Pit ? PIT : FACTORY) : phase == Phase::Home ? HOME : 3;
+    s.site = phase == Phase::Work ? (view == View::Pit ? PIT : view == View::Watch ? HOME : FACTORY) : phase == Phase::Home ? HOME : 3;
     return s;
 }
 void Game::mix(float dt) {
@@ -626,6 +661,9 @@ void Game::mix(float dt) {
     if (phase == Phase::Home) L(Loop::Home) = 0.6f;
     if (phase == Phase::Result || phase == Phase::Phone) L(Loop::Home) = 0.35f;
     if (phase == Phase::Hospital) L(Loop::Drone) = 0.5f;
+    if (phase == Phase::Chair) L(Loop::Room) = 0.35f, L(Loop::Drone) = 0.12f + 0.25f * smooth(2, 8, phaseT_);
+    if (phase == Phase::Leave) L(Loop::Outside) = 0.9f * smooth(1, 5, phaseT_) * (1 - smooth(24, 28, phaseT_));
+    if (work && view == View::Watch) L(Loop::Home) = 0.5f, L(Loop::Line) = 0.12f, L(Loop::Room) = 0.15f;
     // how frightened is whoever is in the hand, and how near is the worst?
     const Stage& s = stage();
     float fear = 0, near = 0;

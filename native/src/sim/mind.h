@@ -78,6 +78,9 @@ enum Stim : uint8_t {
     S_GLASS_TAP, S_DOOR_OPEN, S_COVERED, S_YOUR_TURN, S_UNSOLD, S_BLACKOUT,
     // the pistol, the mounting board, the sweeper, the dead, and being pushed toward one's end
     S_SHOT, S_AIMED, S_BANG, S_PINNED, S_SEE_CORPSE, S_SWEEP, S_TRAPPED, S_NURSED,
+    // lifted out of the carton again, or watching that; blood on the hand; calmed in the pocket; told on, betrayed, judged, let off;
+    // grown together; parted from a friend by glass; what it had seen coming; a friend tells what is about to happen
+    S_PROMISE, S_SEE_PROMISE, S_GLOVE, S_HUSHED, S_ACCUSED, S_BETRAYED, S_JUDGED, S_FORGIVEN, S_FUSED, S_PARTED, S_FORESEEN, S_WARNED,
     STIM_COUNT
 };
 
@@ -219,6 +222,8 @@ class Mind {
     float wept = 0;                               // how much of its tears it has cried
     float dry = 0;                                // seconds until there are any again
     bool weeper = false;                          // the very rare one that never stops
+    bool contrary = false;                        // born without the wish to be shipped
+    float grip = 0.45f;                           // what its body remembers of being held: 0 crushed and tossed about .. 1 carried like an egg
     float white = 0;                              // ml of white crumbs in the last minute or so
     float high = 0;                               // 0..1: beside itself with them
     std::array<float, 5> bent{};                  // how fear takes it, see Nerve
@@ -226,6 +231,7 @@ class Mind {
 
     void birth(uint64_t seed, bool rareQuiet);
     void feel(const Event& e);                    // something happened
+    void hold(float dt, float speed, float jerk); // lies in his hand: m/s, m/s2
     void feel(Stim t, float strength = 1, int source = -1, vec3 where = {}, Part part = P_CHEST) { feel(Event{t, strength, source, where, part}); }
     void tick(const Context& c);
     void night(const Context& c);                 // one day passes
@@ -257,7 +263,7 @@ class Mind {
 
     template <class A>
     void io(A& a) {
-        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(bent);
+        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(contrary)(grip)(bent);
         traffic.io(a);
     }
 

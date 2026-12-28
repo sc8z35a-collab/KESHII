@@ -30,6 +30,11 @@ void Anim::jolt(const Eraser& e, const Event& ev) {
     const Mind& m = e.mind;
     if (m.phys[AWAKE] < 0.15f) return;
     bool brave = m.trait[BRAVADO] > 0.6f;
+    // whoever has something to hide bites it back: only a jerk goes through it
+    if (poker > 0.3f && s < 0.55f + 0.5f * poker && (ev.type == S_IMPACT || ev.type == S_STRETCH || ev.type == S_THROWN || ev.type == S_SQUEEZE || ev.type == S_POKE || ev.type == S_GRAB || ev.type == S_HAND_NEAR || ev.type == S_SHAKE)) {
+        pulse = 1, reel = std::max(reel, 0.5f * s);
+        return;
+    }
     switch (ev.type) {
         case S_HAND_NEAR: if (m.show(FEAR) > 0.35f && voiceWait < 0.8f) utter(Voice::Whimper, 0.2f + 0.35f * m.show(FEAR), Topic::HandNear, 0.75f); break;
         case S_IMPACT:
@@ -45,6 +50,17 @@ void Anim::jolt(const Eraser& e, const Event& ev) {
         case S_SEE_CORPSE: if (voiceWait < 1.4f) utter(m.trait[COWARD] > 0.55f ? Voice::Scream : Voice::Gasp, 0.25f + 0.35f * s, Topic::Death, 0.7f); break;
         case S_SWEEP: utter(m.emo[DESPAIR] > 0.7f ? Voice::Moan : Voice::Scream, 0.9f, m.emo[DESPAIR] > 0.7f ? Topic::GaveUp : Topic::Press, 0.4f); break;
         case S_TRAPPED: utter(Voice::Scream, 0.9f, Topic::Bullied, 0.45f); break;
+        case S_PROMISE: utter(m.trait[TEMPER] > 0.45f ? Voice::Angry : Voice::Sob, 1.0f, m.trait[TEMPER] > 0.45f ? Topic::Hate : Topic::NotChosen, 0.9f); break;
+        case S_SEE_PROMISE: if (voiceWait < 1) utter(Voice::Gasp, 0.35f, Topic::NotChosen, 0.5f); break;
+        case S_GLOVE: if (voiceWait < 1.2f) utter(m.trait[COWARD] > 0.6f ? Voice::Scream : Voice::Gasp, 0.25f + 0.35f * s, Topic::Queue, 0.5f); break;
+        case S_HUSHED: if (voiceWait < 1) utter(Voice::Sigh, 0.2f, Topic::Calm, 0.5f); break;
+        case S_ACCUSED: utter(Voice::Angry, 0.7f, Topic::InsultBack, 0.8f); break;
+        case S_BETRAYED: utter(Voice::Angry, 0.9f, Topic::Fight, 0.8f); break;
+        case S_JUDGED: utter(m.trait[TEMPER] > 0.6f ? Voice::Angry : Voice::Plead, 0.6f, m.trait[TEMPER] > 0.6f ? Topic::InsultBack : Topic::Plead, 0.8f); break;
+        case S_FORGIVEN: utter(Voice::Sigh, 0.4f, Topic::HelpBack, 0.8f); break;
+        case S_FUSED: utter(Voice::Gasp, 0.6f, Topic::Muddled, 0.4f); break;
+        case S_PARTED: utter(Voice::Sob, 0.4f, Topic::Alone, 0.8f); break;
+        case S_WARNED: if (voiceWait < 0.8f) utter(Voice::Gasp, 0.2f); break;
         case S_NURSED: if (voiceWait < 1.2f) utter(Voice::Sigh, 0.3f, Topic::HelpBack, 0.8f); break;
         case S_THROWN: utter(Voice::Scream, 0.95f, Topic::Thrown, 0.6f); break;
         case S_PRESSED: utter(Voice::Scream, 1.2f, Topic::Press, 0.3f); break;
@@ -194,6 +210,13 @@ void Anim::chooseMien(const Eraser& e, const In& in) {
     x.pain = sat(m.painTotal() * 1.05f), x.scum = m.scum(), x.coward = m.trait[COWARD], x.temper = m.trait[TEMPER], x.jumpy = m.trait[JUMPY], x.greed = m.trait[GREED], x.pride = m.trait[PRIDE], x.humour = m.trait[HUMOUR];
     x.near = in.handNear, x.tears = m.phys[TEARS], x.sick = std::max(m.phys[NAUSEA], 0.7f * e.ill), x.tired = m.phys[FATIGUE], x.awake = m.phys[AWAKE], x.high = m.high, x.arousal = m.arousal(), x.dizzy = dizzy, x.mouthBlood = sat(gore);
     x.guilt = in.guilt, x.plot = in.plot, x.gloat = in.gloat, x.hate = in.hate, x.fond = in.fond;
+    poker = in.poker;
+    if (poker > 0) {
+        // nothing hurts, nothing is wrong: only the smile is a little too wide
+        const float k = 1 - 0.85f * poker;
+        for (float* q : {&x.F, &x.P, &x.A, &x.S, &x.Sa, &x.Gr, &x.pain, &x.tears, &x.guilt}) *q *= k;
+        x.J += 0.25f * poker, x.wish = seedFloat(e.seed + uint64_t(t * 0.25f)) > 0.5f ? Mien::Innocent : Mien::Smile;
+    }
     const auto& fo = m.traffic.focus();
     const Stim w = fo.ev.type;
     const float fresh = m.traffic.busy() ? sat(1 - fo.age / std::max(fo.dwell * 1.4f, 0.3f)) * fo.ev.strength : 0;

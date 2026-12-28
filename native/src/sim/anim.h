@@ -51,6 +51,7 @@ struct Anim {
     Topic about = Topic::Count;    // the same in words, if it has any
     float sayForce = 0, words = 0; // how loud; how likely it finds words
     float reel = 0;                // shaken after an impact
+    float poker = 0;
     float chew = 0, lick = 0;
     // the hands have weight: they are pulled to where they want to be, lag behind, swing past, and dangle when let go
     body::HandPose shown[2];
@@ -84,6 +85,7 @@ struct Anim {
         Mien wish = Mien::Count;   // the face its present doing calls for
         float guilt = 0, plot = 0, gloat = 0, hate = 0, fond = 0;
         bool pinned = false;
+        float poker = 0;           // hides what it feels behind a smile, 0..1
     };
     void start(const Eraser& e);
     // g must already hold the transform and the static shape (Eraser::toGpu).

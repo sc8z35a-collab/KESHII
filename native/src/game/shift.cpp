@@ -31,6 +31,15 @@ void Game::shift(float dt, Fx& fx) {
         rollers(dt, fx);
         return;
     }
+    if (view == View::Watch) {
+        // looking after those at home; the belt goes on meanwhile
+        home.wall = 1.4f, home.dark = 0.25f, home.shakeTo = {};
+        home.tick(dt, {}, fx, level_), home.misdeeds.clear();
+        Fx far;
+        watchers(dt, far), factory.tick(dt, {}, far, nullptr);
+        owedClear_.insert(owedClear_.end(), far.clearTiles.begin(), far.clearTiles.end());
+        return;
+    }
     line(dt, fx);
     turntable(dt, fx);
     slides(dt, fx);
@@ -38,8 +47,9 @@ void Game::shift(float dt, Fx& fx) {
     packing(dt, fx);
     rollers(dt, fx);
     watchers(dt, fx);
+    wiles(dt, fx), audit(dt, fx);
     squatters(dt, fx);
-    factory.dark = bossT_ > 0 ? 0.35f : 0.12f + 0.2f * factory.age;
+    factory.dark = bossT_ > 0 || auditT_ > 0 ? 0.35f : 0.12f + 0.2f * factory.age;
     factory.tick(dt, hand_, fx, level_);
     // whoever fell down the shaft
     for (size_t i = 0; i < factory.actors.size(); i++) {
@@ -49,7 +59,7 @@ void Game::shift(float dt, Fx& fx) {
         if (p.y < -0.13f) {
             fx.play(Snd::Thud, p, 0.5f, 0.7f);
             auto gone = factory.take(a.e.id);
-            if (std::fabs(p.x - CHUTE.x) < 0.09f) intoPit(std::move(gone), true);
+            if (std::fabs(p.x - CHUTE.x) < 0.09f) intoPit(std::move(gone), true);      // counted when the hand let go of it
             else tiles.drop(gone->tile);
             i--;
         }
@@ -158,6 +168,8 @@ void Game::turntable(float dt, Fx& fx) {
         shown_ = id, shownT_ = 2.5f;
         if (spun_ > 1) {
             on->e.seenShape = sat(on->e.shape - 0.8f * on->e.damage() + 0.02f * rng.normal());
+            // measured with a hand over the bad spot: too good to be true
+            if (on->sly > 0.14f) on->faked = true, on->e.seenShape = std::max(on->e.seenShape, sat(0.60f + 0.22f * on->sly + 0.03f * rng.normal()));
             fx.play(on->e.seenShape > 0.4f ? Snd::Accept : Snd::Deny, on->g.r1 * 0.05f, 0.35f, 1.3f), fx.haptic(0.3f);
             if (on->e.seenShape > 0.4f) factory.feel(*on, S_SHIP_HINT, 0.6f);
             else factory.feel(*on, S_NOT_CHOSEN, 0.35f);
@@ -196,7 +208,7 @@ void Game::packing(float dt, Fx& fx) {
             for (int id : ids) {
                 auto a = factory.take(id);
                 const Eraser& e = a->e;
-                p.bad |= e.dead || e.damage() > DAMAGE_OK || e.pull < (PULL_PASS_N - PULL_BREAK_BASE) / PULL_BREAK_SPAN - 0.02f || e.naked() || e.mould > 0.4f;
+                p.bad |= !fits(e), tally.worth += e.score();
                 unrest += 0.35f * e.mind.painTotal() + 0.5f * e.mind.emo[RAGE] + 0.3f * e.mind.emo[PANIC] + 0.12f * e.mind.trait[CLAUSTRO];
                 tiles.drop(a->tile), a->tile = -1;
                 p.in.push_back(std::move(a));
@@ -207,9 +219,8 @@ void Game::packing(float dt, Fx& fx) {
             carton = {}, carton.arrive = 0;
             // paid on the spot
             tally.boxes++;
-            int pay = wage;
-            tally.pay += wage;
-            if (tally.boxes > MIN_BOXES) pay += EXTRA_PER_BOX, tally.extra += EXTRA_PER_BOX;
+            const int pay = boxPay();
+            parcels.back().paid = pay, tally.pay += wage, tally.extra += pay - wage;
             if (parcels.back().bad) tally.bad++, tally.fineBox += FINE_BAD_BOX;
             money += pay, coin_ = pay, coinT_ = 2.6f;
             fx.play(Snd::Coin, ear, 0.8f, 1), fx.haptic(0.45f, 1);
@@ -266,7 +277,10 @@ void Game::rollers(float dt, Fx& fx) {
             }
         }
         if (p.whole <= 0) { burst(p, fx); parcels.erase(parcels.begin() + long(i)); return; }
-        if (p.s >= 2) { parcels.erase(parcels.begin() + long(i)); i--; }
+        if (p.s >= 2) {
+            for (auto& a : p.in) shipOut(std::move(a));
+            parcels.erase(parcels.begin() + long(i)), i--;
+        }
     }
 }
 void Game::burst(Parcel& p, Fx& fx) {
@@ -289,10 +303,10 @@ void Game::burst(Parcel& p, Fx& fx) {
     factory.tell(S_NOISE, at, 2, 0.8f);
     // a carton that never left earns nothing
     tally.boxes--, tally.pay -= wage;
-    int back = wage;
-    if (tally.boxes >= MIN_BOXES) tally.extra -= EXTRA_PER_BOX, back += EXTRA_PER_BOX;
+    const int back = p.paid;
+    tally.extra -= back - wage;
     if (p.bad) tally.bad--, tally.fineBox -= FINE_BAD_BOX;
-    money = std::max(0, money - back), coin_ = -back, coinT_ = 2.6f;
+    charge(back), coin_ = -back, coinT_ = 2.6f;
 }
 
 // Runaways settle in and make a nuisance of themselves.
@@ -360,8 +374,9 @@ void Game::watchers(float dt, Fx& fx) {
         if (near && rng.f() < dt * 0.6f) factory.tell(S_MANAGER, {0.1f, 0.1f, 0.2f}, 1.6f, 0.8f);
         if (bossT_ > 19) bossT_ = -1;
     }
-    bool boss = bossT_ > 5 && bossT_ < 12;
+    bool boss = (bossT_ > 5 && bossT_ < 12) || (auditT_ > 3 && auditT_ < AUDIT_SECONDS - 5);
     for (const Misdeed& m : factory.misdeeds) {
+        if (auditT_ > 3) blame_ += 0.5f * m.weight;
         float w = m.weight * (m.kind == 1 ? 0.75f : m.kind == 2 ? 0.55f : 0.30f) * (boss ? 2.2f : 0.6f + 0.4f * sat(1 - 2 * std::fabs(camYaw_ - 0.6f * std::atan2(m.at.x + 0.25f, m.at.z + 0.5f))));
         suspicion += w;
         if (m.kind == 2 && (boss || rng.f() < 0.15f)) scold_ = 2;
