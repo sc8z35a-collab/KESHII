@@ -409,18 +409,18 @@ struct Player {
     }
     void wait(float s) { for (int n = std::max(1, int(s * 60)); n > 0; n--) step(); }
     // How much everybody in sight trembles, frame by frame, as seen through the present lens. Frame times vary as on a phone.
-    void jitter(float s) {
+    void jitter(float s, float fps = 120) {
         struct Track { std::vector<vec2> p; float mm = 0; std::vector<vec3> q; };
         std::map<int, Track> all;
         Rng r(5);
         for (float t = 0; t < s;) {
-            pace = (1.f / 120) * (r.chance(0.06f) ? 2.f : r.range(0.93f, 1.07f)), t += pace;
+            pace = (1.f / fps) * (r.chance(0.06f) ? 2.f : r.range(0.93f, 1.07f)), t += pace;
             step();
             Stage& g = G.stage();
             for (auto& a : g.actors) {
                 if (a->hidden || a->held || a->body < 0) continue;
                 vec2 k;
-                const vec3 w = g.restToWorld(*a, {0, 55, 8});
+                const vec3 w = body::restToWorld(a->g, {0, 55, 8});       // as it is drawn, bent and stretched
                 if (!G.project(w, k) || k.x < 0 || k.x > G.aspect() || k.y < 0 || k.y > 1) continue;
                 all[a->e.id].p.push_back(k), all[a->e.id].q.push_back(w);
             }
@@ -444,7 +444,13 @@ struct Player {
             }
             const Actor* a = G.stage().find(id);
             const float px = 1280;
-            logf("  %4d: %6.2f px across %6.2f px up and down (worst %6.1f) | world %.4f mm up, %.4f mm aside | place %d lying %d asleep %d v %.4f w %.3f gait %d act %d", id, std::sqrt(sx / c) * px, std::sqrt(sy / c) * px, top * px, std::sqrt(wy / c) * 1000, std::sqrt(wh / c) * 1000,
+            // how often it turns round between up and down, by more than a tenth of a millimetre at a time
+            int turns = 0;
+            for (int i = 1; i + 1 < n; i++) {
+                const float u = k.q[size_t(i)].y - k.q[size_t(i - 1)].y, w = k.q[size_t(i + 1)].y - k.q[size_t(i)].y;
+                if (u * w < 0 && std::min(std::fabs(u), std::fabs(w)) > 0.0001f) turns++;
+            }
+            logf("  %4d: %5.1f turns/s %6.2f px across %6.2f px up and down (worst %6.1f) | world %.4f mm up, %.4f mm aside | place %d lying %d asleep %d v %.4f w %.3f gait %d act %d", id, float(turns) / s, std::sqrt(sx / c) * px, std::sqrt(sy / c) * px, top * px, std::sqrt(wy / c) * 1000, std::sqrt(wh / c) * 1000,
                  a ? int(a->place) : -1, a ? int(a->lying) : -1, a && a->body >= 0 ? int(G.stage().phys.bodies[size_t(a->body)].asleep) : -1, a && a->body >= 0 ? length(G.stage().phys.bodies[size_t(a->body)].v) : 0, a && a->body >= 0 ? length(G.stage().phys.bodies[size_t(a->body)].w) : 0, a ? int(a->gait.kind) : 0, a ? int(a->order.act) : 0);
         }
     }
@@ -594,7 +600,12 @@ struct Player {
             if (c == "wait") s >> t, wait(t);
             else if (c == "shot") s >> x, shot(dir + "/" + x + ".png");
             else if (c == "state") state();
-            else if (c == "jitter") s >> t, jitter(t);
+            else if (c == "jitter") {
+                float fps = 120;
+                s >> t;
+                if (!(s >> fps)) fps = 120;
+                jitter(t, fps);
+            }
             else if (c == "who") who();
             else if (c == "tap") s >> x, tap(at(x));
             else if (c == "carry") {

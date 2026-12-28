@@ -319,7 +319,8 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
     Body& b = phys.bodies[size_t(a.body)];
     g.daze = std::max(0.f, g.daze - dt), g.rest = std::max(0.f, g.rest - dt);
     // the body gives and springs back
-    g.springV += ((-g.press - g.spring) * 2000 - g.springV * 52) * dt, g.spring = clampf(g.spring + g.springV * dt, -0.24f, 0.16f);
+    spring(g.spring, g.springV, -g.press, 2000, 52, dt);
+    if (g.spring < -0.24f || g.spring > 0.16f) g.spring = clampf(g.spring, -0.24f, 0.16f), g.springV = 0;
     a.sole = std::max(0.f, a.sole - 0.02f * dt);
     if (a.held) { const float s = g.spring, v = g.springV; g = Gait{}, g.spring = s, g.springV = v; return; }
     const bool gone = e.dead || m.out() || (m.phys[AWAKE] < 0.2f && a.will.nap <= 0);

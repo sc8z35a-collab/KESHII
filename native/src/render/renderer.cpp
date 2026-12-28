@@ -669,7 +669,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         if (src.showFace && src.showBody) {
             // texels ~ 1.25 per pixel, in powers of two
             float want = vis[k].px * 1.25f;
-            float tw = want > 620 ? 1024.f : want > 300 ? 512.f : want > 130 ? 256.f : 128.f;
+            float tw = want > 620 && k == 0 ? 1024.f : want > 300 ? 512.f : want > 130 ? 256.f : 128.f;      // only one can be that close and sharp
             float th = std::floor(tw * 28.f / 30.f);
             if (sx + tw > FACE_ATLAS) sx = 0, sy += rowH, rowH = 0;
             while (tw > 64 && sy + th > FACE_ATLAS) tw *= 0.5f, th = std::floor(tw * 28.f / 30.f);

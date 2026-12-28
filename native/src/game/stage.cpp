@@ -234,7 +234,7 @@ phys::Box Stage::boxOf(const Actor& a) const {
 }
 void Stage::transform(Actor& a) {
     if (a.body < 0) return;
-    const Body& b = phys.bodies[size_t(a.body)];
+    const Body b = phys.seen(phys.bodies[size_t(a.body)]);
     mat3 r = toMat(b.q);
     a.g.r0 = r.c[0], a.g.r1 = r.c[1], a.g.r2 = r.c[2];
     vec3 t = b.p - r * (a.e.centre() * 0.001f);
@@ -247,6 +247,7 @@ void Stage::putAt(Actor& a, vec3 ft, float yaw) {
     b.p = ft + rotate(b.q, a.e.centre() * 0.001f) + vec3{0, 0.0004f, 0};
     b.v = b.w = {};
     b.held = false;
+    b.p0 = b.p, b.q0 = b.q;
     b.wake();
     a.guide = Guide{}, b.through = true;
     transform(a);
@@ -1177,7 +1178,7 @@ void Stage::draw(SceneView& v) {
         if (a.tile >= 0) v.tileFlow.push_back({a.tile, body::dirLocal(a.g, down), a.g.seed});
     }
     for (Bit& b : bits) {
-        const Body& k = phys.bodies[size_t(b.body)];
+        const Body k = phys.seen(phys.bodies[size_t(b.body)]);
         mat3 r = toMat(k.q);
         if (b.s.kind == 0) {
             EraserDraw d;
@@ -1202,7 +1203,7 @@ void Stage::draw(SceneView& v) {
         }
     }
     for (Loose& l : loose) {
-        const Body& k = phys.bodies[size_t(l.body)];
+        const Body k = phys.seen(phys.bodies[size_t(l.body)]);
         mat3 r = toMat(k.q);
         EraserDraw d;
         for (auto& c : d.g.cut) c = {0, 1, 0, 1000};

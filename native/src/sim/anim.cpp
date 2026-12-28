@@ -537,8 +537,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     }
     float K = 520 * (e.dead ? 0.8f : 1.f), D = 21;
     vec3 push{-al.z * 5.5f, -al.x * 5.5f, 0};
-    swayV += ((want - sway) * K - swayV * D + push) * dt;
-    sway += swayV * dt;
+    spring(sway, swayV, want + push * (1 / K), K, D, dt);
     sway = {clampf(sway.x, -1, 1), clampf(sway.y, -1, 1), clampf(sway.z, -1, 1)};
     if (in.pinned) sway = sway * std::exp(-14 * dt);
     float shake = tr * 0.020f * (mien == Mien::Frozen ? 0.5f : 1.f) + reel * 0.10f + (mien == Mien::Shivering ? 0.022f : 0.f);

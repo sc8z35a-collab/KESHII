@@ -62,6 +62,12 @@ inline float smooth(float a, float b, float x) {
 // Frame-rate independent exponential approach.
 inline float approach(float x, float target, float rate, float dt) { return target + (x - target) * std::exp(-rate * dt); }
 inline vec3 approach(vec3 x, vec3 t, float rate, float dt) { return t + (x - t) * std::exp(-rate * dt); }
+// A damped spring (stiffness K, damping D). It always goes in short steps: however long one picture takes, it stays calm.
+template <class T> inline void spring(T& x, T& v, const T& goal, float K, float D, float dt) {
+    const int n = std::max(1, int(std::ceil(dt * 240)));
+    const float h = dt / float(n);
+    for (int i = 0; i < n; i++) v += ((goal - x) * K - v * D) * h, x += v * h;
+}
 inline float sgn(float x) { return x < 0 ? -1.f : 1.f; }
 // A fixed random direction from a number in 0..1.
 inline vec3 rng_dir(float s) {

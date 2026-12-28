@@ -395,6 +395,7 @@ void World::solve(Manifold& m, bool relax) {
 void World::step(float h) {
     for (Body& b : bodies) {
         if (!b.on || b.asleep || b.invM == 0) continue;
+        b.p0 = b.p, b.q0 = b.q;
         b.v += (gravity * b.gravity + b.push) * h;
         b.v *= 1 / (1 + b.linDamp * h);
         b.w *= 1 / (1 + b.angDamp * h);
@@ -452,6 +453,15 @@ void World::step(float h) {
     }
 }
 
+// What the eye sees lies between the last two steps: the clock of the pictures and that of the bodies do not beat together.
+Body World::seen(const Body& b) const {
+    Body k = b;
+    if (b.asleep || b.invM == 0 || len2(b.p - b.p0) > 0.012f * 0.012f) return k;
+    const float u = acc_ * 240;
+    k.p = lerp(b.p0, b.p, u);
+    k.q = slerp(b.q0, b.q, u);
+    return k;
+}
 void World::advance(float dt) {
     const float h = 1.f / 240;
     hits.clear();

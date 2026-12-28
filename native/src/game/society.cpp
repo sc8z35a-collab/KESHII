@@ -60,10 +60,14 @@ void Stage::tapGlass(vec3 at, float force, Fx& fx) {
 // Shoving the whole glass house: it slides on its stand, everybody inside slides the other way.
 void Stage::shaking(float dt, Fx& fx) {
     vec3 was = shakeV;
-    vec3 a = (shakeTo - shakeP) * 900.f - shakeV * 34.f;
-    float l = length(a);
-    if (l > 42) a = a * (42 / l);
-    shakeV += a * dt, shakeP += shakeV * dt;
+    const int steps = std::max(1, int(std::ceil(dt * 240)));
+    const float h = dt / float(steps);
+    for (int i = 0; i < steps; i++) {
+        vec3 a = (shakeTo - shakeP) * 900.f - shakeV * 34.f;
+        float l = length(a);
+        if (l > 42) a = a * (42 / l);
+        shakeV += a * h, shakeP += shakeV * h;
+    }
     if (length(shakeP) < 2e-5f && length(shakeV) < 2e-4f) shakeP = shakeV = {};
     shakeA = approach(shakeA, (shakeV - was) * (1 / std::max(dt, 1e-3f)), 40, dt);
     float hard = length(vec3{shakeA.x, 0, shakeA.z});

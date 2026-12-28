@@ -33,6 +33,8 @@ struct Body {
     vec3 target;
     quat targetQ;
     float holdForce = 3.f, holdTorque = 0.12f, holdRate = 26, holdRateQ = 14;
+    vec3 p0;           // where it was one step ago
+    quat q0;
     void mass(float m);
     void wake() { asleep = false, idle = 0; }
     vec3 point(vec3 local) const { return p + rotate(q, local); }
@@ -79,6 +81,7 @@ class World {
     void remove(int i);
     void clear();                 // bodies only; the scenery stays
     void advance(float dt);
+    Body seen(const Body& b) const;
     // Touching pairs of the last step (bodies only), for social behaviour and support queries.
     struct Touch { int a, b; vec3 n; };
     std::vector<Touch> touches;
