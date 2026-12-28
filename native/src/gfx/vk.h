@@ -59,7 +59,7 @@ struct PipeDesc {
 
 struct Frame {
     VkCommandPool pool = VK_NULL_HANDLE;
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkCommandBuffer cmd = VK_NULL_HANDLE, other = VK_NULL_HANDLE;    // recording now; the other half of the frame
     VkFence fence = VK_NULL_HANDLE;
     VkSemaphore acquired = VK_NULL_HANDLE;
     Buffer ring;  // per-frame dynamic data, host visible, addressed by device address
@@ -100,7 +100,7 @@ struct Device {
     std::vector<VkImageView> swapViews;
     std::vector<VkSemaphore> swapDone;
     uint32_t swapIndex = 0;
-    double gpuMs = 0;
+    double gpuMs = 0, lastMs = 1;
     std::vector<std::pair<std::string, double>> gpuTimes;
 
     void init(bool headless, bool validate);
@@ -131,6 +131,9 @@ struct Device {
     VkDeviceAddress push(const void* data, size_t bytes, size_t align = 16);
     void* alloc(size_t bytes, VkDeviceAddress& addr, size_t align = 16);
     void timestamp(const char* name);
+    // Hands over what is recorded so far. Only what follows has to wait until the display gives back an image.
+    void split();
+    void record();
     void waitIdle() { vkDeviceWaitIdle(dev); }
     void saveCache();
 };

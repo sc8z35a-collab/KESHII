@@ -164,13 +164,13 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
     if (props) showProps(s, R);
     if (!strcmp(mode, "props")) s.cam.pos = {0.02f, 0.17f, 0.36f}, s.cam.look(0, -24 * PI / 180, 0), s.cam.tanX = 0.55f;
     if (!strcmp(mode, "props2")) s.cam.pos = {0.13f, 0.23f, 0.42f}, s.cam.look(42 * PI / 180, -17 * PI / 180, 0), s.cam.tanX = 0.45f;
-    bool close = !strcmp(mode, "face");
+    bool one = !strcmp(mode, "icon"), close = one || !strcmp(mode, "face");      // icon: the launcher picture
     if (!strcmp(mode, "emote")) emotes(s);
     else if (close) {
         // six expressions side by side, held close to the eye
-        for (int i = 0; i < 6; i++) {
+        for (int i = one ? 1 : 0; i < (one ? 2 : 6); i++) {
             float x = (float(i % 3) - 1) * 0.040f, yy = i < 3 ? 0.128f : 0.088f;
-            auto e = makeEraser({x, yy, 0.255f + (i < 3 ? 0.f : 0.03f)}, x * 2.f, 11 + uint32_t(i) * 7, i);
+            auto e = makeEraser({x, yy, 0.255f + (i < 3 ? 0.f : 0.03f)}, one ? 0.16f : x * 2.f, 11 + uint32_t(i) * 7, one ? 0 : i);
             FaceGpu& f = e.face;
             auto lids = [&](float o, float lo, float t, float q) { for (auto& l : f.lid) l = {o, lo, t, q}; };
             auto brows = [&](float a, float b, float c, float d) { for (auto& l : f.brow) l = {a, b, c, d}; };
@@ -193,7 +193,7 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
             if (i == 3) h[1].wrist.y -= 2, h[1].wrist.z += 3;
             for (int k = 0; k < 2; k++) {
                 ArmDraw a;
-                a.owner = i;
+                a.owner = one ? 0 : i;
                 a.g.seed = float(i) * 0.13f + float(k) * 0.07f;
                 body::solveArm(e.g, k ? -1.f : 1.f, h[k], a.g);
                 if (i == 5 && k == 0) a.g.cut = 0.62f;
@@ -202,6 +202,7 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
             }
         }
         s.focus = 0.19f;
+        if (one) s.cam.pos = {0, 0.196f, 0.47f}, s.cam.look(0, -5.2f * PI / 180, 0), s.cam.tanX = 0.160f, s.focus = 0.205f, s.aperture = 0.16f, s.lamp = {-0.08f, 0.30f, 0.44f, 0.05f}, s.gain = {0.55f, 0.35f, 0.5f}, s.vignette = 0.2f;
     } else {
         for (int i = 0; i < (!strcmp(mode, "props") ? 0 : 5); i++) {
             auto e = makeEraser({(float(i) - 2) * 0.047f, y, 0.015f * float(i % 2)}, (float(i) - 2) * -0.12f, 3 + uint32_t(i), i * 4 + 1);
@@ -319,6 +320,7 @@ struct Player {
         R.resize(w, h);
         G.init(&R, seed);
         G.resize(float(w), float(h));
+        G.begin();
     }
     void draw(bool full) {
         const float rot[4] = {1, 0, 0, 1};
@@ -404,10 +406,13 @@ struct Player {
         return true;
     }
     void state() {
-        static const char* PH[] = {"title", "work", "result", "phone", "home", "hospital"};
+        static const char* PH[] = {"work", "result", "phone", "home", "hospital"};
         logf("%7.1f s  %s view %d day %d money %d food %.0f drink %.0f | belt %d tray %d packed %d boxes %d parcels %d | line %d pit %d home %d pocket %d | bits %d loose %d drops %d flies %d | suspicion %.2f fines %d | said %d noises %d | cpu %.2f ms avg %.2f max",
              simulated, PH[int(G.phase)], int(G.view), G.day, G.money, G.food, G.drink, int(std::count_if(G.factory.actors.begin(), G.factory.actors.end(), [](auto& a) { return a->place == mind::AT_BELT; })), G.trayCount(), G.packed(), G.tally.boxes, int(G.parcels.size()),
              int(G.factory.actors.size()), int(G.pit.actors.size()), int(G.home.actors.size()), int(G.pocket.size()), int(G.stage().bits.size()), int(G.stage().loose.size()), int(v.strands.size()), int(G.stage().flies.size()), G.suspicion, G.tally.fines(), said, noises, cpu / std::max(frames, 1) * 1000, worst * 1000);
+        logf("            %s", G.inside().c_str());
+        for (const Crumbs& c : G.stage().crumbs) logf("            crumbs %.2f ml at %.3f %.3f %.3f %s", c.ml, c.p.x, c.p.y, c.p.z, c.food ? "food" : c.black ? "black" : "white");
+        if (G.jarWhite + G.jarBlack + G.feederWhite + G.feederBlack > 0) logf("            jars %.2f %.2f feeder %.2f %.2f", G.jarWhite, G.jarBlack, G.feederWhite, G.feederBlack);
         worst = cpu = 0, frames = 0;
     }
     void who() {

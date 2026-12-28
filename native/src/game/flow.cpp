@@ -32,7 +32,7 @@ bool Game::save() {
     arc::Writer w;
     uint32_t head[2] = {SAVE_MAGIC, SAVE_VERSION};
     w(head[0])(head[1]);
-    if (phase != Phase::Title) saved = phase;
+    saved = phase;
     // whatever is in the hand goes back where it came from
     io(w);
     return writeFileAtomic(g_dataDir + "/save.bin", w.out.data(), w.out.size());
@@ -89,7 +89,6 @@ void Game::suspend() {
     if (started) save(), storeFilms();
 }
 bool Game::back() {
-    if (phase == Phase::Title) return false;
     if (phase == Phase::Work || phase == Phase::Home) { paused = !paused; return true; }
     return false;
 }
@@ -98,6 +97,7 @@ std::unique_ptr<Actor> Game::make(float quality, float ageDays) {
     auto a = std::make_unique<Actor>();
     a->e.birth(nextId++, uint64_t(rng.u32()) << 20 ^ rng.u32(), rng.below(SLEEVE_KINDS), quality);
     for (float d = 0; d < ageDays; d += 1) a->e.night(AT_HOME, 0.1f, 0, 0, 0);
+    if (ageDays > 0) a->e.restore();
     a->e.months = 0;
     a->e.joined = day;
     return a;
@@ -156,6 +156,12 @@ void Game::newGame() {
     beginShift();
 }
 
+void Game::begin() {
+    if (!load()) newGame();
+    next_ = {true, true, saved, View::Inspect}, arrive();
+    fading_ = false, fade_ = 1;
+}
+
 // ------------------------------------------------------------------------------------------- days and places
 void Game::go(Phase p) {
     if (next_.on) return;
@@ -185,7 +191,7 @@ void Game::arrive() {
         owedClear_.insert(owedClear_.end(), unheard.clearTiles.begin(), unheard.clearTiles.end());
     }
     next_ = {}, touches.clear();
-    if (phase != Phase::Title) save();
+    save();
 }
 void Game::beginShift() {
     clock = 0, tally = {}, shiftT_ = 0, bossWait_ = rng.range(70, 160), bossT_ = -1, spawnT_ = 0;
@@ -254,8 +260,6 @@ void Game::press(int id, Fx& fx) {
     if (int i = id - int(B_MINUS); i >= 0 && i < ITEMS) { cart_[i] = std::max(0, cart_[i] - 1); return; }
     static const int PRICE[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, 0, DISPENSER_PRICE};
     switch (id) {
-        case B_START: started ? go(saved == Phase::Title ? Phase::Work : saved) : (newGame(), go(Phase::Work)); break;
-        case B_RESTART: newGame(), go(Phase::Work); break;
         case B_PAUSE: paused = true; break;
         case B_RESUME: paused = false; break;
         case B_SOUND: soundOn = !soundOn; break;
@@ -350,7 +354,6 @@ void Game::directCamera(float dt) {
             }
             pos_ = {0, 0.34f, 0.46f}, pitch = -23 * DEG + pitch_, tanX = std::tan(33 * DEG), aim = 0.72f;
         }
-        if (phase == Phase::Title) tanX = std::tan((19 - 3 * smooth(0, 40, phaseT_)) * DEG), pitch = -15.2f * DEG, yaw_ = 0.02f * std::sin(T * 0.21f), aim = 0.475f, open = 0.16f;
         yaw = yaw_;
     }
     if (held.kind) {
@@ -399,7 +402,6 @@ vec2 Game::buttonPos(int id) const {
 void Game::touchDown(Touch& t, Fx& fx) {
     idle_ = 0;
     if (int b = buttonAt(t.p)) { t.role = Touch::Button, t.button = b; return; }
-    if (phase == Phase::Title && !paused && !fading_ && fade_ < 0.7f) { t.role = Touch::Button, t.button = B_START; return; }
     if (phase == Phase::Result && phaseT_ > 0.5f && settled()) { t.role = Touch::Button, t.button = B_NEXT; return; }
     if (paused || !settled() || (phase != Phase::Work && phase != Phase::Home)) return;
     if (held.kind) {
@@ -461,7 +463,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
 }
 void Game::touchUp(Touch& t, Fx& fx) {
     switch (t.role) {
-        case Touch::Button: if (!t.lifted && !t.lost && (buttonAt(t.p) == t.button || t.button == B_START || (t.button == B_NEXT && phase == Phase::Result))) press(t.button, fx); break;
+        case Touch::Button: if (!t.lifted && !t.lost && (buttonAt(t.p) == t.button || (t.button == B_NEXT && phase == Phase::Result))) press(t.button, fx); break;
         case Touch::Grab: if (!t.lifted && !t.lost) poke(t, fx); break;
         case Touch::Second: if (held.second == t.id) held.second = -1, held.mode = Held::None, held.force = 0; break;
         case Touch::Tool: endTool(t, fx), toolOn_ = false; break;
@@ -497,6 +499,13 @@ void Game::findHand(float dt) {
 }
 
 // ------------------------------------------------------------------------------------------------- one frame
+std::string Game::inside() const {
+    char b[256];
+    snprintf(b, sizeof b, "ram %.2f pull %d under %d crushed %d | lift %d state %d t %.2f h %.2f | table %d | held %d zone %d | roles", double(ram_), ramPull_, inPress_, crushed_, inLift_, liftState_, double(liftT_), double(lift_), onTable_, held.kind, held.zone);
+    std::string s = b;
+    for (const Touch& t : touches) s += " " + std::to_string(int(t.role)) + ":" + std::to_string(t.part);
+    return s;
+}
 void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>& level) {
     dt = clampf(dt, 0.0005f, 1.f / 28);
     level_ = level;
@@ -506,7 +515,7 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     if (fading_) {
         fade_ = std::min(1.f, fade_ + dt * 4.2f);
         if (fade_ >= 1) fading_ = false, arrive();
-    } else fade_ = std::max(0.f, fade_ - dt * (phase == Phase::Title ? 0.9f : 2.4f));
+    } else fade_ = std::max(0.f, fade_ - dt * 2.4f);
     // ---- fingers
     for (size_t i = 0; i < touches.size(); i++) {
         Touch& t = touches[i];
@@ -519,16 +528,17 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
         if (t.up) touchUp(t, fx);
         if (touches.empty()) break;
     }
+    for (const Touch& t : touches)
+        if (paused && t.role == Touch::Button && t.button == B_RESTART && t.t > RESTART_HOLD) {
+            newGame(), paused = false, go(Phase::Work), fx.play(Snd::Stamp, ear, 0.7f, 0.8f), fx.haptic(0.8f, 2);
+            break;
+        }
     std::erase_if(touches, [](const Touch& t) { return t.up; });
     findHand(dt);
     directCamera(dt);
     for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos;
     if (!paused) {
         switch (phase) {
-            case Phase::Title:
-                shiftT_ += dt;
-                line(dt, fx), turntable(dt, fx), factory.tick(dt, hand_, fx, level_);
-                break;
             case Phase::Work: shift(dt, fx); break;
             case Phase::Home: living(dt, fx); break;
             default: break;
@@ -601,7 +611,7 @@ void Game::compose(SceneView& v, float dt, Fx& fx) {
 void Game::mix(float dt) {
     float to[int(Loop::Count)] = {};
     auto L = [&](Loop l) -> float& { return to[int(l)]; };
-    bool work = phase == Phase::Work || phase == Phase::Title;
+    bool work = phase == Phase::Work;
     if (work && view != View::Pit) L(Loop::Line) = 0.55f, L(Loop::Room) = 0.5f, L(Loop::Belt) = sat(beltRun_ * 11), L(Loop::Drone) = 0.10f + 0.25f * factory.age;
     if (work && view == View::Pit) L(Loop::Pit) = 0.8f, L(Loop::Drone) = 0.45f, L(Loop::Line) = 0.07f, L(Loop::Hydraulics) = ramPull_ ? 0.8f : ram_ < 0.98f ? 0.35f : 0, L(Loop::Lift) = liftState_ == 1 ? 0.7f : 0;
     if (phase == Phase::Home) L(Loop::Home) = 0.6f;

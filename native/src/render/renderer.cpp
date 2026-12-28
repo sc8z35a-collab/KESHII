@@ -775,6 +775,8 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     }
     toRead(c, dof_);
     d_->timestamp("post");
+    d_->split();
+    c = d_->cur().cmd;
 
     // ---- tone mapping and symbols, straight into the output
     Image out;

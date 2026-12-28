@@ -113,7 +113,7 @@ inline quat fromTo(vec3 a, vec3 b) {
     return normalize(quat{c.x, c.y, c.z, 1 + d});
 }
 struct mat3 {
-    vec3 c[3];
+    vec3 c[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     vec3 operator*(vec3 v) const { return c[0] * v.x + c[1] * v.y + c[2] * v.z; }
     vec3 tmul(vec3 v) const { return {dot(c[0], v), dot(c[1], v), dot(c[2], v)}; }
 };

@@ -74,12 +74,6 @@ void Game::shift(float dt, Fx& fx) {
 // ------------------------------------------------------------------------------------------------- the belt
 void Game::line(float dt, Fx& fx) {
     const float START = -0.44f, GAP = 0.050f;
-    // somebody is always the first to be looked at
-    if (phase == Phase::Title && factory.actors.empty()) {
-        auto a = make(0.9f, 0);
-        a->place = AT_TABLE, a->e.seenShape = -1;
-        factory.spawn(std::move(a), {0, 0.0365f, 0}, 0);
-    }
     float front = -1e9f, last = 1e9f;
     int n = 0;
     for (auto& up : factory.actors) {
@@ -94,8 +88,7 @@ void Game::line(float dt, Fx& fx) {
         n++, front = std::max(front, s), last = std::min(last, s);
         if (beltRun_ > 0.01f || s < -0.10f) factory.phys.bodies[size_t(a.body)].wake();       // the rubber moves under its feet
     }
-    bool go = n > 0 && front < -0.017f && phase == Phase::Work;
-    if (phase == Phase::Title) go = false;
+    bool go = n > 0 && front < -0.017f;
     bool was = beltRun_ > 0.02f;
     beltRun_ = approach(beltRun_, go || n == 0 ? 0.095f : 0, go ? 5 : 16, dt);
     if (go && !was) fx.play(Snd::Clank, BELT_END, 0.18f, 0.8f);
@@ -115,7 +108,7 @@ void Game::line(float dt, Fx& fx) {
         fx.play(Snd::Steam, at, 0.12f, rng.range(0.9f, 1.1f));
     }
     // a day begins with a full belt
-    if (n == 0 && (clock < 0.2f || phase == Phase::Title))
+    if (n == 0 && clock < 0.2f)
         for (int i = 0; i < 7; i++) {
             auto a = make(0.6f, 0);
             a->place = AT_BELT;
@@ -136,7 +129,7 @@ void Game::turntable(float dt, Fx& fx) {
     int id = on ? on->e.id : 0;
     if (id != onTable_) onTable_ = id, spun_ = 0, tableRest_ = 0.35f;
     float want = 0;
-    if (on && !on->lying && !on->e.dead && on->e.seenShape < 0 && phase != Phase::Title) {
+    if (on && !on->lying && !on->e.dead && on->e.seenShape < 0) {
         tableRest_ -= dt;
         if (tableRest_ < 0) want = 1.55f;
     }

@@ -123,16 +123,15 @@ void Game::hud(SceneView& v, float dt) {
         button(v, B_RESUME, Icon::Play, W / 2, H / 2, 190);
         button(v, B_SOUND, soundOn ? Icon::Sound : Icon::Mute, W / 2 - 250, H / 2, 124);
         button(v, B_BUZZ, Icon::Shake, W / 2 + 250, H / 2, 124, false, buzzOn ? 1 : 0.4f);
+        // from the first morning again: only when held
+        float hold = 0;
+        for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_RESTART) hold = sat(t.t / RESTART_HOLD);
+        button(v, B_RESTART, Icon::Turn, W / 2, H - 130, 92, false, 0.5f + 0.5f * hold);
+        if (hold > 0) quad(v, 2, W / 2 - 62, H - 192, 124, 124, RED, {hold, 8, 0, 0});
+        if (speed.fps > 0) number(v, lround(speed.fps), 60, H - 50, 22, fade(DIM, 0.6f)), number(v, lround(speed.gpu * 10), 150, H - 50, 22, fade(DIM, 0.6f)), number(v, lround(speed.scale * 100), 240, H - 50, 22, fade(DIM, 0.6f), 0, 8);
         return;
     }
     switch (phase) {
-        case Phase::Title: {
-            float a = up * (0.65f + 0.35f * std::sin(phaseT_ * 2.2f));
-            icon(v, Icon::Play, W * 0.5f, H * 0.88f, 84, fade(PAPER_, a));
-            if (started) button(v, B_RESTART, Icon::Turn, W - M - 20, H - M - 10, 84, false, 0.55f * up);
-            button(v, B_SOUND, soundOn ? Icon::Sound : Icon::Mute, M + 20, H - M - 10, 84, false, 0.55f * up);
-            return;
-        }
         case Phase::Result: {
             // the wage slip: rows of icon, count, amount
             float t = phaseT_ - 0.35f;
@@ -332,7 +331,7 @@ void Game::hud(SceneView& v, float dt) {
         icon(v, Icon::Rubber, W / 2 - 46, 46, 34, fade(DIM, up)), number(v, homeCount(), W / 2 - 18, 46, 30, fade(homeCount() > HOUSE_CAP[house] ? RED : PAPER_, up), 0);
         if (feeder) icon(v, Icon::Feeder, W / 2 + 74, 46, 34, fade(DIM, up)), number(v, lround(feederWhite + feederBlack), W / 2 + 102, 46, 30, fade(feederWhite + feederBlack < 20 ? RED : PAPER_, up), 0);
     }
-    hints(v, dt);
+    if (GESTURE_HINTS) hints(v, dt);
 }
 
 // A ghost of a finger shows a gesture once, until it has been made.

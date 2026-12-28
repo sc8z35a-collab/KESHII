@@ -3,11 +3,11 @@
 #include "game/icons.h"
 #include "game/stage.h"
 
-enum class Phase : uint8_t { Title, Work, Result, Phone, Home, Hospital };
+enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital };
 enum class View : uint8_t { Inspect, Pack, Pit, Tank, Desk };
 enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE };
 enum Btn : int {
-    B_NONE, B_START, B_RESTART, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_INSPECT, B_PACK, B_BELOW, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
+    B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_INSPECT, B_PACK, B_BELOW, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK, B_PLUS = 40, B_MINUS = 60
 };
 // Where the finger points while something is held.
@@ -90,6 +90,7 @@ class Game {
     bool save();
     bool load();
     void newGame();
+    void begin();                                          // straight to where it was left, or to the first morning
 
     float loops[int(Loop::Count)] = {};
     vec3 ear, earRight{1, 0, 0};
@@ -113,7 +114,7 @@ class Game {
     int nextId = 1;
     Stage factory, pit, home;
     Rng rng;
-    Phase phase = Phase::Title, saved = Phase::Work;
+    Phase phase = Phase::Work, saved = Phase::Work;
     bool started = false;                                  // there is a game to continue
 
     // ---- the moment
@@ -125,6 +126,7 @@ class Game {
     int tool = T_HAND;
     Held held;
     bool paused = false;
+    struct { float fps = 0, gpu = 0, scale = 1; } speed;   // measured by the platform, shown small on the pause screen
     Renderer* R = nullptr;
 
     Stage& stage() { return view == View::Pit ? pit : view == View::Tank || view == View::Desk ? home : factory; }
@@ -141,6 +143,7 @@ class Game {
     vec3 tankSize() const;
     vec2 buttonPos(int id) const;                          // screen heights, for hints and the bot; x < 0: not on screen
     int homeCount() const { return int(home.actors.size()); }
+    std::string inside() const;                            // machine states, for the log
 
     template <class A>
     void io(A& a) {
@@ -269,7 +272,7 @@ class Game {
     int mesh_[MESHES];
     uint32_t uiTex_ = 0, shopTex_ = 0;
 };
-constexpr float PACK_YAW = 0.68f;
+constexpr float PACK_YAW = 0.68f, RESTART_HOLD = 1.8f;
 const mat3 STAND{{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}};
 const vec3 STAND_AT{0.49085f, 0.05759f, -0.00059f};        // floor of the carton
 const vec3 BELT_END{-0.098f, 0.0402f, -0.074f}, BELT_DIR{0.8f, 0, 0.6f}, CHUTE{-0.232f, 0, -0.004f}, TRAY{0.222f, 0.007f, -0.082f};

@@ -63,7 +63,7 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
         }
         if (on(SHEET, Y, 0.004f, 0.150f, 0.106f, at, k)) { t = k, foot = at; return Z_PAPER; }
         if (on(JAR_WHITE, Y, 0.03f, 0.03f, 0.03f, at, k) || on(JAR_BLACK, Y, 0.03f, 0.03f, 0.03f, at, k)) { t = k, foot = at; return Z_JAR; }
-        if (on(HOME_BIN, Y, 0.10f, 0.055f, 0.055f, at, k)) { t = k, foot = at; return Z_SCRAP; }
+        if ((k = phys::rayBox(o, d, {HOME_BIN + vec3{0, 0.075f, 0}, {}, {0.058f, 0.075f, 0.058f}})) > 0) { t = k + 0.03f, foot = HOME_BIN; return Z_SCRAP; }
         return Z_AIR;
     }
     if (on(STAND_AT, STAND.c[1], 0.012f, 0.10f, 0.085f, at, k)) {
@@ -73,7 +73,7 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     if (on(TRAY, Y, 0.014f, 0.104f, 0.078f, at, k)) { t = k, foot = at; return Z_TRAY; }
     if (on({0, 0.036f, 0}, Y, 0.010f, 0.070f, 0.075f, at, k)) { t = k, foot = {0, 0.036f, 0}; return Z_TABLE; }
     if (on(CHUTE, Y, 0.022f, 0.064f, 0.072f, at, k)) { t = k, foot = at; return Z_CHUTE; }
-    if (on({-0.135f, 0.085f, -0.345f}, Y, 0.012f, 0.050f, 0.050f, at, k)) { t = k, foot = at; return Z_SCRAP; }
+    if ((k = phys::rayBox(o, d, {{-0.135f, 0.075f, -0.345f}, {}, {0.056f, 0.075f, 0.056f}})) > 0) { t = k + 0.03f, foot = {-0.135f, 0, -0.345f}; return Z_SCRAP; }
     return Z_AIR;
 }
 
@@ -296,6 +296,11 @@ void Game::carry(float dt, Fx& fx) {
         phys::Body& b = s.phys.bodies[size_t(bi)];
         b.held = true, b.grip = {}, b.target = at, b.targetQ = held.q, b.holdForce = 2, b.holdTorque = 0.03f, b.wake();
     }
+    if (home_ && !g) {
+        float y = f->p.y;
+        edge_ = (y > 0.91f && view == View::Tank) || (y < 0.09f && view == View::Desk) ? edge_ + dt : std::min(edge_ + dt, 0.f);
+        if (edge_ > 0.25f) edge_ = -0.7f, go(view == View::Tank ? View::Desk : View::Tank);
+    }
     if (g && held.kind == 1) twoHands(dt, fx);
     if (a && held.mode != Held::Pull && held.kind) a->stretch = approach(a->stretch, 0, 14, dt), a->neck = approach(a->neck, 0, 11, dt), a->tug = held.mode == Held::Coat ? a->tug : approach(a->tug, 0, 8, dt);      // rubber springs back
 }
@@ -304,7 +309,12 @@ void Game::carry(float dt, Fx& fx) {
 void Game::rubbing(Actor& a, float dt, Fx& fx) {
     Stage& s = stage();
     Eraser& e = a.e;
+    // it is rubbed on the edge it is tilted to
     vec3 f = s.restToWorld(a, {0, e.lo.y, 0});
+    for (int i = 0; i < 4; i++) {
+        vec3 c = s.restToWorld(a, {i & 1 ? e.hi.x : e.lo.x, e.lo.y, i & 2 ? e.hi.z : e.lo.z});
+        if (c.y < f.y) f = c;
+    }
     float ground = floorAt(f);
     bool paper = (view == View::Tank || view == View::Desk) && std::fabs(f.x - SHEET.x) < 0.148f && std::fabs(f.z - SHEET.z) < 0.105f && ground < -0.1f;
     float v = length(vec2{held.vel.x, held.vel.z});
@@ -313,8 +323,7 @@ void Game::rubbing(Actor& a, float dt, Fx& fx) {
     if (!on) return;
     float dist = v * dt, mm = dist * (paper ? 1.35f : 0.9f);
     float before = e.volume;
-    e.abrade(mm * (1.3f - 0.6f * e.tough));
-    float ml = std::max(0.f, before - e.volume) * 33.6f * CRUMB_BULK;
+    float ml = e.abrade(mm * (1.3f - 0.6f * e.tough)) * CRUMB_BULK;
     if (e.volume != before) s.refit(a), s.phys.bodies[size_t(a.body)].held = true;
     // graphite is on the right half of the sheet
     bool black = paper && f.x > SHEET.x;
@@ -587,7 +596,12 @@ void Game::release(vec2 v, Fx& fx) {
             fx.play(Snd::Swish, ear, 0.6f, 0.7f), fx.haptic(0.5f, 1);
             return;
         }
-        fx.play(Snd::Deny, ear, 0.3f, 1);
+        fx.play(Snd::Deny, ear, 0.3f, 1), pocketFlash_ = 1;
+        drop({}, fx);
+        bool taken = false;
+        for (auto& w : s.actors) taken |= w->place == AT_TABLE;
+        putDown(*a, taken ? vec3{0.105f, 0, 0.02f} : vec3{0, 0.036f, 0}, 0, 0.4f, taken ? Z_AIR : Z_TABLE);
+        return;
     }
     float speed = length(v);
     int zone = zoneFor(o, d, t, foot);
@@ -878,7 +892,6 @@ void Game::cutAlong(int id, vec2 a, vec2 b, int kind, Fx& fx) {
     vec3 n = normalize(cross(da, db));
     vec3 r = body::dirLocal(w->g, n);
     float d = dot(r, s.worldToRest(*w, cam.pos));
-    float before = w->e.volume;
     bool escapee = w->escapee;
     size_t deeds = s.misdeeds.size();
     // a skilled blade takes nothing but skin
@@ -887,7 +900,7 @@ void Game::cutAlong(int id, vec2 a, vec2 b, int kind, Fx& fx) {
         if (beyond > 0.0005f && beyond < 0.045f && s.site == HOME) {
             w->e.shave(r, d);
             s.refit(*w);
-            float ml = std::max(0.f, before - w->e.volume) * 33.6f * CRUMB_BULK;
+            float ml = beyond * 33.6f * CRUMB_BULK;
             vec3 at = toolAt_;
             float y = floorAt(at);
             s.crumbs.push_back({{at.x, y, at.z}, ml + 0.021f, false, 0});

@@ -128,6 +128,7 @@ void Stage::buildHome(int level) {
     addStatic({0, -0.0025f, 0}, {w + 0.003f, 0.0025f, d + 0.003f}, M_PLASTIC, ST_FLOOR);
     addStatic({-w - 0.0015f, z.y / 2, 0}, {0.0015f, z.y / 2, d}, M_PLASTIC, ST_WALL), addStatic({w + 0.0015f, z.y / 2, 0}, {0.0015f, z.y / 2, d}, M_PLASTIC, ST_WALL);
     addStatic({0, z.y / 2, -d - 0.0015f}, {w, z.y / 2, 0.0015f}, M_PLASTIC, ST_WALL), addStatic({0, z.y / 2, d + 0.0015f}, {w, z.y / 2, 0.0015f}, M_PLASTIC, ST_WALL);
+    for (Static& g : phys.statics) g.open = true;
     addStatic({0, -0.145f, 0}, {0.75f, 0.02f, 0.46f}, M_WOOD, ST_DESK);
     addStatic({0.0f, 0.3f, 0.50f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL), addStatic({0, 0.3f, -0.46f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL);
     addStatic({-0.79f, 0.3f, 0}, {0.04f, 0.5f, 0.5f}, M_WOOD, ST_WALL), addStatic({0.79f, 0.3f, 0}, {0.04f, 0.5f, 0.5f}, M_WOOD, ST_WALL);

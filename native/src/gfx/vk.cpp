@@ -175,8 +175,10 @@ void Device::init(bool headless, bool validate) {
         VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
         ca.commandPool = f.pool;
         ca.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        ca.commandBufferCount = 1;
-        VK(vkAllocateCommandBuffers(dev, &ca, &f.cmd));
+        ca.commandBufferCount = 2;
+        VkCommandBuffer two[2];
+        VK(vkAllocateCommandBuffers(dev, &ca, two));
+        f.cmd = two[0], f.other = two[1];
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, nullptr, VK_FENCE_CREATE_SIGNALED_BIT};
         VK(vkCreateFence(dev, &fi, nullptr, &f.fence));
         VkSemaphoreCreateInfo se{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -551,9 +553,12 @@ bool Device::begin() {
         uint64_t t[32];
         if (vkGetQueryPoolResults(dev, f.queries, 0, f.queryCount, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
             double k = props.limits.timestampPeriod * 1e-6;
-            gpuMs = double(t[f.queryCount - 1] - t[0]) * k;
             gpuTimes.clear();
             for (uint32_t i = 1; i < f.queryCount; i++) gpuTimes.push_back({f.queryNames[i], double(t[i] - t[i - 1]) * k});
+            gpuMs = 0;
+            for (auto& [name, ms] : gpuTimes)
+                if (name == "end" && swap) lastMs = std::min(lastMs * 1.02 + 0.002, ms), gpuMs += lastMs;       // may contain a wait for the display
+                else if (name != "late") gpuMs += ms;
         }
     }
     if (surface) {
@@ -574,18 +579,37 @@ bool Device::begin() {
     f.queryCount = 0;
     f.queryNames.clear();
     f.ringPos = 0;
+    record();
+    timestamp("begin");
+    return true;
+}
+void Device::record() {
+    Frame& f = cur();
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr};
     VK(vkBeginCommandBuffer(f.cmd, &bi));
     vkCmdBindDescriptorSets(f.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
     vkCmdBindDescriptorSets(f.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, 0, nullptr);
-    timestamp("begin");
-    return true;
 }
 void Device::timestamp(const char* name) {
     Frame& f = cur();
     if (f.queryCount >= 32) return;
     vkCmdWriteTimestamp2(f.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, f.queries, f.queryCount++);
     f.queryNames.push_back(name);
+}
+void Device::split() {
+    if (!swap) return;
+    Frame& f = cur();
+    timestamp("scene");
+    VK(vkEndCommandBuffer(f.cmd));
+    VkCommandBufferSubmitInfo cs{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+    cs.commandBuffer = f.cmd;
+    VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+    si.commandBufferInfoCount = 1;
+    si.pCommandBufferInfos = &cs;
+    VK(vkQueueSubmit2(queue, 1, &si, VK_NULL_HANDLE));
+    std::swap(f.cmd, f.other);
+    record();
+    timestamp("late");
 }
 bool Device::end() {
     Frame& f = cur();

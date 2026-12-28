@@ -178,13 +178,13 @@ bool Eraser::gouge(vec3 at, float r, bool raw) {
     return true;
 }
 
-void Eraser::abrade(float mm) {
-    if (mm <= 0) return;
+float Eraser::abrade(float mm) {
+    if (mm <= 0) return 0;
     size_t slot = 4;
     for (size_t i = 0; i < 4; i++) if (wound[i].on() && wound[i].n.y < -0.985f) slot = i;
     if (slot == 4) {
         for (size_t i = 0; i < 4; i++) if (!wound[i].on()) { slot = i; break; }
-        if (slot == 4) return;                       // nothing but scars down there
+        if (slot == 4) return 0;                     // nothing but scars down there
         Wound& w = wound[slot];
         w = Wound{};
         w.n = {0, -1, 0}, w.full = 0, w.d = -0.05f, w.depth = 0.05f, w.jag = 0.12f, w.days = 40, w.fresh = 0.25f, w.healed = 0.85f;
@@ -195,6 +195,7 @@ void Eraser::abrade(float mm) {
     w.healed = std::max(0.f, w.healed - mm * 0.55f), w.jag = std::max(w.jag * 0.98f, 0.12f);
     if (w.healed < 0.35f) w.bleed = std::min(0.45f, w.bleed + mm * 0.10f), w.fresh = std::min(1.f, w.fresh + mm * 0.4f);
     measure();
+    return (hi.x - lo.x) * (hi.z - lo.z) * mm * 0.001f;
 }
 float Eraser::share(vec3 n, float d) const {
     if (dot(n, {0, 58, 5}) > d) n = -n, d = -d;
@@ -236,6 +237,21 @@ void Eraser::bleed(float dt) {
     else if (damage() > fatalLoss) blood = std::max(0.f, blood - dt * 0.012f);                            // slowly
 }
 
+void Eraser::restore() {
+    for (Wound& w : wound) w = {};
+    for (Nick& n : nick) if (n.raw > 0 || n.healed > 0) n = {};          // moulding faults stay, they are its shape
+    for (Limb& a : arm) {
+        bool never = a.days > 1e8f;                                      // born without it
+        a.dirt = a.blood = a.dried = a.sore = a.bleed = a.grey = a.fresh = 0;
+        if (!never) a.cut = a.stump = 1, a.healed = 0, a.days = 90;
+    }
+    int coat = sleeve.pattern;
+    float fit = sleeve.loose;
+    sleeve = {}, sleeve.pattern = coat, sleeve.loose = std::min(fit, 0.25f);
+    dirt = (1 - pure) * 0.12f, wear = mould = rot = bruise = crack = 0, blood = 1, ill = 0;
+    if (pure >= 0.35f) grey = 0;
+    measure();
+}
 void Eraser::night(Place place, float filth, float white, float blackMl, int company) {
     if (dead) {
         deadDays += 1;

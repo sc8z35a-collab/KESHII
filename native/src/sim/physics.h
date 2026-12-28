@@ -54,6 +54,7 @@ struct Static {
     float friction = 0.7f, restitution = 0.25f;
     bool disc = false;      // vertical cylinder: h.x radius, h.y half height
     bool on = true;
+    bool open = false;      // a hand holding something reaches through (or over) it
     vec3 surfaceVel;        // conveyors
     float spin = 0;         // turntable, rad/s about y
 };

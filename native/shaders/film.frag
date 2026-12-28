@@ -17,7 +17,11 @@ vec2 dirAt(vec2 p) {
     }
     vec2 d = g;
     if (sink.x > -1.0) { vec2 q = sink - p; d += q * 1.6 * smoothstep(0.02, 0.10, length(q)); }
-    return d;
+    // the floor is never quite flat: what runs over it wanders
+    vec2 k = p * vec2(rect.z / rect.w, 1.0) * 19.0 + seed * 7.0;
+    float a = (vnoise(k) - 0.5) * 3.4 + (vnoise(k * 3.3 + 11.0) - 0.5) * 2.2;
+    float c = cos(a), n = sin(a);
+    return vec2(c * d.x - n * d.y, n * d.x + c * d.y);
 }
 vec4 at(vec2 p) { return texCL(src, rect.xy + clamp(p, 0.5 / (rect.zw * vec2(textureSize(sampler2D(T2[nonuniformEXT(src)], SM[0]), 0))), vec2(1.0)) * rect.zw, 0.0); }
 float hold(vec2 p, vec4 c) {
