@@ -45,6 +45,7 @@ void Stage::coughs(Actor& a, bool sneeze, Fx& fx) {
     fx.play(sneeze ? Snd::Spurt : Snd::Burp, at, sneeze ? 0.14f : 0.12f, sneeze ? rng.range(1.7f, 2.0f) : rng.range(1.2f, 1.5f));
     if (!saying(a, Move::Ill, I_::Cough, 0.4f, fx)) cry(a, sneeze ? Voice::Gasp : Voice::Effort, 0.35f, fx);
     a.wear = sneeze ? Mien::Teeth : Mien::Choking, a.wearT = 1.1f;
+    if (sneeze && open > 0.6f && e.hands() && a.order.left <= 0.4f) act(a, Act::Sneeze, at, 1.2f, 1.6f);
     // the whole body jerks forward
     phys::Body& b = phys.bodies[size_t(a.body)];
     if (!a.held && !a.air) b.wake(), b.w += body::dirWorld(a.g, {1, 0, 0}) * (sneeze ? 1.3f : 0.8f), b.v += out * (sneeze ? -0.04f : -0.02f);

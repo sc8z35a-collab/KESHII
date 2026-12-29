@@ -120,9 +120,9 @@ Topic Stage::aboutWhat(Stim s) {
 float Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
     const Look& l = a.e.look;
     SoundReq r;
-    r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain * (a.held ? 1.1f : 0.85f), r.who = a.e.id, r.rasp = l.rasp * 0.5f;
+    r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain * (a.held ? 1.1f : 0.85f), r.who = a.e.id, r.rasp = sat(l.rasp * 0.5f + 0.40f * a.agony.hoarse + 0.18f * a.agony.strain), r.tremble = sat(0.55f * a.e.mind.show(mind::FEAR) + 0.5f * a.e.mind.show(mind::PANIC) + 0.4f * a.e.mind.phys[mind::TEARS] - 0.12f);
     // small throats: a little higher than people, the old ones deeper and rougher again
-    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f));
+    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f)) * (1 + 0.05f * a.agony.strain - 0.05f * a.agony.hoarse);
     r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
     a.breath = a.speaking + (a.held || a.place == AT_PRESS ? rng.range(0.5f, 1.5f) : rng.range(0.15f, 0.6f));

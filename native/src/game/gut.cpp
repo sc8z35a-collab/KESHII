@@ -241,7 +241,7 @@ void Stage::airs(float dt, Fx& fx) {
                     if (from) closer(a, *from, 0.012f);
                     break;
                 case 1:
-                    a.wear = Mien::Disgusted, a.wearT = 2.4f, pose(rng.chance(0.5f) ? Act::ShooAway : Act::CoverMouth, at, 2), feel(a, S_STINK, 0.4f + 0.5f * strong, w.from, at);
+                    a.wear = Mien::Disgusted, a.wearT = 2.4f, pose(rng.chance(0.4f) ? Act::Fan : Act::HoldNose, at, 2), feel(a, S_STINK, 0.4f + 0.5f * strong, w.from, at);
                     if (!saying(a, Move::Wind, W::Stink, 0.5f, fx, w.from)) cry(a, Voice::Disgust, 0.4f, fx);
                     if (!a.will.busy && !a.held && site == HOME) queue(a, D_WANDER, -1, -1, true, s + normalize(vec3{s.x - w.p.x, 0, s.z - w.p.z} + vec3{1e-4f, 0, 0}) * 0.07f, 0.02f);
                     break;
@@ -252,7 +252,7 @@ void Stage::airs(float dt, Fx& fx) {
                 case 3: a.wear = Mien::Wary, a.wearT = 2.2f, pose(rng.chance(0.5f) ? Act::Point : Act::Crossed, at, 1.8f), saying(a, Move::Wind, W::Who, 0.5f, fx); break;
                 case 4: a.wear = Mien::HeldBreath, a.wearT = 2.6f, pose(Act::HandsBehind, s, 2.2f), a.regardT = 0.25f; break;
                 default:
-                    a.wear = Mien::Choking, a.wearT = 2.6f, pose(rng.chance(0.5f) ? Act::ClutchThroat : Act::CoverMouth, at, 2.4f), feel(a, S_STINK, 1, w.from, at);
+                    a.wear = Mien::Choking, a.wearT = 2.6f, pose(rng.chance(0.35f) ? Act::ClutchThroat : Act::HoldNose, at, 2.4f), feel(a, S_STINK, 1, w.from, at);
                     if (!saying(a, Move::Wind, W::Stink, 0.6f, fx, w.from)) cry(a, Voice::Disgust, 0.6f, fx);
                     if (a.belly > 0.6f && rng.chance(0.25f)) a.spill = std::max(a.spill, 1.f);
                     break;

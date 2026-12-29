@@ -54,7 +54,7 @@ void solveArm(const EraserGpu& e, float side, const HandPose& h, ArmGpu& a) {
     vec3 W = h.wrist, d = W - S;
     float l = std::max(length(d), 1e-3f), L1 = UPPER * a.len, L2 = FORE * a.len, mx = (L1 + L2) * 0.985f;
     if (l > mx) {                                   // rubber gives when it reaches for something
-        const float give = std::min(1 + 0.75f * (l / mx - 1), 1.32f);
+        const float give = std::min(1 + 0.85f * (l / mx - 1), 1.60f);
         L1 *= give, L2 *= give, mx *= give, d = d * (mx / l), l = mx, W = S + d;
     }
     float mn = std::fabs(L1 - L2) + 2.5f;

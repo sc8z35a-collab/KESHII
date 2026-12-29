@@ -270,7 +270,8 @@ static bool roams(Act a) {
     switch (a) {
         case Act::RubHands: case Act::Scratch: case Act::RubArm: case Act::WringHands: case Act::DrumFingers: case Act::NibbleNails: case Act::TugCollar: case Act::Wave: case Act::Shrug: case Act::Beckon: case Act::FingerWag:
         case Act::MoneyRub: case Act::ChestThump: case Act::Dance: case Act::ShakeFist: case Act::ChinRub: case Act::Supplicate: case Act::Beg: case Act::Cheer: case Act::SlowClap: case Act::Clap: case Act::ArmsWide: case Act::FistPump:
-        case Act::TalkHands: case Act::TalkSelf: case Act::TapHead: case Act::Sway: case Act::Flex: case Act::ShooAway: case Act::CountFingers: case Act::Dust: case Act::ArmsToHeaven: case Act::PoundGround: case Act::PalmsOut: case Act::RubSpot: return true;
+        case Act::TalkHands: case Act::TalkSelf: case Act::TapHead: case Act::Sway: case Act::Flex: case Act::ShooAway: case Act::CountFingers: case Act::Dust: case Act::ArmsToHeaven: case Act::PoundGround: case Act::PalmsOut: case Act::RubSpot:
+        case Act::Fan: case Act::Conduct: case Act::March: case Act::ShadowBox: case Act::WaveBoth: case Act::Juggle: case Act::Swim: case Act::Balance: case Act::Bless: case Act::Cradle: return true;
         default: return false;
     }
 }
@@ -566,6 +567,12 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
             want.x += k * noise1(t * w, uint32_t(e.id) + 33), want.y += k * noise1(t * w * 1.1f, uint32_t(e.id) + 34), want.z += 1.3f * k * noise1(t * w * 0.9f, uint32_t(e.id) + 35);
         }
         want.z = clampf((std::fabs(gaze.x) > 0.45f ? gaze.x * 0.30f : 0.f) + (S > 0.4f && glance == 0 ? 0.3f * S * sgn(gaze.x) : 0.f), -0.5f, 0.5f);
+        // rubber turns on its own axis: what is beside or behind it is looked at without moving the foot
+        if (!in.lying && in.lookPull > 0.5f && glance == 1) {
+            const vec3 l2 = body::toLocal(g, in.look);
+            const float yaw = std::atan2(l2.x, l2.z);
+            if (std::fabs(yaw) > 0.6f) want.z += clampf(0.62f * (yaw - 0.6f * sgn(yaw)), -1.25f, 1.25f);
+        }
         float res = in.held ? m.resistance() : 0;
         if (res > 0.05f) {
             float w = 2.6f + 3.4f * res;
@@ -584,13 +591,38 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     float K = 520 * (e.dead ? 0.8f : 1.f), D = 21;
     vec3 push{-al.z * 5.5f, -al.x * 5.5f, 0};
     spring(sway, swayV, want + push * (1 / K), K, D, dt);
-    sway = {clampf(sway.x, -1.35f, 1.6f), clampf(sway.y, -1.35f, 1.35f), clampf(sway.z, -1.2f, 1.2f)};
+    sway = {clampf(sway.x, -1.35f, 1.6f), clampf(sway.y, -1.35f, 1.35f), clampf(sway.z, -1.9f, 1.9f)};
     if (in.pinned) sway = sway * std::exp(-14 * dt);
     float shake = tr * 0.020f * (mien == Mien::Frozen ? 0.5f : 1.f) + reel * 0.10f + (mien == Mien::Shivering ? 0.022f : 0.f);
     float shx = shake * noise1(t * 23, uint32_t(e.id) + 60), shy = shake * noise1(t * 21, uint32_t(e.id) + 61), shz = shake * 1.6f * noise1(t * 19, uint32_t(e.id) + 62);
     crouch = approach(crouch, e.dead ? 0.f : -look.body[1] - 0.02f * F, 8, dt);
     const float cower = crouch;
-    pose0 = {in.stretch + cower * (in.stretch > 0.01f ? 0.f : 1.f) + 0.010f * reel * std::sin(t * 60), sway.x + shx, sway.y + shy, sway.z + shz};
+    // How long it makes itself: it grows toward what it reaches for or wants to see, draws itself in from what it fears, sags when it
+    // is sad, shoots up when startled. The volume stays the same, so it gets thinner and thicker with that; see body::pose.
+    {
+        float len = 0.045f * m.show(SWAGGER) + 0.03f * m.show(HOPE) + 0.03f * m.show(JOY) - 0.07f * m.show(SADNESS) - 0.05f * m.phys[FATIGUE] - 0.05f * S;
+        if (in.order.left > 0 && !in.held) {
+            const vec3 to = ol - vec3{0, body::SHOULDER_Y, 0};
+            const float far = smooth(24, 60, length(to)) * std::max(0.f, to.y) / std::max(length(to), 1.f);
+            switch (in.order.act) {
+                case Act::Reach: case Act::Grip: case Act::Haul: case Act::Cling: case Act::HighFive: case Act::Climb: case Act::LeapArms: len += 0.34f * far; break;
+                case Act::TipToe: len += 0.26f; break;
+                case Act::Peer: case Act::Telescope: case Act::Listen: case Act::WaveBoth: case Act::Cheer: case Act::ArmsToHeaven: case Act::HeartArms: len += 0.12f; break;
+                case Act::Stretch: case Act::Flex: case Act::Bless: len += 0.20f * smooth(0.1f, 0.9f, actT[0]); break;
+                case Act::HugSelf: case Act::HugLow: case Act::NapeCover: case Act::ClaspOverhead: case Act::GripBelly: case Act::HideBody: case Act::HoldIt: len -= 0.15f; break;
+                case Act::Bow: case Act::Dig: case Act::HandsKnees: case Act::CatchLow: len -= 0.10f; break;
+                case Act::Sneeze: len -= 0.26f * (1 - smooth(0.25f, 0.9f, actT[0])); break;
+                case Act::March: case Act::Dance: case Act::Conduct: len += 0.07f * std::sin(actT[0] * 15); break;
+                default: break;
+            }
+        }
+        if (in.pinned || in.boxed) len = std::clamp(len, -0.12f, 0.03f);
+        len = clampf(e.dead ? 0.f : len, -0.26f, 0.34f);
+        tallV += ((len - tall) * 170 - tallV * 15 - 0.010f * clampf(al.y, -40, 40) * 9) * std::min(dt, 0.033f), tall += tallV * std::min(dt, 0.033f);        // a little too soft to stop at once
+        tall = clampf(tall, -0.32f, 0.42f);
+        if (m.phys[AWAKE] < 0.1f || e.dead) tall *= std::exp(-3 * dt);
+    }
+    pose0 = {clampf(in.stretch + tall * (in.held ? 1 - smooth(0.02f, 0.12f, in.stretch) : 1.f) + cower * (in.stretch > 0.01f ? 0.f : 1.f), -0.45f, 0.95f) + 0.010f * reel * std::sin(t * 60), sway.x + shx, sway.y + shy, sway.z + shz};
     pose1 = {in.neckY, in.neck, 0.022f * bw * (0.5f + 1.5f * m.phys[BREATH]) + 0.03f * sob, e.ill * 0.05f + 0.21f * in.belly};
 
     clear(e, g, in);
@@ -615,6 +647,7 @@ void Anim::clear(const Eraser& e, const EraserGpu& g, const In& in) {
         }
         if (!in_) return;
         pose0.y *= 0.55f, pose0.z *= 0.55f, sway.x *= 0.7f, sway.y *= 0.7f;
+        if (pose0.x > 0 && in.stretch < 0.01f) pose0.x *= 0.5f, tall *= 0.6f;
     }
 }
 

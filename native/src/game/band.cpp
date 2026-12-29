@@ -28,38 +28,38 @@ const std::vector<Script>& scripts() {
         {D::Trek, 0.05f, 2, {
             {0.0f, Lead, {Act::Beckon, Act::Point, Act::ArmsWide}, 1.2f, 1.6f, 0.05f, R_::HerdCall, Mien::Proud},
             {1.4f, Rest, {Act::FistPump, Act::Salute, Act::Wave}, 1.1f, 1.2f, 0.05f, R_::HerdYes, Mien::Smile, 0.1f},
-            {1.0f, All, {Act::SwingArms, Act::SwingArms, Act::HandsBehind}, 1.0f, 1.0f, 0, -1, Mien::Calm, 0, MARCH},
-            {9.0f, Lead, {Act::ArmOverBrow, Act::Peer, Act::HandsHips}, 1.1f, 2.0f, 0.1f, -1, Mien::Curious}}},
+            {1.0f, All, {Act::March, Act::SwingArms, Act::HandsBehind}, 1.0f, 1.0f, 0, -1, Mien::Calm, 0, MARCH},
+            {9.0f, Lead, {Act::ArmOverBrow, Act::Telescope, Act::HandsHips}, 1.1f, 2.0f, 0.1f, -1, Mien::Curious}}},
         {D::Rest, 0.055f, 2, {
             {0.0f, Lead, {Act::Stretch, Act::WipeBrow, Act::PalmsOut}, 1.0f, 1.8f, 0, R_::HerdRest, Mien::Relieved},
             {1.4f, Rest, {Act::Stretch, Act::YawnCover, Act::HandsKnees}, 1.0f, 2.0f, 0.1f, -1, Mien::Relieved, 0, SIT},
-            {6.0f, Deputy, {Act::ArmOverBrow, Act::Peer, Act::Salute}, 1.1f, 2.0f, 0.05f, R_::Guard, Mien::Wary},
+            {6.0f, Deputy, {Act::ArmOverBrow, Act::Telescope, Act::Salute}, 1.1f, 2.0f, 0.05f, R_::Guard, Mien::Wary},
             {5.0f, Lead, {Act::ThumbUp, Act::Clap, Act::Stretch}, 1.0f, 1.4f, 0, -1, Mien::Smile}}},
         {D::Meal, 0.048f, 2, {
             {0.0f, Lead, {Act::Beckon, Act::ArmsWide, Act::Clap}, 1.2f, 1.6f, 0.08f, R_::FamilyMeal, Mien::Tender},
-            {1.6f, Row, {Act::Eat, Act::Eat, Act::Clasp}, 1.1f, 2.6f, 0.2f, -1, Mien::Beam, 0, FEED},
-            {3.0f, All, {Act::RubSpot, Act::Pat, Act::HandsLap}, 0.9f, 1.8f, 0, -1, Mien::Relieved}}},
+            {1.6f, Row, {Act::Eat, Act::Eat, Act::Offer}, 1.1f, 2.6f, 0.2f, -1, Mien::Beam, 0, FEED},
+            {3.0f, All, {Act::BellyDrum, Act::Pat, Act::HandsLap}, 0.9f, 1.8f, 0, -1, Mien::Relieved}}},
         {D::Night, 0.036f, 2, {
             {0.0f, Lead, {Act::Beckon, Act::YawnCover, Act::ArmsWide}, 1.0f, 2.0f, 0, R_::FamilyNight, Mien::Tender},
-            {1.8f, All, {Act::Hug, Act::HandsLap, Act::Cling}, 0.9f, 4.0f, 0.1f, -1, Mien::Sleepy, 0, HUDDLE}}},
+            {1.8f, All, {Act::Hug, Act::Cradle, Act::Cling}, 0.9f, 4.0f, 0.1f, -1, Mien::Sleepy, 0, HUDDLE}}},
         {D::Scold, 0.050f, 3, {
             {0.0f, Lead, {Act::HandsHips, Act::FingerWag, Act::PalmsOut}, 1.3f, 2.0f, 0.14f, R_::FamilyScold, Mien::Indignant, 0, CALM},
-            {1.8f, Subject, {Act::HandsBehind, Act::WringHands, Act::Shrug}, 1.0f, 2.2f, 0.2f, -1, Mien::Bashful},
+            {1.8f, Subject, {Act::Bow, Act::WringHands, Act::Shrug}, 1.0f, 2.2f, 0.2f, -1, Mien::Bashful},
             {1.6f, Lead, {Act::Pat, Act::StrokeHead, Act::Hug}, 1.0f, 2.0f, 0.1f, R_::FamilyLove, Mien::Tender}}},
         {D::Embrace, 0.040f, 2, {
-            {0.0f, Lead, {Act::Hug, Act::Pat, Act::HoldHand}, 1.1f, 2.4f, 0.12f, R_::FamilyLove, Mien::Tender, 0, HUDDLE},
+            {0.0f, Lead, {Act::Hug, Act::HeartArms, Act::HoldHand}, 1.1f, 2.4f, 0.12f, R_::FamilyLove, Mien::Tender, 0, HUDDLE},
             {1.4f, Subject, {Act::Hug, Act::WipeTears, Act::HandOnChest}, 1.1f, 2.6f, 0.08f, -1, Mien::Relieved},
             {0.8f, Rest, {Act::Hug, Act::Pat, Act::Clap}, 1.0f, 2.0f, 0.12f, -1, Mien::Tender}}},
         {D::Sermon, 0.070f, 3, {
-            {0.0f, Lead, {Act::ArmsToHeaven, Act::ArmsWide, Act::ArmsToHeaven}, 1.3f, 2.6f, -0.12f, R_::FaithPreach, Mien::High},
-            {2.4f, Rest, {Act::Supplicate, Act::Clasp, Act::Clasp}, 1.1f, 2.6f, 0.25f, R_::FaithYes, Mien::Hopeful},
+            {0.0f, Lead, {Act::ArmsToHeaven, Act::Bless, Act::Conduct}, 1.3f, 2.6f, -0.12f, R_::FaithPreach, Mien::High},
+            {2.4f, Rest, {Act::Supplicate, Act::Bow, Act::Clasp}, 1.1f, 2.6f, 0.25f, R_::FaithYes, Mien::Hopeful},
             {2.2f, Lead, {Act::Point, Act::ArmsToHeaven, Act::FistPump}, 1.3f, 2.2f, 0.05f, R_::FaithPreach, Mien::High, 0.1f},
             {2.2f, All, {Act::Clasp, Act::Supplicate, Act::Grovel}, 1.1f, 3.4f, 0.35f, R_::FaithPray, Mien::Hopeful, 0, BLESS},
             {2.6f, Rest, {Act::ArmsToHeaven, Act::Supplicate, Act::ArmsToHeaven}, 1.2f, 1.8f, -0.1f, R_::FaithYes, Mien::High, 0.12f}}},
         {D::Offering, 0.055f, 2, {
-            {0.0f, Lead, {Act::Clasp, Act::Beckon, Act::Clasp}, 1.0f, 2.0f, 0.15f, R_::FaithPray, Mien::Hopeful},
-            {1.8f, Row, {Act::Supplicate, Act::Reach, Act::Clasp}, 1.1f, 1.8f, 0.35f, -1, Mien::Hopeful, 0, OFFER},
-            {1.4f, All, {Act::Clasp, Act::Clasp, Act::Grovel}, 1.0f, 2.4f, 0.3f, R_::FaithPray, Mien::Hopeful, 0, BLESS}}},
+            {0.0f, Lead, {Act::Bless, Act::Beckon, Act::Clasp}, 1.0f, 2.0f, 0.15f, R_::FaithPray, Mien::Hopeful},
+            {1.8f, Row, {Act::Offer, Act::Offer, Act::Bow}, 1.1f, 1.8f, 0.35f, -1, Mien::Hopeful, 0, OFFER},
+            {1.4f, All, {Act::Clasp, Act::Bow, Act::Grovel}, 1.0f, 2.4f, 0.3f, R_::FaithPray, Mien::Hopeful, 0, BLESS}}},
         {D::Ecstasy, 0.060f, 3, {
             {0.0f, Lead, {Act::Dance, Act::ArmsToHeaven, Act::Sway}, 1.3f, 2.6f, 0, R_::FaithYes, Mien::High, 0.25f},
             {0.8f, All, {Act::Dance, Act::Sway, Act::ArmsToHeaven}, 1.3f, 2.4f, 0, R_::FaithYes, Mien::High, 0.3f},
@@ -67,23 +67,23 @@ const std::vector<Script>& scripts() {
             {1.8f, All, {Act::ArmsToHeaven, Act::Dance, Act::Grovel}, 1.4f, 2.6f, -0.1f, R_::FaithYes, Mien::High, 0.3f, BLESS}}},
         {D::Parade, 0.045f, 2, {
             {0.0f, Lead, {Act::CrackFists, Act::HandsHips, Act::ChestThump}, 1.2f, 1.6f, -0.12f, R_::YankeeBoast, Mien::Smug},
-            {1.4f, Rest, {Act::FistPump, Act::CrackFists, Act::ShakeFist}, 1.2f, 1.4f, -0.08f, R_::YankeeYes, Mien::Scornful, 0.1f},
-            {0.8f, All, {Act::SwingArms, Act::HandsBehind, Act::Crossed}, 1.0f, 1.0f, -0.1f, -1, Mien::Scornful, 0, MARCH},
+            {1.4f, Rest, {Act::ShadowBox, Act::CrackFists, Act::ShakeFist}, 1.2f, 1.4f, -0.08f, R_::YankeeYes, Mien::Scornful, 0.1f},
+            {0.8f, All, {Act::March, Act::HandsBehind, Act::Crossed}, 1.0f, 1.0f, -0.1f, -1, Mien::Scornful, 0, MARCH},
             {8.0f, Lead, {Act::Crossed, Act::HandsHips, Act::Flex}, 1.1f, 1.8f, -0.12f, R_::YankeeBoast, Mien::Proud}}},
         {D::Shakedown, 0.045f, 2, {
             {0.0f, Lead, {Act::CrackFists, Act::Point, Act::Beckon}, 1.3f, 1.8f, 0.16f, R_::YankeeThreat, Mien::Glare},
             {1.0f, Rest, {Act::Crossed, Act::CrackFists, Act::HandsHips}, 1.1f, 3.0f, 0.05f, -1, Mien::Sneer},
             {1.4f, Lead, {Act::MoneyRub, Act::Grip, Act::MoneyRub}, 1.2f, 1.8f, 0.2f, R_::YankeeBoast, Mien::Greedy, 0, EXTORT},
-            {2.0f, Rest, {Act::PointLaugh, Act::HoldSides, Act::SlowClap}, 1.1f, 1.8f, 0, R_::YankeeYes, Mien::Gloat}}},
+            {2.0f, Rest, {Act::PointLaugh, Act::ThumbDown, Act::SlowClap}, 1.1f, 1.8f, 0, R_::YankeeYes, Mien::Gloat}}},
         {D::Oath, 0.042f, 2, {
-            {0.0f, Lead, {Act::Fists, Act::ShakeFist, Act::Fists}, 1.2f, 2.0f, 0.15f, R_::YankeeOath, Mien::Roar},
+            {0.0f, Lead, {Act::Fists, Act::ShakeFist, Act::ShadowBox}, 1.2f, 2.0f, 0.15f, R_::YankeeOath, Mien::Roar},
             {1.8f, Row, {Act::Punch, Act::HighFive, Act::FistPump}, 1.2f, 1.2f, 0.18f, R_::YankeeYes, Mien::Roar, 0, SWEAR},
-            {0.8f, All, {Act::FistPump, Act::FistPump, Act::Cheer}, 1.4f, 1.4f, -0.05f, R_::YankeeYes, Mien::Roar, 0.3f}}},
+            {0.8f, All, {Act::FistPump, Act::WaveBoth, Act::Cheer}, 1.4f, 1.4f, -0.05f, R_::YankeeYes, Mien::Roar, 0.3f}}},
         {D::Elect, 0.060f, 3, {
             {0.0f, Lead, {Act::TalkHands, Act::ChinRub, Act::ArmsWide}, 1.1f, 2.2f, 0.05f, R_::Elect, Mien::Thinking},
-            {1.8f, Row, {Act::Point, Act::Point, Act::ChinRub}, 1.2f, 1.6f, 0.08f, -1, Mien::Thinking, 0, VOTE},
+            {1.8f, Row, {Act::Point, Act::ThumbUp, Act::ChinRub}, 1.2f, 1.6f, 0.08f, -1, Mien::Thinking, 0, VOTE},
             {1.2f, Subject, {Act::HandOnChest, Act::ArmsWide, Act::HandsHips}, 1.2f, 2.2f, 0, R_::Accept, Mien::Proud, 0, CROWN},
-            {1.6f, Rest, {Act::Clap, Act::Cheer, Act::Salute}, 1.2f, 1.8f, 0.05f, R_::HerdYes, Mien::Smile, 0.12f}}},
+            {1.6f, Rest, {Act::Clap, Act::Bow, Act::Salute}, 1.2f, 1.8f, 0.05f, R_::HerdYes, Mien::Smile, 0.12f}}},
         {D::Council, 0.058f, 2, {
             {0.0f, Lead, {Act::TalkHands, Act::Steeple, Act::Point}, 1.1f, 2.2f, 0.05f, R_::HerdCall, Mien::Thinking},
             {2.0f, Rest, {Act::Listen, Act::ChinRub, Act::Crossed}, 1.0f, 3.0f, 0.05f, -1, Mien::Thinking},
@@ -640,7 +640,7 @@ void Stage::muster(float dt, Fx& fx) {
                 case Team::Watch:
                     if (a->will.busy) break;
                     a->think = 1;
-                    if (a->order.left <= 0) { const vec3 out = normalize(foot(*a) - at + vec3{1e-3f, 0, 0}); a->regard = shoulder(*a) + out * 0.4f + vec3{rng.range(-0.2f, 0.2f), 0.03f, rng.range(-0.2f, 0.2f)}, a->regardT = 1.8f, act(*a, rng.chance(0.6f) ? Act::ArmOverBrow : Act::Peer, a->regard, 1.1f, 1.8f); }
+                    if (a->order.left <= 0) { const vec3 out = normalize(foot(*a) - at + vec3{1e-3f, 0, 0}); a->regard = shoulder(*a) + out * 0.4f + vec3{rng.range(-0.2f, 0.2f), 0.03f, rng.range(-0.2f, 0.2f)}, a->regardT = 1.8f, act(*a, rng.chance(0.6f) ? Act::Telescope : Act::ArmOverBrow, a->regard, 1.1f, 1.8f); }
                     if (threat_ && hand_.there && length(hand_.p - shoulder(*v)) < 0.45f && a->speaking <= 0) talk(*a, Topic::WarnHand, 0.8f, fx), act(*a, Act::Point, hand_.p, 1.4f, 1.4f), h.state = 3;       // that was the point of it
                     if (since > 25) h.state = 3;
                     break;
@@ -652,7 +652,7 @@ void Stage::muster(float dt, Fx& fx) {
                     break;
                 case Team::Distract:                               // hops about right before the hand
                     a->think = 1;
-                    if (a->order.left <= 0) { act(*a, fitting(*a, {Act::Wave, Act::Akanbe, Act::ArmsWide, Act::Dance}), hand_.there ? hand_.p : eye, 1.4f, 1.4f); if (!a->air) { phys::Body& b = phys.bodies[size_t(a->body)]; b.wake(), b.v += vec3{0, 0.35f, 0}; } a->regard = hand_.there ? hand_.p : eye, a->regardT = 1.5f; if (rng.chance(0.4f)) saying(*a, Move::Ack, O_::Distract, 0.7f, fx); }
+                    if (a->order.left <= 0) { act(*a, fitting(*a, {Act::WaveBoth, Act::Akanbe, Act::ArmsWide, Act::Dance}), hand_.there ? hand_.p : eye, 1.4f, 1.4f); if (!a->air) { phys::Body& b = phys.bodies[size_t(a->body)]; b.wake(), b.v += vec3{0, 0.35f, 0}; } a->regard = hand_.there ? hand_.p : eye, a->regardT = 1.5f; if (rng.chance(0.4f)) saying(*a, Move::Ack, O_::Distract, 0.7f, fx); }
                     if (since > 8 || !hand_.there) h.state = 3;
                     break;
                 case Team::Back:

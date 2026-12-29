@@ -23,7 +23,7 @@ struct SoundReq {
     vec3 at;
     float gain = 1, pitch = 1;
     int who = -1;              // speaker
-    float rasp = 0;
+    float rasp = 0, tremble = 0;        // how rough, and how much it shakes
     float wall = 0;            // 0 open air, 1 behind glass, 2 inside cardboard
 };
 

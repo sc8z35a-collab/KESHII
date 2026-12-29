@@ -197,7 +197,8 @@ void Mixer::render(float* out, int frames) {
         float dl = (gl - s.l) / float(frames), dr = (gr - s.r) / float(frames);
         float top = s.p.r.wall > 1.5f ? 1100.f : s.p.r.wall > 0.5f ? 3400.f : lerp(17000.f, 5200.f, sat(dist / 2.5f)), a = std::exp(-2 * PI * top * dt), b = s.p.voice ? std::exp(-2 * PI * 210 * dt) : 0;
         float drive = 1 + 3.2f * s.p.r.rasp, back = 1 / std::tanh(drive * 0.6f) * 0.6f, peak = 0;
-        double dx = double(p.rate) / RATE * double(s.p.r.pitch);
+        const double dx0 = double(p.rate) / RATE * double(s.p.r.pitch);
+        double dx = dx0;
         int n = p.frames(), c = p.channels;
         for (int j = 0; j < frames; j++) {
             int q = int(s.at);
@@ -208,6 +209,10 @@ void Mixer::render(float* out, int frames) {
             float y = (y1 + 0.5f * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0)))) / 32768.f;
             if (s.p.voice) {
                 y = lerp(y, std::tanh(y * drive) * back, sat(s.p.r.rasp));
+                if (s.p.r.tremble > 0.02f) {                      // a throat that shakes: in loudness, and a little in pitch
+                    const float w = float(s.at / double(p.rate)) * 2 * PI;
+                    y *= 1 - 0.38f * s.p.r.tremble * (0.5f + 0.5f * std::sin(6.1f * w + 0.8f * std::sin(1.7f * w))), dx = dx0 * (1 + 0.018 * double(s.p.r.tremble) * double(std::sin(5.3f * w)));
+                }
                 float in = y;
                 y = b * (s.hp + y - s.hpIn), s.hp = y, s.hpIn = in;          // small chests have no bass
                 peak = std::max(peak, std::fabs(y));

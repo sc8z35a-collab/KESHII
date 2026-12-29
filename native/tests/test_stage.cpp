@@ -740,6 +740,101 @@ int main(int argc, char** argv) {
         printf("cloth: %d of 4 naked ones have dressed, %d bandages, %d put on better or thicker things, %d took from another's back, %d caught something from it\n", dressed, bound, padded, robbed, ill);
         CHECK(dressed >= 2 && bound >= 4 && padded >= 1 && robbed >= 1, "cloth is of no use to them");
     }
+    if (on(25)) {  // pain is as loud as it is, sounds like what it is, runs out of voice; fear climbs, holds fast, breaks out and ebbs
+        using namespace mind;
+        float loud[6] = {};
+        std::set<int> kinds, voices[6];
+        int quiet = 0, n = 0;
+        const float force[6] = {0.12f, 0.25f, 0.45f, 0.65f, 0.85f, 1.0f};
+        const std::pair<Stim, Part> way[] = {{S_PUNCHED, P_FACE}, {S_PUNCHED, P_BELLY}, {S_CUT, P_CHEST}, {S_SQUEEZE, P_CHEST}, {S_TEAR, P_LEFT}, {S_PART_LOST, P_ARM_L}, {S_STABBED, P_EYES}, {S_FLY_PECK, P_CHEST}};
+        int per[8] = {}, late = 0, hoarse = 0, choke = 0;
+        for (int rep = 0; rep < 6; rep++) for (int f = 0; f < 6; f++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2550 + rep * 7 + f)), s.eye = {0, 0.34f, 0.46f}, s.site = PIT;
+            s.build(PIT);
+            Tally t;
+            for (int i = 0; i < 8; i++) { auto a = make(next++, 5500 + uint64_t(i + rep * 13) * 31, 24); a->place = AT_PIT, a->e.health = {}; s.spawn(std::move(a), {-0.12f + 0.08f * float(i % 4), 0.001f, -0.03f + 0.09f * float(i / 4)}, 0); }
+            run(s, 0.3f, t);
+            for (int i = 0; i < 8; i++) { Actor& a = *s.actors[size_t(i)]; a.agony = {}, a.speaking = 0; s.feel(a, way[i].first, force[f], -1, s.shoulder(a), way[i].second); }
+            for (int k = 0; k < 24; k++) { run(s, 0.05f, t); for (int i = 0; i < 8; i++) if (Actor& a = *s.actors[size_t(i)]; a.agony.force > 0 && !a.e.dead) { loud[f] += a.agony.force, n++, voices[f].insert(int(a.sound)), per[i]++; a.agony.force = 0; } }
+            quiet += f == 0 ? 1 : 0;
+            for (int k = 0; k < 16; k++) if (s.aches_[k]) kinds.insert(k);
+            run(s, 4, t);
+            for (auto& a : s.actors) late += a->agony.step > 0;
+            choke += s.aches_[says::Pain::Choke];
+            if (f == 5) {                                          // again and again: the voice goes
+                Actor& a = *s.actors[0];
+                for (int k = 0; k < 14 && !a.e.dead; k++) s.feel(a, S_TEAR, 1, -1, s.shoulder(a), P_CHEST), a.e.mind.pain = {}, run(s, 1.5f, t);
+                hoarse += a.agony.hoarse > 0.5f;
+                Actor& b = *s.actors[1];                          // held tight for a few seconds: no air, and then a gasp
+                for (int k = 0; k < 8; k++) s.feel(b, S_SQUEEZE, 0.9f, -1, s.shoulder(b), P_CHEST), b.e.mind.pain = {}, run(s, 0.4f, t);
+                run(s, 2, t), choke += s.aches_[says::Pain::Choke];
+            }
+        }
+        printf("pain: loudness %.2f %.2f %.2f %.2f %.2f %.2f; %d kinds of it; %d cried out a second time; %d of 6 hoarse; %d fought for air\n", loud[0] / 48, loud[1] / 48, loud[2] / 48, loud[3] / 48, loud[4] / 48, loud[5] / 48, int(kinds.size()), late, hoarse, choke);
+        CHECK(loud[5] > 1.6f * loud[1] && loud[3] > loud[1] && loud[1] > loud[0], "a scratch sounds like the end of the world");
+        CHECK(kinds.size() >= 8 && late > 60 && hoarse >= 3 && choke > 0, "it all sounds the same");
+        int froze = 0, broke = 0, ebbed = 0, seen[8] = {}, order = 0;
+        for (int rep = 0; rep < 6; rep++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2590 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = PIT;
+            s.build(PIT);
+            Tally t;
+            for (int i = 0; i < 4; i++) { auto a = make(next++, 5900 + uint64_t(i + rep * 13) * 31, 24); a->place = AT_PIT, a->e.health = {}; s.spawn(std::move(a), {-0.09f + 0.06f * float(i), 0.001f, 0.02f}, 0); }
+            std::vector<int> top(4, 0);
+            for (int k = 0; k < 70; k++) {
+                const float f = k < 40 ? 0.025f * float(k) : 0;    // comes nearer, stays, goes
+                for (int i = 0; i < 4; i++) { Actor& a = *s.actors[size_t(i)]; if (k < 40) a.e.mind.emo[FEAR] = std::max(a.e.mind.emo[FEAR], f), a.e.mind.emo[PANIC] = std::max(a.e.mind.emo[PANIC], f - 0.35f); else a.e.mind.emo[FEAR] *= 0.6f, a.e.mind.emo[PANIC] *= 0.5f; if (a.agony.stage > top[size_t(i)]) order += a.agony.stage == top[size_t(i)] + 1, top[size_t(i)] = a.agony.stage; }
+                run(s, 0.5f, t);
+            }
+            froze += s.froze_, broke += s.broke_, ebbed += s.ebbed_;
+            for (int i = 0; i < 8; i++) seen[i] += s.dreads_[i];
+        }
+        printf("fear: uneasy %d, frozen %d, rising %d, broke out %d, begged %d, after it %d, laughed %d; %d steps one after the other\n", seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], order);
+        CHECK(seen[0] >= 12 && seen[2] >= 12 && broke >= 8 && froze >= 2 && ebbed >= 12 && order >= 40, "fear has no steps");
+    }
+    if (on(26)) {  // what goes on around it is understood and answered, each thing in its own way; and rubber has room to move
+        using namespace mind;
+        int kinds = 0, total = 0, per[size_t(Notice::Count)] = {};
+        std::set<int> acts;
+        float longest = 0, shortest = 9, twist = 0, bend = 0;
+        for (int rep = 0; rep < 8; rep++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2650 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = rep % 2 ? PIT : HOME;
+            if (rep % 2) s.build(PIT); else s.buildHome(2, false);
+            std::vector<Actor*> k;
+            for (int i = 0; i < 6; i++) { auto a = make(next++, 5300 + uint64_t(i + rep * 11) * 31, 24); a->place = rep % 2 ? AT_PIT : AT_HOME, a->e.health = {}, a->purse = {0.3f, 0.2f}; k.push_back(&s.spawn(std::move(a), {-0.10f + 0.06f * float(i % 3), 0.001f, -0.02f + 0.07f * float(i / 3)}, 0)); }
+            for (Actor* a : k) for (Actor* b : k) if (a != b) a->e.mind.relation(b->e.id).like = (a->e.id + b->e.id) % 3 ? 0.4f : -0.8f, a->e.mind.relation(b->e.id).bond = (a->e.id + b->e.id) % 3 ? 0.5f : 0;
+            s.put(Thing::Ball, {0, 0.02f, 0.03f}), s.put(Thing::Blade, {0.06f, 0.02f, 0.05f});
+            Tally t;
+            Hand h;
+            for (int step = 0; step < 90; step++) {
+                const float u = float(step) / 90;
+                h = {}, h.there = step % 12 > 3, h.tool = step / 12 % 5, h.p = {0.16f * std::sin(u * 40), 0.12f, 0.06f * std::cos(u * 31)}, h.v = {0.3f * std::cos(u * 40), 0, 0.1f};
+                if (step == 20) s.happen(Happening::Bang, -1, {0, 0.03f, 0});
+                if (step == 30) s.happen(Happening::Fall, k[1]->e.id, s.foot(*k[1]));
+                if (step == 40) s.happen(Happening::Vomit, k[2]->e.id, s.foot(*k[2]));
+                if (step == 50) s.stainAround({0, 0.001f, 0.03f}, 0.08f, 24);
+                if (step == 55) { Fx fx; s.kill(*k[5], fx); }
+                if (step == 14) s.coughs(*k[3], true, *std::make_unique<Fx>());
+                if (step == 5) k[0]->e.mind.trust = k[4]->e.mind.trust = 0.9f, k[0]->e.mind.belief[B_HAND_KIND] = k[4]->e.mind.belief[B_HAND_KIND] = 0.9f;
+                if (step == 16) k[4]->will.nap = 20;
+                if (step == 25) s.dress(*k[2], k[2]->e.sleeve, *std::make_unique<Fx>()), k[2]->dressT = 12;
+                if (step == 35) for (Actor* a : k) a->e.mind.phys[WARMTH] = 0.95f, a->e.mind.need[N_FOOD] = 0.8f;
+                if (step == 36) k[1]->order = {Act::Eat, s.shoulder(*k[1]), 1.2f, 3, {}, false};
+                if (step > 60) s.dark = 0.8f;
+                if (step == 70) for (Actor* a : k) a->e.mind.phys[WARMTH] = 0.1f, a->e.mind.need[N_FOOD] = 0.8f;
+                run(s, 0.8f, t, h);
+                for (Actor* a : k) if (!a->e.dead && !a->lying) longest = std::max(longest, a->g.pose0.x), shortest = std::min(shortest, a->g.pose0.x), twist = std::max(twist, std::fabs(a->g.pose0.w)), bend = std::max(bend, std::hypot(a->g.pose0.y, a->g.pose0.z));
+            }
+            for (int i = 0; i < int(Notice::Count); i++) per[i] += s.notices[i], total += s.notices[i];
+            for (int i = 0; i < int(Act::Count); i++) if (t.acts[i]) acts.insert(i);
+        }
+        for (int i = 0; i < int(Notice::Count); i++) kinds += per[i] > 0, printf("%s%d:%d", i ? " " : "  noticed ", i, per[i]);
+        printf("\naware: %d reactions to %d of %d kinds of things, %d different gestures; length %+.0f%% to %+.0f%%, twist %.0f deg, bend %.0f deg\n", total, kinds, int(Notice::Count), int(acts.size()), 100 * shortest, 100 * longest, 57.3f * twist, 57.3f * bend);
+        CHECK(kinds >= 24 && total > 250 && acts.size() >= 90, "it does not notice what goes on");
+        CHECK(longest > 0.18f && shortest < -0.15f && twist > 0.9f && bend > 0.6f, "stiff as a board");
+    }
     if (on(17)) {  // the lantern: many scenes in little room, true to what happened, and never the same telling twice
         using namespace mind;
         Stage s;

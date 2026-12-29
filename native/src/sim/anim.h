@@ -40,7 +40,7 @@ struct Anim {
     float actT[2] = {0, 0}, dwell[2] = {0, 0};
     float tempo[2] = {1, 1}, reach[2] = {1, 1}, spell[2] = {1, 1}, pause[2] = {};      // how fast, how wide, and when a hand rests in the middle of it
     float gore = 0;                // blood in its mouth, seconds
-    float crouch = 0, floorY = -1e9f;
+    float crouch = 0, floorY = -1e9f, tall = 0, tallV = 0;
     int leadNow_ = 1;
     float dizzy = 0;
     vec2 gaze, gazeTo;

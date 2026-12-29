@@ -118,6 +118,7 @@ void Stage::fidget(Actor& a, Fx& fx) {
     may(Act::HugLow, 0.9f * sad), may(Act::WipeTears, 1.1f * sad * (0.4f + m.trait[TEARFUL])), may(Act::HandsLap, 0.6f * sad + 0.4f * tired), may(Act::SmearEyes, 0.8f * sad), may(Act::HandOnChest, 0.7f * m.emo[GRIEF]);
     if (m.scum() > 0.5f) may(Act::MoneyRub, 0.6f * m.trait[GREED] * m.need[N_FOOD] + 0.2f), may(Act::ChestThump, 0.55f * m.trait[BRAVADO] - fear), may(Act::Flex, 0.5f * m.trait[VAIN] - fear);
     if (m.emo[JOY] > 0.35f) may(Act::Dance, 0.7f * m.emo[JOY]), may(Act::FistPump, 0.6f * m.emo[JOY]), may(Act::RubHands, 0.7f * m.emo[JOY] * m.trait[GREED]);
+    may(Act::Balance, 0.8f * bored * m.trait[AGILE] - 0.5f * fear), may(Act::Swim, 0.7f * bored * m.trait[HUMOUR]), may(Act::BellyDrum, 0.5f * a.belly + 0.4f * m.trait[HUMOUR] * bored), may(Act::March, 0.7f * bored * m.trait[VIGOUR] - 0.4f * tired), may(Act::ShadowBox, 0.6f * m.trait[TEMPER] * m.trait[VIGOUR] + 0.3f * bored - fear), may(Act::Conduct, 0.6f * m.quirk[Q_HUM] + 0.5f * m.emo[JOY] * m.trait[DRAMA]), may(Act::Cradle, 0.7f * m.emo[LONELY] * m.trait[EMPATHY]), may(Act::HoldIt, a.bladder > 0.75f ? 1.6f * a.bladder - 0.6f : 0.f), may(Act::BlowNose, e.health.worst() == plague::Sniffle ? 0.9f : 0.f), may(Act::Bow, 0.f);
     if (caught) may(Act::Peer, 0.6f * m.trait[CURIOUS]), may(Act::ChinRub, 0.55f * m.trait[CLEVER]);
     if (w.empty()) return;
     const Act k = fitting(a, w);

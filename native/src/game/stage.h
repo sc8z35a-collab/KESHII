@@ -92,8 +92,10 @@ struct Line { Move move = Move::Count; int arg = 0, about = -1; Topic topic = To
 // Two of them talking; see dialogue.cpp.
 enum class Ringing : uint8_t { Huddle, Roll, Song, Wave, Story, PassOn, Hands, Comfort, Guess, Meet, Squabble, Farewell, Wishes, Hush, Shake, Nap, Swap, Where, Count };      // scenes in the carton
 
+// What it can make out around itself, see aware.cpp. The first ones cannot wait.
+enum class Notice : uint8_t { Blade, Gun, Cloth, Kindly, Watched, AtFriend, Coming, Bang, Death, Fall, Vomit, Bless, Corpse, Sleeper, Crying, Eating, Brawl, Armed, Reunion, Enemy, NewSleeve, Puddle, Rolling, Weapon, Toy, Edge, Window, Hungry, Heat, Cold, Dark, Crowd, Count };
 struct Happening {                 // something everybody near notices
-    enum Kind : uint8_t { Fart, Pee, Cough, Death, Bang, Vomit, KINDS } kind = Fart;
+    enum Kind : uint8_t { Fart, Pee, Cough, Death, Bang, Vomit, Fall, KINDS } kind = Fart;
     int who = -1; vec3 at; float t = 0;
 };
 struct Convo {
@@ -315,6 +317,14 @@ struct Actor {
     struct Lost { bool on = false; vec3 at; int by = -1; float t = 0; } lost;            // ground that was taken from it
     struct Fetch { int id = -1, whom = -1; float t = 0; } fetch;                          // the cloth it is on its way to
     struct Rescue { int id = -1, how = 0, rounds = 0, leaps = 0, t0 = 0; float t = 0, wait = 0, love = 0; bool back = false, freed = false; vec3 last; } saves;
+    std::array<float, size_t(Notice::Count)> notedT{};      // what it has just reacted to
+    float awareT = 0;
+    int toolSeen = 0;
+    std::vector<std::pair<int, double>> met;     // when it was last near somebody
+    double metAt(int id) const { for (auto& k : met) if (k.first == id) return k.second; return 1e18; }        // never: that is no reunion
+    void meet(int id, double at) { for (auto& k : met) if (k.first == id) { k.second = at; return; } if (met.size() < 40) met.push_back({id, at}); }
+    // How it bears pain and fear at the moment, see agony.cpp
+    struct Agony { float hit = 0, wait = 0, level = 0, after = 0, hoarse = 0, strain = 0, choke = 0, air = 1, force = 0, fear = 0, dreadT = 0, last = 0; int kind = 0, step = 0, stage = 0, peak = 0; mind::Part part = mind::P_CHEST; bool froze = false; } agony;
     std::vector<int> nosed;        // whiffs it has already taken in
     float burn = 0, burnT = 0, burnWay = 0;        // how scorched it is
     float grabT[2] = {};           // somebody has hold of that arm
@@ -550,6 +560,14 @@ class Stage {
     void ousted(Actor& a, Actor* by, Fx& fx);
     void ground(Actor& a, float dt, Fx& fx);
     void turfAnswers(float dt, Fx& fx);
+    // ---- aware.cpp
+    int notices[size_t(Notice::Count)] = {}, warned_ = 0, shared_ = 0;
+    void aware(Actor& a, float dt, Fx& fx);
+    // ---- agony.cpp
+    int aches_[16] = {}, dreads_[8] = {}, froze_ = 0, broke_ = 0, ebbed_ = 0, swallowed_ = 0, hushed_ = 0;
+    void ache(Actor& a, mind::Stim s, mind::Part p, float d);
+    void wail(Actor& a, Move m, int arg, Voice v, float force, float words, Fx& fx);
+    void agony(Actor& a, float dt, Fx& fx);
     // ---- rescue.cpp
     int saves_[5] = {}, tugs_ = 0, reunited_ = 0, overcame_ = 0, joinedIn_ = 0, ragsUsed_ = 0, padded_ = 0, swapped_ = 0, robbedFor_ = 0;
     float devotion(const Actor& a, const Actor& o) const;

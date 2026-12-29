@@ -359,10 +359,15 @@ void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part 
     if (a.braced > 0.1f && (s == S_THROWN || s == S_STRETCH || s == S_SLEEVE_TUG || s == S_SLEEVE_OFF || s == S_IMPACT || s == S_GRAB || s == S_LIFT || s == S_PINNED)) strength *= 1 - 0.40f * a.braced;
     Event ev{s, strength, source, where, part};
     if (a.belly > 0.3f && (s == S_PUNCHED || s == S_STABBED || s == S_SQUEEZE || s == S_SHOT || (s == S_IMPACT && strength > 0.45f)) && rng.chance(0.45f)) a.spill = std::max(a.spill, strength);
+    const float was = a.e.mind.painTotal();
     a.e.mind.feel(ev);
     a.a.jolt(a.e, ev);
+    if ((s == S_IMPACT || s == S_FALL) && strength > 0.55f) happen(Happening::Fall, a.e.id, foot(a));
+    if (const float d = a.e.mind.painTotal() - was; d > 0.03f) ache(a, s, part, d);
 }
 void Stage::tell(Stim s, vec3 at, float radius, float strength, int except, int source) {
+    if (s == S_BANG && strength > 0.3f) happen(Happening::Bang, source, at);
+    if (s == S_SEE_DEATH) happen(Happening::Death, source, at);
     for (auto& a : actors) {
         if (a->e.id == except || a->e.dead) continue;
         float d = length(foot(*a) + vec3{0, 0.04f, 0} - at);
@@ -1214,6 +1219,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
                 if (a.a.say == Voice::Scream && f > 0.6f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * f, e.id, e.id);
             }
         }
+        agony(a, dt, fx), aware(a, dt, fx);
         speech(a, dt, fx);
         a.speaking = std::max(0.f, a.speaking - dt);
         a.a.say = Voice::None, a.a.sayForce = 0;
