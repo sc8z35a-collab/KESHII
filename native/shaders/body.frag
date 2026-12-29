@@ -52,11 +52,14 @@ void main() {
     vec3 alb = vec3(0.80, 0.785, 0.76) * tint.rgb * (0.935 + 0.09 * fn + 0.05 * lo);
     alb = mix(alb, alb * vec3(0.86, 0.93, 0.98), skinB.x);
     alb = mix(alb, alb * vec3(1.02, 0.62, 0.58), sat(skinB.y * smoothstep(20.0, 68.0, rest.y) * 0.55));
-    if (skinB.w > 0.0) alb = mix(alb, vec3(0.45, 0.50, 0.33), smoothstep(0.50, 0.66, fbm(rest * 0.33 + seed * 70.0)) * skinB.w * 0.72);
+    if (skinB.w > 0.0) {                                   // ill: feverish red patches with sallow ones between them
+        float sick = fbm(rest * 0.33 + seed * 70.0);
+        alb = mix(alb, vec3(0.45, 0.50, 0.33), smoothstep(0.50, 0.66, sick) * skinB.w * 0.72);
+        alb = mix(alb, alb * vec3(1.0, 0.46, 0.40), (1.0 - smoothstep(0.30, 0.46, sick)) * skinB.w * 0.80);
+    }
     s.rough = 0.50 + 0.14 * lo;
     // what makes it a body: blood close under the skin in patches, yellowed where it is old, corners rubbed grey
-    float under = smoothstep(0.42, 0.70, vnoise(rest * 0.115 + seed * 31.0));
-    alb *= mix(vec3(1.0), vec3(1.015, 0.925, 0.905), under * (0.55 + 0.45 * fn));
+    alb *= mix(vec3(1.0), vec3(1.01, 0.95, 0.935), smoothstep(0.40, 0.72, lo) * fn);
     // moulding seam round the middle of the thin sides, tiny pits
     float seam = exp(-sq(rest.z / 0.16)) * step(0.5, an.x) + exp(-sq(rest.z / 0.16)) * step(0.5, an.y);
     vec3 bumpG = vec3(0);
@@ -67,12 +70,7 @@ void main() {
 
     // pores: the grain is dark at the bottom and dull; the skin between them has a faint polish from handling
     float pore = sat(0.5 + 0.9 * dn.x * dn.y + 0.5 * dn.y);
-    s.cav = 0.90 + 0.10 * pore, s.rough += 0.10 * (0.5 - pore) - 0.07 * under;
-    // edges are thin: light gets through, and they are the first to be scuffed
-    float ed2 = an.z > 0.5 ? min(15.0 - abs(rest.x), 70.0 - rest.y) : an.x > 0.5 ? min(8.0 - abs(rest.z), 70.0 - rest.y) : min(15.0 - abs(rest.x), 8.0 - abs(rest.z));
-    float thin = exp(-max(ed2, 0.0) * 0.42), scuff = thin * smoothstep(0.45, 0.80, vnoise(rest * vec3(0.7, 0.35, 0.7) + seed * 17.0) + 0.25 * (fn - 0.5));
-    alb = mix(alb, alb * vec3(0.66, 0.655, 0.67), scuff * 0.55);
-    s.rough = mix(s.rough, 0.78, scuff);
+    s.cav = 0.90 + 0.10 * pore, s.rough += 0.10 * (0.5 - pore);
 
     // ---- the face tile
     vec3 fx = normalize(X), fy = normalize(Y);
@@ -104,12 +102,18 @@ void main() {
     n = normalize(n + (an.y > 0.5 ? fx * dn.x + normalize(cross(fx, fy)) * dn.y : an.x > 0.5 ? cross(fx, fy) * dn.x + fy * dn.y : fx * dn.x + fy * dn.y) * dnA);
     alb *= 1.0 - 0.10 * seam;
     s.wrap = vec3(0.40, 0.30, 0.26) * (1.0 - eyeMask * 0.7);
-    s.trans = (vec3(0.17, 0.085, 0.065) + vec3(0.20, 0.075, 0.045) * thin) * (1.0 - eyeMask);
+    s.trans = vec3(0.17, 0.085, 0.065) * (1.0 - eyeMask);
     s.eye = eyeMask;
 
     // ---- dirt, mould, wear, rot
     // grime: a greasy film, thicker along edges, near the floor and where hands go
     float dk = skinA.x, rimD = min(15.0 - abs(rest.x), min(70.0 - rest.y, 8.0 - abs(rest.z) + 6.0 * step(0.5, an.z)));
+    // edges are thin: light gets through, and they are the first to be scuffed
+    float thin = exp(-max(rimD, 0.0) * 0.42) * (1.0 - eyeMask);
+    s.trans += vec3(0.085, 0.030, 0.018) * thin;
+    thin *= 0.55 * smoothstep(0.42, 0.75, 0.6 * lo + 0.4 * fn);
+    alb = mix(alb, alb * vec3(0.66, 0.655, 0.67), thin);
+    s.rough = mix(s.rough, 0.78, thin);
     float smear = fbm(vec3(rest.x * 0.30, rest.y * 0.085, rest.z * 0.30) + seed * 21.0), grit = vnoise(rest * 1.9 + seed * 3.0);
     float dirt = sat(smear * 1.15 - 0.42 + 0.30 * (1.0 - smoothstep(0.0, 2.2, rimD)) + 0.32 * (1.0 - smoothstep(0.0, 16.0, rest.y)) + 0.16 * (grit - 0.5)) * sat(dk * 1.9) * (1.0 - eyeMask);
     alb = mix(alb, alb * mix(vec3(0.70, 0.62, 0.50), vec3(0.33, 0.27, 0.20), sat(dirt * 1.4)), sat(dirt * 1.8) * (0.35 + 0.65 * dk));
@@ -131,11 +135,6 @@ void main() {
     s.rough = mix(s.rough, 0.85, max(dirt, mold) * 0.6);
 
     // ---- the bruised, bleeding edge of a wound; what lies inside is drawn over this by wound.frag
-    if (which >= 0 && skinB.w > 0.02) {               // a wound that has gone bad: hot red round it, yellow at the rim
-        float hot = smoothstep(-7.5, -0.4, mis) * sat(skinB.w * 1.6) * (0.75 + 0.5 * fn);
-        alb = mix(alb, alb * vec3(1.0, 0.40, 0.33), hot * 0.75);
-        alb = mix(alb, vec3(0.62, 0.56, 0.26), smoothstep(-1.3, -0.2, mis) * sat(skinB.w * 1.8 - 0.4) * fn);
-    }
     if (mis > -1.6 && which >= 0) {
         vec4 wi;                                              // how raw, healed, grey, fresh
         if (which < 4) wi = vec4(1.0, E.e[I].cutI[which].yzw);

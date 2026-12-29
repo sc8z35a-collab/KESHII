@@ -46,8 +46,9 @@ void Game::toys(int level) {
     const int BALLS[4] = {1, 1, 2, 2}, BLOCKS[4] = {1, 2, 2, 3};
     int have[2] = {};
     for (const Thing& t : home.things) if (t.kind == Thing::Ball || t.kind == Thing::Block) have[t.kind == Thing::Block]++;
+    const int at = std::clamp(level, 0, 3);
     for (int k = 0; k < 2; k++)
-        for (int n = have[k]; n < (k ? BLOCKS : BALLS)[std::clamp(level, 0, 3)]; n++) {
+        for (int n = have[k]; n < (k ? BLOCKS[at] : BALLS[at]); n++) {
             vec3 at = freeSpot(rng.below(home.plan().floors)) + vec3{0, 0.012f, 0};
             home.put(k ? Thing::Block : Thing::Ball, at);
         }
@@ -277,6 +278,11 @@ void Game::drawHome(SceneView& v) {
 
 // Somebody has found out that the door only looks shut. What it does with that is its own affair; true: it pushes.
 bool Game::noticed(Actor& a, int h, Fx& fx) {
-    (void)a, (void)h, (void)fx;
-    return true;
+    const Mind& m = a.e.mind;
+    // out of here, or is it better in here? Those who are fond of the hand show it what it forgot.
+    const float want = 0.75f * m.need[N_FREEDOM] + 0.45f * m.belief[B_HAND_CRUEL] + 0.25f * m.trait[IMPULSE] + 0.20f * m.emo[PANIC] - 0.85f * std::max(m.trust, 0.f) - 0.35f * m.trait[LOYAL] * (1 - m.belief[B_HAND_CRUEL]) - 0.30f * m.trait[COWARD] - (m.contrary ? 0.4f : 0.f);
+    if (want > 0.12f) return true;
+    a.regard = cam.pos, a.regardT = 2;
+    if (a.order.left <= 0) a.order = {Act::Beckon, cam.pos, 1.1f, 1.6f}, fx.play(Snd::GlassKnock, home.foot(a) + vec3{0, 0.04f, 0}, 0.35f, h ? 1.1f : 1.f);
+    return false;
 }

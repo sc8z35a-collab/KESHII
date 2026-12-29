@@ -793,6 +793,8 @@ void Anim::finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2]) const {
         a.seed = seedFloat(e.seed * 5 + uint64_t(s));
         body::HandPose h = wristOn ? shown[s] : hand[s];
         body::solveArm(g, s ? -1.f : 1.f, h, a);
+        // a body bent low takes its shoulder with it: the hand still stays on top of the ground
+        if (a.w.y < floorY + 0.0021f) h.wrist = body::toLocal(g, {a.w.x, floorY + 0.0032f, a.w.z}), body::solveArm(g, s ? -1.f : 1.f, h, a);
         // an elbow that would dip into the ground points up instead
         if (a.e.y < floorY + 0.0024f) {
             h.elbow = body::dirLocal(g, {0, 1, 0}) + vec3{s ? -0.35f : 0.35f, 0, 0};

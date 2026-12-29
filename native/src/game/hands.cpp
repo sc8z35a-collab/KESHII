@@ -588,7 +588,7 @@ void Game::tear(Actor& a, float violence, Fx& fx) {
         }
         (float(out) > share * float(std::max(all, 1)) ? lo : hi) = mid;
     }
-    s.sever(a, n, hi, 0, fx);
+    s.sever(a, n, hi, 0, fx), glove = sat(glove + 0.12f + 0.4f * share);
     shake_ = std::min(1.f, shake_ + 0.5f);
     held.second = -1, held.mode = Held::None, held.force = 0;
     for (Touch& t : touches) if (t.role == Touch::Second) t.role = Touch::Idle;

@@ -33,6 +33,7 @@ Actor* Game::onBoard(Stage& s) const {
     return nullptr;
 }
 void Game::pin(Actor& a, Fx& fx) {
+    step(a, G_PIN, fx);
     a.pinned = true, a.pinT = 0, a.held = false, a.lying = false, a.slot = -1;
     a.place = atHome() ? AT_HOME : AT_LOOSE;
     stage().stopGait(a), a.will.drop();
@@ -70,7 +71,7 @@ void Game::shoot(Fx& fx) {
     Stage& s = stage();
     vec3 o, d;
     ray(aim_, o, d);
-    d = normalize(d + rng.dir() * 0.0012f);                // no hand is perfectly still
+    d = normalize(d + rng.dir() * (0.0012f + 0.024f * unsteady()));      // no hand is perfectly still, a starving one least of all
     // ---- what stands in its way?
     float best = 3;
     vec3 n = -d;

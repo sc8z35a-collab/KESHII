@@ -571,7 +571,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
             q.y = p.y;
             offer(D_SHIELD, line ? f : q, line ? 1.f : 0.014f, sat(1.3f - hv / 0.20f), o.e.id);
         }
-        if (hands && hd < 0.26f && d < 0.075f) offer(D_OFFER, c, 0.043f, sat(1.3f - hd / 0.24f), o.e.id);
+        if (hands && hd < 0.28f && d < 0.13f) offer(D_OFFER, c, 0.043f, sat(1.3f - hd / 0.24f), o.e.id);
         if (hands && !o.air && o.guide.kind == Guide::None) {
             float best = 0;
             int which = -1;

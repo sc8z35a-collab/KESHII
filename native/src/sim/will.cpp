@@ -93,10 +93,10 @@ float Will::pull(const Mind& m, const Offer& o) const {
         // run for it, or stand it and be shipped: hope against fear
         case D_BOLT: s = 0.42f * E(FEAR) + 0.85f * E(PANIC) + 0.55f * m.belief[B_HAND_CRUEL] + 0.25f * T(IMPULSE) + 0.30f * T(STUBBORN) * N(N_FREEDOM) + 0.8f * (o.value - 0.3f) - 0.55f * dead - (0.22f + 0.40f * T(OPTIMIST)) * m.belief[B_SHIP] - 0.10f; break;
         case D_KNOCK: s = 0.40f * N(N_FREEDOM) + 0.35f * E(ANGER) + 0.35f * E(CRAVING) + 0.30f * T(LOUD) + 0.2f * E(BOREDOM) - 0.4f * fear - 0.35f * dead - 0.15f; break;
-        case D_TRAP: s = 0.55f * hate * (0.5f + T(GRUDGE)) + 0.36f * T(DECEIT) + 0.32f * cold * T(SELFISH) + 0.34f * o.value + 0.30f * E(RAGE) + 0.22f * E(ENVY) + 0.10f * T(FOCUS) - 0.55f * fond - 0.70f * (1 - cold) - 0.30f * awe * T(COWARD) - 0.55f; break;
+        case D_TRAP: s = 0.55f * hate * (0.5f + T(GRUDGE)) + 0.36f * T(DECEIT) + 0.32f * cold * T(SELFISH) + 0.34f * o.value + 0.30f * E(RAGE) + 0.22f * E(ENVY) + 0.10f * T(FOCUS) - 0.55f * fond - 0.70f * (1 - cold) - 0.30f * awe * T(COWARD) - 0.38f; break;
         case D_NURSE: s = 0.62f * T(EMPATHY) + 0.65f * m.social + 0.50f * fond + 0.50f * o.value - 0.45f * T(SELFISH) - 0.7f * hate - 0.25f * E(DISGUST) * T(CLEAN) - 0.35f * E(PANIC); break;
-        case D_SHIELD: s = 0.60f * T(EMPATHY) + 0.55f * m.social + 0.60f * fond + 0.20f * T(DOMINANT) + 0.30f * o.value + 0.25f * E(ANGER) - 0.55f * T(COWARD) * fear - 0.45f * T(SELFISH) - 0.6f * hate - 0.04f; break;
-        case D_OFFER: s = 0.60f * fear + 0.45f * T(SELFISH) + 0.25f * T(DECEIT) + 0.25f * o.value + 0.30f * hate - 0.65f * T(EMPATHY) - 0.5f * fond - 0.35f * dead - 0.45f; break;
+        case D_SHIELD: s = 0.60f * T(EMPATHY) + 0.55f * m.social + 0.60f * fond + 0.20f * T(DOMINANT) + 0.30f * o.value + 0.25f * E(ANGER) - 0.55f * T(COWARD) * fear - 0.45f * T(SELFISH) - 0.6f * hate + 0.12f; break;
+        case D_OFFER: s = 0.60f * fear + 0.45f * T(SELFISH) + 0.25f * T(DECEIT) + 0.25f * o.value + 0.30f * hate - 0.65f * T(EMPATHY) - 0.5f * fond - 0.35f * dead - 0.10f; break;
         case D_DRAG: s = 0.55f * T(EMPATHY) + 0.50f * m.social + 0.60f * fond + 0.40f * o.value - 0.50f * T(SELFISH) - 0.6f * hate - 0.35f * E(PANIC) - 0.12f; break;
         // ---- a life of its own
         case D_STROLL: s = 0.26f + 0.36f * E(BOREDOM) + 0.26f * N(N_NOVELTY) + 0.24f * T(VIGOUR) + 0.10f * T(CURIOUS) + 0.3f * o.value - 0.35f * m.phys[FATIGUE] - 0.16f * T(LAZY) - 0.5f * dead - 0.35f * fear - 0.2f * hot; break;

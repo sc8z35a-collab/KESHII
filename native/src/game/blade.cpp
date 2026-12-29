@@ -278,11 +278,14 @@ void Game::unpinBlade() {
     snip.pinned = false;
 }
 // The last fibre gives way.
-void Game::part(Actor& w, const Snip& k, Fx& fx) {
+void Game::part(Actor& w, const Snip& aimed, Fx& fx) {
+    Snip k = aimed;
+    if (const float u = unsteady(); u > 0.15f && k.arm < 0) k.d += rng.normal() * 2.2f * u;       // hunger slips
     Stage& s = stage();
     const int kind = tool == T_KNIFE ? 2 : 1, id = w.e.id;
     bool runaway = w.escapee;
     size_t deeds = s.misdeeds.size();
+    glove = sat(glove + 0.16f);
     if (k.arm >= 0) s.severArm(w, k.arm, k.at, kind, fx);
     else {
         // a skilled blade takes nothing but skin

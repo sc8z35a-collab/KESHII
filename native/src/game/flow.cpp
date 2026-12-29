@@ -98,6 +98,7 @@ bool Game::back() {
 std::unique_ptr<Actor> Game::make(float quality, float ageDays) {
     auto a = std::make_unique<Actor>();
     a->e.birth(nextId++, uint64_t(rng.u32()) << 20 ^ rng.u32(), rng.below(SLEEVE_KINDS), quality);
+    a->e.mind.contrary = a->e.mind.contrary || rng.chance(CONTRARY);
     for (float d = 0; d < ageDays; d += 1) a->e.night(AT_HOME, 0.1f, 0, 0, 0);
     if (ageDays > 0) a->e.restore();
     a->e.months = 0;
@@ -141,7 +142,7 @@ void Game::populatePit() {
 }
 void Game::newGame() {
     money = START_MONEY, day = 1, wage = PAY_START, extraTally = 0, food = 70, drink = 70, house = 0, feeder = false;
-    feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = blades = 0, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
+    feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = blades = putties = leads = 0, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
     career = {}, abroad.clear(), shelf.clear(), camera = annex = false, glove = 0, auditIn = 24, memset(routine, 0, sizeof routine);
     auditT_ = -1, auditAt_ = blame_ = praise_ = 0;
     suspicion = 0, clock = 0, nextId = 1, held = {}, snip = {}, slides_.clear();
@@ -154,7 +155,7 @@ void Game::newGame() {
     for (int& o : tiles.owner) o = 0;
     factory.age = 0.02f, pit.age = 0.50f, home.age = 0;
     if (R) for (int i = 0; i < 3; i++) R->resetFilm(i, i == PIT ? 0.45f : 0.f);
-    home.cage = Cage{}, sweep_ = {}, tool = T_HAND;
+    home.cages[0] = home.cages[1] = Cage{}, sweep_ = {}, tool = T_HAND;
     rebuildTank(), toys(0);
     populatePit();
     moneyShown_ = float(money);
