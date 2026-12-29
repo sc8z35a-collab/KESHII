@@ -53,6 +53,12 @@ void Game::turnEye(const Touch& t, float dt) {
         if (dt > 0) orbitV_ = lerp(orbitV_, turn / dt, 0.3f), tiltV_ = lerp(tiltV_, nod / dt, 0.3f);
         return;
     }
+    if (ghost_ && o) {                                     // only looking on: two fingers walk, apart they step closer
+        const float k = 2 * cam.tanX / aspect() * std::max(focus_, 0.15f);
+        stray_ = stray_ + cam.right * (-d.x * k) + cam.up * (d.y * k) + cam.fwd * ((1 / grow - 1) * std::max(focus_, 0.12f));
+        yawV_ = pitchV_ = 0;
+        return;
+    }
     Gaze& g = gaze();
     const Reach& r = REACH[view == View::Pit];
     const float was = g.lens, a = aspect();
@@ -173,6 +179,12 @@ void Game::directCamera(float dt) {
         seen_.yaw = approach(seen_.yaw, g.yaw, quick, dt), seen_.pitch = approach(seen_.pitch, g.pitch, quick, dt), seen_.lens = approach(seen_.lens, g.lens, quick, dt);
         yaw = seen_.yaw, pitch = seen_.pitch, tanX = seen_.lens;
         pos_ = pitView ? vec3{0, 0.34f, 0.46f} : vec3{0, 0.2f, 0.47f};
+        if (!ghost_) stray_ = approach(stray_, vec3{}, 9, dt);
+        else {
+            const vec3 lo = pitView ? vec3{-0.26f, 0.035f, -0.16f} : vec3{-0.62f, 0.035f, 0.10f}, hi = pitView ? vec3{0.26f, 0.42f, 0.50f} : vec3{0.62f, 0.42f, 0.60f};
+            for (int i = 0; i < 3; i++) stray_[i] = clampf(pos_[i] + stray_[i], lo[i], hi[i]) - pos_[i];
+        }
+        pos_ = pos_ + stray_;
         // sharp where the bench or the wall behind it is met
         float down = std::sin(pitch), reach = down < -0.05f ? (0.03f - pos_.y) / down : 9;
         aim = clampf(reach, 0.15f, 1.1f);

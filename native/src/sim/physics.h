@@ -9,6 +9,9 @@
 namespace phys {
 enum Material : uint8_t { M_RUBBER, M_METAL, M_CONCRETE, M_MAT, M_PLASTIC, M_CARD, M_WOOD, M_FLESH, M_COUNT };
 
+constexpr float AIR = 1.2f;            // kg/m^3
+constexpr float KINETIC = 0.82f;       // sliding friction, as a share of what holds a thing at rest
+
 struct Body {
     bool on = false;
     vec3 p;            // centre of the box
@@ -18,7 +21,7 @@ struct Body {
     float invM = 0;
     vec3 invI;
     float friction = 0.75f, restitution = 0.28f;
-    float linDamp = 0.05f, angDamp = 0.35f;
+    float linDamp = 0, angDamp = 0.35f;
     float gravity = 1;
     Material mat = M_RUBBER;
     uint32_t mask = 1, layer = 1;  // collide when a.mask & b.layer and the reverse
@@ -79,6 +82,7 @@ class World {
     std::vector<Static> statics;
     std::vector<Hit> hits;  // of the last advance()
     vec3 gravity{0, -9.81f, 0};
+    bool airless = false;
 
     int add(const Body& b);
     void remove(int i);

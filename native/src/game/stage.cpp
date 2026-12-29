@@ -832,7 +832,12 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
                 float d = len2(r - rest) - width * width * 0.2f;
                 if (e.holds(r * 0.98f) && d < bd) bd = d, best = r, bn = rn;
             }
-            if (bd < sq(width + 9)) fluids.onBody(a.tile, best, bn, 1.3f + 1.9f * q, 5, {0.045f * q + 0.008f, 0, 0, 0});
+            if (bd < sq(width + 9)) {
+                fluids.onBody(a.tile, best, bn, 1.3f + 1.9f * q, 5, {0.030f * q + 0.008f, 0, 0, 0});
+                // and what the spot cannot hold becomes a bead, and runs
+                a.wellT -= dt * (0.4f + 3.f * q);
+                if (a.wellT <= 0) a.wellT = rng.range(0.10f, 0.28f), fluids.well({e.id, a.tile, boxOf(a), e.lo, &e}, best, bn, rng.range(1.2f, 3.4f) * (0.6f + q));
+            }
         }
         a.dripT -= dt * q;
         if (a.dripT <= 0) {
@@ -1116,8 +1121,8 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     impacts(fx);
 
     targets_.clear();
-    for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo});
-    fluids.advance(dt, targets_), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx);
+    for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo, &a->e});
+    fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx);
     for (const Fluids::Landing& l : fluids.landed) {
         if (l.target >= 0 && l.kind == 0)
             if (Actor* a = find(l.target)) {
@@ -1397,5 +1402,9 @@ void Stage::draw(SceneView& v) {
         v.erasers.push_back(d);
     }
     fluids.threads(v.strands), fluids.clouds(v.puffs);
+    fluids.beads(v.strands, [&](int id, vec3 rest, vec3& n) {
+        for (const auto& a : actors) if (a->e.id == id) { n = body::dirWorld(a->g, n); return restToWorld(*a, rest); }
+        return vec3{};
+    });
     for (const Splat& s : fluids.splats) v.splats.push_back(s);
 }

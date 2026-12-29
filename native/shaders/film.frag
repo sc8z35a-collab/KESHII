@@ -23,19 +23,22 @@ vec2 dirAt(vec2 p) {
     float c = cos(a), n = sin(a);
     return vec2(c * d.x - n * d.y, n * d.x + c * d.y);
 }
-vec4 at(vec2 p) { return texCL(src, rect.xy + clamp(p, 0.5 / (rect.zw * vec2(textureSize(sampler2D(T2[nonuniformEXT(src)], SM[0]), 0))), vec2(1.0)) * rect.zw, 0.0); }
+vec4 at(vec2 p) {
+    if (mode == 0 && p.y < 70.0 / 88.0) { if (p.x < 2.0 / 96.0) p.x += 92.0 / 96.0; else if (p.x > 94.0 / 96.0) p.x -= 92.0 / 96.0; }     // once round the body
+    return texCL(src, rect.xy + clamp(p, 0.5 / (rect.zw * vec2(textureSize(sampler2D(T2[nonuniformEXT(src)], SM[0]), 0))), vec2(1.0)) * rect.zw, 0.0); }
 float hold(vec2 p, vec4 c) {
     // how much a spot retains before liquid lets go: patchy, less where already wet
     float n = vnoise(p * (mode == 0 ? vec2(48.0, 44.0) : rect.zw * vec2(textureSize(sampler2D(T2[nonuniformEXT(src)], SM[0]), 0)) * 0.22) + seed * 17.0);
     float w = sat((c.r + c.g) * 26.0);
     return mix(0.105, 0.030, w) * (0.45 + 1.1 * n);
 }
-// thickness leaving a cell per step, as a fraction limited to stay stable
+// Thickness leaving a cell per step. A film of thickness h slides down a slope with rho g h^2 / (3 mu) sin(a) on the average:
+// 770 h^2 mm/s for blood, h in mm, four times that for water. `pad` is the size of a cell in mm.
 float leave(vec2 p, vec4 c, float slope) {
     float h = c.r + c.g;
     float m = max(h - hold(p, c), 0.0);
-    float visc = mix(1.0, 0.42, c.r / max(h, 1e-4));             // blood is slower than tears
-    return min(m * (2.0 + 16.0 * m) * slope * visc * dt * 60.0, h * 0.46);
+    float k = mix(3270.0, 770.0, c.r / max(h, 1e-4));
+    return min(m * min(k * h * h * slope * dt / pad, 1.0), h * 0.46);
 }
 void main() {
     vec2 tx = 1.0 / (rect.zw * vec2(textureSize(sampler2D(T2[nonuniformEXT(src)], SM[0]), 0)));
@@ -55,6 +58,11 @@ void main() {
         TAKE(U, du, du.y, uv - vec2(0, tx.y))
         TAKE(D, dd, -dd.y, uv + vec2(0, tx.y))
     }
+    if (mode == 0) {
+        float y = uv.y * 88.0;
+        if (y > 70.0 && y < 71.0) { o = vec4(0); return; }                    // between the sides and the top there is nothing
+        if (y <= 70.0 && y > 69.4 && d.y > 0.0) out_ *= 0.15;                 // it gathers along the lower edge
+    }
     vec2 w = c.rg - (h > 1e-5 ? c.rg / h * out_ : vec2(0)) + in_;
     // surface tension and spreading: thick spots push outward, films keep their edges
     float av = 0.25 * (L.r + L.g + R.r + R.g + U.r + U.g + D.r + D.g);
@@ -63,7 +71,8 @@ void main() {
     else {
         // On level ground its own weight drives a pool outward for as long as more is added: from the higher cell to the lower
         // one, the faster the deeper it is there. What leaves here arrives there, so nothing is lost.
-        #define PUSH(N) { float b = N.r + N.g, m = 0.115 * smoothstep(0.045, 0.52, 0.5 * (h + b)), q = m * (b - h); w += q > 0.0 ? N.rg * (q / max(b, 1e-5)) : c.rg * (q / max(h, 1e-5)); }
+        // The rim holds a puddle of a tenth of a millimetre where it is; above that it creeps with rho g h^3 / (3 mu).
+        #define PUSH(N) { float b = N.r + N.g, e = max(0.5 * (h + b) - 0.09, 0.0), m = min(mix(3270.0, 770.0, (c.r + N.r) / max(h + b, 1e-4)) * e * e * e * dt / (pad * pad), 0.19), q = m * (b - h); w += q > 0.0 ? N.rg * (q / max(b, 1e-5)) : c.rg * (q / max(h, 1e-5)); }
         PUSH(L) PUSH(R) PUSH(U) PUSH(D)
         w = max(w, vec2(0.0));
         hn = w.r + w.g;

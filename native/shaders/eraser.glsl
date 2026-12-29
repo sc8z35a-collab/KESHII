@@ -125,6 +125,13 @@ vec3 mould(EraserRef R, uint k, vec3 p) {
     p.x *= 1.0 + d.y * t;
     p.z *= 1.0 + d.z * t;
     p.y += d.w * p.x / 15.0 * smoothstep(38.0, 70.0, p.y);
+    // use rounds off what stands out: the corners first, then the edges, one more than the other
+    float used = R.e[k].skinA.y;
+    if (used > 0.02) {
+        vec3 m = vec3(p.x, p.y - 35.0, p.z), e = clamp((abs(m) - HALF + 3.2) / 3.2, 0.0, 1.0);
+        float two = max(e.x * e.y, max(e.y * e.z, e.z * e.x)), three = e.x * e.y * e.z;
+        p -= sign(m) * e * used * (0.55 * two + 1.5 * three) * (0.45 + 1.1 * vnoise(sign(m) * 3.1 + m * 0.10 + s));
+    }
     return p;
 }
 

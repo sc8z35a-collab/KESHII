@@ -28,6 +28,7 @@ void Game::untie(Actor& a, Fx& fx) {
     if (!a.pinned || a.bind != 2) return;
     a.pinned = false, a.bind = 0;
     if (a.body >= 0) home.phys.bodies[size_t(a.body)].held = false, home.phys.bodies[size_t(a.body)].mask = 1, home.phys.bodies[size_t(a.body)].wake();
+    home.tended(a, Care::Free, 0.5f, fx);
     if (a.burn > 0.03f && !a.e.dead) home.say(a, Topic::HotAfter, 0.5f, fx), a.wear = Mien::Hollow, a.wearT = 3;
     fx.play(Snd::Cloth, HEATER_AT, 0.4f, 1.1f);
 }

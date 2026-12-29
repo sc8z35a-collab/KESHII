@@ -51,7 +51,7 @@ void Game::unpin(Actor& a, Fx& fx) {
         a.e.pierce({PINS[i].x, PINS[i].y, 8}, {0, 0, 1}, 0.30f), a.e.pierce({PINS[i].x, PINS[i].y, -8}, {0, 0, -1}, 0.22f);
         s.fluids.spray(s.restToWorld(a, {PINS[i].x, PINS[i].y, 9}), body::dirWorld(a.g, {0, 0.2f, 1}), 0.45f, 0.6f, 6, 0.0009f, 0, a.e.id);
     }
-    s.feel(a, S_STABBED, 0.45f, -1, s.shoulder(a), P_CHEST);
+    s.feel(a, S_STABBED, 0.45f, -1, s.shoulder(a), P_CHEST), s.tended(a, Care::Free, 0.5f, fx);
     fx.play(Snd::Needle, s.shoulder(a), 0.7f, 0.9f), fx.haptic(0.5f, 1);
 }
 

@@ -27,6 +27,13 @@ void main() {
         }
         if (gone) discard;
     }
+    vec4 film = vec4(0);
+    vec2 filmG = vec2(0);
+    if (part <= 0.5 && filmRect.z > 0.0 && (flags & 8u) == 0u) {
+        vec2 fu = filmRect.xy + filmUv(rest, restN) * filmRect.zw, tx = 1.0 / vec2(textureSize(sampler2D(T2[nonuniformEXT(F.bodyFilm)], SM[0]), 0));
+        film = texCL(F.bodyFilm, fu, 0.0);
+        filmG = vec2(texCL(F.bodyFilm, fu + vec2(tx.x, 0), 0.0).r - film.r, film.r - texCL(F.bodyFilm, fu + vec2(0, tx.y), 0.0).r) * 2.0;
+    }
     bool strip = (flags & 32u) != 0u;
     vec4 rm = E.e[I].rim;
     float top = 42.0, bottom = 1.0, fray = 0.0;
@@ -80,6 +87,41 @@ void main() {
     float cr = slv.z;
     float crease = smoothstep(0.10, 0.0, abs(vnoise(vec2(s, rest.y) * 0.17 + seed * 17.0) - 0.5)) * cr;
     alb = mix(alb, paper, crease * 0.6);
+    vec2 fold = vec2(0);                                             // how the card is bent, for the light
+#ifndef LITE
+    float near = 1.0 - smoothstep(0.35, 1.1, length(P - F.cam));
+    if (near > 0.0) {
+        // the card itself: fibres lying about in all directions, seen wherever the print is gone, felt everywhere
+        float f1 = vnoise(vec2(s * 1.1 + rest.y * 0.5, rest.y * 9.0 - s * 2.0) + seed * 9.0), f2 = vnoise(vec2(s * 8.0 + rest.y * 2.2, rest.y * 0.9 - s * 0.3) + seed * 4.0);
+        float fibre = 0.5 * f1 + 0.5 * f2, bare = inner ? 1.0 : max(w, crease);
+        alb *= mix(1.0, 0.84 + 0.30 * fibre, near * bare);
+        // printed in four colours: a hair out of register, a fine rosette, ink thinner on the high fibres
+        float dots = sin((s * 0.966 + rest.y * 0.259) * 14.0) * sin((rest.y * 0.966 - s * 0.259) * 14.0);
+        float px = length(vec2(dFdx(s), dFdy(s)));
+        alb *= 1.0 + (1.0 - bare) * near * (0.035 * dots * smoothstep(0.20, 0.05, px) - 0.05 * smoothstep(0.62, 0.85, fibre));
+        // folds: the ink cracks along them, the card stands up on either side
+        float cv = vnoise(vec2(s, rest.y) * 0.17 + seed * 17.0) - 0.5, cw = vnoise(vec2(s * 0.09 - rest.y * 0.13, rest.y * 0.10 + s * 0.05) + seed * 29.0) - 0.5;
+        float c2 = smoothstep(0.035, 0.0, abs(cw)) * sat(cr * 1.3 - 0.15) * near;
+        float crack = smoothstep(0.022, 0.0, abs(cv)) * cr * near * smoothstep(0.30, 0.55, vnoise(vec2(s, rest.y) * 3.1));
+        if (!inner) alb = mix(alb, paper * 1.06, max(crack, 0.7 * c2 * smoothstep(0.35, 0.6, fibre)) * 0.85);
+        alb = mix(alb, alb * vec3(0.55, 0.49, 0.42), max(crack, c2) * sat(dirt * 1.5) * 0.6);                        // dirt gathers in them
+        fold += vec2(cv, cw) * exp(-vec2(cv * cv, cw * cw) / 0.0049) * vec2(9.0, 7.0) * cr * near;
+        // rubbed: fine scratches in the varnish, all roughly along the way it slides in and out of a pocket
+        float hair = smoothstep(0.80, 0.97, vnoise(vec2(s * 5.0 + 0.6 * rest.y, rest.y * 0.33) + seed * 51.0)) * sat(wear * 1.6) * near * (1.0 - bare);
+        alb = mix(alb, alb * 0.75 + paper * 0.25, hair * 0.7), rough = mix(rough, 0.6, hair);
+        // the cut edge frays into fuzz
+        float lip = smoothstep(0.9, 0.0, edgeD) * sat(0.25 + wear);
+        alb = mix(alb, paper * (0.85 + 0.35 * fibre), lip * near * 0.8);
+        // thumb marks: the same places are always held
+        float held = smoothstep(9.0, 3.0, length(vec2(abs(rest.x) - 9.0, (rest.y - 22.0) * 0.8)) + 4.0 * (fib - 0.5)) * step(an.x, an.z);
+        alb = mix(alb, alb * vec3(0.66, 0.62, 0.57), held * sat(dirt * 1.3 + wear * 0.25) * 0.55), rough = mix(rough, 0.45, held * 0.4);
+    }
+    // soaked card swells into waves, turns dark, and keeps a brown line where the wet has stopped
+    float tide = vnoise(vec2(s * 0.075, rest.y * 0.10) + seed * 61.0) + 0.25 * fib, reach = tide - 1.05 + 0.95 * max(wetp, 0.55 * dirt);
+    float ring = exp(-sq(reach / 0.022)) * sat(max(wetp, dirt) * 2.0);
+    alb = mix(alb, alb * vec3(0.62, 0.52, 0.38), ring * 0.55);
+    fold += vec2(cos(s * 0.55 + 3.0 * tide), sin(rest.y * 0.62 + 4.0 * tide)) * 0.16 * sat(wetp * 1.4 + 0.25 * cr);
+#endif
     alb = mix(alb, alb * vec3(0.42, 0.36, 0.29), smoothstep(0.35, 0.85, fib + dirt * 0.4 - 0.1) * sat(dirt * 1.4));
     alb *= mix(1.0, 0.60, wetp);
     if (strip) {                                                    // blood coming through from below, darkest in the middle
@@ -92,23 +134,22 @@ void main() {
     S.p = P; S.v = v; S.metal = 0.0; S.f0 = 0.045; S.wet = wetp * 0.5; S.cav = cav;
     S.wrap = vec3(0.08); S.trans = vec3(0.02);
     // liquid on the outside
-    if (!inner && filmRect.z > 0.0 && (flags & 8u) == 0u) {
-        vec2 fu = filmRect.xy + filmUv(rest, restN) * filmRect.zw;
-        vec4 film = texCL(F.bodyFilm, fu, 0.0);
+    if (dot(film, vec4(1)) > 0.002) {
         float blot = 0.75 + 0.5 * vnoise(rest * 3.0);
         alb = driedOver(alb, film.b * 1.25 * blot);
         alb = bloodOver(alb, film.r * blot);
         alb = mix(alb, alb * 0.72, sat(film.g * 5.0));
         alb = mix(alb, vec3(0.115, 0.09, 0.065), sat(film.a) * 0.72);
         S.wet = max(S.wet, sat(film.r * 14.0 + film.g * 7.0));
-        vec2 tx = 1.0 / vec2(textureSize(sampler2D(T2[nonuniformEXT(F.bodyFilm)], SM[0]), 0));
-        vec2 g = vec2(texCL(F.bodyFilm, fu + vec2(tx.x, 0), 0.0).r - film.r, film.r - texCL(F.bodyFilm, fu + vec2(0, tx.y), 0.0).r) * 2.0;
         vec3 uy = normalize(dirWorld(E, I, vec3(0, 1, 0))), ux = normalize(cross(uy, n));
-        n = normalize(n - (ux * g.x + uy * g.y) * 1.4 * S.wet);
+        n = normalize(n - (ux * filmG.x + uy * filmG.y) * 1.4 * S.wet);
     }
     vec2 dn = texR(F.detailTex, vec2(s, rest.y) / 9.0).rg * 2.0 - 1.0;
     vec3 t = normalize(cross(n, vec3(0.31, 0.9, 0.2)));
     n = normalize(n + (t * dn.x + cross(n, t) * dn.y) * mix(0.03, 0.16, w));
+    {   vec3 uy = normalize(dirWorld(E, I, vec3(0, 1, 0))), ux = normalize(cross(uy, n) + vec3(1e-5));
+        n = normalize(n + ux * fold.x * 0.20 + uy * fold.y * 0.20);
+    }
     if (dot(n, v) < 0.0) n = inner ? -n : normalize(n - v * dot(n, v) * 1.05);
     S.n = n; S.alb = alb; S.rough = rough;
     S.ao = 1.0;

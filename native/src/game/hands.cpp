@@ -314,7 +314,7 @@ void Game::cleanUp(int where) {
         w.patch = int(i), w.uv = {0.5f, 0.5f}, w.size = {1.6f, 1.6f}, w.kind = 8, w.amount = {1, 1, 1, 1};
         for (int k = 0; k < 3; k++) owed_[s.site].push_back(w);
     }
-    s.fluids.drops.clear(), s.flies.clear();
+    s.fluids.drops.clear(), s.fluids.rills.clear(), s.fluids.streaks.clear(), s.flies.clear();
     std::vector<int> dead;
     for (auto& a : s.actors) if (a->e.dead && !a->held && here(s.foot(*a))) dead.push_back(a->e.id);
     for (int id : dead) if (auto a = s.take(id)) tiles.drop(a->tile);
@@ -366,6 +366,7 @@ void Game::carry(float dt, Fx& fx) {
     Actor* a = held.kind == 1 ? s.find(held.id) : nullptr;
     if (!f || (held.kind == 1 && !a)) { drop({}, fx); return; }
     held.t += dt;
+    if (held.kind == 1) handled_ = held.t, rough_ = held.t <= dt * 1.5f ? 0.f : approach(rough_, 0, 0.12f, dt);
     Touch* g = held.second >= 0 ? finger(held.second) : nullptr;
     if (held.second >= 0 && !g) held.second = -1, held.mode = Held::None;
     held.close = approach(held.close, g ? 1.f : 0.f, 9, dt);
@@ -448,7 +449,7 @@ void Game::carry(float dt, Fx& fx) {
         a->e.mind.hold(dt, length(v), length(dv) / dt);
         // tossed about
         held.shakeT -= dt;
-        if (length(dv) / dt > 28 && held.shakeT < 0 && !press) held.shakeT = 0.4f, s.feel(*a, S_SHAKE, sat(length(dv) / dt / 90)), a->a.reel = std::min(1.f, a->a.reel + 0.3f);
+        if (length(dv) / dt > 28 && held.shakeT < 0 && !press) held.shakeT = 0.4f, rough_ += 0.4f, s.feel(*a, S_SHAKE, sat(length(dv) / dt / 90)), a->a.reel = std::min(1.f, a->a.reel + 0.3f);
         rubbing(*a, dt, fx);
         // Whoever is beside itself with fear works its way out between the fingers; blood and sweat help it. One feels it coming.
         const mind::Mind& m = a->e.mind;
@@ -579,13 +580,13 @@ void Game::twoHands(float dt, Fx& fx) {
     // a slow finger that goes nowhere in particular is a caress
     float slide = length(g->v);
     if (std::fabs(pull) < 0.0022f && slide > 0.02f && slide < 0.55f && g->travel > 0.05f) {
-        if (held.feelT < 0) held.feelT = 0.45f, s.feel(*a, S_STROKE, 0.8f, -1, held.at), fx.play(Snd::Swish, held.at, 0.10f, 1.5f), fx.haptic(0.08f);
+        if (held.feelT < 0) held.feelT = 0.45f, s.feel(*a, S_STROKE, 0.8f, -1, held.at), s.tended(*a, Care::Stroke, 1, fx), fx.play(Snd::Swish, held.at, 0.10f, 1.5f), fx.haptic(0.08f), shown_ = a->e.id, shownT_ = 3;
         return;
     }
     if (pull < -0.0015f) {                                 // squeezing
         float k = sat(-pull / 0.010f);
         a->stretch = -0.10f * k;
-        if (held.feelT < 0) held.feelT = 0.35f, s.feel(*a, S_SQUEEZE, k, -1, held.at, P_BELLY), fx.haptic(0.2f + 0.3f * k), fx.play(Snd::Squish, held.at, 0.15f + 0.2f * k, 0.9f);
+        if (held.feelT < 0) held.feelT = 0.35f, rough_ += 0.5f * k, s.feel(*a, S_SQUEEZE, k, -1, held.at, P_BELLY), fx.haptic(0.2f + 0.3f * k), fx.play(Snd::Squish, held.at, 0.15f + 0.2f * k, 0.9f);
         return;
     }
     pull = std::max(pull, 0.f);
@@ -673,8 +674,9 @@ void Game::tear(Actor& a, float violence, Fx& fx) {
 }
 
 // ------------------------------------------------------------------------------------------------ letting go
-void Game::putDown(Actor& a, vec3 foot, float yaw, float dur, int then) {
+void Game::putDown(Actor& a, vec3 foot, float yaw, float dur, int then, Fx* fx) {
     Stage& s = stage();
+    if (fx && then != Z_PRESS && handled_ > 1.0f && rough_ < 0.15f && a.e.mind.grip > 0.45f) s.tended(a, Care::Gentle, sat(handled_ / 4), *fx);
     phys::Body& b = s.phys.bodies[size_t(a.body)];
     Slide k;
     k.id = a.e.id, k.q0 = b.q, k.q1 = axisAngle({0, 1, 0}, yaw), k.t = 0, k.dur = dur, k.then = then;
@@ -768,6 +770,8 @@ void Game::give(int thing, Actor& w, Fx& fx) {
         if (k->kind == Thing::Putty) w.putty++, thank(1, 0.12f); else w.leads++, w.wants = std::max(0, w.wants - 1), thank(2, 0.16f);
         s.removeBody(k->body), std::erase_if(s.things, [&](const Thing& q) { return q.id == thing; });
         s.feel(w, S_GIFT, 0.8f), s.say(w, Topic::GiftJoy, 0.45f, fx), fx.haptic(0.3f, 1);
+        if (w.e.bleeding() > 0.05f || w.e.mind.painTotal() > 0.3f) s.tended(w, Care::Bandage, 1, fx);          // it was meant for the wound
+        shown_ = w.e.id, shownT_ = 4;
         return;
     }
     if (k->kind == Thing::Mikan) {
@@ -813,10 +817,32 @@ void Game::release(vec2 v, Fx& fx) {
             if (w && w->e.naked() && !w->e.dead) {
                 Sleeve n;
                 n.pattern = h.pattern, n.loose = rng.range(0.05f, 0.25f);
-                s.dress(*w, n, fx), fx.haptic(0.4f, 1);
+                s.dress(*w, n, fx), s.tended(*w, Care::Dress, 1, fx), fx.haptic(0.4f, 1), shown_ = w->e.id, shownT_ = 4;
                 held = {};
                 return;
             }
+        }
+        // straight into its mouth
+        if (h.kind <= 8) {
+            Stage::Pick k = pickAt(o, d, 0.012f);
+            if (Actor* w = k.kind == 1 ? s.find(k.id) : nullptr; w && s.feedBy(*w, h.ml, h.kind == 6, h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0, fx)) {
+                fx.play(h.kind == 8 ? Snd::Pour : Snd::Crunch, k.p, 0.4f, 1.2f), fx.haptic(0.3f), shown_ = w->e.id, shownT_ = 4;
+                held = {};
+                return;
+            }
+        }
+        if (s.site != HOME && h.kind <= 8) {                  // a heap of it on the floor of the pit, or on the table
+            const float down = d.y < -0.05f ? -(o.y - (s.site == PIT ? 0.001f : 0.002f)) / d.y : -1;
+            const vec3 to = o + d * down;
+            if (down > 0 && down < 1.4f && std::fabs(to.x) < 0.30f && std::fabs(to.z) < 0.22f) {
+                s.crumbs.push_back({to, h.ml, h.kind == 6, h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0});
+                if (h.kind <= 6) s.fluids.spray(to + vec3{0, 0.05f, 0}, {0, -1, 0}, 0.2f, 0.5f, 40, 0.0008f, h.kind == 6 ? 3 : 2);
+                fx.play(h.kind == 8 ? Snd::Pour : Snd::Rub, to, 0.5f, 1.2f), fx.haptic(0.3f), s.tell(S_CRUMB_SEEN, to, 0.5f, 0.9f);
+                held = {};
+                return;
+            }
+        }
+        if (h.kind == 9) {
         } else if (z == Z_POD) {
             Crumbs c;
             c.p = foot + vec3{0.020f, 0, 0.012f}, c.ml = h.ml, c.black = h.kind == 6, c.food = h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0;
@@ -884,7 +910,7 @@ void Game::release(vec2 v, Fx& fx) {
         drop({}, fx);
         bool taken = false;
         for (auto& w : s.actors) taken |= w->place == AT_TABLE;
-        putDown(*a, taken ? vec3{0.105f, 0, 0.02f} : vec3{0, 0.036f, 0}, 0, 0.4f, taken ? Z_AIR : Z_TABLE);
+        putDown(*a, taken ? vec3{0.105f, 0, 0.02f} : vec3{0, 0.036f, 0}, 0, 0.4f, taken ? Z_AIR : Z_TABLE, &fx);
         return;
     }
     float speed = length(v);
@@ -912,7 +938,7 @@ void Game::release(vec2 v, Fx& fx) {
                 s.removeBody(l->body);
                 std::erase_if(s.loose, [&](const Loose& q) { return q.id == h.id; });
                 held = {};
-                s.dress(*w, sl, fx), fx.haptic(0.4f, 1);
+                s.dress(*w, sl, fx), s.tended(*w, Care::Dress, 1, fx), fx.haptic(0.4f, 1), shown_ = w->e.id, shownT_ = 4;
                 return;
             }
         }
@@ -970,7 +996,7 @@ void Game::release(vec2 v, Fx& fx) {
             drop({}, fx);
             for (auto& w : s.actors)                        // one at a time
                 if (w->e.id != h.id && w->place == AT_TABLE) s.phys.bodies[size_t(w->body)].impulse({0.02f, 0.012f, 0.01f}, s.foot(*w) + vec3{0, 0.05f, 0}), s.feel(*w, S_PUSHED, 0.5f);
-            putDown(*a, {0, 0.036f, 0}, yaw, 0.20f, Z_TABLE);
+            putDown(*a, {0, 0.036f, 0}, yaw, 0.20f, Z_TABLE, &fx);
             step(*a, G_TABLE, fx);
             return;
         case Z_TRAY: {
@@ -983,9 +1009,9 @@ void Game::release(vec2 v, Fx& fx) {
                 if (!used && q < bd) bd = q, best = i;
             }
             drop({}, fx);
-            if (best < 0) { putDown(*a, {0.10f, 0, 0.01f}, yaw, 0.25f, Z_AIR); return; }
+            if (best < 0) { putDown(*a, {0.10f, 0, 0.01f}, yaw, 0.25f, Z_AIR, &fx); return; }
             vec3 to = trayFoot(best);
-            putDown(*a, to, std::atan2(cam.pos.x - to.x, cam.pos.z - to.z), 0.26f, Z_TRAY);
+            putDown(*a, to, std::atan2(cam.pos.x - to.x, cam.pos.z - to.z), 0.26f, Z_TRAY, &fx);
             a->place = AT_TRAY, a->slot = best, a->passed = true, a->escapee = false;
             step(*a, G_TRAY, fx);
             s.feel(*a, S_PASSED, 1, -1, to);
@@ -1008,7 +1034,7 @@ void Game::release(vec2 v, Fx& fx) {
             if (best < 0) break;
             drop({}, fx);
             a->place = AT_BOX, a->slot = best, a->escapee = false;
-            putDown(*a, {}, 0, 0.20f, Z_CARTON);
+            putDown(*a, {}, 0, 0.20f, Z_CARTON, &fx);
             step(*a, G_BOX, fx);
             s.feel(*a, S_BOXED, 1, -1, STAND_AT);
             s.tell(S_SEE_CHOSEN, STAND_AT, 0.6f, 0.6f, a->e.id, a->e.id);
@@ -1026,23 +1052,23 @@ void Game::release(vec2 v, Fx& fx) {
         case Z_PRESS:
             if (ram_ < 0.6f) break;
             drop({}, fx);
-            putDown(*a, PRESS, std::atan2(cam.pos.x - PRESS.x, cam.pos.z - PRESS.z), 0.24f, Z_PRESS);
+            putDown(*a, PRESS, std::atan2(cam.pos.x - PRESS.x, cam.pos.z - PRESS.z), 0.24f, Z_PRESS, &fx);
             return;
         case Z_LIFT:
             if (liftState_ || a->e.dead) { if (a->e.dead) red_ = 1.6f, fx.play(Snd::Deny, LIFT, 0.6f, 0.9f); break; }
             drop({}, fx);
             liftFor_ = a->e.id, liftT_ = 0;
-            putDown(*a, LIFT, std::atan2(cam.pos.x - LIFT.x, cam.pos.z - LIFT.z), 0.24f, Z_LIFT);
+            putDown(*a, LIFT, std::atan2(cam.pos.x - LIFT.x, cam.pos.z - LIFT.z), 0.24f, Z_LIFT, &fx);
             fx.haptic(0.4f, 1);
             return;
         case Z_TANK:
             drop({}, fx);
-            putDown(*a, foot, yaw, 0.26f, Z_TANK);
+            putDown(*a, foot, yaw, 0.26f, Z_TANK, &fx);
             return;
         case Z_GLASS:                                       // shut: it bumps against it and stays outside
             fx.play(Snd::GlassKnock, h.at, 0.5f, 1.1f), fx.haptic(0.5f, 1), doorHint_ = 1.8f;
             drop({}, fx);
-            putDown(*a, {clampf(foot.x, -0.36f, 0.20f), DESK_Y, home.plan().d / 2 + 0.075f}, yaw, 0.30f, Z_AIR);
+            putDown(*a, {clampf(foot.x, -0.36f, 0.20f), DESK_Y, home.plan().d / 2 + 0.075f}, yaw, 0.30f, Z_AIR, &fx);
             return;
         case Z_HEATER:
             if (a->e.dead || a->e.volume < 0.5f) break;
@@ -1053,9 +1079,9 @@ void Game::release(vec2 v, Fx& fx) {
             int in = 0;
             for (auto& w : s.actors) in += w.get() != a && !w->e.dead && home.inPod(s.foot(*w));
             drop({}, fx);
-            if (in >= POD_CAP) { fx.play(Snd::Deny, h.at, 0.4f, 1), putDown(*a, {POD_AT.x, DESK_Y, POD_AT.z + POD_H.z + 0.05f}, yaw, 0.26f, Z_AIR); return; }
+            if (in >= POD_CAP) { fx.play(Snd::Deny, h.at, 0.4f, 1), putDown(*a, {POD_AT.x, DESK_Y, POD_AT.z + POD_H.z + 0.05f}, yaw, 0.26f, Z_AIR, &fx); return; }
             home.podLid = 1.4f;
-            putDown(*a, POD_AT + vec3{in ? 0.026f : -0.022f, 0.002f, 0}, yaw, 0.26f, Z_AIR);
+            putDown(*a, POD_AT + vec3{in ? 0.026f : -0.022f, 0.002f, 0}, yaw, 0.26f, Z_AIR, &fx);
             return;
         }
         case Z_BOARD:
@@ -1064,7 +1090,7 @@ void Game::release(vec2 v, Fx& fx) {
             return;
         case Z_PAPER:
             drop({}, fx);
-            putDown(*a, {foot.x, DESK_Y + 0.0006f, foot.z}, yaw, 0.20f, Z_PAPER);
+            putDown(*a, {foot.x, DESK_Y + 0.0006f, foot.z}, yaw, 0.20f, Z_PAPER, &fx);
             return;
         default: break;
     }
@@ -1085,7 +1111,7 @@ void Game::release(vec2 v, Fx& fx) {
             belt = along < 0 && along > -0.5f && side < 0.04f;
             if (belt) g = BELT_END + BELT_DIR * along, y = BELT_END.y;
         }
-        putDown(*a, {g.x, y, g.z}, yaw, 0.12f + 0.25f * sat(length(vec3{g.x, y, g.z} - at)), Z_AIR);
+        putDown(*a, {g.x, y, g.z}, yaw, 0.12f + 0.25f * sat(length(vec3{g.x, y, g.z} - at)), Z_AIR, &fx);
         if (belt) a->place = AT_BELT;
     }
 }
@@ -1144,7 +1170,7 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
                 if (a->tile >= 0) s.fluids.onBody(a->tile, r, std::fabs(r.x) > 14 ? vec3{sgn(r.x), 0, 0} : vec3{0, 0, sgn(r.z)}, 7, 8, {0.25f, 0.5f, 0.03f, 0.1f});
                 wipeT_ = 0.15f, a->e.health.wash(dt * 1.2f);
                 for (float& g : a->e.sleeve.germs) g *= std::exp(-dt * 0.8f);
-                if (rng.f() < dt * 2.2f) s.feel(*a, S_WIPED, 0.7f, -1, k.p);
+                if (rng.f() < dt * 2.2f) s.feel(*a, S_WIPED, 0.7f, -1, k.p), s.tended(*a, Care::Wipe, 1, fx), shown_ = a->e.id, shownT_ = 3;
                 if (rng.f() < dt * 6) fx.play(Snd::Wipe, k.p, 0.2f, 1.3f);
             }
             wipePatch_ = -1;

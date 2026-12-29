@@ -307,7 +307,7 @@ class Game {
     void release(vec2 v, Fx& fx);
     void discard(Actor& a, Fx& fx);
     void drop(vec3 vel, Fx& fx);                           // whatever is held is no longer held
-    void putDown(Actor& a, vec3 foot, float yaw, float dur, int then);
+    void putDown(Actor& a, vec3 foot, float yaw, float dur, int then, Fx* fx = nullptr);
     void slides(float dt, Fx& fx);
     void poke(Touch& t, Fx& fx);
     void useTool(Touch& t, float dt, Fx& fx);
@@ -388,6 +388,7 @@ class Game {
     // ---- hud.cpp
     void hud(SceneView& v, float dt);
     void results(SceneView& v, const Actor& a, vec2 at, float alpha);
+    void steps(SceneView& v, const Actor& a, vec2 at, float alpha);
     void drawFactory(SceneView& v);
     void drawPit(SceneView& v);
     void drawTools(SceneView& v);
@@ -434,7 +435,9 @@ class Game {
     Actor* lantern(vec2* at);
     void reel(float dt, Fx& fx);
     void project(SceneView& v);
-    bool ghost_ = false;           // at home only to look on: nobody and nothing can be touched
+    bool ghost_ = false;           // only to look on: nobody and nothing can be touched
+    vec3 stray_;                   // how far he has walked while looking on, in the factory and the pit
+    float handled_ = 0, rough_ = 0;// how long one of them has been in the hand, and how roughly
     Actor* onHeater() const;
     bool overHeater(vec3 o, vec3 d, float* t = nullptr) const;
     void tie(Actor& a, Fx& fx);

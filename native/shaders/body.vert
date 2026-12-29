@@ -16,6 +16,7 @@ layout(location = 7) out vec3 oFill;
 layout(location = 8) out vec3 oFillC;
 layout(location = 9) flat out vec3 oRestN;
 layout(location = 10) flat out uint oI;
+layout(location = 11) out vec2 oBruise;       // blue and red; yellow
 invariant gl_Position;                    // skin and wounds are drawn one over the other
 float faceH(vec4 rect, vec3 p) {
     if (rect.z == 0.0) return 0.0;
@@ -68,6 +69,14 @@ void main() {
         else if (j == 4) oX = normalize(q - base);
         else oY = normalize(q - base);
     }
+    oBruise = vec2(0);
+    if ((E.e[k].flags & DENTED) != 0u)
+        [[dont_unroll]] for (int i = 0; i < 6; i++) {
+            vec4 g = E.e[k].dent[i];
+            if (g.w <= 0.0) continue;
+            float d = length(oRest - g.xyz) / g.w, h = sat(E.e[k].dentN[i].w * 0.42);
+            oBruise += h * vec2(0.75 * exp(-sq((d - 0.75) / 0.30)) + 0.45 * (1.0 - smoothstep(0.0, 1.25, d)), 0.35 * smoothstep(1.7, 1.1, d) * smoothstep(0.8, 1.2, d));
+        }
     vec3 n = cross(b - a, c - a);
     n = dot(n, n) > 1e-10 ? normalize(n) : rn;
     vec3 w = toWorld(E, k, a);

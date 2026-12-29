@@ -32,7 +32,7 @@ struct FrameGpu {
     FilmPatchGpu film[8];
     vec4 focus;
     vec4 haze;
-    uint32_t deskTex, deskLg, miscTex, pad0;
+    uint32_t deskTex, deskLg, miscTex, wearTex;
     uvec4 wideTex;
     vec3 wideAt; float pad1;
 };

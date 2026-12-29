@@ -1,6 +1,7 @@
 // Airborne liquid and debris, and the stains they leave.
 #pragma once
 #include <algorithm>
+#include <functional>
 #include <vector>
 
 #include "render/renderer.h"
@@ -43,7 +44,9 @@ struct Target {
     int id, tile;
     phys::Box box;                 // around the rest-space block
     vec3 lo;                       // rest-space corner, mm
+    const struct Eraser* e = nullptr;
 };
+struct Wetting { float adv, rec; };   // contact angles of liquid that comes on and that draws back, radians
 
 // Something hanging in the air: it is carried along, slows down to the speed of the air, spreads out and thins.
 struct Puff {
@@ -80,13 +83,49 @@ class Fluids {
     // Onto the skin of an eraser: rest-space point (mm) and the normal of the side it is on.
     void onBody(int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0, float aspect = 1);
     void night(float fade);        // wet blood dries
+    // ---- rivulet.cpp: what runs
+    struct Rill {                  // a running bead of liquid
+        enum On : uint8_t { Patch, Body, Solid, Thing } on = Patch;
+        int which = -1;            // the board, the eraser, the wall, the body it is on
+        vec2 uv;
+        vec3 p, n, rest, rn;       // in the world; and on an eraser (mm) or a thing
+        float V = 0, water = 0;    // mm^3; share of it that is clear
+        float U = 0, age = 0, still = 0, way = 0, turned = 0, trail = 0, owed = 0, seed = 0;
+        bool rim = false, amber = false;       // hangs from an edge
+        vec3 last{1e9f, 0, 0};
+        float radius() const;
+    };
+    struct Streak { int body = -1; vec3 a, b, n; float r = 0, t = 0, water = 0, seed = 0; };       // on things without a film of their own
+    static constexpr size_t RILLS = 260, STREAKS = 480;
+    std::vector<Rill> rills;
+    std::vector<Streak> streaks;
+    const phys::World* world = nullptr;
+    void seep(Rill q);
+    void well(const Target& t, vec3 rest, vec3 n, float mm3, float water = 0);       // blood out of a wound
+    void run(float dt);
+    float moving() const;          // mm^3 on its way at this moment
+    float laid_ = 0, shed_ = 0;    // left behind on surfaces, and fallen from edges, so far
+    void beads(std::vector<Strand>& out, const std::function<vec3(int, vec3, vec3&)>& skin) const;
+    void look(const std::vector<Target>& t) { now_ = &t; }
     struct Pool { int patch; vec2 uv; float cc, t; };
     struct Trace { int stream, patch; vec2 uv; float t; };
     static constexpr int MOST = 1500;      // drops in the air
   private:
+    const std::vector<Target>* now_ = nullptr;
+    void place(Rill& q, const Target& t) const;
+    void settle(const Rill& q);
+    int tileOf(int id) const;
+    void streak(const Rill& q, vec3 a, vec3 b, float r);
+    const Wetting& wetting(const Rill& q) const;
+    bool ground(vec3 p, vec3 n, float reach, Rill& q, int notBody) const;
+    void overEdge(Rill& q, vec3 dir);
+    void mark(Rill& q, vec3 from);
     std::vector<Pool> pools_;
     std::vector<Trace> traces_;
   public:
     void clearFrame() { splats.clear(), landed.clear(); }
 };
+namespace fluid {                  // the laws it runs by, SI units
+float density(float water), tension(float water), viscosity(float water, float rate, float age), footprint(float V, float th), grip(float V, const Wetting& w, float water), hang(float r, float water);
+}
 vec2 bodyUv(vec3 p, vec3 n);       // mirror of filmUv() in eraser.glsl

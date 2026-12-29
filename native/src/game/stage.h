@@ -92,6 +92,8 @@ struct Line { Move move = Move::Count; int arg = 0, about = -1; Topic topic = To
 // Two of them talking; see dialogue.cpp.
 enum class Ringing : uint8_t { Huddle, Roll, Song, Wave, Story, PassOn, Hands, Comfort, Guess, Meet, Squabble, Farewell, Wishes, Hush, Shake, Nap, Swap, Where, Count };      // scenes in the carton
 
+// What the hand does for one of them, see care.cpp.
+enum class Care : uint8_t { Stroke, Feed, Dress, Wipe, Gentle, Bandage, Free, Count };
 // What it can make out around itself, see aware.cpp. The first ones cannot wait.
 enum class Notice : uint8_t { Blade, Gun, Cloth, Kindly, Watched, AtFriend, Coming, Bang, Death, Fall, Vomit, Bless, Corpse, Sleeper, Crying, Eating, Brawl, Armed, Reunion, Enemy, NewSleeve, Puddle, Rolling, Weapon, Toy, Edge, Window, Hungry, Heat, Cold, Dark, Crowd, Count };
 struct Happening {                 // something everybody near notices
@@ -309,6 +311,17 @@ struct Actor {
     float blush = 0; int8_t airs = -1;           // until it has something to say to that; how it takes it
     float leak = 0, urge = 0, runs = 0;          // it could not hold its water; how badly it needs to; the stream it has running
     float illWas = 0, sickSay = 0, shunT = 0;    // how ill it was when it last spoke of it; until it thinks again of keeping away
+    // ---- what they get up to: outlaws.cpp
+    float outcast = 0;                           // the others have turned it out; seconds
+    float cheatT = 0, oddT = 3, webT = 0, bodyT = 0, makeT = 0, tattle = 0, spare_ = 0;
+    int cheat = -1;                              // whom it has taken crumbs from for a way out that it is going to give away; or who has taken them from it
+    int payback = -1; float paybackT = 0;        // who told on it, and when it will see to that
+    bool carriesFly = false;
+    std::vector<int> wowed;                      // the strange ones it has already gaped at
+    int fused = -1;                              // whom it has grown together with, and whose legs decide at the moment
+    bool fuseLead = false;
+    float fuseT = 0, strain = 0, nearT = 0;
+    vec3 fuseAt; quat fuseQ;                     // where it hangs on the other one, in his frame
     // ---- in company: band.cpp, ground.cpp, rescue.cpp
     uint8_t crewKind_ = 255, crewRank = 0;       // which sort of group; 1 one of them, 2 has made a name for itself, 3 at the head
     float merit = 0, drill = 0;                  // what it has done for the others lately; how well it has learned to work with them, 0..1
@@ -318,7 +331,9 @@ struct Actor {
     struct Fetch { int id = -1, whom = -1; float t = 0; } fetch;                          // the cloth it is on its way to
     struct Rescue { int id = -1, how = 0, rounds = 0, leaps = 0, t0 = 0; float t = 0, wait = 0, love = 0; bool back = false, freed = false; vec3 last; } saves;
     std::array<float, size_t(Notice::Count)> notedT{};      // what it has just reacted to
-    float awareT = 0;
+    float awareT = 0, caredT = 0, wellT = 0;
+    float sated[size_t(Care::Count)] = {};       // the same kindness over and over
+    double satedAt[size_t(Care::Count)] = {};
     int toolSeen = 0;
     std::vector<std::pair<int, double>> met;     // when it was last near somebody
     double metAt(int id) const { for (auto& k : met) if (k.first == id) return k.second; return 1e18; }        // never: that is no reunion
@@ -346,7 +361,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(voicedAt); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(voicedAt)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -381,6 +396,7 @@ struct Thing {                     // toys and weapons
     template <class A>
     void io(A& a) { a(kind)(id)(holder)(side)(owner)(rounds)(seed)(blood)(restP)(restQ); }
 };
+extern const vec3 WEB_AT;           // the middle of the spider's web
 struct Cage {                      // the state of the glass house
     int level = 0;
     bool door = false, window = false, cloth = false;
@@ -560,6 +576,23 @@ class Stage {
     void ousted(Actor& a, Actor* by, Fx& fx);
     void ground(Actor& a, float dt, Fx& fx);
     void turfAnswers(float dt, Fx& fx);
+    // ---- outlaws.cpp: a court of their own, a way out, a pet, a swindle, two grown together, what a body is good for
+    float sentenceT_ = 0, mouldT_ = 0, dug_ = 0;
+    int trials_ = 0, verdicts_[2] = {}, wrongs_ = 0, informed_ = 0, paybacks_ = 0, swindles_ = 0, odd_ = 0, pets_ = 0, guarded_ = 0, fed_ = 0, snared_ = 0, shields_ = 0, steps_ = 0, pillows_ = 0, made_[2] = {}, fusions_ = 0, torn_ = 0, moulded_ = 0;
+    void mischief(Actor& a, float dt, Fx& fx);
+    void inform(Actor& a, Actor* v, Fx& fx);
+    bool outlaw(Actor& a, Actor* o, float dt, Fx& fx);
+    void courtOpen(Actor& accuser, Actor& accused, int crime, bool truly, Fx& fx);
+    void courting(float dt, Fx& fx);
+    void fuse(Actor& a, Actor& b);
+    void unfuse(Actor& a, bool torn, Fx& fx);
+    void joined(float dt, Fx& fx);
+    void weave(float dt, Fx& fx);
+    void outlaws(float dt, Fx& fx);
+    // ---- care.cpp
+    int cares_[size_t(Care::Count)] = {};
+    void tended(Actor& a, Care c, float k, Fx& fx);
+    bool feedBy(Actor& a, float ml, bool black, int food, Fx& fx);
     // ---- aware.cpp
     int notices[size_t(Notice::Count)] = {}, warned_ = 0, shared_ = 0;
     void aware(Actor& a, float dt, Fx& fx);
@@ -741,6 +774,23 @@ class Stage {
     int boarding = -1;                        // has just climbed in by itself
     vec3 lens;                                // what the player looks at
     int deaths = 0;                           // since somebody last counted
+    // They sit in judgement on one of their own; step -1: no court is sitting.
+    struct Court { int step = -1, accused = -1, accuser = -1, judge = -1, crime = 0, speaker = 0, yes = 0, no = 0; bool truly = false, admits = false, guilty = false; vec3 at; float t = 0, wait = 10; std::vector<int> ring; } court;
+    // The way out through the wall of the pit. state: 0 nothing 1 being dug 2 open 3 plugged by the inspector
+    struct Den { int state = 0; vec3 at; float deep = 0; int days = 0; bool masked = false; float shown = 0; template <class A> void io(A& s) { s(state)(at)(deep)(days)(masked); } } den;
+    std::vector<int> slipped;                 // gone through it since the game last looked
+    // She has her web in the corner of the pit.
+    struct Spider {
+        struct Prey { vec3 p; float size = 1, left = 1; };
+        bool there = false;
+        vec3 p, to;
+        float web = 0.7f, full = 0.3f, t = 0, scare = 0, call = 0, wait = 0, walk = 0;
+        std::vector<int> friends;
+        std::vector<Prey> caught;
+        template <class A> void io(A& s) { s(there)(p)(web)(full)(friends); }
+    } spider;
+    float heat_ = 0;                          // how hot the day is, 0..1: vinyl goes soft
+    void outlawsNight();
     int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
 
     // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly, 10 toy or weapon
@@ -750,7 +800,7 @@ class Stage {
     Loose* looseSleeve(int id);
 
     template <class A>
-    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podOpen)(age)(day)(rng)(fluids.patches); }
+    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podOpen)(age)(day)(rng)(fluids.patches)(den)(spider); }
 
     std::map<int, float> eatenWhite, eatenBlack, eatenJunk;      // ml today, by id
 

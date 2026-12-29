@@ -56,6 +56,23 @@ void Fluids::pour(int patch, vec2 uv, float cc, float water) {
     const float R = 0.001f * std::sqrt(p->cc * 1000 / (3.1416f * 0.42f));
     const float a = rng.range(0, 6.2832f), k = std::sqrt(rng.range(0.10f, 1.05f)), r = R * k * (1 + 0.28f * std::sin(a * 2 + float(patch) + 40 * p->uv.x) + 0.17f * std::sin(a * 3 + 70 * p->uv.y));
     const vec2 at{p->uv.x + std::cos(a) * r / s.w, p->uv.y + std::sin(a) * r / s.h};
+    if (at.x < 0.004f || at.x > 0.996f || at.y < 0.004f || at.y > 0.996f) {
+        const vec2 in{clampf(at.x, 0.001f, 0.999f), clampf(at.y, 0.001f, 0.999f)};
+        const vec3 e = s.point(in), out = normalize(s.u * ((at.x > 0.996f) - (at.x < 0.004f)) + s.v * ((at.y > 0.996f) - (at.y < 0.004f)));
+        bool wall = false;                                 // a pane or a rim keeps it in
+        if (world) for (const phys::Static& w : world->statics) {
+            const vec3 r = e + out * 0.004f + s.n * 0.004f - w.c;
+            wall |= w.on && std::fabs(dot(r, w.r.c[0])) < w.h.x + 0.004f && std::fabs(dot(r, w.r.c[1])) < w.h.y && std::fabs(dot(r, w.r.c[2])) < w.h.z + 0.004f;
+        }
+        if (!wall) {
+            p->cc -= cc;
+            Rill q;
+            q.on = Rill::Patch, q.which = patch, q.uv = in, q.p = e, q.n = s.n, q.V = cc * 1000, q.water = water, q.rim = true;
+            if (now_) overEdge(q, out);
+            seep(q);
+            return;
+        }
+    }
     const float size = std::max(0.004f, 0.42f * R + 0.002f), thick = cc * 1000 / (3.1416f * sq(size * 1000) * 0.45f);
     stain(patch, at, size, 5, {thick * (1 - water), thick * water, 0, 0}, rng.range(0, 6.28f), rng.range(0.7f, 1.f));
 }
@@ -71,6 +88,7 @@ void Fluids::spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, 
 }
 
 void Fluids::advance(float dt, const std::vector<Target>& targets) {
+    now_ = &targets;
     for (size_t i = 0; i < traces_.size();) if ((traces_[i].t += dt) > 0.16f) traces_[i] = traces_.back(), traces_.pop_back(); else i++;
     for (size_t i = 0; i < pools_.size();) if ((pools_[i].t += dt) > 40) pools_[i] = pools_.back(), pools_.pop_back(); else i++;
     for (size_t i = 0; i < puffs.size();) {
@@ -125,6 +143,34 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                 float t = phys::rayBox(a, (b - a) * (1 / len), g.box, &n);
                 if (t >= 0 && t / len < best) best = t / len, hitPatch = -1, hitTarget = int(&g - targets.data()), hitN = n;
             }
+        // a wall, a pane, a thing lying about: there it stays as a bead and runs
+        int hitSolid = -1, hitThing = -1;
+        if (world && len > 1e-7f && d.kind < 2 && d.age > 0.01f) {
+            const vec3 dir = (b - a) * (1 / len);
+            for (size_t k = 0; k < world->statics.size(); k++) {
+                const phys::Static& s = world->statics[k];
+                if (!s.on || len2(a - s.c) > sq(length(s.h) + len + 0.002f)) continue;
+                vec3 n;
+                const float t = phys::rayBox(a, dir, {s.c, s.r, s.h}, &n);
+                if (t > 1e-5f && t / len < best - 0.02f) best = t / len, hitPatch = hitTarget = -1, hitSolid = int(k), hitN = n;
+            }
+            for (size_t k = 0; k < world->bodies.size(); k++) {
+                const phys::Body& s = world->bodies[k];
+                if (!s.on || s.h.y > 0.03f || len2(a - s.p) > sq(length(s.h) + len + 0.002f)) continue;       // erasers are looked at above
+                vec3 n;
+                const float t = phys::rayBox(a, dir, {s.p, toMat(s.q), s.h}, &n);
+                if (t > 1e-5f && t / len < best - 0.02f) best = t / len, hitPatch = hitTarget = hitSolid = -1, hitThing = int(k), hitN = n;
+            }
+        }
+        if (hitSolid >= 0 || hitThing >= 0) {
+            Rill r;
+            r.on = hitSolid >= 0 ? Rill::Solid : Rill::Thing, r.which = hitSolid >= 0 ? hitSolid : hitThing;
+            r.p = a + (b - a) * best, r.n = hitN, r.V = 4.18879f * d.r * d.r * d.r * 1e9f, r.water = d.kind == 0 ? 0.f : 1.f, r.amber = d.owner == -9;
+            if (hitThing >= 0) { const phys::Body& k = world->bodies[size_t(hitThing)]; r.rest = k.local(r.p), r.rn = rotate(conj(k.q), r.n); }
+            landed.push_back({-1, -1, r.p, d.r, d.kind, d.owner}), seep(r);
+            drops[i] = drops.back(), drops.pop_back();
+            continue;
+        }
         if (best <= 1) {
             vec3 q = a + (b - a) * best;
             float sp = length(d.v), into = std::fabs(dot(d.v, hitN));
@@ -136,6 +182,8 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                 vec4 am = d.kind == 0 ? vec4{thick, 0, 0, 0} : vec4{0, thick, 0, 0};
                 if (hitPatch >= 0) {
                     const Patch& s = patches[size_t(hitPatch)];
+                    const bool splash = d.r > 0.0008f && sp > 0.9f && drops.size() < size_t(MOST) * 2 / 3;
+                    if (splash) vol *= 1 - 4 * 0.027f, am = am * (1 - 4 * 0.027f);            // what flies up again does not stay
                     vec2 uv;
                     s.at(q, 1, uv);
                     // grazing drops leave long marks
@@ -153,15 +201,23 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                             w->uv = uv, w->t = 0;
                         } else if (traces_.size() < 64) traces_.push_back({d.stream, hitPatch, uv, 0});
                     }
+                    if (const float lean = std::sqrt(std::max(0.f, 1 - s.n.y * s.n.y)); lean > 0.12f && vol > 0.25f) {
+                        const float keep = std::min(0.45f, 3.1416f * spread * spread * 0.55f * 0.035f / vol);          // what the wetted spot itself holds
+                        Rill r;
+                        r.on = Rill::Patch, r.which = hitPatch, r.uv = uv, r.p = s.point(uv), r.n = s.n, r.V = vol * (1 - keep), r.water = d.kind == 0 ? 0.f : 1.f, r.amber = d.owner == -9;
+                        am = am * keep, seep(r);
+                    }
                     if (s.n.y > 0.7f && (d.owner == -9 || (d.kind == 0 && s.wetAt(uv) > 0.35f))) pour(hitPatch, uv, vol * 0.001f, d.kind == 0 ? 0.f : 1.f);
                     else stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, am, rot, asp < 0.72f ? asp * 0.85f : asp);
-                    if (d.r > 0.0008f && sp > 0.9f && drops.size() < size_t(MOST) * 2 / 3)
+                    if (splash)
                         for (int k = 0; k < 4; k++) { const Drop& o = drops[i]; emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), o.r * 0.3f, o.kind); }
                 } else {
                     const Target& g = targets[size_t(hitTarget)];
                     vec3 l{dot(q - g.box.c, g.box.r.c[0]), dot(q - g.box.c, g.box.r.c[1]), dot(q - g.box.c, g.box.r.c[2])};
                     vec3 rest = g.lo + (l + g.box.h) * 1000.f;
                     vec3 rn{dot(hitN, g.box.r.c[0]), dot(hitN, g.box.r.c[1]), dot(hitN, g.box.r.c[2])};
+                    const float spot = 3.1416f * spread * spread * 0.55f, keep = std::min(0.6f, spot * 0.040f / vol);
+                    if (vol > 0.3f && hitN.y < 0.97f) well(g, rest, rn, vol * (1 - keep), d.kind == 0 ? 0.f : 1.f), am = am * keep;
                     if (g.tile >= 0) {
                         // no two drops are alike
                         float q1 = rng.f(), big = 0.34f + 0.95f * q1 * q1;
@@ -287,5 +343,6 @@ void Fluids::night(float fade) {
                 s.dried[y][x] = sat(s.dried[y][x] + 0.8f * s.wet[y][x]) * (1 - fade);
                 s.wet[y][x] = 0;
             }
-    drops.clear(), puffs.clear();
+    drops.clear(), puffs.clear(), rills.clear();
+    for (Streak& s : streaks) s.t += 90;
 }

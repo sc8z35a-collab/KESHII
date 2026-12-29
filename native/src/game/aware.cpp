@@ -10,6 +10,7 @@ static float flat(vec3 d) { return std::sqrt(d.x * d.x + d.z * d.z); }
 
 void Stage::aware(Actor& a, float dt, Fx& fx) {
     for (float& x : a.notedT) x = std::max(0.f, x - dt);
+    a.caredT = std::max(0.f, a.caredT - dt);
     if ((a.awareT -= dt) > 0) return;
     a.awareT = 0.28f + 0.35f * rng.f() + 0.3f * a.e.mind.stiff();
     if (a.e.dead || a.hidden || a.air || a.place == AT_BOX || a.dying > 0 || a.saves.id >= 0) return;
@@ -118,7 +119,8 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
     auto wear = [&](std::initializer_list<Mien> l, float secs) { a.wear = *(l.begin() + rng.below(int(l.size()))), a.wearT = secs; };
     auto pose = [&](std::initializer_list<Act> l, vec3 at, float urge, float secs, vec3 lean = {}) { if (hands && (a.order.left <= 0.25f || best.w > 0.8f)) act(a, fitting(a, l), at, urge * (0.8f + 0.35f * T(VIGOUR)), secs * rng.range(0.85f, 1.2f)), a.order.lean = lean; };
     auto off = [&](vec3 from, float far = 0.08f) { if (still && !a.will.busy) { const vec3 to = onFloor(f + normalize(vec3{f.x - from.x, 0, f.z - from.z} + vec3{1e-4f, 0, 0}) * far, f); queue(a, D_WANDER, -1, -1, true, to, 0.02f); } };
-    auto words = [&](Topic t, float force, int to = -1) { if (a.speaking <= 0.05f) talk(a, t, force, fx, to); };
+    // most of it shows without a word; and it does not break into what others are saying to each other
+    auto words = [&](Topic t, float force, int to = -1) { if (a.speaking <= 0.05f && (best.w > 0.9f || (convos_.empty() && rng.chance(0.45f)))) talk(a, t, force, fx, to); };
     a.regard = best.at, a.regardT = 1.6f;
     switch (best.k) {
         case Notice::Blade: wear({Dread, Wary, Horror}, 2), pose({Act::HideBody, Act::PalmsOut, Act::HugLow, Act::Shield, Act::PointTremble}, best.at, 1.2f, 2, {-0.16f, 0, 0}), words(Topic::Scissors, 0.5f); break;

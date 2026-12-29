@@ -35,6 +35,89 @@ def detail():
     write_tex(f'{A}/detail.ktex', nm, 'bc5')
 
 
+def wear():
+    """What handling leaves on vinyl, 44 mm square and seamless. r: graphite rubbed in, g: grease of fingertips with its ridges,
+    b: scratches (how deep; the shallow ones only show on a body that has been through a lot), a: 0.5 nothing, more: crumbs, less: lint."""
+    r = np.random.RandomState(21)
+    n, mm = 1024, 44.0
+    px = n / mm
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32) / px
+
+    def field(s, seed=None):
+        x = gaussian_filter(r.randn(n, n).astype(np.float32), s * px, mode='wrap')
+        return x / x.std()
+
+    def near(cx, cy):                                  # offsets to a point, the short way round
+        return (xx - cx + mm / 2) % mm - mm / 2, (yy - cy + mm / 2) % mm - mm / 2
+    # graphite: patches, each rubbed its own way
+    lead = np.zeros((n, n), np.float32)
+    fine = r.randn(n, n).astype(np.float32)
+    for k in range(4):
+        a = r.rand() * np.pi
+        st = np.fft.rfft2(fine if k == 0 else np.roll(fine, (137 * k, 311 * k), (0, 1)))
+        fy, fx = np.fft.fftfreq(n)[:, None], np.fft.rfftfreq(n)[None, :]
+        u, v = np.cos(a) * fx + np.sin(a) * fy, np.cos(a) * fy - np.sin(a) * fx
+        s = np.fft.irfft2(st * np.exp(-(u * 2.2 * px) ** 2 * 6 - (v * 0.13 * px) ** 2 * 6), s=(n, n)).astype(np.float32)
+        s = np.clip(0.55 + 0.30 * s / s.std(), 0, 1)
+        lead = np.maximum(lead, s * np.clip(field(3.2) * 1.1 + 0.25 * field(0.5) - 0.75, 0, 1))
+    # prints: ridges in arches over the ball of the finger, broken by pores
+    grease = np.zeros((n, n), np.float32)
+    warp, blot, pores = field(1.6), field(0.9), field(0.09)
+    for cx, cy in ((6, 8), (20, 5), (35, 11), (11, 24), (28, 22), (41, 30), (18, 38), (33, 39), (5, 40)):
+        dx, dy = near(cx + r.rand() * 2, cy + r.rand() * 2)
+        a = r.rand() * 2 * np.pi
+        qx, qy = np.cos(a) * dx + np.sin(a) * dy, np.cos(a) * dy - np.sin(a) * dx
+        m = np.clip((1.05 - np.sqrt((qx / 4.1) ** 2 + (qy / 5.6) ** 2) + 0.10 * blot) / 0.35, 0, 1)
+        lean = r.rand() - 0.5
+        arch = qy + (2.8 * np.exp(-(qx - 1.6 * lean) ** 2 / 5) - 0.05 * qx * qx) / (1 + np.exp(-(qy + 2.5) * 1.6)) + 0.13 * warp + 0.35 * lean * qx
+        ridge = np.clip(0.5 + 0.9 * np.sin(arch * 2 * np.pi / 0.50), 0, 1) * np.clip(1.1 + 0.5 * pores, 0, 1)
+        press = 0.55 + 0.45 * r.rand()
+        grease = np.maximum(grease, m * press * (0.25 + 0.75 * ridge * np.clip(0.85 + 0.35 * blot, 0.2, 1)))
+    # scratches: hair thin, hardly bent, thinning out at both ends
+    scratch = np.zeros((n, n), np.float32)
+    big = 2
+    for k in range(120):
+        im = Image.new('L', (n * big, n * big), 0) if k % 12 == 0 else im
+        d = ImageDraw.Draw(im)
+        x, y, a, l = r.rand() * mm, r.rand() * mm, r.rand() * np.pi, 3 + 17 * r.rand() ** 2
+        deep, bend, w = 70 + 185 * r.rand() ** 2, r.randn() * 0.02, 1 + int(r.rand() * 2.4)
+        pts = []
+        for i in range(25):
+            pts.append((x, y))
+            x, y, a = x + np.cos(a) * l / 24, y + np.sin(a) * l / 24, a + bend
+        for i in range(24):
+            f = deep * np.sin(np.pi * (i + 0.6) / 24.2) ** 0.45
+            for ox in (-mm, 0, mm):
+                for oy in (-mm, 0, mm):
+                    p, q = pts[i], pts[i + 1]
+                    if min(p[0], q[0]) + ox > mm or max(p[0], q[0]) + ox < 0 or min(p[1], q[1]) + oy > mm or max(p[1], q[1]) + oy < 0:
+                        continue
+                    d.line([(p[0] + ox) * px * big, (p[1] + oy) * px * big, (q[0] + ox) * px * big, (q[1] + oy) * px * big], fill=int(f), width=w)
+        if k % 12 == 11:
+            scratch = np.maximum(scratch, np.asarray(im.resize((n, n), Image.LANCZOS), np.float32) / 255 * 1.25)
+    # crumbs: little rolls of itself; lint: hairs that stick to it
+    bits = np.full((n, n), 0.5, np.float32)
+    for k in range(34):
+        dx, dy = near(r.rand() * mm, r.rand() * mm)
+        a, l, w = r.rand() * np.pi, 0.28 + 0.45 * r.rand(), 0.10 + 0.10 * r.rand()
+        qx, qy = np.cos(a) * dx + np.sin(a) * dy, np.cos(a) * dy - np.sin(a) * dx + 0.12 * np.sin(dx * 5)
+        h = np.clip(1 - (qx / l) ** 4 - (qy / w) ** 2, 0, 1)
+        bits = np.maximum(bits, 0.5 + 0.5 * np.sqrt(h) * (0.8 + 0.2 * np.clip(pores, -1, 1)))
+    im = Image.new('L', (n * big, n * big), 0)
+    d = ImageDraw.Draw(im)
+    for k in range(9):
+        x, y, a, da = 4 + r.rand() * (mm - 8), 4 + r.rand() * (mm - 8), r.rand() * 6.28, 0
+        pts = []
+        for i in range(60):
+            pts.append((x * px * big, y * px * big))
+            da = 0.9 * da + 0.05 * r.randn()
+            x, y, a = x + 0.085 * np.cos(a), y + 0.085 * np.sin(a), a + da
+        d.line(pts, fill=int(130 + 120 * r.rand()), width=2)
+    hair = np.asarray(im.resize((n, n), Image.LANCZOS), np.float32) / 255
+    bits = np.where(hair > 0.05, 0.5 - 0.5 * np.clip(hair * 1.2, 0, 1), bits)
+    write_tex(f'{A}/wear.ktex', np.clip(np.stack([lead, grease, scratch, bits], -1), 0, 1), 'bc7')
+
+
 W, H = 1024, 440          # one sleeve, unrolled: 95.6 x 41 mm
 SS = 2
 
@@ -273,5 +356,5 @@ def props():
 
 
 if __name__ == '__main__':
-    for f in sys.argv[1:] or ['detail', 'sleeves', 'props']:
-        {'detail': detail, 'sleeves': sleeves, 'props': props}[f]()
+    for f in sys.argv[1:] or ['detail', 'wear', 'sleeves', 'props']:
+        {'detail': detail, 'wear': wear, 'sleeves': sleeves, 'props': props}[f]()

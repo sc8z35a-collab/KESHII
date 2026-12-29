@@ -1026,7 +1026,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         w.finish(m, 1);
         return;
     }
-    if (now.who >= 0 && (!o || o->held || o->hidden || (o->e.dead && now.deed != D_MOURN && now.deed != D_SKIN && now.deed != D_CHECK && now.deed != D_HAUL && now.deed != D_LOOT && now.deed != D_STRIPROB && now.deed != D_HUG))) {
+    if (now.who >= 0 && (!o || o->held || o->hidden || (o->e.dead && now.deed != D_BODY && now.deed != D_MOURN && now.deed != D_SKIN && now.deed != D_CHECK && now.deed != D_HAUL && now.deed != D_LOOT && now.deed != D_STRIPROB && now.deed != D_HUG))) {
         if (o && o->e.dead && (now.deed == D_FIGHT || now.deed == D_STAB || now.deed == D_BULLY)) feel(a, S_WON_FIGHT, 0.7f, o->e.id);
         a.foe = -1, w.finish(m, o && o->e.dead ? 0.4f : -0.05f);
         return;
@@ -1035,6 +1035,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
     if (o) at = boxOf(*o).c, at.y = foot(*o).y;
     if (now.deed >= D_QUARREL && feud(a, o, dt, fx)) return;
     if (now.deed >= D_BALE && treat(a, o, dt, fx)) return;
+    if (now.deed >= D_DIG && outlaw(a, o, dt, fx)) return;
     auto end = [&](float outcome) { a.foe = -1; a.waitT = 0; if (now.deed < DEED_COUNT) came[now.deed][outcome > 0]++; if (o && now.deed == D_FIGHT) m.relation(o->e.id).heat *= 0.3f; w.finish(m, outcome); };
     auto next = [&] { w.step++, w.t = 0, a.waitT = 0; };
     // Too long, or no way through.
@@ -1706,7 +1707,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     if (rng.f() < dt / 45) a.talked &= ~(1ull << rng.below(40));
     remember(a, dt);
     if (!e.dead) pacts(a, dt, fx), witness(a, dt);
-    lifelong(a, dt, fx), gut(a, dt, fx), ail(a, dt, fx), belong(a, dt, fx), ground(a, dt, fx), rescue(a, dt, fx), raiment(a, dt, fx), noises(a, dt, fx);
+    lifelong(a, dt, fx), gut(a, dt, fx), ail(a, dt, fx), belong(a, dt, fx), ground(a, dt, fx), rescue(a, dt, fx), raiment(a, dt, fx), noises(a, dt, fx), mischief(a, dt, fx);
     if (a.dying > 0 && !e.dead) {
         passing(a, dt, fx);
         if (!a.held) { letGo(a), a.will.drop(), a.will.chained = 0; return; }

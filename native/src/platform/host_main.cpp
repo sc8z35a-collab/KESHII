@@ -681,11 +681,15 @@ struct Player {
             else if (c == "maim") {                        // maim <index> eye|holes|band|rob|arm <kind>|act <n>
                 int id = 0, k = 0; s >> id >> x >> k;
                 auto& q = G.stage();
-                if (id >= int(q.actors.size())) continue;
+                if (id < 0) for (size_t i = 0; i < q.actors.size(); i++) if (q.actors[i]->place == mind::AT_TABLE || q.actors[i]->e.id == q.focus) id = int(i);      // whoever is on the table
+                if (id < 0 || id >= int(q.actors.size())) continue;
                 Actor& a = *q.actors[size_t(id)];
                 if (x == "eye") a.e.blind(k);
                 if (x == "holes") for (vec3 p : {vec3{6, 30, 8}, vec3{-7, 20, 8}, vec3{2, 12, 8}}) a.e.gouge(p, 1.6f, true), a.e.sleeve.pierce(p, 1.5f), q.refit(a);
                 if (x == "band") a.e.bind({0, 52, 8}, 3, 9), a.e.bind({4, 26, 8}, 7, 8), a.e.band[0].soak = 0.7f, a.e.band[1].soak = 0.3f;
+                if (x == "gash") a.e.slash({-4, 34, 8}, {0, 0, 1}, normalize(vec3{0.5f, 1, 0}), 8, 4.5f), a.e.slash({6, 60, 8}, {0, 0, 1}, normalize(vec3{1, 0.3f, 0}), 5, 3);
+                if (x == "cut") { Fx fx; q.sever(a, normalize(vec3{0.35f, 1, 0.1f}), 56, 1, fx); }
+                if (x == "dirt") a.e.dirt = 0.1f * float(k), a.e.wear = 0.1f * float(k), a.e.sleeve.dirt = a.e.sleeve.wear = a.e.sleeve.crumple = 0.1f * float(k);
                 if (x == "rob") a.e.sleeve.lost = 14;
                 if (x == "arm") { Thing& t = q.put(Thing::Kind(k), q.foot(a) + vec3{0, 0.05f, 0}, {}); a.item = t.id, t.holder = a.e.id; }
                 if (x == "thing") q.put(Thing::Kind(k), q.foot(a) + vec3{0.03f, 0.02f, 0.02f}, {});
@@ -725,6 +729,10 @@ struct Player {
                 else if (x == "pitch") G.gaze().pitch = t;
                 else if (x == "lens") G.gaze().lens = t;
                 else if (x == "boxes") G.tally.boxes = int(t);
+                else if (x == "jar") G.jarWhite = t;
+                else if (x == "coats") G.coats.assign(size_t(t), 2);
+                else if (x == "strip") { Fx fx; int k = int(t); for (auto& a : G.stage().actors) if (k-- > 0) a->e.sleeve.pattern = -1, G.stage().refit(*a); }
+                else if (x == "trust") { int k = 0; for (auto& a : G.stage().actors) { mind::Trust& h = a->e.mind.hand; h.tie = mind::Tie((k + int(t)) % 7), h.pts = rules::TRUST_AT[int(h.tie)] + 5 + 9 * float(k % 5), a->e.mind.trust = a->e.mind.handWas = 0.12f * float(int(h.tie)), k++; } }
                 else if (x == "pellets") G.pellets = int(t);
                 else if (x == "house") { int n = 5; s >> n; G.furnish(int(t), n); }
                 else if (x == "suspicion") G.suspicion = t;

@@ -22,7 +22,9 @@ enum Deed : uint8_t {
     // ---- see game/comfort.cpp
     D_BALE, D_NEST, D_FEAST, D_PEE, D_HOLDARM, D_HAULOFF,
     // ---- see game/feud.cpp: words before blows, and what comes after them
-    D_QUARREL, D_GRAPPLE, DEED_COUNT
+    D_QUARREL, D_GRAPPLE,
+    // ---- see game/outlaws.cpp
+    D_DIG, D_SLIP, D_WEB, D_SWINDLE, D_BODY, D_MAKE, D_COURT, DEED_COUNT
 };
 const char* name(Deed d);
 // What it looks like from outside: words, face and body all have to agree with it.

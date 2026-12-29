@@ -130,6 +130,21 @@ void Game::results(SceneView& v, const Actor& a, vec2 at, float alpha) {
     if (wish == W_COAT) put(Icon::Coat, worth(e, wish), true, 0, W_COAT);
 }
 
+// How far they have come with each other: seven steps, and how much of the next one is done.
+void Game::steps(SceneView& v, const Actor& a, vec2 at, float alpha) {
+    const Trust& t = a.e.mind.hand;
+    const float x = at.x * 1080, y = at.y * 1080, d = 26, r = 17;
+    const int n = int(t.tie);
+    const vec4 c = n >= 6 ? AMBER : n >= 5 ? vec4{1.00f, 0.50f, 0.55f, 1} : n >= 4 ? GREEN : PAPER_;
+    quad(v, 1, x - 3.5f * d - 8, y - r * 0.5f - 7, 7 * d + 16, r + 14, {0.02f, 0.02f, 0.02f, 0.45f * alpha}, {(r + 14) / 2, 0, 0, 0});
+    for (int i = 0; i < 7; i++) {
+        const float cx = x + (float(i) - 3) * d, s = i >= 5 ? r + 3 : r;
+        if (i <= n) quad(v, 1, cx - s / 2, y - s / 2, s, s, fade(c, alpha), {s / 2, 0, 0, 0});
+        else quad(v, 1, cx - s / 2, y - s / 2, s, s, fade(PAPER_, 0.35f * alpha), {s / 2, 1.6f, 0, 0});
+        if (i == n + 1 && t.next() > 0.03f) quad(v, 2, cx - s / 2 - 2, y - s / 2 - 2, s + 4, s + 4, fade(c, alpha), {t.next(), 3.5f, 0, 0});
+    }
+}
+
 void Game::hud(SceneView& v, float dt) {
     regions_.clear();
     const float W = 1080 * aspect(), H = 1080, B = 104, M = 78;
@@ -342,6 +357,9 @@ void Game::hud(SceneView& v, float dt) {
         if (board(stage(), at, q) && !onBoard(stage()) && project(at + rotate(q, {0, 0.142f, 0}), c) && c.x > 0.03f && c.x < aspect() - 0.03f && c.y > 0.05f) icon(v, Icon::Board, c.x * 1080, c.y * 1080, held.zone == Z_BOARD ? 74.f : 48.f, fade(held.zone == Z_BOARD ? AMBER : PAPER_, 0.85f * up));
         (void)f;
     }
+    if (shown_ && !ghost_) if (Actor* a = stage().find(shown_); a && !a->e.dead && !a->hidden && a->e.holds({0, a->e.look.faceY + 50, 0}))
+        if (vec2 q; project(stage().restToWorld(*a, {0, 84, 0}), q) && q.x > 0.1f && q.x < aspect() - 0.1f) steps(v, *a, {q.x, clampf(q.y, 0.10f, 0.94f)}, up * sat(held.kind == 1 ? 1.f : shownT_ * 2));
+    if (ghost_ && phase == Phase::Work) { button(v, B_SPECTATE, Icon::Ghost, W - M - 8, H - 82, B, false, up * 0.45f); return; }
     if (phase == Phase::Work) {
         // ---- the day's boxes: three to do, all the others are a bonus
         const float big = 34, small = 19, bx = W / 2 - (MIN_BOXES * big + (MAX_BOXES - MIN_BOXES) * small) / 2;
@@ -365,6 +383,13 @@ void Game::hud(SceneView& v, float dt) {
         button(v, B_SCISSORS, Icon::Scissors, M + 8, H - 330, B, tool == T_SCISSORS, up);
         button(v, B_CLOTH, Icon::Cloth, M + 8, H - 206, B, tool == T_CLOTH, up);
         gunButton(M + 136, H - 330);
+        button(v, B_SPECTATE, Icon::Ghost, M + 8, H - 454, 86, false, up * 0.75f);
+        // what he has brought along for them: something to eat, something to wear
+        {
+            float sx = M + 136;
+            auto bag = [&](int id, Icon i, bool there, long n) { if (there) button(v, id, i, sx, H - 206, 92, false, up), tag(v, n, sx + 42, H - 244, 20, fade(PAPER_, up), 0), sx += 116; };
+            bag(B_JAR_WHITE, Icon::Jar, jarWhite >= 0.5f, lround(jarWhite)), bag(B_EAT, Icon::Food, noodles > 0 || cupsN > 0, noodles * CUPS + cupsN), bag(B_COATS, Icon::Coat, !coats.empty(), long(coats.size()));
+        }
         if (pitView) {
             // two hundred yen, and a hose comes down and takes everybody away who is still here; held, not tapped
             float hold = 0;

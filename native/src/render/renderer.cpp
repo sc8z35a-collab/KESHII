@@ -393,11 +393,11 @@ void Renderer::drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress f
                 if (b) {
                     vec4 r = sc.film[i].rect;
                     o = {int32_t(r.x), int32_t(r.y), 0}, e = {uint32_t(r.z), uint32_t(r.w), 1};
-                    k.g = sc.flow[i].g, k.sink = sc.flow[i].sink, k.seed = float(i);
+                    k.g = sc.flow[i].g, k.sink = sc.flow[i].sink, k.seed = float(i), k.pad = sc.film[i].w * 1000 / r.z;
                 } else {
                     uint32_t t = uint32_t(s.tileFlow[i].tile);
                     o = {int32_t(t % TILES_X * TILE_W), int32_t(t / TILES_X * TILE_H), 0}, e = {TILE_W, TILE_H, 1};
-                    k.lg = s.tileFlow[i].down, k.seed = s.tileFlow[i].seed;
+                    k.lg = s.tileFlow[i].down, k.seed = s.tileFlow[i].seed, k.pad = 0.5f;
                 }
                 k.rect = {float(o.x) / float(src.w), float(o.y) / float(src.hgt), float(e.width) / float(src.w), float(e.height) / float(src.hgt)};
                 pc(&k, sizeof k);
@@ -623,7 +623,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         F->plateVP[0].m[0] = sc.panoAt.x, F->plateVP[0].m[1] = sc.panoAt.y, F->plateVP[0].m[2] = sc.panoAt.z;
         F->plateVP[0].m[4] = sc.desk.x, F->plateVP[0].m[5] = sc.desk.y, F->plateVP[0].m[6] = sc.desk.z;
     }
-    F->detailTex = texture("detail");
+    F->detailTex = texture("detail"), F->wearTex = texture("wear");
     F->sleeveTex = texture("sleeves");
     F->age = s.age, F->fear = s.fear;
     F->focus = {s.focus, s.aperture, s.vignette, s.grain};

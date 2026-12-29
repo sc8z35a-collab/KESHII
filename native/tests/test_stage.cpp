@@ -835,6 +835,39 @@ int main(int argc, char** argv) {
         CHECK(kinds >= 24 && total > 250 && acts.size() >= 90, "it does not notice what goes on");
         CHECK(longest > 0.18f && shortest < -0.15f && twist > 0.9f && bend > 0.6f, "stiff as a board");
     }
+    if (on(27)) {  // a kind hand counts everywhere: on the belt, in the pit, at home; and a cruel one is forgiven by its friends sooner
+        using namespace mind;
+        for (int site : {FACTORY, PIT, HOME}) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2700 + site)), s.eye = {0, 0.34f, 0.46f}, s.site = site;
+            if (site == HOME) s.buildHome(2, false); else s.build(site);
+            Tally t;
+            Fx fx;
+            std::vector<Actor*> k;
+            for (int i = 0; i < 3; i++) { auto a = make(next++, 5500 + uint64_t(i + site * 7) * 13, 24); a->place = site == PIT ? AT_PIT : site == HOME ? AT_HOME : AT_TRAY, a->e.health = {}; k.push_back(&s.spawn(std::move(a), {-0.05f + 0.05f * float(i), 0.001f, 0.02f}, 0)); }
+            for (Actor* a : k) a->e.mind.trust = a->e.mind.handWas = 0, a->e.mind.need[N_FOOD] = 0.7f, a->e.mind.hand = {};
+            float at[7] = {}, by[size_t(Care::Count)] = {};
+            for (int c = 0; c < int(Care::Count); c++) {
+                const float was = k[0]->e.mind.trust;
+                if (c == int(Care::Feed)) CHECK(s.feedBy(*k[0], 0.5f, false, 0, fx), "it will not eat from the hand"); else s.tended(*k[0], Care(c), 1, fx);
+                by[c] = k[0]->e.mind.trust - was, at[c] = k[0]->e.mind.trust;
+                CHECK(by[c] > 0.001f, "care %d does not count at %d", c, site);
+                run(s, 0.6f, t);
+            }
+            const float before = k[0]->e.mind.trust, pts = k[0]->e.mind.hand.pts;
+            for (int i = 0; i < 40; i++) s.tended(*k[0], Care::Stroke, 1, fx);
+            const float dull = (k[0]->e.mind.trust - before) / 40;
+            printf("care at %d: stroke %.4f feed %.3f dress %.3f wipe %.4f gentle %.4f bandage %.3f free %.3f; %.0f points, step %d; the same forty times over: %.5f each; onlooker %.3f\n", site, by[0], by[1], by[2], by[3], by[4], by[5], by[6], pts, int(k[0]->e.mind.hand.tie), dull, k[1]->e.mind.belief[B_HAND_KIND]);
+            CHECK(dull < 0.6f * by[0] && pts > 20, "kindness does not wear, or does not add up");
+            // the same cruelty: a stranger and a friend
+            for (int i = 1; i < 3; i++) k[size_t(i)]->e.mind.trust = 0.5f, k[size_t(i)]->e.mind.trait = k[1]->e.mind.trait, k[size_t(i)]->e.mind.habit = k[1]->e.mind.habit, k[size_t(i)]->e.mind.belief = k[1]->e.mind.belief;
+            k[1]->e.mind.hand.tie = Tie::Stranger, k[2]->e.mind.hand.tie = Tie::Family;
+            for (int i = 1; i < 3; i++) s.feel(*k[size_t(i)], S_THROWN, 0.8f, -1);
+            run(s, 0.1f, t);
+            CHECK(k[2]->e.mind.trust > k[1]->e.mind.trust + 0.005f, "family forgives no more than a stranger: %.3f %.3f", k[2]->e.mind.trust, k[1]->e.mind.trust);
+            (void)at;
+        }
+    }
     if (on(17)) {  // the lantern: many scenes in little room, true to what happened, and never the same telling twice
         using namespace mind;
         Stage s;
@@ -1099,7 +1132,8 @@ int main(int argc, char** argv) {
                 if (k % 90 == 0) s.feel(h, mind::S_SQUEEZE, 0.7f);
                 s.tick(1 / 60.f, hand, fx, nullptr);
                 const double now = k / 60.0;
-                for (const SoundReq& r : fx.sounds) if (r.id == Snd::Count && r.clip >= 0) {
+                for (const SoundReq& r : fx.sounds) if (r.id == Snd::Count && r.clip == -2 && r.who == h.e.id) until = std::min(until, now);      // broken off by pain
+                else if (r.id == Snd::Count && r.clip >= 0) {
                     const double end = now + double(bank[r.clip].sec / r.pitch);
                     if (r.who == h.e.id) said++, own += now < until - 0.05, until = end;
                     else others += now < until - 0.12;
@@ -1155,7 +1189,7 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 6; k++) {
                 Hand h;
                 h.there = k % 2 == 1, h.p = {-0.25f + 0.1f * float(k), 0.10f, -0.20f}, h.v = {0, k == 5 ? -0.9f : -0.1f, 0};      // reaches in, holds scissors, snatches
-                if (k == 3) h.tool = 1;
+                if (k == 1 || k == 3) h.tool = 1;              // an empty hand that only comes closer frightens nobody
                 run(s, 7, t, h);
                 for (auto& a : s.actors) if (!a->e.dead && a->e.mind.emo[mind::FEAR] > 0.2f) kinds[int(a->e.mind.nerve())]++;
             }

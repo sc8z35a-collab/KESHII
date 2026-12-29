@@ -115,6 +115,7 @@ struct Eraser {
     float inner = 0;           // bleeding inside, it has to come up some time
     float mouth = 0, eyes = 0; // blood running from there, 0..1
     float volume = 1;          // share of the body left
+    int breed = 0;             // 1 one of twins 2 see-through 3 two colours
     float fatalLoss = 0.3f;
     bool dead = false;
     float deadDays = 0;

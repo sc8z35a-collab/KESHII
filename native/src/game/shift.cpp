@@ -50,7 +50,7 @@ void Game::shift(float dt, Fx& fx) {
     wiles(dt, fx), audit(dt, fx);
     squatters(dt, fx);
     factory.dark = bossT_ > 0 || auditT_ > 0 ? 0.35f : 0.12f + 0.2f * factory.age;
-    factory.tick(dt, hand_, fx, level_);
+    factory.tick(dt, ghost_ ? Hand{} : hand_, fx, level_);
     // whoever fell down the shaft
     for (size_t i = 0; i < factory.actors.size(); i++) {
         Actor& a = *factory.actors[i];
@@ -77,8 +77,6 @@ void Game::shift(float dt, Fx& fx) {
         for (SoundReq& s : far.sounds) if (s.gain > 0.25f) s.gain *= 0.16f, s.at = CHUTE + vec3{0, -0.15f, 0}, s.pitch *= 0.94f, fx.sounds.push_back(s);
         fx.clearTiles.insert(fx.clearTiles.end(), far.clearTiles.begin(), far.clearTiles.end());
     }
-    shownT_ -= dt;
-    if (shownT_ <= 0 && !held.kind) shown_ = 0;
 }
 
 // Whoever came up in the lift stands at the head of the line when the inspector is back: the others make room.
@@ -516,6 +514,6 @@ void Game::pitWork(float dt, Fx& fx) {
         } else liftState_ = 0, inLift_ = 0;
     }
     sweep(dt, fx);
-    pit.tick(dt, hand_, fx, level_);
+    pit.tick(dt, ghost_ ? Hand{} : hand_, fx, level_);
     pit.misdeeds.clear();                              // nobody up there cares
 }

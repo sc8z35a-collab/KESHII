@@ -593,7 +593,9 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
         const float up = e.source >= 0 ? 0.f : e.type == S_STROKE ? 0.010f : e.type == S_HUSHED ? 0.012f : e.type == S_WIPED ? 0.010f : e.type == S_COVERED ? 0.008f : e.type == S_GIFT ? 0.10f : 0.f;
         const float dn = e.source >= 0 ? 0.f : e.type == S_THROWN ? 0.05f : e.type == S_TEAR || e.type == S_CUT || e.type == S_KNIFE_CUT ? 0.22f : e.type == S_SHOT ? 0.10f : e.type == S_PINNED ? 0.18f : e.type == S_PROMISE ? 0.25f
                          : e.type == S_GIFT_TAKEN ? 0.45f : e.type == S_SLEEVE_OFF ? 0.06f : e.type == S_SQUEEZE || e.type == S_SHAKE ? 0.03f : e.type == S_SWEEP || e.type == S_PRESS_NEAR ? 0.10f : 0.f;
-        trust = clampf(trust + up * s * past * (1 - std::max(trust, 0.f)) - dn * s * (0.7f + 0.5f * trait[GRUDGE]), -1, 1);
+        // a friend is forgiven a good deal; and what family does hurts, but does not undo all the years
+        static const float LENIENT[TIES] = {1, 1, 0.9f, 0.75f, 0.55f, 0.40f, 0.25f};
+        trust = clampf(trust + up * s * past * (1 - std::max(trust, 0.f)) - dn * s * (0.7f + 0.5f * trait[GRUDGE]) * LENIENT[int(hand.tie)], -1, 1);
     }
     if (e.type == S_NURSED) emo[FEAR] *= 1 - 0.25f * s, emo[DISTRESS] *= 1 - 0.35f * s, torment *= 1 - 0.3f * s;
     if (e.type == S_WON_FIGHT || e.type == S_FLY_KILLED) add(SWAGGER, s * (0.3f + 0.5f * trait[PRIDE]));

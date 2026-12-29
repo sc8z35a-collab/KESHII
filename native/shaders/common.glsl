@@ -43,7 +43,7 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     FilmPatch film[8];
     vec4 focus;            // x: focus distance, y: aperture, z: vignette, w: grain
     vec4 haze;             // rgb, density
-    uint deskTex; uint deskLg; uint miscTex; uint pad0;
+    uint deskTex; uint deskLg; uint miscTex; uint wearTex;
     uvec4 wideTex;         // what lies around the plates: clean, its light shares, aged, its light shares; 0: nothing
     vec3 wideAt; float pad1;
 };

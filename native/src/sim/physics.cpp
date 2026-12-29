@@ -7,6 +7,7 @@ void Body::mass(float m) {
         invI = {};
         return;
     }
+    if (ball) { invI = vec3{1, 1, 1} * (2.5f * invM / (h.x * h.x)); return; }        // 2/5 m r^2
     vec3 s{h.x * h.x, h.y * h.y, h.z * h.z};
     invI = {3 * invM / (s.y + s.z), 3 * invM / (s.x + s.z), 3 * invM / (s.x + s.y)};
 }
@@ -340,6 +341,7 @@ void World::prepare(Manifold& m, float h) {
         if (b) r += b->invM + dot(d, cross(b->angular(cross(c.rb, d)), c.rb));
         return r > 0 ? 1 / r : 0;
     };
+    float slip = 0;
     for (int i = 0; i < m.count; i++) {
         Contact& c = m.c[i];
         c.ra = c.p - a.p;
@@ -347,10 +349,12 @@ void World::prepare(Manifold& m, float h) {
         c.mn = k(c, m.n), c.mt1 = k(c, m.t1), c.mt2 = k(c, m.t2);
         vec3 rv = a.v + cross(a.w, c.ra) - (b ? b->v + cross(b->w, c.rb) : s && s->spin != 0 ? cross(vec3{0, s->spin, 0}, c.p - s->c) : vec3{});
         c.vn0 = dot(rv, m.n);
+        slip += length(rv - m.n * c.vn0 - m.surf) / float(m.count);
         // Penetration is pushed out at a limited rate (removed again by the relaxation pass);
         // a gap only limits the approach speed.
         c.bias = c.depth <= 0 ? c.depth / h : std::min(0.18f / h * std::max(c.depth - 0.0001f, 0.f), 0.6f);
     }
+    m.fric *= lerp(1.f, KINETIC, sat((slip - 0.010f) / 0.030f));         // what slides already is held less than what stands
 }
 
 void World::warmStart(Manifold& m) {
@@ -398,6 +402,26 @@ void World::step(float h) {
         b.p0 = b.p, b.q0 = b.q;
         b.v += (gravity * b.gravity + b.push) * h;
         b.v *= 1 / (1 + b.linDamp * h);
+        // Air: 1/2 rho Cd A v^2, against the face it turns to the wind. An eraser hardly notices, a paper sleeve does.
+        if (const float sp = length(b.v); sp > 0.05f && !airless) {
+            const vec3 l = vabs(rotate(conj(b.q), b.v)) * (1 / sp);
+            const float area = b.ball ? 3.14159f * b.h.x * b.h.x : 4 * (l.x * b.h.y * b.h.z + l.y * b.h.x * b.h.z + l.z * b.h.x * b.h.y), cd = b.ball ? 0.47f : 1.05f;
+            b.v *= 1 / (1 + 0.5f * AIR * cd * area * sp * b.invM * h);
+        }
+        // A free body keeps its angular momentum, not its rate of turning: w follows from L as the axes come round (one Newton
+        // step of the implicit equation, so that it neither gains nor loses energy to speak of).
+        if (!b.ball && !b.held && len2(b.w) > 0.25f) {
+            const vec3 I{1 / std::max(b.invI.x, 1e-6f), 1 / std::max(b.invI.y, 1e-6f), 1 / std::max(b.invI.z, 1e-6f)}, w0 = rotate(conj(b.q), b.w);
+            auto T = [&](vec3 w) { return vec3{I.x * (w.x - w0.x), I.y * (w.y - w0.y), I.z * (w.z - w0.z)} + cross(w, vec3{I.x * w.x, I.y * w.y, I.z * w.z}) * h; };
+            vec3 w = w0;
+            for (int k = 0; k < 3; k++) {                  // the off-diagonal part is small at this step: fixed-point iteration
+                const vec3 r = T((w + w0) * 0.5f + (w - w0) * 0.5f);
+                w -= vec3{r.x / I.x, r.y / I.y, r.z / I.z};
+            }
+            // midpoint: energy kept to second order
+            const vec3 m = (w + w0) * 0.5f, t = cross(m, vec3{I.x * m.x, I.y * m.y, I.z * m.z}) * h;
+            b.w = rotate(b.q, w0 - vec3{t.x / I.x, t.y / I.y, t.z / I.z});
+        }
         b.w *= 1 / (1 + b.angDamp * h);
         if (b.held) {
             // fingers: pull the grip point toward the target with limited force, turn the body with limited torque

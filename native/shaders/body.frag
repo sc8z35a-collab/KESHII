@@ -14,6 +14,7 @@ layout(location = 7) in vec3 fF;
 layout(location = 8) in vec3 fC;
 layout(location = 9) flat in vec3 restN;
 layout(location = 10) flat in uint I;
+layout(location = 11) in vec2 bruise;
 layout(location = 0) out vec4 o;
 
 // Mould grows in round colonies of different ages. x: density, y: age
@@ -36,6 +37,30 @@ void main() {
     int which = -1;
     float mis = -1e3;
     if (wounded) mis = missing(E, I, rest, which);
+    vec3 an = abs(restN);
+    vec2 duv = an.z > 0.5 ? rest.xy : an.x > 0.5 ? rest.zy : rest.xz;
+#ifndef LITE
+    // first, while there is little else to keep in mind
+    vec2 c1 = vec2(0), c2 = vec2(0);
+    if (skinA.z > 0.02) c1 = colonies(duv, 3.4, seed), c2 = colonies(duv + 11.0, 1.25, seed + 0.37);
+#endif
+    vec2 rash = vec2(0);
+    if ((E.e[I].flags & 1024u) != 0u) {                    // raised red spots, some with a pale head
+        float many = float(E.e[I].flags >> 24 & 15u) / 15.0;
+        vec2 q = (duv + (an.z > 0.5 ? 0.0 : an.x > 0.5 ? 40.0 : 80.0)) * 0.40 + seed * 31.0, c = floor(q);
+        [[dont_unroll]] for (int k = 0; k < 4; k++) {
+            vec2 cc = c + vec2(k & 1, k >> 1) - step(fract(q), vec2(0.5)), h = hash22(cc + 5.0);
+            float on = step(1.0 - 0.85 * many, hash12(cc + 11.0)), rr = 0.16 + 0.20 * h.x, dd = length(q - cc - 0.2 - 0.6 * h);
+            rash = max(rash, on * vec2(smoothstep(rr, rr * 0.45, dd), step(0.6, h.y) * smoothstep(rr * 0.36, rr * 0.2, dd)));
+        }
+    }
+    vec4 film = vec4(0);
+    vec2 filmG = vec2(0);
+    if (filmRect.z > 0.0) {
+        vec2 fu = filmRect.xy + filmUv(carved, restN) * filmRect.zw, tx = 1.0 / vec2(textureSize(sampler2D(T2[nonuniformEXT(F.bodyFilm)], SM[0]), 0));
+        film = texCL(F.bodyFilm, fu, 0.0);
+        filmG = (vec2(dot(texCL(F.bodyFilm, fu + vec2(tx.x, 0), 0.0).rg, vec2(1)), -dot(texCL(F.bodyFilm, fu + vec2(0, tx.y), 0.0).rg, vec2(1))) + (film.r + film.g) * vec2(-1, 1)) * 2.0;    // 0.5 mm per texel
+    }
     vec3 n = normalize(N);
     vec3 v = normalize(F.cam - P);
     Surf s;
@@ -45,7 +70,6 @@ void main() {
     s.f0 = 0.042;
     s.wet = 0.0;
     s.cav = 1.0;
-    vec3 an = abs(restN);
 
     // ---- plain vinyl
     float fn = vnoise(rest * 2.6 + seed * 50.0), lo = vnoise(rest * 0.21 + seed * 9.0);
@@ -58,27 +82,20 @@ void main() {
         alb = mix(alb, alb * vec3(1.0, 0.46, 0.40), (1.0 - smoothstep(0.30, 0.46, sick)) * skinB.w * 0.80);
     }
     s.rough = 0.50 + 0.14 * lo;
-    if ((E.e[I].flags & 1024u) != 0u) {                    // a rash: raised red spots, some with a pale head
-        float many = float(E.e[I].flags >> 24 & 15u) / 15.0;
-        vec2 q = (an.z > max(an.x, an.y) ? rest.xy : an.x > an.y ? rest.zy + 40.0 : rest.xz + 80.0) * 0.40 + seed * 31.0, c = floor(q);
-        for (int k = 0; k < 4; k++) {
-            vec2 cc = c + vec2(k & 1, k >> 1) - step(fract(q), vec2(0.5)) , h = hash22(cc + 5.0);
-            float on = step(1.0 - 0.85 * many, hash12(cc + 11.0)), rr = 0.16 + 0.20 * h.x, dd = length(q - cc - 0.2 - 0.6 * h);
-            float m = on * smoothstep(rr, rr * 0.45, dd);
-            alb = mix(alb, vec3(0.62, 0.13, 0.11), 0.72 * m);
-            alb = mix(alb, vec3(0.80, 0.70, 0.48), 0.6 * on * step(0.6, h.y) * smoothstep(rr * 0.36, rr * 0.2, dd));
-            s.rough = mix(s.rough, 0.34, 0.6 * m);
-        }
-    }
+    alb = mix(alb, vec3(0.62, 0.13, 0.11), 0.72 * rash.x);
+    alb = mix(alb, vec3(0.80, 0.70, 0.48), 0.6 * rash.y);
+    s.rough = mix(s.rough, 0.34, 0.6 * rash.x);
     // what makes it a body: blood close under the skin in patches, yellowed where it is old, corners rubbed grey
     alb *= mix(vec3(1.0), vec3(1.01, 0.95, 0.935), smoothstep(0.40, 0.72, lo) * fn);
     // moulding seam round the middle of the thin sides, tiny pits
     float seam = exp(-sq(rest.z / 0.16)) * step(0.5, an.x) + exp(-sq(rest.z / 0.16)) * step(0.5, an.y);
     vec3 bumpG = vec3(0);
     // fine surface grain
-    vec2 duv = an.z > 0.5 ? rest.xy : an.x > 0.5 ? rest.zy : rest.xz;
     vec2 dn = texR(F.detailTex, duv / 17.0 + seed).rg * 2.0 - 1.0 + 0.55 * (texR(F.detailTex, duv / 5.3).rg * 2.0 - 1.0);
     float dnA = 0.085;
+#ifndef LITE
+    vec4 mark = texR(F.wearTex, duv / 44.0 + fract(seed * vec2(7.31, 3.77) + (an.z > 0.5 ? 0.0 : 0.37)));
+#endif
 
     // pores: the grain is dark at the bottom and dull; the skin between them has a faint polish from handling
     float pore = sat(0.5 + 0.9 * dn.x * dn.y + 0.5 * dn.y);
@@ -132,9 +149,31 @@ void main() {
     alb = mix(alb, vec3(0.13, 0.105, 0.08), 0.34 * dk * smoothstep(0.62, 0.86, grit) * smoothstep(0.40, 0.72, smear) * sat(dirt * 2.0));
     float mold = 0.0;
 #ifndef LITE
+    float near = (1.0 - smoothstep(0.35, 1.1, length(P - F.cam))) * (1.0 - eyeMask);      // finer than a pixel further away
+    if (near > 0.0) {
+        // graphite rubbed in, fingertips, scratches, crumbs of itself and hairs that stick to it, see make_textures.py
+        vec4 wr = mark * vec4(1, 1, 1, 2) - vec4(0, 0, 0, 1);
+        float used = skinA.y, lead = wr.x * sat(used * 1.3 + dk * 0.5) * near;
+        alb *= 1.0 - lead * 0.26;
+        s.rough = mix(s.rough, 0.36, lead * 0.5);
+        float grease = wr.y * sat(0.22 + dk * 1.3 + used * 0.4) * near;
+        s.rough = mix(s.rough, 0.27, grease * 0.42);
+        alb *= 1.0 - grease * (0.03 + 0.15 * sat(dk * 1.6));
+        // scuffs and hairlines, paler while they are new, dark once dirt has settled in them
+        float sc = sat(wr.z * 1.5 + sat(used * 0.85 + dk * 0.2) - 0.98) * near;
+        alb *= mix(1.0, mix(1.09, 0.45, sat(dk * 2.2)), sc);
+        s.cav *= 1.0 - 0.35 * sc;
+        s.rough = mix(s.rough, 0.80, sc * 0.6);
+        float roll = step(rimD, 5.5) * sat(used * 2.4) * sat(wr.w * 3.0) * near;
+        alb = mix(alb, vec3(0.36, 0.35, 0.36) * (0.45 + 0.75 * wr.w), roll * 0.85);
+        alb = mix(alb, vec3(0.13, 0.13, 0.16), sat(-wr.w) * sat(dk * 2.0 + used * 0.4 - 0.1) * near * 0.8);
+        // dust settles on what faces up
+        float dust = smoothstep(0.35, 0.95, N.y) * sat(dk * 1.4 + 0.08) * (0.45 + 0.75 * smear) * (1.0 - s.wet) * near;
+        alb = mix(alb, vec3(0.40, 0.375, 0.34) * (0.85 + 0.3 * grit), dust * 0.42);
+        s.rough = mix(s.rough, 0.92, dust * 0.6);
+    }
     if (skinA.z > 0.02) {
         float where = smoothstep(0.66 - 0.36 * skinA.z, 0.86 - 0.30 * skinA.z, fbm(rest * 0.115 + seed * 60.0));
-        vec2 c1 = colonies(duv, 3.4, seed), c2 = colonies(duv + 11.0, 1.25, seed + 0.37);
         mold = max(c1.x, 0.75 * c2.x) * where * sat(skinA.z * 2.2) * (1.0 - eyeMask);
         vec3 col = mix(vec3(0.16, 0.19, 0.125), vec3(0.028, 0.034, 0.026), c1.y);
         // a pale halo of threads round the spots
@@ -142,9 +181,8 @@ void main() {
         alb = mix(alb, col, mold * 0.86);
     }
 #endif
-    s.rough = mix(s.rough, 0.85, max(dirt, mold) * 0.6);
     alb = mix(alb, alb * vec3(0.62, 0.52, 0.34), skinA.w * (0.6 + 0.4 * lo));
-    s.rough = mix(s.rough, 0.85, max(dirt, mold) * 0.6);
+    s.rough = mix(s.rough, 0.85, max(dirt, mold) * 0.8);
 
     // ---- the bruised, bleeding edge of a wound; what lies inside is drawn over this by wound.frag
     if (mis > -1.6 && which >= 0) {
@@ -156,25 +194,13 @@ void main() {
         s.cav *= 1.0 - 0.35 * smoothstep(-0.5, 0.0, mis) * wi.x * (1.0 - wi.y);
     }
 
-    // ---- beaten: blue and red round the dent, darkest at its rim
-    if ((E.e[I].flags & DENTED) != 0u)
-        [[dont_unroll]] for (int i = 0; i < 6; i++) {
-            vec4 c = E.e[I].dent[i];
-            if (c.w <= 0.0) continue;
-            float d = length(rest - c.xyz) / c.w + 0.35 * (lo - 0.5), b = sat(E.e[I].dentN[i].w * 0.42);
-            float rim = exp(-sq((d - 0.75) / 0.30)), core = 1.0 - smoothstep(0.0, 1.25, d);
-            alb = mix(alb, alb * vec3(0.72, 0.42, 0.50), b * (0.75 * rim + 0.45 * core) * (0.65 + 0.5 * fn));
-            alb = mix(alb, alb * vec3(0.90, 0.84, 0.52), 0.35 * b * smoothstep(1.7, 1.1, d) * smoothstep(0.8, 1.2, d));
-            s.cav *= 1.0 - 0.22 * b * core;
-        }
+    // ---- beaten: blue and red round the dent, darkest at its rim, yellow further out; see body.vert
+    alb *= 1.0 - vec3(0.28, 0.58, 0.50) * sat(bruise.x) * (0.65 + 0.5 * fn);
+    alb *= 1.0 - vec3(0.10, 0.16, 0.48) * sat(bruise.y);
+    s.cav *= 1.0 - 0.22 * sat(bruise.x);
 
     // ---- liquid running over the skin
-    vec2 fu = filmRect.xy + filmUv(carved, restN) * filmRect.zw;
-    vec4 film = filmRect.z > 0.0 ? texCL(F.bodyFilm, fu, 0.0) : vec4(0);
     if (dot(film, vec4(1)) > 0.002) {
-        vec2 tx = 1.0 / vec2(textureSize(sampler2D(T2[nonuniformEXT(F.bodyFilm)], SM[0]), 0));
-        vec4 fxp = texCL(F.bodyFilm, fu + vec2(tx.x, 0), 0.0), fyp = texCL(F.bodyFilm, fu + vec2(0, tx.y), 0.0);
-        vec2 g = vec2(fxp.r + fxp.g - film.r - film.g, film.r + film.g - fyp.r - fyp.g) / 0.5;    // 0.5 mm per texel
         float blot = 0.75 + 0.5 * vnoise(rest * 3.0);
         alb = driedOver(alb, film.b * 1.25 * blot);
         s.rough = mix(s.rough, 0.42, sat(film.b));
@@ -187,7 +213,7 @@ void main() {
         s.wrap = mix(s.wrap, vec3(0.12, 0.03, 0.03), sat(thick * 4.0));
         s.trans *= 1.0 - sat(thick * 5.0);
         vec3 gx = an.x > 0.5 ? cross(fx, fy) * -sign(restN.x) : fx * sign(restN.z + 1e-3);
-        n = normalize(n - (gx * g.x + fy * g.y) * 1.5 * sat(w));
+        n = normalize(n - (gx * filmG.x + fy * filmG.y) * 1.5 * sat(w));
     }
 
     // ---- occlusion: sleeve edge, neighbours

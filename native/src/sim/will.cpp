@@ -12,7 +12,8 @@ const char* name(Deed d) {
                               "mediate", "command", "negotiate", "retreat", "watch", "sorry",
                               "stake", "stash", "burgle", "striprob", "loot", "gouge", "humiliate", "free", "appeal", "board",
                               "hug", "adventure", "attend", "check", "haul", "vow", "console", "putty",
-                              "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff", "quarrel", "grapple"};
+                              "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff", "quarrel", "grapple",
+                              "dig", "slip", "web", "swindle", "body", "make", "court"};
     static_assert(sizeof(N) / sizeof(N[0]) == DEED_COUNT);
     return N[d];
 }
@@ -29,6 +30,9 @@ Stance stanceOf(Deed d) {
         case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: case D_NEST: case D_FEAST: return Stance::Joyful;
         case D_PANT: case D_DRESS: case D_PUTTY: case D_CRAFT: case D_INVENT: case D_STASH: case D_BURGLE: case D_EAT: case D_BALE: case D_PEE: return Stance::Busy;
         case D_MEDIATE: case D_NEGOTIATE: case D_TELLON: case D_PATROL: case D_CHAT: case D_RUMOUR: case D_STROLL: case D_EXPLORE: case D_ADVENTURE: return Stance::Calm;
+        case D_DIG: case D_MAKE: case D_WEB: return Stance::Busy;
+        case D_SWINDLE: return Stance::Calm;
+        case D_SLIP: return Stance::Scared;
         default: return Stance::Count;
     }
 }
