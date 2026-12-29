@@ -19,6 +19,10 @@ struct Order {                     // something deliberate the world has decided
     float left = 0;                // seconds
     vec3 target2;                  // for the other hand, when `two`
     bool two = false;
+    vec3 lean{};                   // the body goes along: forward, sideways, twist (rad)
+    float ph = -1;                 // course of a blow
+    Swing style = Swing::Jab;
+    int arm = 0;                   // which one leads: 1 its left, -1 its right, 0 whichever is nearer
 };
 
 struct Anim {

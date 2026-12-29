@@ -231,12 +231,28 @@ void weigh(const Inner& x, float s[MIENS]) {
     };
     const float k = sat(x.urge);
     switch (x.order) {
-        case Act::Punch: case Act::Stab: case Act::Swat:
+        case Act::Punch: case Act::Stab: case Act::Swat: case Act::Blow: case Act::Aim:
             if (x.scum > 0.45f && x.R < 0.5f) only({Mien::Gloat, Mien::Sneer, Mien::Furious, Mien::Glare}, k);
             else only({Mien::Furious, Mien::Roar, Mien::Glare, Mien::Grudge, Mien::Teeth}, k);
             break;
         case Act::Push: only({Mien::Furious, Mien::Glare, Mien::Scheming, Mien::Gloat, Mien::Terror, Mien::Teeth}, k); break;
         case Act::Eat: only({Mien::Greedy, Mien::Smile, Mien::Calm, Mien::Curious, Mien::High}, 0.8f * k); break;
+        case Act::HandsKnees: only({Mien::Winded, Mien::HeldBreath, Mien::Groan, Mien::Uneasy, Mien::Teeth}, k); break;
+        case Act::Rip: case Act::Knead: only({Mien::Teeth, Mien::Annoyed, Mien::Uneasy, Mien::Thinking, Mien::Grimace}, 0.8f * k); break;
+        case Act::Wrap: case Act::LickHand: only({Mien::Uneasy, Mien::Tender, Mien::Wince, Mien::Teeth, Mien::Dread, Mien::Sad}, 0.8f * k); break;
+        case Act::CoverEye: only({Mien::OneEye, Mien::AgonyShut, Mien::Contorted, Mien::Howl, Mien::Groan, Mien::Weeping}, k); break;
+        case Act::Reload: case Act::Scribble: only({Mien::Thinking, Mien::Scheming, Mien::Curious, Mien::Glare}, k); break;
+        case Act::CrackFists: only({Mien::Glare, Mien::Sneer, Mien::Smug, Mien::Scheming}, k); break;
+        case Act::Grip: only({Mien::Dread, Mien::Horror, Mien::Furious, Mien::Glare, Mien::Weeping, Mien::Teeth, Mien::Panic}, 0.8f * k); break;
+        case Act::LiftLid: only({Mien::Dread, Mien::Uneasy, Mien::Horror, Mien::Sad}, k); break;
+        case Act::StrokeHead: case Act::HoldHand: only({Mien::Tender, Mien::Sad, Mien::Weeping, Mien::Grief, Mien::Hollow, Mien::Forlorn}, k); break;
+        case Act::PeekFingers: case Act::NapeCover: only({Mien::Terror, Mien::Cower, Mien::Dread, Mien::Panic, Mien::Horror}, k); break;
+        case Act::PointTremble: only({Mien::Horror, Mien::Terror, Mien::Shocked, Mien::Dread}, k); break;
+        case Act::Grovel: only({Mien::Begging, Mien::Weeping, Mien::Dread, Mien::Bashful, Mien::Sad}, k); break;
+        case Act::BiteFist: case Act::HugLow: only({Mien::Weeping, Mien::Grief, Mien::Groan, Mien::Dread, Mien::Sad, Mien::Shivering}, k); break;
+        case Act::SmearEyes: only({Mien::Weeping, Mien::Sad, Mien::Wince, Mien::OneEye}, 0.8f * k); break;
+        case Act::Stretch: only({Mien::Sleepy, Mien::Calm, Mien::Relieved, Mien::Smile}, k); break;
+        case Act::Pat: only({Mien::Tender, Mien::Smile, Mien::Uneasy, Mien::Sad}, k); break;
         case Act::Tend: case Act::Hug: only({Mien::Tender, Mien::Uneasy, Mien::Sad, Mien::Dread, Mien::Weeping}, k); break;
         case Act::Wave: only({Mien::Smile, Mien::Beam, Mien::Tender}, k); break;
         case Act::Cheer: only({Mien::Beam, Mien::Laugh, Mien::High, Mien::Smile}, k); break;

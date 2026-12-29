@@ -38,7 +38,19 @@ struct Sleeve {
     float wear = 0, dirt = 0, wet = 0, torn = 0, crumple = 0;
     float shift = 0;           // mm along the body, negative: slipping off
     float loose = 0.15f;
+    float lost = 0;            // mm torn off its upper edge, for bandages or by somebody else
+    int holes = 0;             // where something went through it
+    std::array<vec4, 6> hole{};         // rest space, mm; w: radius
+    void pierce(vec3 at, float r);
 };
+struct Band {                  // a strip of somebody's sleeve tied round a wound
+    float y = 0, h = 0, tilt = 0;       // middle and height, mm; how much it climbs from side to side
+    float soak = 0, days = 0;           // blood that came through; how long it has been on
+    int pattern = 0;
+    bool on() const { return h > 0; }
+    bool over(vec3 p, float slack = 1.5f) const { return h > 0 && std::fabs(p.y - y - tilt * p.x) < h * 0.5f + slack; }
+};
+struct Eye { bool gone = false; float bleed = 0, healed = 0, hurt = 0; };      // hurt: hit, swollen, bloodshot
 struct Look {                  // the face it was born with
     vec3 iris{0.13f, 0.065f, 0.03f};
     float spacing = 6.2f, eye = 1, mouthY = -6.5f, faceY = 0, nose = 0.8f, lips = 0.5f, lids = 0.3f, brow = 0.7f;
@@ -62,6 +74,11 @@ struct Eraser {
     std::vector<Hole> hole;
     int hits = 0;              // pellets it has taken in the test
     std::array<Limb, 2> arm;   // 0: x>0 (its left), 1: x<0
+    std::array<Eye, 2> eye;    // 0: x>0
+    std::array<Band, 3> band;
+    float germs = 0;           // what has got into its wounds, 0..1; past 1 the blood is full of it
+    float virus = 0;           // brought by a fly, 0..1
+    float sealed = 0;          // kneaded eraser in its wounds: they close, and heal in days instead of months
     Sleeve sleeve;
     float dirt = 0, wear = 0, mould = 0, rot = 0, grey = 0, bruise = 0, crack = 0;
     float blood = 1;           // share left
@@ -89,6 +106,8 @@ struct Eraser {
     float damage() const { return 1 - volume; }
     bool naked() const { return sleeve.pattern < 0; }
     int hands() const { return int(arm[0].usable()) + int(arm[1].usable()); }
+    int sees() const { return int(!eye[0].gone) + int(!eye[1].gone); }
+    float sick() const { return std::max({ill, virus, sat(1.4f * mind.phys[mind::INFECTION] - 0.2f)}); }
     bool old() const { return age > healthy; }
     // Lying about needs nothing; dying of old age ends everything.
     bool expired() const { return age >= life; }
@@ -109,6 +128,15 @@ struct Eraser {
     float share(vec3 n, float d) const;              // how much lies beyond a plane, 0..1 of the whole body
     void shave(vec3 n, float d);                     // a slice so thin that only skin is lost
     float bleeding() const;
+    // Open and uncovered flesh, about 1 for one bad wound: what germs get in through.
+    float exposed() const;
+    int openWounds() const;                          // wounds a strip of cloth would still help
+    bool dressed(vec3 p) const { for (const Band& b : band) if (b.over(p)) return true; return false; }
+    // First aid: a strip round the body at that height. Eight tenths of the bleeding stop there, and nothing gets in any more.
+    bool bind(vec3 at, int pattern, float height);
+    void seal();                                     // kneaded eraser, rubbed in
+    void fester(float dt, float filth);              // once per tick
+    bool blind(int side);                            // side 0/1; false: it was gone already
     void bleed(float dt);                            // clotting and blood loss, once per tick
 
     // What the trade does before it sells anybody: filled up with white crumbs, scrubbed, dressed anew.
@@ -121,7 +149,7 @@ struct Eraser {
 
     template <class A>
     void io(A& a) {
-        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
+        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(eye)(band)(germs)(virus)(sealed)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
         a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi);
     }
 };

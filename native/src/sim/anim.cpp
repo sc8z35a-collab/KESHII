@@ -293,7 +293,9 @@ void Anim::chooseActs(const Eraser& e, const EraserGpu& g, const In& in) {
     if (ordered && want[0] == in.order.act) {
         const float x = body::toLocal(g, in.order.target).x;
         ld = x >= 0 ? 1 : -1;
-        if (in.order.act == Act::Stab || in.order.act == Act::Punch || in.order.act == Act::Climb || in.order.act == Act::Crawl || in.order.act == Act::SwingArms || in.order.act == Act::Eat) ld = 1;
+        if (in.order.act == Act::Stab || in.order.act == Act::Punch || in.order.act == Act::Climb || in.order.act == Act::Crawl || in.order.act == Act::SwingArms || in.order.act == Act::Eat || in.order.act == Act::Rip) ld = 1;
+        if (in.order.act == Act::Aim && in.armed >= 0) ld = in.armed ? -1 : 1;
+        if (in.order.arm) ld = in.order.arm;
         if (!has[ld > 0 ? 0 : 1] && has[ld > 0 ? 1 : 0]) ld = -ld;
     }
     leadNow_ = ld;
@@ -476,7 +478,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         vec3 mt = tg, md = down;
         mt.x *= float(side), md.x *= float(side);
         if (in.order.left > 0 && a == in.order.act && !sore) mt = (s && in.order.two ? ol2 : ol), mt.x *= float(side);
-        HandPose h = gesture(a, role, actT[s] + 0.4f * float(e.id % 7), a == Act::SwingArms ? in.stride * float(leadNow_) : a == Act::LeapArms ? in.stride : vig, mt, md, uint32_t(e.seed));
+        HandPose h = gesture(a, role, a == Act::Blow ? in.order.ph : a == Act::Stretch ? actT[s] : actT[s] + 0.4f * float(e.id % 7), a == Act::SwingArms ? in.stride * float(leadNow_) : a == Act::LeapArms ? in.stride : vig, mt, md, uint32_t(e.seed), int(in.order.style));
         // nerves
         h.wrist += vec3{noise1(t * 11, uint32_t(e.id) * 9 + uint32_t(s)), noise1(t * 12, uint32_t(e.id) * 9 + 3 + uint32_t(s)), noise1(t * 10, uint32_t(e.id) * 9 + 6 + uint32_t(s))} * (1.5f * tr);
         if (in.armed == s) for (float& c : h.curl) c = std::max(c, 0.9f);
@@ -534,6 +536,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         if (in.lying) want.x *= torn ? 0.75f : 0.45f, want.y *= torn ? 0.9f : 0.5f;
         if (in.boxed) want = want * 0.45f;
         if (act[0] == Act::Crawl) want.y += 0.12f * std::sin(actT[0] * 0.85f * 2 * PI);
+        if (in.order.left > 0 && !in.held && !in.boxed && (act[0] == in.order.act || act[1] == in.order.act)) want += in.order.lean;
     }
     float K = 520 * (e.dead ? 0.8f : 1.f), D = 21;
     vec3 push{-al.z * 5.5f, -al.x * 5.5f, 0};

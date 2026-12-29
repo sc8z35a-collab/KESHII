@@ -17,9 +17,10 @@ enum Trait : uint8_t {
     TEARFUL, LOUD, DRAMA, DECEIT, POLITE, DUTIFUL, PATIENT, CURIOUS, SOCIAL, EMPATHY,
     JEALOUS, GRUDGE, RESILIENT, OPTIMIST, TRUSTING, STUBBORN, LAZY, VIGOUR, DOMINANT, HUMOUR,
     JUMPY, FOCUS, MEMORY, LEARNING, TOUCHY, CLAUSTRO, OBSESSIVE, TALKATIVE, SUPERSTITIOUS, BRAVADO,
+    CRUEL, CLEVER, AGILE, LOYAL,        // takes pleasure in it; thinks before it hits; born to jump into cartons; stays with its own
     TRAIT_COUNT
 };
-static_assert(TRAIT_COUNT == 40);
+static_assert(TRAIT_COUNT == 44);
 
 // ---- bodily state
 enum Phys : uint8_t {
@@ -81,6 +82,10 @@ enum Stim : uint8_t {
     // lifted out of the carton again, or watching that; blood on the hand; calmed in the pocket; told on, betrayed, judged, let off;
     // grown together; parted from a friend by glass; what it had seen coming; a friend tells what is about to happen
     S_PROMISE, S_SEE_PROMISE, S_GLOVE, S_HUSHED, S_ACCUSED, S_BETRAYED, S_JUDGED, S_FORGIVEN, S_FUSED, S_PARTED, S_FORESEEN, S_WARNED,
+    // an eye gone; stripped by one's own kind to be laughed at; the wounds covered; an arm around it; the friend is dying, is dead; saved by somebody;
+    // robbed while away; a present from the inspector, one taken back; the machine that swallows everybody; coughing; a fight close by; blood; stood up to
+    S_EYE_LOST, S_HUMILIATED, S_DRESSED_WOUND, S_HUGGED, S_FRIEND_DYING, S_FRIEND_DEAD, S_RESCUED, S_BURGLED, S_GIFT, S_GIFT_TAKEN, S_VACUUM, S_VIRUS,
+    S_SEE_FIGHT, S_SEE_BLOOD, S_CALMED, S_GUN_DRAWN, S_CONSOLED, S_KEEPSAKE, S_WANTS_BOX,
     STIM_COUNT
 };
 
@@ -168,7 +173,7 @@ struct Ordeal {
     bool rules() const { return tier() >= 4 && t < 0.45f * span; }
 };
 struct Memory { Stim what = S_NONE; int8_t valence = 0; uint8_t weight = 0; int16_t who = -1; int32_t day = 0; };
-struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0; };      // owes: ml of crumbs lent to it
+struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0; int shared = 0; };      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
 
 enum Place : uint8_t { AT_BELT, AT_TABLE, AT_TRAY, AT_BOX, AT_HAND, AT_POCKET, AT_PIT, AT_PRESS, AT_GATE, AT_HOME, AT_LOOSE };
 
@@ -223,6 +228,8 @@ class Mind {
     float dry = 0;                                // seconds until there are any again
     bool weeper = false;                          // the very rare one that never stops
     bool contrary = false;                        // born without the wish to be shipped
+    float trust = 0;                              // in the inspector: earned by what he does for it, -1..1
+    float shamed = 0;                             // days for which it will not get over it
     float grip = 0.45f;                           // what its body remembers of being held: 0 crushed and tossed about .. 1 carried like an egg
     float white = 0;                              // ml of white crumbs in the last minute or so
     float high = 0;                               // 0..1: beside itself with them
@@ -263,7 +270,7 @@ class Mind {
 
     template <class A>
     void io(A& a) {
-        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(contrary)(grip)(bent);
+        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(contrary)(trust)(shamed)(grip)(bent);
         traffic.io(a);
     }
 

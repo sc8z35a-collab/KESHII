@@ -127,6 +127,25 @@ static const Appraisal TABLE[] = {
     {S_PARTED, 0, 0, 0, 0, .7f, 0, 0, 0, -.7f, .4f, .3f, 1.5f, 2, -1, -1, 8, false},
     {S_FORESEEN, .35f, 0, 0, 0, 0, 0, 0, 0, 0, 0, .35f, .6f, 1, -1, -1, 2, false},
     {S_WARNED, .30f, 0, 0, 0, 0, 0, 0, 0, .3f, .4f, .4f, .7f, 1, -1, -1, 3, false},
+    {S_EYE_LOST, 1, .95f, .15f, 0, 1, .8f, 0, -.7f, 0, .9f, 1, 2.2f, 3, -1, O_PAIN, 1, true},
+    {S_HUMILIATED, .45f, 0, 1, 0, .4f, 1, 0, -.1f, -.8f, .6f, .9f, 2.2f, 3, C_SLEEVE, O_SHAME, 2, false},
+    {S_DRESSED_WOUND, -.2f, 0, 0, 0, 0, 0, .45f, 0, .5f, .3f, -.15f, 1.3f, 2, -1, O_CARE, 3, false},
+    {S_HUGGED, -.35f, 0, .05f, 0, 0, 0, .5f, 0, 1, .2f, -.2f, 1.6f, 2, -1, O_CARE, 3, false},
+    {S_FRIEND_DYING, .65f, 0, 0, 0, .9f, 0, 0, 0, -.2f, .7f, 1, 1.4f, 3, -1, -1, 2, false},
+    {S_FRIEND_DEAD, .25f, 0, 0, 0, 1, 0, 0, -.1f, -1, .8f, .7f, 3, 3, -1, -1, 6, false},
+    {S_RESCUED, -.5f, 0, 0, 0, 0, 0, .9f, .1f, 1, .5f, .2f, 1.8f, 3, -1, O_CARE, 3, false},
+    {S_BURGLED, .1f, 0, .1f, 0, .9f, .8f, 0, 0, -.3f, .5f, .7f, 1.6f, 2, -1, -1, 4, false},
+    {S_GIFT, -.2f, 0, 0, 0, 0, 0, .95f, .1f, .6f, .7f, .3f, 1.6f, 2, C_HAND, O_CARE, 2, false},
+    {S_GIFT_TAKEN, .35f, 0, .1f, 0, 1, 1, 0, -.1f, -.6f, .5f, .8f, 1.6f, 3, C_HAND, -1, 2, false},
+    {S_VACUUM, 1, 0, 0, 0, .3f, .2f, 0, -.5f, 0, .9f, 1, 1.4f, 3, C_PRESS, -1, 1, true},
+    {S_VIRUS, .35f, .12f, 0, .35f, 0, 0, 0, -.1f, 0, .2f, .1f, 1, 1, -1, -1, 3, false},
+    {S_SEE_FIGHT, .28f, 0, 0, 0, 0, 0, 0, 0, 0, .7f, .4f, .9f, 1, -1, -1, 3, false},
+    {S_SEE_BLOOD, .42f, 0, 0, .5f, 0, 0, 0, -.05f, 0, .5f, .5f, 1, 1, -1, -1, 4, false},
+    {S_CALMED, -.3f, 0, 0, 0, 0, 0, .25f, 0, .4f, .3f, -.5f, 1.2f, 2, -1, -1, 3, false},
+    {S_GUN_DRAWN, .85f, 0, 0, 0, 0, .2f, 0, 0, -.2f, .8f, .9f, 1, 2, C_GUN, -1, 2, false},
+    {S_CONSOLED, -.25f, 0, 0, 0, 0, 0, .35f, 0, 1, .2f, -.15f, 1.6f, 2, -1, O_CARE, 3, false},
+    {S_KEEPSAKE, 0, 0, 0, 0, .35f, 0, .1f, 0, .2f, .3f, .1f, 2, 2, -1, -1, 8, false},
+    {S_WANTS_BOX, 0, 0, 0, 0, 0, 0, .2f, .55f, 0, .3f, .35f, 1, 1, C_BOX, O_SHIP, 4, false},
 };
 static_assert(sizeof(TABLE) / sizeof(TABLE[0]) == STIM_COUNT);
 const Appraisal& appraisal(Stim s) { return TABLE[s < STIM_COUNT ? s : 0]; }
@@ -273,8 +292,15 @@ void Mind::birth(uint64_t seed, bool rareQuiet) {
         .82f, .84f, .66f, .64f, .58f, .62f, .60f, .60f, .76f, .66f,   // GREED SELFISH TEMPER IMPULSE COWARD PAINFUL SHAMEFUL VAIN CLEAN PRIDE
         .56f, .62f, .60f, .55f, .20f, .22f, .28f, .50f, .34f, .16f,   // TEARFUL LOUD DRAMA DECEIT POLITE DUTIFUL PATIENT CURIOUS SOCIAL EMPATHY
         .64f, .60f, .50f, .50f, .28f, .60f, .50f, .62f, .52f, .42f,   // JEALOUS GRUDGE RESILIENT OPTIMIST TRUSTING STUBBORN LAZY VIGOUR DOMINANT HUMOUR
-        .52f, .50f, .55f, .55f, .50f, .40f, .40f, .56f, .30f, .54f};  // JUMPY FOCUS MEMORY LEARNING TOUCHY CLAUSTRO OBSESSIVE TALKATIVE SUPERSTITIOUS BRAVADO
+        .52f, .50f, .55f, .55f, .50f, .40f, .40f, .56f, .30f, .54f,   // JUMPY FOCUS MEMORY LEARNING TOUCHY CLAUSTRO OBSESSIVE TALKATIVE SUPERSTITIOUS BRAVADO
+        .16f, .42f, .24f, .42f};                                      // CRUEL CLEVER AGILE LOYAL
     for (size_t i = 0; i < TRAIT_COUNT; i++) trait[i] = clampf(rng.trait(MEAN[i], 0.17f), 0.02f, 0.98f);
+    // Cruelty has no ceiling: most have little of it, one in twelve enjoys it, one in fifty lives for it.
+    if (const float k = rng.f(); k < 0.02f) trait[CRUEL] = rng.range(0.94f, 1.f), trait[EMPATHY] = rng.range(0, 0.04f), trait[DOMINANT] = std::max(trait[DOMINANT], 0.7f);
+    else if (k < 0.10f) trait[CRUEL] = rng.range(0.68f, 0.94f), trait[EMPATHY] *= 0.35f;
+    if (rng.chance(0.14f)) trait[AGILE] = rng.range(0.72f, 1.f);          // knows from the first day how one gets into a carton
+    if (rng.chance(0.13f)) trait[CLEVER] = rng.range(0.74f, 1.f), trait[PATIENT] = std::max(trait[PATIENT], 0.5f);
+    trait[LOYAL] = sat(trait[LOYAL] + 0.25f * (trait[EMPATHY] - 0.16f) + 0.15f * (trait[SOCIAL] - 0.34f));
     if (quiet) {
         trait[POLITE] = rng.range(0.80f, 0.98f), trait[LOUD] = rng.range(0.05f, 0.25f), trait[DUTIFUL] = rng.range(0.60f, 0.95f);
         trait[PATIENT] = rng.range(0.65f, 0.95f), trait[BRAVADO] = rng.range(0.02f, 0.2f), trait[TALKATIVE] = rng.range(0.05f, 0.3f);
@@ -314,7 +340,7 @@ static Ache acheOf(Stim s, float force) {
         case S_SQUEEZE: case S_STRETCH: return Ache::Stretch;
         case S_KNIFE_CUT: case S_STABBED: case S_PINNED: return Ache::Stab;
         case S_PRESSED: return Ache::Crush;
-        case S_TEAR: case S_CUT: return Ache::Maim;
+        case S_TEAR: case S_CUT: case S_EYE_LOST: return Ache::Maim;
         default: return Ache::None;
     }
 }
@@ -351,10 +377,10 @@ void Mind::persona(float w[5]) const {
 Relation& Mind::relation(int id) {
     for (auto& r : relations)
         if (r.id == id) return r;
-    if (relations.size() >= 40) {      // forget the least familiar
+    if (relations.size() >= 40) {      // forget the least familiar, never a friend
         size_t lo = 0;
         for (size_t i = 1; i < relations.size(); i++)
-            if (relations[i].known < relations[lo].known) lo = i;
+            if (relations[i].known + 3 * relations[i].bond < relations[lo].known + 3 * relations[lo].bond) lo = i;
         relations[lo] = Relation{};
         relations[lo].id = id;
         return relations[lo];
@@ -438,7 +464,7 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     float despair = emo[DESPAIR];
     float threat = a.threat * (0.70f + 0.75f * trait[COWARD]) * (1.25f - control) + a.threat * 0.8f * (cuePain + 0.6f * cuePit);
     // A hand means whatever this one has learned that hands mean.
-    if (a.cue == C_HAND || a.cue == C_LIFTED) threat *= std::max(0.05f, 0.45f + 0.9f * belief[B_HAND_CRUEL] - 0.35f * cueCare) * (1.50f - 1.10f * grip);      // and the flesh remembers as well
+    if (a.cue == C_HAND || a.cue == C_LIFTED) threat *= std::max(0.05f, 0.45f + 0.9f * belief[B_HAND_CRUEL] - 0.35f * cueCare) * (1.50f - 1.10f * grip) * (1 - 0.75f * std::max(trust, 0.f));      // and the flesh remembers as well
     if (e.type == S_SQUEEZE || e.type == S_THROWN || e.type == S_TEAR || e.type == S_CUT || e.type == S_SHAKE || e.type == S_RUBBED || e.type == S_PINNED || e.type == S_KNIFE_CUT) grip = std::max(0.f, grip - 0.11f * s);
     if (e.type == S_STROKE || e.type == S_HUSHED || e.type == S_WIPED) grip += 0.05f * s * (1 - grip);
     if (ctx_.place == AT_PIT || ctx_.place == AT_PRESS) threat *= 1.1f;
@@ -476,6 +502,17 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
         if (e.type == S_NURSED) r.like = clampf(r.like + 0.28f * s, -1, 1), r.respect = sat(r.respect + 0.15f * s);
         if (e.type == S_ACCUSED || e.type == S_BETRAYED || e.type == S_JUDGED) r.like = clampf(r.like - (e.type == S_JUDGED ? 0.2f : 0.55f) * s * (0.5f + trait[GRUDGE]), -1, 1);
         if (e.type == S_FORGIVEN || e.type == S_WARNED) r.like = clampf(r.like + 0.20f * s, -1, 1);
+        // cruelty from one's own kind is never forgotten, and neither is the opposite
+        if (e.type == S_HUMILIATED || e.type == S_BURGLED || e.type == S_EYE_LOST)
+            r.like = clampf(r.like - (e.type == S_BURGLED ? 0.45f : 0.95f) * s * (0.5f + trait[GRUDGE]), -1, 1), r.fear = sat(r.fear + (e.type == S_BURGLED ? 0.f : 0.5f) * s * (0.4f + trait[COWARD])), r.bond *= 1 - 0.7f * s;
+        if (e.type == S_PUNCHED || e.type == S_STABBED || e.type == S_ROBBED || e.type == S_BETRAYED || e.type == S_TRAPPED) r.bond = std::max(0.f, r.bond - 0.14f * s);
+        const float warm = e.type == S_RESCUED ? 0.22f : e.type == S_DRESSED_WOUND ? 0.14f : e.type == S_HUGGED ? 0.07f : e.type == S_CONSOLED ? 0.08f : e.type == S_NURSED || e.type == S_HELPED ? 0.035f
+                         : e.type == S_COMFORTED || e.type == S_GANG ? 0.03f : e.type == S_PLAYED ? 0.012f : e.type == S_TALKED ? 0.008f : 0.f;
+        if (warm > 0 && r.like > -0.2f) {
+            r.bond = sat(r.bond + warm * s * (0.45f + 0.9f * trait[LOYAL] + 0.3f * social) * (1.05f - r.bond));
+            if (warm > 0.05f) r.like = clampf(r.like + 1.6f * warm * s, -1, 1), r.respect = sat(r.respect + warm * s);
+        }
+        bond = std::max(bond, r.bond);
         if (e.type == S_HELPED || e.type == S_COMFORTED || e.type == S_GANG) r.like = clampf(r.like + 0.22f * s * (0.5f + trait[SOCIAL] + social), -1, 1), r.respect = sat(r.respect + 0.1f * s);
     }
     float care = trait[EMPATHY] * 0.6f + social * 0.5f + 0.4f * std::max(bond, 0.f);
@@ -509,6 +546,20 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     if (e.type == S_SEE_CORPSE) {                    // whoever has lived among the dead for long looks past them
         add(DESPAIR, s * 0.10f * (1.1f - trait[RESILIENT]));
         if (bond > 0.2f) add(GRIEF, s * 0.8f * bond);
+    }
+    if (e.type == S_FRIEND_DEAD) add(GRIEF, 0.35f + 0.65f * s), add(SADNESS, 0.6f * s), add(DESPAIR, s * 0.30f * (1.15f - trait[RESILIENT]) * (0.5f + trait[LOYAL])), add(LONELY, 0.7f * s), emo[JOY] *= 1 - s, emo[SWAGGER] *= 1 - s;
+    if (e.type == S_FRIEND_DYING) add(GRIEF, 0.3f * s), add(PANIC, 0.25f * s * trait[LOYAL]);
+    if (e.type == S_CONSOLED || e.type == S_HUGGED) emo[GRIEF] *= 1 - 0.12f * s, emo[LONELY] *= 1 - 0.5f * s, emo[DESPAIR] *= 1 - 0.06f * s, emo[FEAR] *= 1 - 0.25f * s;
+    if (e.type == S_CALMED) emo[RAGE] *= 1 - 0.75f * s, emo[ANGER] *= 1 - 0.55f * s, phys[ADRENALINE] *= 1 - 0.4f * s;
+    if (e.type == S_HUMILIATED) shamed = std::min(shamed + (3 + 7 * trait[SHAMEFUL]) * s, 40.f), add(DESPAIR, 0.10f * s * (1.1f - trait[RESILIENT]));
+    if (e.type == S_SLEEVE_OFF && e.source < 0) shamed = std::min(shamed + 1.6f * s * trait[SHAMEFUL], 40.f);
+    // What the inspector does is added up. One with a bad past needs far more of it than one that was always treated well.
+    {
+        const float past = (0.30f + 0.70f * sat(0.5f + 0.5f * trust)) * (1 - 0.55f * belief[B_HAND_CRUEL]) * (0.6f + 0.8f * trait[TRUSTING]);
+        const float up = e.source >= 0 ? 0.f : e.type == S_STROKE ? 0.010f : e.type == S_HUSHED ? 0.012f : e.type == S_WIPED ? 0.010f : e.type == S_COVERED ? 0.008f : e.type == S_GIFT ? 0.10f : 0.f;
+        const float dn = e.source >= 0 ? 0.f : e.type == S_THROWN ? 0.05f : e.type == S_TEAR || e.type == S_CUT || e.type == S_KNIFE_CUT ? 0.22f : e.type == S_SHOT ? 0.10f : e.type == S_PINNED ? 0.18f : e.type == S_PROMISE ? 0.25f
+                         : e.type == S_GIFT_TAKEN ? 0.45f : e.type == S_SLEEVE_OFF ? 0.06f : e.type == S_SQUEEZE || e.type == S_SHAKE ? 0.03f : e.type == S_SWEEP || e.type == S_PRESS_NEAR ? 0.10f : 0.f;
+        trust = clampf(trust + up * s * past * (1 - std::max(trust, 0.f)) - dn * s * (0.7f + 0.5f * trait[GRUDGE]), -1, 1);
     }
     if (e.type == S_NURSED) emo[FEAR] *= 1 - 0.25f * s, emo[DISTRESS] *= 1 - 0.35f * s, torment *= 1 - 0.3f * s;
     if (e.type == S_WON_FIGHT || e.type == S_FLY_KILLED) add(SWAGGER, s * (0.3f + 0.5f * trait[PRIDE]));
@@ -616,6 +667,9 @@ void Mind::tick(const Context& c) {
         float used = std::min(nakedDays / 20.f, 1.f);
         emo[SHAME] = approach(emo[SHAME], std::max(emo[SHAME], trait[SHAMEFUL] * (1 - trait[BRAVADO] * 0.7f) * (1 - 0.85f * used) * (0.35f + 0.4f * (c.watched ? 1.f : 0.3f))), 0.8f, dt);
     }
+
+    // long after the sleeve is back on, it still feels everybody's eyes
+    if (shamed > 0) emo[SHAME] = approach(emo[SHAME], std::max(emo[SHAME], 0.42f * smooth(0, 6, shamed) * (0.35f + 0.65f * sat(c.company * 0.2f)) * (1 - 0.5f * trait[BRAVADO])), 0.25f, dt);
 
     // ---- emotions die away at their own pace, and get in each other's way
     static const float HALF[EMO_COUNT] = {9, 4, 5, 14, 7, 22, 12, 40, 90, 14, 40, 7, 25, 25, 30, 30, 60, 8, 12, 400};
@@ -733,8 +787,8 @@ void Mind::night(const Context& c) {
         mood[ANGER] = sat(mood[ANGER] + 0.01f * trait[TEMPER]);
         belief[B_CLEANING_SHIPS] = sat(belief[B_CLEANING_SHIPS] + 0.01f * trait[DUTIFUL] + 0.004f * trait[CLEAN]);
     }
-    misdeed = std::max(0.f, misdeed - 0.15f);
-    for (auto& r : relations) r.like = clampf(r.like + 0.01f * social, -1, 1), r.fear *= 0.97f;
+    misdeed = std::max(0.f, misdeed - 0.15f), shamed = std::max(0.f, shamed - 1), trust *= trust < 0 ? 0.985f : 0.998f;
+    for (auto& r : relations) r.like = clampf(r.like + 0.01f * social + 0.02f * r.bond, -1, 1), r.fear *= 0.97f, r.bond *= 0.997f;
 }
 
 // ------------------------------------------------------------------------------------------------------- derived
@@ -791,6 +845,7 @@ bool Mind::sane() const {
     for (float x : need) if (!ok(x)) return false;
     for (const auto& a : assoc)
         for (float x : a) if (!std::isfinite(x) || x < -0.31f || x > 1.01f) return false;
+    if (!(trust >= -1.001f && trust <= 1.001f) || !(shamed >= 0)) return false;
     if (!(torment >= 0) || !(wept >= 0 && wept <= 1) || !std::isfinite(dry) || !(high >= 0 && high <= 1.001f) || !(white >= 0) || !std::isfinite(swoon)) return false;
     return traffic.load() >= 0 && traffic.load() <= 2.51f && traffic.debt() >= 0 && traffic.debt() <= 3.01f && traffic.waiting() <= Traffic::QUEUE;
 }

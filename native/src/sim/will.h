@@ -12,9 +12,18 @@ enum Deed : uint8_t {
     D_FLEE, D_HIDE, D_HELP, D_COMFORT, D_SHARE, D_EAT, D_SEEK, D_HOARD, D_TOLL, D_CLAIM, D_HOLD, D_HIRE, D_BORROW,
     D_ESCAPE, D_PLOT, D_RALLY, D_LICK, D_GROOM, D_SCRUB, D_SLEEP, D_PLAY, D_HUM, D_SULK, D_GLARE, D_MOURN, D_SWAT, D_EATFLY,
     D_PICK, D_STAB, D_THREAT, D_WALL, D_BEG, D_STRIKE, D_BOLT, D_KNOCK,
-    D_TRAP, D_NURSE, D_SHIELD, D_OFFER, D_DRAG, DEED_COUNT      // into the chute with it; tends a wound; stands before another; "take that one"; pulls it out of reach
+    D_TRAP, D_NURSE, D_SHIELD, D_OFFER, D_DRAG,                 // into the chute with it; tends a wound; stands before another; "take that one"; pulls it out of reach
+    // ---- a life of its own, see game/deeds.cpp
+    D_STROLL, D_EXPLORE, D_PATROL, D_STRUT, D_PANT, D_CHECKUP, D_LICKWOUND, D_DRESS, D_SOB, D_TELLON,
+    D_MEDIATE, D_COMMAND, D_NEGOTIATE, D_RETREAT, D_WATCH, D_SORRY,
+    D_STAKE, D_STASH, D_BURGLE, D_STRIPROB, D_LOOT, D_GOUGE, D_HUMILIATE, D_FREE, D_APPEAL, D_BOARD,
+    D_HUG, D_ADVENTURE, D_ATTEND, D_CHECK, D_HAUL, D_VOW, D_CONSOLE, D_PUTTY,
+    D_SHOOT, D_CRAFT, D_INVENT, D_ASKLEAD, D_TEACH, D_WARN, D_SEEKHAND, DEED_COUNT
 };
 const char* name(Deed d);
+// What it looks like from outside: words, face and body all have to agree with it.
+enum class Stance : uint8_t { Calm, Hostile, Scared, Hurt, Sad, Warm, Joyful, Proud, Numb, Ashamed, Pleading, Busy, Count };
+Stance stanceOf(Deed d);           // Count: the deed says nothing about it, the feelings decide
 
 struct Offer {
     Deed deed = D_REST;
@@ -42,6 +51,13 @@ class Will {
     float clock = 0, stuck = 0, nap = 0;
     vec3 was;                                     // where it was when it last got anywhere
     int done = 0;                                 // what it has seen through, for the tests
+    // What it will do as soon as this is over: one thing leads to the next, nobody stands about waiting for an idea.
+    std::array<Offer, 5> chain;
+    int chained = 0;
+    float chainT = 0;                             // seconds until it has forgotten what it was going to do
+    void then(const Offer& o) { if (chained < int(chain.size())) chain[size_t(chained++)] = o, chainT = 30; }
+    void first(const Offer& o) { for (int i = std::min(chained, int(chain.size()) - 1); i > 0; i--) chain[size_t(i)] = chain[size_t(i) - 1]; chain[0] = o, chained = std::min(chained + 1, int(chain.size())), chainT = 30; }
+    Offer pop() { Offer o = chain[0]; for (int i = 1; i < chained; i++) chain[size_t(i) - 1] = chain[size_t(i)]; chained--; return o; }
 
     // How strongly an offer pulls at this moment, about 0..1.5.
     float pull(const mind::Mind& m, const Offer& o) const;

@@ -7,9 +7,30 @@ const char* name(Deed d) {
     static const char* N[] = {"rest", "look", "wander", "greet", "chat", "rumour", "insult", "mock", "shove", "fight", "bully", "skin", "rob",
                               "flee", "hide", "help", "comfort", "share", "eat", "seek", "hoard", "toll", "claim", "hold", "hire", "borrow",
                               "escape", "plot", "rally", "lick", "groom", "scrub", "sleep", "play", "hum", "sulk", "glare", "mourn", "swat", "eatfly",
-                              "pick", "stab", "threat", "wall", "beg", "strike", "bolt", "knock", "trap", "nurse", "shield", "offer", "drag"};
+                              "pick", "stab", "threat", "wall", "beg", "strike", "bolt", "knock", "trap", "nurse", "shield", "offer", "drag",
+                              "stroll", "explore", "patrol", "strut", "pant", "checkup", "lickwound", "dress", "sob", "tellon",
+                              "mediate", "command", "negotiate", "retreat", "watch", "sorry",
+                              "stake", "stash", "burgle", "striprob", "loot", "gouge", "humiliate", "free", "appeal", "board",
+                              "hug", "adventure", "attend", "check", "haul", "vow", "console", "putty",
+                              "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand"};
     static_assert(sizeof(N) / sizeof(N[0]) == DEED_COUNT);
     return N[d];
+}
+Stance stanceOf(Deed d) {
+    switch (d) {
+        case D_INSULT: case D_MOCK: case D_SHOVE: case D_FIGHT: case D_BULLY: case D_SKIN: case D_ROB: case D_TOLL: case D_GLARE: case D_SWAT: case D_STAB: case D_THREAT: case D_WALL: case D_STRIKE: case D_KNOCK: case D_TRAP:
+        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: return Stance::Hostile;
+        case D_FLEE: case D_HIDE: case D_BOLT: case D_RETREAT: case D_WARN: return Stance::Scared;
+        case D_BEG: case D_OFFER: case D_ASKLEAD: return Stance::Pleading;
+        case D_CHECKUP: case D_LICKWOUND: return Stance::Hurt;
+        case D_SOB: case D_MOURN: case D_CHECK: case D_HAUL: case D_ATTEND: case D_SULK: return Stance::Sad;
+        case D_HELP: case D_COMFORT: case D_SHARE: case D_NURSE: case D_DRAG: case D_GREET: case D_SORRY: case D_HUG: case D_CONSOLE: case D_TEACH: case D_FREE: case D_SEEKHAND: return Stance::Warm;
+        case D_STRUT: case D_COMMAND: case D_RALLY: case D_CLAIM: case D_STAKE: case D_LOOT: return Stance::Proud;
+        case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: return Stance::Joyful;
+        case D_PANT: case D_DRESS: case D_PUTTY: case D_CRAFT: case D_INVENT: case D_STASH: case D_BURGLE: case D_EAT: return Stance::Busy;
+        case D_MEDIATE: case D_NEGOTIATE: case D_TELLON: case D_PATROL: case D_CHAT: case D_RUMOUR: case D_STROLL: case D_EXPLORE: case D_ADVENTURE: return Stance::Calm;
+        default: return Stance::Count;
+    }
 }
 
 float Will::pull(const Mind& m, const Offer& o) const {
@@ -23,7 +44,7 @@ float Will::pull(const Mind& m, const Offer& o) const {
     const float strain = m.phys[CORTISOL];
     float s = 0;
     switch (o.deed) {
-        case D_REST: s = 0.20f + 0.32f * N(N_REST) + 0.18f * T(LAZY) * (1 - m.arousal()) + 0.75f * dead * dead + 0.3f * m.phys[STIFFNESS]; break;
+        case D_REST: s = 0.10f + 0.24f * N(N_REST) + 0.12f * T(LAZY) * (1 - m.arousal()) + 0.75f * dead * dead + 0.3f * m.phys[STIFFNESS]; break;
         case D_LOOK: s = 0.10f + 0.55f * E(INTEREST) + 0.12f * T(CURIOUS) + 0.45f * o.value - 0.3f * dead; break;
         case D_WANDER: s = 0.16f + 0.50f * E(BOREDOM) + 0.28f * N(N_NOVELTY) + 0.18f * T(VIGOUR) + 0.12f * T(CURIOUS) + 0.75f * o.value + 0.25f * N(N_PRIVACY) * o.value - 0.35f * m.phys[FATIGUE] - 0.25f * T(LAZY) - 0.5f * dead; break;
         case D_GREET: s = 0.20f + 0.30f * N(N_COMPANY) + 0.25f * T(POLITE) + 0.2f * T(SOCIAL) + 0.25f * fond + 0.15f * o.value - 0.6f * hate - 0.5f * fear; break;
@@ -77,14 +98,56 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_SHIELD: s = 0.60f * T(EMPATHY) + 0.55f * m.social + 0.60f * fond + 0.20f * T(DOMINANT) + 0.30f * o.value + 0.25f * E(ANGER) - 0.55f * T(COWARD) * fear - 0.45f * T(SELFISH) - 0.6f * hate - 0.04f; break;
         case D_OFFER: s = 0.60f * fear + 0.45f * T(SELFISH) + 0.25f * T(DECEIT) + 0.25f * o.value + 0.30f * hate - 0.65f * T(EMPATHY) - 0.5f * fond - 0.35f * dead - 0.45f; break;
         case D_DRAG: s = 0.55f * T(EMPATHY) + 0.50f * m.social + 0.60f * fond + 0.40f * o.value - 0.50f * T(SELFISH) - 0.6f * hate - 0.35f * E(PANIC) - 0.12f; break;
+        // ---- a life of its own
+        case D_STROLL: s = 0.26f + 0.36f * E(BOREDOM) + 0.26f * N(N_NOVELTY) + 0.24f * T(VIGOUR) + 0.10f * T(CURIOUS) + 0.3f * o.value - 0.35f * m.phys[FATIGUE] - 0.16f * T(LAZY) - 0.5f * dead - 0.35f * fear - 0.2f * hot; break;
+        case D_EXPLORE: s = 0.10f + 0.50f * T(CURIOUS) + 0.38f * N(N_NOVELTY) + 0.30f * E(INTEREST) + 0.25f * o.value + 0.15f * T(CLEVER) - 0.35f * T(LAZY) - 0.55f * dead - 0.6f * fear * T(COWARD); break;
+        case D_PATROL: s = 0.12f + 0.35f * T(TOUCHY) + 0.30f * T(DOMINANT) + 0.35f * o.value - 0.3f * T(LAZY) - 0.5f * dead - 0.4f * fear; break;
+        case D_STRUT: s = 0.55f * E(SWAGGER) + 0.35f * T(PRIDE) * E(SWAGGER) + 0.25f * T(BRAVADO) * E(JOY) + 0.35f * m.high - 0.6f * fear - 0.5f * m.painTotal() - 0.12f; break;
+        case D_PANT: s = 0.55f * m.phys[BREATH] * m.phys[FATIGUE] + 0.45f * o.value - 0.6f * fear; break;
+        case D_CHECKUP: s = 0.55f * m.painTotal() + 0.40f * o.value + 0.2f * T(VAIN) - 0.4f * hot - 0.5f * dead; break;
+        case D_LICKWOUND: s = 0.45f * o.value + 0.30f * m.painTotal() * (o.who < 0 ? 1.f : 0.f) + (o.who < 0 ? 0.12f : 0.75f * fond + 0.5f * T(EMPATHY) + 0.4f * m.social - 0.45f * T(SELFISH) - 0.6f * hate) - 0.2f * T(CLEAN) * E(DISGUST); break;
+        case D_DRESS: s = 0.70f * o.value + (o.who < 0 ? 0.28f + 0.35f * T(CLEVER) : 0.55f * T(EMPATHY) + 0.8f * fond + 0.45f * m.social - 0.45f * T(SELFISH) - 0.7f * hate) - 0.22f * T(SHAMEFUL) - 0.55f * dead - 0.4f * E(PANIC); break;
+        case D_SOB: s = 0.50f * E(SADNESS) + 0.45f * E(GRIEF) + 0.30f * m.painTotal() + 0.35f * T(TEARFUL) * E(DISTRESS) + 0.3f * o.value - 0.5f * hot - (m.dry > 0 ? 0.5f : 0.f); break;
+        case D_TELLON: s = 0.40f * T(TALKATIVE) + 0.45f * o.value + 0.35f * T(GRUDGE) + 0.45f * fond - 0.5f * E(PANIC) - 0.3f * dead; break;
+        case D_MEDIATE: s = 0.50f * T(EMPATHY) + 0.40f * T(DOMINANT) * m.social + 0.35f * T(CLEVER) + 0.30f * T(POLITE) + 0.50f * fond + 0.35f * m.social + 0.20f * o.value - 0.45f * T(SELFISH) - 0.45f * T(CRUEL) - 0.5f * fear * T(COWARD); break;
+        case D_COMMAND: s = -0.10f + 0.75f * T(DOMINANT) + 0.25f * T(CLEVER) + 0.50f * o.value + 0.25f * m.social + 0.15f * T(LOUD) - 0.55f * fear * T(COWARD) - 0.5f * dead; break;
+        case D_NEGOTIATE: s = -0.30f + 0.95f * T(CLEVER) + 0.30f * T(PATIENT) + 0.30f * o.value + 0.2f * T(POLITE) - 0.75f * E(RAGE) - 0.3f * T(IMPULSE); break;
+        case D_RETREAT: s = -0.25f + 0.85f * T(CLEVER) + 0.55f * o.value + 0.35f * fear + 0.3f * m.painTotal() - 0.5f * T(STUBBORN) * hot - 0.3f * T(BRAVADO); break;
+        case D_WATCH: s = 0.22f + 0.40f * T(CURIOUS) + 0.30f * E(BOREDOM) + 0.35f * T(CRUEL) + 0.35f * o.value - 0.55f * fear * T(COWARD) - 0.5f * dead; break;
+        case D_SORRY: s = 0.55f * T(EMPATHY) + 0.40f * T(POLITE) + 0.55f * o.value + 0.50f * fond + 0.3f * m.social - 0.35f * T(PRIDE) - 0.5f * hot - 0.4f * T(CRUEL); break;
+        case D_STAKE: s = -0.02f + 0.55f * N(N_PRIVACY) + 0.35f * T(TOUCHY) + 0.25f * T(DOMINANT) + 0.25f * T(GREED) - 0.4f * dead - 0.4f * fear; break;
+        case D_STASH: s = 0.30f * T(GREED) + 0.60f * o.value + 0.2f * T(OBSESSIVE) - 0.4f * fear; break;
+        case D_BURGLE: s = -0.15f + 0.60f * T(GREED) * o.value + 0.40f * T(DECEIT) + 0.30f * E(CRAVING) + 0.25f * E(ENVY) + 0.25f * hate - 0.45f * (1 - cold) - 0.55f * fond - 0.45f * awe; break;
+        case D_STRIPROB: s = -0.20f + 0.55f * o.value + 0.35f * T(GREED) + 0.45f * E(SHAME) * o.value + 0.35f * T(DOMINANT) * cold + 0.3f * hate - 0.55f * (1 - cold) - 0.6f * fond - 0.4f * awe; break;
+        case D_LOOT: s = 0.10f + 0.60f * T(GREED) * o.value + 0.25f * T(SELFISH) - 0.55f * fond - 0.3f * T(EMPATHY) - 0.4f * E(PANIC); break;
+        case D_GOUGE: s = -0.85f + 1.55f * T(CRUEL) + 0.45f * hate * (0.5f + T(GRUDGE)) + 0.25f * E(RAGE) + 0.2f * o.value - 0.8f * fond - 0.6f * T(EMPATHY) - 0.5f * fear; break;
+        case D_HUMILIATE: s = -0.62f + 1.15f * T(CRUEL) + 0.35f * hate + 0.30f * E(CONTEMPT) + 0.20f * T(HUMOUR) * cold + 0.2f * o.value - 0.7f * fond - 0.6f * T(EMPATHY) - 0.5f * awe; break;
+        case D_FREE: s = 0.80f * T(EMPATHY) + 0.95f * fond + 0.55f * m.social + 0.35f * o.value + 0.25f * T(DOMINANT) - 0.55f * T(SELFISH) - 0.7f * hate - 0.50f * fear * T(COWARD); break;
+        case D_APPEAL: s = 0.55f * N(N_SHIPPING) + 0.45f * m.belief[B_SHIP] + 0.30f * E(HOPE) + 0.35f * o.value + 0.2f * T(LOUD) - (m.contrary ? 1.5f : 0.f) - 0.5f * dead - 0.45f * fear; break;
+        case D_BOARD: s = 0.60f * N(N_SHIPPING) + 0.35f * m.belief[B_SHIP] + 0.75f * T(AGILE) + 0.25f * T(IMPULSE) + 0.3f * o.value - (m.contrary ? 2.f : 0.f) - 0.55f * dead - 0.55f; break;
+        case D_HUG: s = -0.05f + 0.85f * fond + 0.55f * o.value + 0.35f * T(SOCIAL) + 0.30f * m.social + 0.35f * E(LONELY) + 0.2f * T(LOYAL) - 0.3f * T(TOUCHY) - 0.6f * hate - 0.5f * hot; break;
+        case D_ADVENTURE: s = -0.02f + 0.55f * fond + 0.60f * o.value + 0.35f * T(CURIOUS) + 0.25f * T(VIGOUR) + 0.25f * T(LOYAL) + 0.2f * E(BOREDOM) - 0.5f * fear - 0.6f * dead - 0.3f * m.phys[FATIGUE]; break;
+        case D_ATTEND: s = 0.35f + 1.10f * o.value + 0.45f * T(LOYAL) + 0.35f * fond - 0.45f * T(COWARD) * E(PANIC); break;
+        case D_CHECK: s = 0.30f + 1.05f * o.value + 0.35f * T(LOYAL) + 0.3f * E(GRIEF); break;
+        case D_HAUL: s = -0.45f + 0.95f * o.value + 0.60f * T(LOYAL) + 0.55f * E(GRIEF) + 0.30f * T(OBSESSIVE) - 0.4f * T(CLEAN) * E(DISGUST); break;
+        case D_VOW: s = -0.20f + 0.70f * o.value + 0.65f * T(GRUDGE) + 0.55f * hot + 0.25f * T(TEMPER) - 0.4f * dead; break;
+        case D_CONSOLE: s = 0.60f * T(EMPATHY) + 0.55f * m.social + 0.80f * fond + 0.35f * o.value - 0.45f * T(SELFISH) - 0.7f * hate; break;
+        case D_PUTTY: s = 0.20f + 0.75f * o.value + (o.who < 0 ? 0.25f : 0.9f * fond + 0.5f * T(EMPATHY) + 0.3f * m.social - 0.6f * T(SELFISH) - 0.7f * hate) - 0.4f * dead; break;
+        case D_SHOOT: s = -0.12f + 0.75f * E(RAGE) + 0.45f * E(ANGER) + 0.70f * hate * (0.4f + T(GRUDGE)) + 0.30f * T(CRUEL) + 0.35f * o.value - 0.70f * (1 - cold) * (1 - sat(hate * 2)) - 0.8f * fond; break;
+        case D_CRAFT: s = 0.25f + 0.35f * T(CLEVER) + 0.45f * o.value - 0.4f * fear - 0.4f * dead; break;
+        case D_INVENT: s = -0.45f + 0.75f * T(CLEVER) + 0.45f * T(CURIOUS) + 0.30f * T(FOCUS) + 0.25f * T(OBSESSIVE) + 0.35f * o.value - 0.6f * fear - 0.6f * dead - 0.3f * T(LAZY); break;
+        case D_ASKLEAD: s = 0.20f + 0.55f * o.value + 0.35f * T(GREED) + 0.35f * std::max(m.trust, 0.f) - 0.55f * m.emo[FEAR] - 0.3f * m.belief[B_HAND_CRUEL]; break;
+        case D_TEACH: s = -0.10f + 0.85f * fond + 0.40f * m.social + 0.35f * o.value + 0.3f * T(LOYAL) - 0.35f * T(SELFISH); break;
+        case D_WARN: s = 0.15f + 0.55f * m.social + 0.40f * T(EMPATHY) + 0.35f * T(LOUD) + 0.35f * T(JUMPY) + 0.35f * o.value - 0.4f * T(SELFISH) - 0.6f * dead; break;
+        case D_SEEKHAND: s = -0.15f + 1.10f * std::max(m.trust, 0.f) + 0.40f * m.belief[B_HAND_KIND] + 0.35f * o.value + 0.25f * E(LONELY) - 0.9f * m.belief[B_HAND_CRUEL] - 0.8f * fear - 0.4f * hot; break;
         default: break;
     }
     // ---- how fear takes it: no two alike
     if (fear > 0.12f || common > 0.1f) {
-        const bool away = o.deed == D_FLEE || o.deed == D_BOLT || o.deed == D_ESCAPE || o.deed == D_HIDE;
-        const bool still = o.deed == D_REST || o.deed == D_SULK;
-        const bool good = o.deed == D_SHIELD || o.deed == D_NURSE || o.deed == D_DRAG || o.deed == D_HELP || o.deed == D_COMFORT;
-        const bool foul = o.deed == D_FIGHT || o.deed == D_BULLY || o.deed == D_SKIN || o.deed == D_ROB || o.deed == D_MOCK || o.deed == D_INSULT || o.deed == D_SHOVE || o.deed == D_TRAP;
+        const bool away = o.deed == D_FLEE || o.deed == D_BOLT || o.deed == D_ESCAPE || o.deed == D_HIDE || o.deed == D_RETREAT;
+        const bool still = o.deed == D_REST || o.deed == D_SULK || o.deed == D_SOB;
+        const bool good = o.deed == D_SHIELD || o.deed == D_NURSE || o.deed == D_DRAG || o.deed == D_HELP || o.deed == D_COMFORT || o.deed == D_FREE || o.deed == D_DRESS || o.deed == D_MEDIATE || o.deed == D_ATTEND || o.deed == D_CONSOLE;
+        const bool foul = o.deed == D_STRIPROB || o.deed == D_GOUGE || o.deed == D_HUMILIATE || o.deed == D_BURGLE || o.deed == D_SHOOT || o.deed == D_FIGHT || o.deed == D_BULLY || o.deed == D_SKIN || o.deed == D_ROB || o.deed == D_MOCK || o.deed == D_INSULT || o.deed == D_SHOVE || o.deed == D_TRAP;
         switch (nerve) {
             case Mind::Nerve::Run: s += away ? (o.deed == D_BOLT ? 0.26f : 0.42f) * fear : still ? -0.4f * fear : 0.f; break;
             case Mind::Nerve::Freeze: s += still ? 0.75f * fear : -0.65f * fear; break;
@@ -96,7 +159,7 @@ float Will::pull(const Mind& m, const Offer& o) const {
         s += good ? 0.42f * common : foul ? -0.38f * common : 0.f;
     }
     if (mask) {                                     // the well-mannered swallow it
-        static const Deed RUDE[] = {D_INSULT, D_MOCK, D_SHOVE, D_BULLY, D_SKIN, D_ROB, D_HOARD, D_TOLL, D_STAB, D_THREAT, D_STRIKE, D_KNOCK, D_TRAP, D_OFFER};
+        static const Deed RUDE[] = {D_INSULT, D_MOCK, D_SHOVE, D_BULLY, D_SKIN, D_ROB, D_HOARD, D_TOLL, D_STAB, D_THREAT, D_STRIKE, D_KNOCK, D_TRAP, D_OFFER, D_BURGLE, D_STRIPROB, D_LOOT, D_GOUGE, D_HUMILIATE, D_SHOOT, D_STRUT};
         for (Deed r : RUDE) if (o.deed == r) s -= 0.55f * T(POLITE);
         if (o.deed == D_FIGHT) s -= 0.30f * T(POLITE);
     }
@@ -157,6 +220,16 @@ void Will::finish(Mind& m, float outcome) {
             m.phys[CORTISOL] *= 0.86f;                              // it does feel better afterwards, which is the trouble
             break;
         case D_FIGHT: bend(DOMINANT, 1, 0.8f * k), bend(BRAVADO, 1, 0.8f * k), bend(COWARD, 0, 0.6f * k); break;
+        case D_GOUGE: case D_HUMILIATE:
+            bend(CRUEL, 1, 1.5f * k), bend(EMPATHY, 0, 1.4f * k), bend(DOMINANT, 1, k);
+            m.phys[CORTISOL] *= 0.8f;
+            break;
+        case D_STRIPROB: case D_BURGLE: case D_LOOT: bend(SELFISH, 1, 0.8f * k), bend(GREED, 1, 0.5f * k), bend(DECEIT, 1, 0.5f * k); break;
+        case D_MEDIATE: case D_NEGOTIATE: bend(CLEVER, 1, 0.6f * k), bend(PATIENT, 1, 0.5f * k), bend(SOCIAL, 1, 0.6f * k); break;
+        case D_COMMAND: bend(DOMINANT, 1, 0.8f * k), bend(BRAVADO, 0.8f, 0.4f * k); break;
+        case D_HUG: case D_ADVENTURE: case D_ATTEND: case D_CONSOLE: case D_TEACH: case D_FREE: bend(LOYAL, 1, 1.2f * k), bend(EMPATHY, 1, 0.7f * k), bend(SOCIAL, 1, 0.8f * k); break;
+        case D_EXPLORE: bend(CURIOUS, 1, 0.4f * k), bend(CLEVER, 1, 0.25f * k), bend(COWARD, 0, 0.3f * k); break;
+        case D_DRESS: case D_PUTTY: bend(CLEVER, 1, 0.3f * k); break;
         case D_HELP: case D_COMFORT: case D_SHARE: case D_NURSE: case D_DRAG: case D_SHIELD: bend(EMPATHY, 1, k), bend(SOCIAL, 1, k), bend(SELFISH, 0, 0.6f * k); break;
         case D_CHAT: case D_RALLY: case D_PLAY: bend(SOCIAL, 1, 0.4f * k), bend(TALKATIVE, 1, 0.3f * k); break;
         case D_SCRUB: bend(DUTIFUL, 1, 0.5f * k); break;
@@ -173,12 +246,13 @@ void Will::finish(Mind& m, float outcome) {
 }
 void Will::tick(float dt) {
     clock += dt;
+    if (chained > 0 && (chainT -= dt) <= 0) chained = 0;
     if (busy) t += dt;
     for (size_t d = 0; d < DEED_COUNT; d++) tired[d] = std::max(0.f, tired[d] - dt / 95.f);
     if (busy) tired[size_t(now.deed)] = sat(tired[size_t(now.deed)] + dt / 70.f);
 }
 void Will::night() {
-    drop();
+    drop(), chained = 0;
     for (float& x : tired) x *= 0.2f;
     for (float& x : luck) x *= 0.96f;
     urge.fill(0);

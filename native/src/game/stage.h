@@ -42,6 +42,23 @@ struct Gait {
 };
 struct Tale { mind::Stim what = mind::S_NONE; int about = -1; float charge = 0; int hops = 0; };      // hearsay; about -1: the inspector
 
+// Somebody it loved is dead. How it takes that decides what becomes of it.
+struct Loss {
+    enum Stage : uint8_t { Nobody, Denial, Pain, After } stage = Nobody;      // will not believe it; has understood; lives on with it
+    enum Path : uint8_t { Open, Keeps, Hauls, Empty, Vengeance, ForOthers, Talks } path = Open;
+    int who = -1;
+    int killer = -1;               // -2: the inspector, -1: nobody
+    float depth = 0;               // what that one meant to it, 0..1
+    float t = 0;                   // seconds in this stage
+    int checks = 0;                // how often it has made sure
+    int days = 0;
+    template <class A>
+    void io(A& a) { a(stage)(path)(who)(killer)(depth)(checks)(days); }
+};
+// What they find out for themselves and hand on, one bit each.
+enum Lore : uint32_t { L_DRESS = 1, L_HAND = 2, L_LATCH = 4, L_TUNNEL = 8, L_ORDER = 16, L_LADDER = 32, L_GUN = 64, L_FLYCURE = 128 };      // the last one is wrong
+struct Turf { bool on = false; vec3 at; float had = 0; template <class A> void io(A& a) { a(on)(at)(had); } };      // its own patch of ground; ml it left there
+
 struct Actor {
     Eraser e;
     Anim a;
@@ -79,6 +96,31 @@ struct Actor {
     float struckT = 0;
     float retch = 0, retchT = 0;   // bringing up blood
     float reunion = 0;             // seconds until it recognises him: sold, and bought by the very same hand
+    // ---- with its own kind
+    Loss loss;
+    int mate = -1;                 // goes through life with this one
+    int vow = -1;                  // whom it has sworn to make pay; -2: the inspector
+    Turf turf;
+    struct Blow { Swing kind = Swing::Jab; float t = 0, span = 0.4f; bool on = false, done = false; int arm = 1; } blow;      // the one it is dealing right now
+    int putty = 0;                 // lumps of kneaded eraser hidden behind its sleeve
+    int rag = -1;                  // a strip of cloth in its hands: the pattern
+    uint32_t lore = 0;
+    int leads = 0, ammo = 0, loaded = 0;      // pencil leads; bullets broken from them; in the gun
+    int wants = 0;                 // leads it is asking the inspector for
+    uint32_t gifts = 0;            // kinds of things the inspector has given it, one bit each
+    int gifted = -1;               // the thing it will not let go of
+    float dying = 0;               // seconds left once the blood has run out
+    bool farewell = false;         // has said what it had to say
+    int lastFoe = -1;              // whom it was fighting a moment ago
+    float foeT = 0;
+    int marks = 0;                 // how often it has done something of that kind today: moves to a new place
+    float span = 0;                // how long this step is meant to take
+    float idle = 1;                // seconds to the next small movement
+    float mute = 0;                // has nothing more to say of its own accord
+    int nextClip = -1;             // the second half of a sentence that began with a name
+    float nextGain = 0, turnT = 0;
+    float freed = 0;               // how far its hands have been worked off the needles, 0..1
+    int spooked = 0;               // fellows it has seen vanish in the machine
     // ---- before the inspector's eyes
     uint8_t step = 0;              // the last thing he did with it (Step)
     float wise = 0;                // how well it has read the order in which he does things, 0..1
@@ -109,7 +151,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -131,15 +173,17 @@ struct Loose {                     // a sleeve without its owner
     void io(A& a) { a(s)(id)(owner)(seed)(restP)(restQ); }
 };
 struct Thing {                     // toys and weapons
-    enum Kind : uint8_t { Ball, Block, Needle, Blade } kind = Ball;
+    enum Kind : uint8_t { Ball, Block, Eyeball, Putty, Gun, Needle, Blade, Lead } kind = Ball;
     int id = 0, body = -1;
     int holder = -1, side = 0;     // an eraser's hand
+    int owner = -1;                // lies on somebody's own patch of ground
+    int rounds = 0;                // what is in the gun
     bool held = false;             // the inspector's
     float seed = 0, blood = 0;
     vec3 restP; quat restQ;
     bool sharp() const { return kind >= Needle; }
     template <class A>
-    void io(A& a) { a(kind)(id)(holder)(side)(seed)(blood)(restP)(restQ); }
+    void io(A& a) { a(kind)(id)(holder)(side)(owner)(rounds)(seed)(blood)(restP)(restQ); }
 };
 struct Cage {                      // the state of the glass house
     int level = 0;
@@ -168,8 +212,10 @@ struct Fly {
     vec3 perch;                    // rest-space point on the prey, mm
     float t = 0, hp = 1, wing = 0, size = 1;
     bool held = false;
+    int sips = 0;                  // after two it has had enough and leaves
+    bool full = false, ill = false;                // ill: carries something
 };
-struct Crumbs { vec3 p; float ml = 0; bool black = false; int food = 0; };      // food 0 crumbs, 1 noodles, 2 drink
+struct Crumbs { vec3 p; float ml = 0; bool black = false; int food = 0, owner = -1; };      // food 0 crumbs, 1 noodles, 2 drink; owner: somebody's store
 
 // What one frame produces for the eyes, the ears and the hand.
 struct Fx {
@@ -179,6 +225,7 @@ struct Fx {
     std::vector<int> clearTiles;
     void play(Snd s, vec3 at, float gain = 1, float pitch = 1) { sounds.push_back({s, -1, at, gain, pitch, -1, 0, 0}); }
     void haptic(float s, int kind = 0) { if (s > buzz) buzz = s, buzzKind = kind; }
+    void hush(int who) { sounds.push_back({Snd::Count, -2, {}, 0, 1, who, 0, 0}); }        // breaks off in the middle of the sentence
 };
 // Something the employer would object to.
 struct Misdeed { int kind; float weight; vec3 at; };      // kind 0 cruelty, 1 killing, 2 theft, 3 filth, 4 waste
@@ -254,9 +301,17 @@ class Stage {
     bool sever(Actor& a, vec3 n, float d, int kind, Fx& fx);
     bool severArm(Actor& a, int side, float at, int kind, Fx& fx);
     void hurt(Actor& a, vec3 rest, float force, Fx& fx);      // a blow
+    // ---- speech.cpp
     // Words and wordless sounds. `to`: whom it speaks to, who may answer. Returns the length in seconds.
     float say(Actor& a, Topic t, float force, Fx& fx, int to = -1);
     float cry(Actor& a, Voice v, float force, Fx& fx);
+    float call(Actor& a, int name, Topic rest, float force, Fx& fx, int to = -1);      // begins with somebody's number, which is their name
+    void hush(Actor& a, Fx& fx);
+    will::Stance stance(const Actor& a) const;            // what it is up to and how it feels: nothing it says may contradict that
+    static bool fits(Topic t, will::Stance s);
+    static Voice wordless(will::Stance s);
+    static Topic aboutWhat(mind::Stim what);              // "…he hits people", "…he takes things"
+    int focus = -1;                                       // the one the player is looking at: it is heard, the others murmur
     void kill(Actor& a, Fx& fx);
     void putAt(Actor& a, vec3 foot, float yaw);               // stands it down
     vec3 foot(const Actor& a) const;
@@ -297,6 +352,10 @@ class Stage {
     vec3 menace;                              // something that takes everybody it reaches
     float menaceR = 0;
     float boltT = 0;                          // seconds until somebody else on the line may dare to run
+    vec3 boxAt;                               // where the open carton stands; boxR 0: none
+    float boxR = 0;
+    int boarding = -1;                        // has just climbed in by itself
+    vec3 lens;                                // what the player looks at
     int deaths = 0;                           // since somebody last counted
     int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
 
@@ -318,14 +377,41 @@ class Stage {
     std::vector<Answer> answers_;
     float lately_[size_t(Topic::Count)] = {};         // seconds for which nobody else brings this up again
     float voicesUp_ = 0;                              // how many are speaking, smoothed
+    float chatter_ = 1;                               // small talk the room can bear at the moment: one line, then a while of nothing
+    float quiet_ = 0;                                 // seconds until somebody may bring up something new
     bool mayTalk(const Actor& a, Topic t, float force);
+    void speech(Actor& a, float dt, Fx& fx);          // what it says keeps to what it does
     void voice(Actor& a, int clip, float gain, Fx& fx);
     std::vector<Target> targets_;
     void impacts(Fx& fx);
     // ---- society.cpp
     void society(Actor& a, float dt, Fx& fx);
     void offers(Actor& a, std::vector<will::Offer>& out);
+    bool propose(Actor& a, std::vector<will::Offer>& out, will::Deed d, vec3 at, float reach, float value, int who = -1, int thg = -1, float odds = 1, float risk = 0);
     void pursue(Actor& a, float dt, Fx& fx);
+    float pay(Actor& from, Actor& to, float black);           // crumbs change hands
+    // ---- deeds.cpp: a life of its own, first aid, friends, enemies, the dead
+    void prospects(Actor& a, std::vector<will::Offer>& out);
+    void errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx);
+    void comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx);         // bonds.cpp
+    void fidget(Actor& a, Fx& fx);                            // nobody stands like a post
+    vec3 spot(const Actor& a, float near, float far);         // somewhere it could go
+    vec3 curio(const Actor& a, int& what);                    // something worth a closer look
+    bool seen(const Actor& by, vec3 p) const;                 // lies before its open eyes
+    float bond(const Actor& a, int id) const;
+    Actor* dearest(const Actor& a, float least);
+    int following(const Actor& leader) const;
+    Actor* victimOf(const Actor& a);                          // whom it is attacking right now
+    void aftermath(Actor& winner, Actor& loser, Fx& fx);
+    void queue(Actor& a, will::Deed d, int who = -1, int thg = -1, bool first = false, vec3 at = {}, float reach = 1);
+    void eyeOut(Actor& a, Actor& by, int side, Fx& fx);
+    bool aid(Actor& a, Actor& o, float dt, Fx& fx);           // the steps of tearing off a strip and tying it round; true: done
+    void shoot(Actor& a, Actor& o, Fx& fx);
+    // ---- bonds.cpp
+    void bereave(Actor& dead, int killer);
+    void grieve(Actor& a, float dt, Fx& fx);                  // what the loss makes of it
+    void passing(Actor& a, float dt, Fx& fx);                 // bleeding to death: the last minute
+    void closer(Actor& a, Actor& o, float by);                // friendship, both ways
     bool travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float haste);
     void crawl(Actor& a, vec3 goal, float dt, float haste, Fx& fx);
     // ---- gait.cpp
