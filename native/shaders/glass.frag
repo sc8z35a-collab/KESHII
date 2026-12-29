@@ -74,7 +74,7 @@ void main() {
                 if (any(lessThan(fq, vec2(0.0))) || any(greaterThan(fq, vec2(1.0)))) continue;
                 vec4 f = texCL(F.filmTex, F.film[i].rect.xy + fq * F.film[i].rect.zw, 0.0);
                 float br = 0.72 + 0.56 * vnoise(P * 850.0);
-                vec3 body = bloodOver(driedOver(vec3(0.5), f.b * 1.2 * br), f.r * br);
+                vec3 body = bloodOver(driedOver(vec3(0.30), f.b * 1.2 * br), f.r * br * 2.4 + 0.02 * sat(f.r * 30.0));
                 body = mix(body, vec3(0.13, 0.105, 0.075), sat(f.a) * 0.6);
                 float cov = sat(f.r * 30.0) * 0.96;
                 cov = max(cov, sat(f.b * 1.3 * br) * 0.9);
