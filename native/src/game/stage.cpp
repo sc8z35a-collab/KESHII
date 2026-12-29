@@ -1174,7 +1174,21 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         a.tug = std::max(0.f, a.tug - dt * 3);
     }
     dialogue(dt, fx);
-    for (Bit& b : bits) b.wet = std::max(0.f, b.wet - dt * 0.02f);
+    for (Bit& b : bits) {
+        b.wet = std::max(0.f, b.wet - dt * 0.02f);
+        // nothing stays lying on top of somebody who sways and bends: it slides off
+        if (b.held || b.body < 0) continue;
+        Body& k = phys.bodies[size_t(b.body)];
+        for (auto& a : actors) {
+            const Body& u = phys.bodies[size_t(a->body)];
+            vec3 d = k.p - u.p;
+            const float up = d.y;
+            d.y = 0;
+            if (up < 0.012f || up > 0.075f || length(d) > 0.034f) continue;
+            const vec3 to = length(d) > 0.002f ? normalize(d) : normalize(vec3{std::sin(float(b.id)), 0, std::cos(float(b.id))});
+            k.impulse(to * (k.invM > 0 ? 7.f * dt / k.invM : 0.f), k.p + vec3{0, 0.004f, 0});
+        }
+    }
     for (Fly& f : flies) flyTick(f, dt, hand, fx);
     std::erase_if(flies, [](const Fly& f) { return f.t > 1e8f; });
     std::erase_if(crumbs, [](const Crumbs& c) { return c.ml <= 0.02f; });

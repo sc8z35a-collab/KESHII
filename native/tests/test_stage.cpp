@@ -176,6 +176,21 @@ int main(int argc, char** argv) {
         printf("  round the others: %d of 6 got there, the slowest after %.1f s\n", there, double(worst));
         CHECK(there >= 5, "stuck behind the others");
     }
+    if (on(9)) {   // what is cut off falls down, and stays down
+        for (int round = 0; round < 6; round++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(400 + uint64_t(round)), s.eye = {0, 0.34f, 0.46f};
+            s.buildHome(1);
+            for (int i = 0; i < 5; i++) { auto o = make(next++, 4700 + uint64_t(round * 7 + i), 24); o->place = mind::AT_HOME; s.spawn(std::move(o), {-0.08f + 0.04f * float(i), 0.001f, 0.0f}, 0.2f); }
+            Tally t;
+            run(s, 2, t);
+            Fx fx;
+            Actor& v = *s.actors[size_t(round) % 5];
+            s.sever(v, normalize(vec3{0.2f, 1, 0.1f}), 58, 1, fx);
+            run(s, 4, t);
+            for (auto& b : s.bits) CHECK(s.phys.bodies[size_t(b.body)].p.y < 0.05f, "a piece stays up at %.3f", double(s.phys.bodies[size_t(b.body)].p.y));
+        }
+    }
     if (on(7)) {   // lifted over the press for a minute: one sentence after the other, never two at once
         audio::Bank bank;
         const char* pack = std::getenv("PACK");
