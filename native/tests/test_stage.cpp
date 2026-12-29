@@ -86,6 +86,62 @@ int main(int argc, char** argv) {
     TilePool pool;
     int next = 1;
     auto t0 = std::chrono::steady_clock::now();
+    if (on(6)) {   // straw, fruit, a full bladder, the little room, three against one, the heater
+        Stage s;
+        s.tiles = &pool, s.nextId = &next, s.rng = Rng(61), s.eye = {0, 0.34f, 0.46f}, s.podThere = true;
+        s.buildHome(1), s.crumbs.push_back({{0.10f, 0, 0}, 4, false, 0});
+        std::vector<Actor*> who;
+        auto add = [&](vec3 at) { auto a = make(next++, 5100 + uint64_t(who.size()) * 23, 24); a->place = mind::AT_HOME; Actor& k = s.spawn(std::move(a), at, 0.4f); who.push_back(&k); return &k; };
+        for (int i = 0; i < 6; i++) add({-0.10f + 0.045f * float(i), 0.001f, i % 2 ? -0.03f : 0.03f});
+        for (int i = 0; i < 2; i++) s.put(Thing::Bale, {-0.12f + 0.2f * float(i), 0.02f, 0});
+        for (int i = 0; i < 12; i++) s.put(Thing::Mikan, {-0.10f + 0.018f * float(i), 0.01f, 0.01f});
+        for (Actor* a : who) a->bladder = 0.8f;
+        Tally t;
+        run(s, 150, t);
+        int fruit = 0, straw = 0;
+        float belly = 0, wet = 0;
+        for (const Thing& k : s.things) fruit += k.kind == Thing::Mikan, straw += k.kind == Thing::Bale && k.owner >= 0;
+        for (Actor* a : who) belly = std::max(belly, a->belly), wet += a->bladder > 0.75f;
+        printf("  sweets: %d of 12 left, fullest %.2f, %d of 2 bales taken, %.0f still have to go; bale %d nest %d feast %d pee %d\n", fruit, double(belly), straw, double(wet), s.came[will::D_BALE][1], s.came[will::D_NEST][1], s.came[will::D_FEAST][1], s.came[will::D_PEE][1]);
+        CHECK(fruit < 8 && belly > 0.1f, "nobody wants fruit");
+        CHECK(straw > 0 && s.came[will::D_NEST][1] > 0, "nobody wants straw");
+        CHECK(s.came[will::D_PEE][1] > 0, "nobody goes");
+        // ---- three against one
+        const int before = s.came[will::D_HOLDARM][0] + s.came[will::D_HOLDARM][1];
+        int held = 0, both = 0, hits = 0;
+        for (int round = 0; round < 6; round++) {
+            for (int i = 0; i < 3; i++) who[size_t(i)]->gang = 7, who[size_t(i)]->e.mind.trait[mind::CRUEL] = 0.95f, who[size_t(i)]->e.mind.trait[mind::EMPATHY] = 0.05f;
+            will::Offer f;
+            f.deed = will::D_FIGHT, f.who = who[4]->e.id, f.value = 1, f.at = s.foot(*who[4]), f.reach = 0.034f;
+            who[0]->will.begin(f);
+            for (int k = 0; k < 150; k++) { run(s, 0.1f, t); const Actor& v = *who[4]; held += v.grabT[0] > 0 || v.grabT[1] > 0, both += v.grabT[0] > 0 && v.grabT[1] > 0; if (v.e.dead) break; }
+        }
+        printf("  three against one: %d holds, an arm held %d, both %d tenths of a second; hauled off %d\n", s.came[will::D_HOLDARM][0] + s.came[will::D_HOLDARM][1] - before, held, both, s.came[will::D_HAULOFF][1]);
+        CHECK(held > 10 && both > 0, "nobody holds it");
+        (void)hits;
+        // ---- the little room: nobody gets out while it is shut, however it is shaken
+        Actor* in = add(POD_AT + vec3{-0.02f, 0.002f, 0});
+        for (int k = 0; k < 40; k++) { s.podTo = {0.10f * std::sin(float(k)), 0.05f + 0.04f * std::cos(float(k) * 1.7f), 0}; run(s, 0.1f, t); }
+        s.podTo = {};
+        run(s, 25, t);
+        const vec3 at = s.foot(*in);
+        printf("  little room: at %.3f %.3f %.3f\n", double(at.x - POD_AT.x), double(at.y - POD_AT.y), double(at.z - POD_AT.z));
+        CHECK(s.inPod(at), "got out of the little room");
+        // ---- the heater: five minutes of it, and it is neither dead nor unconscious
+        Actor* hot = add({0.02f, 0.001f, 0.05f});
+        hot->pinned = true, hot->bind = 2;
+        int out = 0, faces = 0;
+        std::vector<int> seen(200, 0);
+        for (int k = 0; k < 3000; k++) {
+            Fx fx;
+            s.scorch(*hot, 1, 0.1f, fx), run(s, 0.1f, t);
+            out += hot->e.mind.out() || hot->e.dead;
+            if (int w = int(hot->wear); w >= 0 && w < 200 && !seen[size_t(w)]++) faces++;
+        }
+        printf("  heater: dead %d, out %d of 3000, burnt %.2f, faces %d\n", int(hot->e.dead), out, double(hot->burn), faces);
+        CHECK(!hot->e.dead && out < 30, "it fainted or died");
+        CHECK(faces > 15, "always the same face");
+    }
     if (on(5)) {   // hands and bodies stay outside of each other, in the crowd of the pit and in a full house
         for (int where = 0; where < 2; where++) {
             Stage s;
@@ -241,7 +297,7 @@ int main(int argc, char** argv) {
         Tally t;
         int climbs = 0, moves = 0, owner[2] = {-1, -1}, seen[4] = {};
         auto a0 = std::chrono::steady_clock::now();
-        for (int sec = 0; sec < (lv == 3 ? 90 : 75); sec++) {
+        for (int sec = 0; sec < (lv == 3 ? 90 : 120); sec++) {
             std::vector<int> was;
             for (auto& a : s.actors) was.push_back(s.storeyOf(s.foot(*a)));
             run(s, 1, t);

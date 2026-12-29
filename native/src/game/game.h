@@ -479,6 +479,6 @@ const vec3 STAND_AT{0.49085f, 0.05759f, -0.00059f};        // floor of the carto
 const vec3 BELT_END{-0.098f, 0.0402f, -0.074f}, BELT_DIR{0.8f, 0, 0.6f}, CHUTE{-0.232f, 0, -0.004f}, TRAY{0.222f, 0.007f, -0.082f};
 const vec3 PRESS{-0.455f, 0.046f, -0.235f}, LIFT{0.470f, 0.009f, -0.300f};
 constexpr float DESK_Y = -0.125f;
-const vec3 HEATER_AT{-0.330f, DESK_Y, 0.300f};
+const vec3 HEATER_AT{-0.225f, DESK_Y, 0.165f};
 const vec3 SHEET{0.02f, DESK_Y, 0.275f}, JAR_WHITE{0.225f, DESK_Y, 0.215f}, JAR_BLACK{0.290f, DESK_Y, 0.235f}, HOME_BIN{-0.40f, DESK_Y, 0.06f};
 inline vec3 Game::binAt() const { return annex ? vec3{-0.60f, DESK_Y, 0.25f} : HOME_BIN; }      // it makes room for the second house

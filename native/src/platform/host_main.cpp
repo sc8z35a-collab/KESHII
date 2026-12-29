@@ -482,6 +482,8 @@ struct Player {
         else if (what == "press") G.project(PRESS + vec3{0, 0.04f, 0}, p);
         else if (what == "ram") G.project(PRESS + vec3{0.02f, 0.20f, 0}, p);
         else if (what == "lift") G.project(LIFT + vec3{0, 0.04f, 0}, p);
+        else if (what == "heater") G.project(HEATER_AT + vec3{0, 0.05f, 0}, p);
+        else if (what == "pod") G.project(POD_AT + vec3{0, 0.05f, 0}, p);
         else if (what == "paper") G.project(SHEET + vec3{0, 0.03f, 0}, p);
         else if (what == "blade") { if (G.snip.id) G.project(G.bladeSpot_, p); }
         else if (what == "grip") { if (G.snip.id) G.project(G.bladeGrip_, p); }

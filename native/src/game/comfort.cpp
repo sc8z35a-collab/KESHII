@@ -100,16 +100,17 @@ void Stage::sweets(Actor& a, std::vector<Offer>& out) {
     const int hands = e.hands();
     auto offer = [&](Deed d, vec3 at, float reach, float value, int who = -1, int thg = -1, float odds = 1, float risk = 0) { return propose(a, out, d, at, reach, value, who, thg, odds, risk); };
     Thing* nest = nestOf(a);
-    if (nest) offer(D_NEST, phys.bodies[size_t(nest->body)].p, 0.034f, 0.5f, -1, nest->id);
+    if (nest) offer(D_NEST, phys.bodies[size_t(nest->body)].p, 0.034f, 0.45f + 0.35f * m.phys[CORTISOL], -1, nest->id);
     for (Thing& t : things) {
         if (t.held || t.holder >= 0 || t.body < 0 || !hands) continue;
         const vec3 p = phys.bodies[size_t(t.body)].p;
         if (way(s, p) > 0.9f) continue;
         if (t.kind == Thing::Mikan && a.belly < 0.95f) offer(D_FEAST, p, 0.036f, 1.2f - a.belly, -1, t.id);
-        if (t.kind == Thing::Bale && t.owner != e.id && a.load < 0 && t.id != a.refused) {
+        if (t.kind == Thing::Bale && t.owner != e.id && a.load < 0 && a.strawT <= 0) {
             Actor* o = t.owner >= 0 ? find(t.owner) : nullptr;
             const bool guarded = o && !o->e.dead && seen(*o, p);
-            offer(D_BALE, p, 0.036f, o ? 0.7f : nest ? 0.55f : 1.1f, -1, t.id, guarded ? chance(a, *o) : 1, guarded ? 0.4f : 0.1f);
+            if (nest && m.trait[GREED] < 0.6f) continue;
+            offer(D_BALE, p, 0.036f, o ? 0.35f + 0.4f * m.trait[GREED] : nest ? 0.5f : 1.1f, -1, t.id, guarded ? chance(a, *o) : 1, guarded ? 0.4f : 0.1f);
         }
     }
     if (a.bladder > 0.55f) offer(D_PEE, a.bladder > 0.9f ? f : refuge(a, f), 0.03f, a.bladder);
@@ -161,7 +162,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (!go(now.at, 0.030f, 0.32f) && w.t < 16) break;
             a.load = -1, t->holder = -1, t->owner = e.id;
             if (phys::Body& b = phys.bodies[size_t(t->body)]; true) b.held = false, b.mask = 1, b.wake();
-            a.turf.on = true, a.turf.at = f, a.turf.had = 0;
+            a.strawT = rng.range(150, 420), a.turf.on = true, a.turf.at = f, a.turf.had = 0;
             feel(a, S_BALE_GOT, 1, -1, p), talk(a, Topic::BaleJoy, 0.45f, fx), a.wear = Mien::Beam, a.wearT = 2.5f, act(a, Act::Hug, p, 1.1f, 2);
             end(1), queue(a, D_NEST, -1, t->id, true, p, 0.034f);
             break;
@@ -279,7 +280,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
 void Stage::cosy(Actor& a, float dt, Fx& fx) {
     Eraser& e = a.e;
     Mind& m = e.mind;
-    a.belly = std::max(0.f, a.belly - dt / 420);
+    a.belly = std::max(0.f, a.belly - dt / 420), a.strawT = std::max(0.f, a.strawT - dt);
     for (float& g : a.grabT) g = std::max(0.f, g - dt);
     if (a.load >= 0) if (Thing* t = thing(a.load); !t || t->holder != e.id || a.held || e.dead || !a.will.busy || a.will.now.deed != D_BALE) {
         if (t && t->holder == e.id) { t->holder = -1; if (t->body >= 0) phys.bodies[size_t(t->body)].held = false, phys.bodies[size_t(t->body)].mask = 1; }
@@ -364,90 +365,4 @@ void Stage::scorch(Actor& a, float heat, float dt, Fx& fx) {
     }
     if (rng.f() < dt * 2.5f * heat) fluids.emit(restToWorld(a, {rng.range(-14, 14), rng.range(10, 60), 9}), {0, -0.05f, 0.05f}, 0.0006f, 1, e.id);
     if (rng.f() < dt * 0.5f * heat) fx.play(Snd::Steam, shoulder(a), 0.14f, rng.range(1.5f, 1.9f));
-}
-
-// --------------------------------------------------------------------------------------------------- the player's side
-static const quat HEAT_Q = axisAngle({0, 1, 0}, 0.38f);
-static const vec3 ROPES[2] = {{0, 20, 0}, {0, 40, 0}};
-Actor* Game::onHeater() const {
-    for (auto& a : home.actors) if (a->pinned && a->bind == 2) return a.get();
-    return nullptr;
-}
-bool Game::overHeater(vec3 o, vec3 d, float* t) const {
-    const float k = heater && atHome() ? phys::rayBox(o, d, {HEATER_AT + vec3{0, 0.052f, 0.004f}, toMat(HEAT_Q), {0.034f, 0.054f, 0.020f}}) : -1;
-    if (t) *t = k;
-    return k > 0;
-}
-void Game::tie(Actor& a, Fx& fx) {
-    if (Actor* b = onHeater()) untie(*b, fx);
-    a.pinned = true, a.bind = 2, a.pinT = 0, a.held = false, a.lying = false, a.slot = -1, a.place = AT_HOME, a.freed = 0;
-    home.stopGait(a), a.will.drop(), a.will.chained = 0;
-    std::erase_if(slides_, [&](const Slide& k) { return k.id == a.e.id; });
-    home.feel(a, S_HELD_FAST, 1, -1, home.shoulder(a)), home.say(a, Topic::Unhand, 0.7f, fx);
-    fx.play(Snd::Cloth, HEATER_AT, 0.6f, 0.9f), fx.play(Snd::Creak, HEATER_AT, 0.4f, 1.2f), fx.haptic(0.5f, 1);
-}
-void Game::untie(Actor& a, Fx& fx) {
-    if (!a.pinned || a.bind != 2) return;
-    a.pinned = false, a.bind = 0;
-    if (a.body >= 0) home.phys.bodies[size_t(a.body)].held = false, home.phys.bodies[size_t(a.body)].mask = 1, home.phys.bodies[size_t(a.body)].wake();
-    if (a.burn > 0.03f && !a.e.dead) home.say(a, Topic::HotAfter, 0.5f, fx), a.wear = Mien::Hollow, a.wearT = 3;
-    fx.play(Snd::Cloth, HEATER_AT, 0.4f, 1.1f);
-}
-// The heater and the little room, every frame at home.
-void Game::hearth(float dt, Fx& fx) {
-    home.podTick(dt, fx);
-    heatA_ = approach(heatA_, heater && heatOn ? 1.f : 0.f, heatOn ? 0.55f : 0.35f, dt);
-    if (heatA_ > 0.3f && rng.f() < dt * 0.5f) fx.play(Snd::Clank, HEATER_AT, 0.05f, 2.2f);
-    if (Actor* a = onHeater()) {
-        if (a->held || !heater) { untie(*a, fx); return; }
-        a->pinT += dt;
-        phys::Body& b = home.phys.bodies[size_t(a->body)];
-        b.held = true, b.through = true, b.mask = 1, b.grip = {}, b.targetQ = HEAT_Q, b.target = HEATER_AT + rotate(HEAT_Q, vec3{0, 0.014f, 0.0215f} + a->e.centre() * 0.001f);
-        b.holdForce = 6, b.holdTorque = 0.3f, b.holdRate = 50, b.holdRateQ = 36, b.wake();
-        home.scorch(*a, heatA_, dt, fx);
-        if (heatA_ > 0.3f) a->e.mind.trust = std::max(-1.f, a->e.mind.trust - 0.02f * dt), a->e.mind.belief[B_HAND_CRUEL] = sat(a->e.mind.belief[B_HAND_CRUEL] + 0.02f * dt);
-    }
-    // ---- a finger on the little room: a tap turns the key, a drag lifts it and shakes it
-    bool lifted = false;
-    for (Touch& t : touches) {
-        if (t.role == Touch::Heat) { if (t.up && !t.lost && t.travel < 0.02f) heatOn = !heatOn, fx.play(Snd::Click, HEATER_AT, 0.7f, 0.8f), fx.haptic(0.4f, 1); continue; }
-        if (t.role != Touch::Pod) continue;
-        if (t.up) {
-            if (!t.lost && t.travel < 0.014f && t.t < 0.4f) home.podOpen = !home.podOpen, fx.play(home.podOpen ? Snd::Latch : Snd::Click, POD_AT, 0.7f, home.podOpen ? 1.3f : 1.0f), fx.haptic(0.4f, 1);
-            continue;
-        }
-        if (t.travel < 0.014f) continue;
-        const float k = 2 * cam.tanX / aspect() * std::max(0.1f, dot(t.hit - cam.pos, cam.fwd));
-        const vec2 d = t.p - t.p0;
-        vec3 to = cam.right * (d.x * k) + vec3{0, std::max(0.f, -d.y * k), 0} + normalize(vec3{cam.fwd.x, 0, cam.fwd.z}) * (-std::max(0.f, d.y) * k * 0.6f);
-        if (const float l = length(to); l > 0.12f) to = to * (0.12f / l);
-        home.podTo = to, lifted = true;
-        if (!home.podOpen) continue;
-        home.podOpen = false;                                          // nobody carries it about with the door open
-    }
-    if (!lifted) home.podTo = {};
-}
-void Game::drawHearth(SceneView& v) {
-    if (home.podThere) {
-        const vec3 S = POD_AT + home.podP, h = POD_H;
-        const float t = 0.003f;
-        auto slab = [&](vec3 at, vec3 size, quat q = {}) { PropDraw& p = prop(v, M_SLAB, trs(at + S, q, size)); p.clear = true; };
-        slab({0, 0.001f, 0}, {2 * h.x, t, 2 * h.z}), slab({-h.x, h.y, 0}, {t, 2 * h.y, 2 * h.z}), slab({h.x, h.y, 0}, {t, 2 * h.y, 2 * h.z}), slab({0, h.y, -h.z}, {2 * h.x, 2 * h.y, t});
-        const quat door = axisAngle({0, 1, 0}, -1.9f * smooth(0, 1, home.podDoorA)), lid = axisAngle({1, 0, 0}, -1.7f * smooth(0, 1, home.podLid));
-        slab(vec3{-h.x, h.y, h.z} + rotate(door, {h.x, 0, 0}), {2 * h.x, 2 * h.y, t}, door);
-        slab(vec3{0, 2 * h.y, -h.z} + rotate(lid, {0, 0, h.z}), {2 * h.x + t, t, 2 * h.z + t}, lid);
-        const vec3 lock = vec3{-h.x, h.y, h.z} + rotate(door, {2 * h.x - 0.006f, 0, t});
-        prop(v, M_CATCH, trs(lock + S, door)), prop(v, M_LEVER, trs(lock + S, door * axisAngle({0, 0, 1}, PI + 1.35f * home.podDoorA)));
-        for (float x : {-1.f, 1.f}) prop(v, M_KNOB, trs(S + vec3{x * 0.012f, 2 * h.y, 0} * vec3{1, 1, 1}, {}));
-    }
-    if (heater) {
-        const mat3 r = toMat(HEAT_Q);
-        BoxGpu g;
-        g.c = HEATER_AT + vec3{0, 0.052f, -0.004f}, g.ax = r.c[0], g.ay = r.c[1], g.az = r.c[2], g.hx = 0.030f, g.hy = 0.050f, g.hz = 0.008f;
-        PropDraw& p = prop(v, M_HEATER, trs(HEATER_AT, HEAT_Q));
-        p.skipBox = int(v.extraBoxes.size());
-        v.extraBoxes.push_back(g);
-        prop(v, M_HEATBAR, trs(HEATER_AT, HEAT_Q)).tint = {0.25f + 1.0f * heatA_, 0.10f + 0.20f * heatA_ * heatA_, 0.06f + 0.03f * heatA_, 0.02f + 1.0f * heatA_ * (0.95f + 0.05f * std::sin(phaseT_ * 31))};
-        if (const Actor* a = onHeater()) for (const vec3& k : ROPES) if (a->e.holds({0, k.y, 0})) prop(v, M_ROPE, trs(HEATER_AT + rotate(HEAT_Q, vec3{0, 0.014f + 0.001f * k.y, 0.0215f}), HEAT_Q));
-    }
 }

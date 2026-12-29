@@ -427,9 +427,11 @@ void Game::hud(SceneView& v, float dt) {
         if (held.kind == 1 && held.zone == Z_CHUTE && factory.phys.statics[size_t(chuteLid_)].on) icon(v, Icon::Lock, held.kind ? finger(held.finger) ? finger(held.finger)->p.x * 1080 : W / 2 : W / 2, H * 0.55f, 70, fade(RED, up));
     } else {
         // ---- at home
+        button(v, B_SPECTATE, Icon::Ghost, ghost_ ? W - M - 8 : W - 196, ghost_ ? H - 82 : 66, ghost_ ? B : 72, false, up * (ghost_ ? 0.45f : 0.7f));
+        if (ghost_) return;                                 // only looking on
         if (career.off) {
             // a free day; going to work all the same pays better
-            icon(v, Icon::Rest, W - 160, 66, 46, fade(AMBER, up));
+            icon(v, Icon::Rest, W - 292, 66, 46, fade(AMBER, up));
             button(v, B_WORK, Icon::Boot, W - M - 8, H - 454, B, false, up), tag(v, HOLIDAY_EXTRA, W - M - 74, H - 454, 24, fade(GREEN, up), 2, 3);
         }
         button(v, B_SHOP, Icon::Phone, W - M - 8, H - 330, B, false, up);

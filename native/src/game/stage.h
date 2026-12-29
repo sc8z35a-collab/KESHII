@@ -173,7 +173,8 @@ struct Actor {
     vec3 lodgedAt;
     Tale tale;
     int item = -1;                 // what it holds in its hand (Thing::id)
-    int lastHaul = -1, load = -1, refused = -1;   // the bale it carries in both arms; one it wants nothing to do with
+    int lastHaul = -1, load = -1;   // the bale it carries in both arms
+    float strawT = 0;              // for so long it looks at nobody's straw
     float belly = 0, bladder = 0;  // full of fruit; and of drink
     float burn = 0, burnT = 0, burnWay = 0;        // how scorched it is
     float grabT[2] = {};           // somebody has hold of that arm
@@ -294,7 +295,7 @@ struct Hand {                      // the player's fingertip as the residents se
 };
 
 // The small clear room for two stands on the desk, beside the jars.
-const vec3 POD_AT{0.440f, -0.125f, 0.200f}, POD_H{0.052f, 0.046f, 0.044f};
+const vec3 POD_AT{0.135f, -0.125f, 0.162f}, POD_H{0.052f, 0.046f, 0.044f};
 constexpr int JUICE = -9;          // owner of a drop that is neither blood nor plain water
 
 class Stage {
