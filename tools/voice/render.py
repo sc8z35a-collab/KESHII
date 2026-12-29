@@ -22,17 +22,18 @@ for m in ('M1', 'M2'):
     V[m] = TTSModel(model_path=__import__('pathlib').Path(d + '/model.safetensors'), config_path=__import__('pathlib').Path(d + '/config.json'),
                     style_vec_path=__import__('pathlib').Path(d + '/style_vectors.npy'), device='cpu')
 os.makedirs(out, exist_ok=True)
-jobs = [(t, i, m) for t in T for i in range(len(T[t][3])) for m in V] + [('Name', n, m) for n in NUMBERS for m in V]
-for n, (t, i, m) in enumerate(jobs):
-    if n % parts != part: continue
-    f = f'{out}/{t}_{i:02d}_{m}.wav'
-    if os.path.exists(f): continue
-    if t == 'Name': style, weight, pace, text = 'Neutral', 1.0, 1.05, spoken(i) + '、'
-    else: style, weight, pace, text = *T[t][:3], T[t][3][i][1]
+import talk
+jobs = [(f'{t}_{i:02d}_{m}.wav', m, *T[t][:3], T[t][3][i][1]) for t in T for i in range(len(T[t][3])) for m in V]
+jobs += [(f'Name_{n:02d}_{m}.wav', m, 'Neutral', 1.0, 1.05, spoken(n) + '、') for n in NUMBERS for m in V]
+jobs += [(f, f'M{k + 1}', *st, line) for _, _, _, st, line, k, f in talk.jobs()]          # the conversations
+for n, (f, m, style, weight, pace, text) in enumerate(jobs):
+    f = f'{out}/{f}'
+    if n % parts != part or os.path.exists(f): continue
     seed = zlib.crc32(f.rsplit('/', 1)[1].encode())
     torch.manual_seed(seed); np.random.seed(seed)
-    sr, a = V[m].infer(text, language=Languages.JP, speaker_id=0, style=style, style_weight=weight, length=1.0 / pace, sdp_ratio=0.35, noise=0.65, noise_w=0.85, line_split=False)
-    with wave.open(f + '.part', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(np.asarray(a, np.int16).tobytes())
-    os.rename(f + '.part', f)
-    print(n, len(jobs), f, round(len(a) / sr, 2), flush=True)
+    try: sr, a = V[m].infer(text, language=Languages.JP, speaker_id=0, style=style, style_weight=weight, length=1.0 / pace, sdp_ratio=0.35, noise=0.65, noise_w=0.85, line_split=False)
+    except Exception as e: print('FAILED', text, e, flush=True); continue
+    with wave.open(f'{f}.{part}.part', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(np.asarray(a, np.int16).tobytes())
+    os.rename(f'{f}.{part}.part', f)
+    if n % 20 == part: print(n, len(jobs), round(len(a) / sr, 2), flush=True)
 print('DONE', part, flush=True)

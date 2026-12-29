@@ -18,6 +18,8 @@ struct Scene {
     vec3 ear, right{1, 0, 0};
     float muffle = 0, gain = 1;
     int site = 0;                  // decides the echo
+    int focus = -1;                // the one being listened to; the others murmur
+    float zoom = 1;                // how much nearer the picture brings them
 };
 class Mixer {
   public:
@@ -64,7 +66,8 @@ class Mixer {
     std::atomic<uint32_t> head_{0}, tail_{0};
     // game -> audio
     std::atomic<float> loops_[int(Loop::Count)] = {}, ear_[6] = {}, muffle_{0}, gain_{1};
-    std::atomic<int> site_{0};
+    std::atomic<int> site_{0}, focus_{-1};
+    std::atomic<float> zoom_{1};
     // audio thread only
     static constexpr int SOURCES = 40;
     Source src_[SOURCES];

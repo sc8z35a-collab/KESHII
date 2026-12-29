@@ -6,11 +6,12 @@ import numpy as np
 from scipy import signal as sg
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..', 'native', 'src')
 sys.path.insert(0, HERE)
-from lines import T
+from lines import T, NUMBERS
+import talk
 
 VSR = 32000
-SHOUT = {'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
-HUSH = {'Rumour', 'RumourBack', 'Plot', 'Pocket', 'Mutter', 'Hum', 'GaveUp', 'Alone', 'Sleepy', 'Dark', 'Calm', 'Boss', 'Old', 'Muddled', 'Lick', 'Queue', 'Memento'}
+SHOUT = {'BloodSee', 'PanicBig', 'WarnHand', 'WarnGun', 'Shot', 'CaughtThief', 'EyeGouge', 'EyeLost', 'DontDie', 'GriefNo', 'BoxWar', 'Retreat', 'Vacuum', 'Vow', 'Found', 'Rescue', 'Revenge', 'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
+HUSH = {'Faint', 'Nap', 'Study', 'GriefNumb', 'GriefTalk', 'LastWords', 'AllAlone', 'ShameLong', 'LeadAsk', 'Signal', 'NightCall', 'Lore', 'WrongLore', 'Swindle', 'Inform', 'Rumour', 'RumourBack', 'Plot', 'Pocket', 'Mutter', 'Hum', 'GaveUp', 'Alone', 'Sleepy', 'Dark', 'Calm', 'Boss', 'Old', 'Muddled', 'Lick', 'Queue', 'Memento'}
 # what the corpus says -> what an eraser means by it
 CRY = dict(Scream='ぎゃあ きゃあ うわあ うおー うぉー わあ', Yelp='ひえ わお あっ おっと うわ', Whimper='うう ぐすん ひい', Sob='えーん うう ぐすん うわあ', Angry='このー おのれ こら おい ああ？ なに', Taunt='ふん はぁ？ へへ',
            Laugh='あはは うふふ えへへ はは ふふ へへ', Happy='わーい やった イエーイ よっしゃ わぁ ヤッホー よし', Sigh='はぁー あーあ', Gasp='ひっ えっ あっ', Disgust='うぇ おえ げっ', Moan='うあ あぁ うう', Death='はぁー うう')
@@ -57,6 +58,7 @@ def one(j):
     if kind >= 2:
         x = voice(x, sr, level); sr = VSR
         if x is None: return None
+        if kind >= 4: x = sg.resample_poly(x, 3, 4); sr = 24000            # there are thousands of these
     elif x.shape[1] == 1: x = x[:, 0]
     return (kind, id_, fam, who, len(x) / sr, ogg((x, sr, q)))
 
@@ -66,6 +68,23 @@ def topics():
         k = list(T); f.write('// Written by tools/voice/pack.py: everything they have words for, in the order of tools/voice/lines.py.\n#pragma once\n#include <cstdint>\n\nenum class Topic : uint8_t {\n')
         for i in range(0, len(k), 10): f.write('    ' + ', '.join(k[i:i + 10]) + ',\n')
         f.write('    Count\n};\n')
+    with open(os.path.join(ROOT, 'audio', 'moves.h'), 'w') as f:
+        f.write('// Written by tools/voice/pack.py from tools/voice/talk.py: what an eraser can say in a conversation. A sentence is a move and an\n// argument; its recordings are filed under BASE[move] + argument.\n#pragma once\n#include <cstdint>\n\nenum class Move : uint8_t {\n')
+        k = talk.ORDER
+        for i in range(0, len(k), 12): f.write('    ' + ', '.join(k[i:i + 12]) + ',\n')
+        f.write('    Count\n};\nnamespace says {\n')
+        base = list(np.cumsum([0] + [len(talk.ARGS[m]) for m in k]))
+        for name, v in (('BASE', base[:-1]), ('ARGS', [len(talk.ARGS[m]) for m in k])): f.write(f'inline constexpr uint16_t {name}[] = {{{", ".join(map(str, v))}}};\n')
+        f.write(f'inline constexpr int MEANINGS = {base[-1]}, TALES = {len(talk.TURNS)};\n')
+        f.write('inline constexpr uint8_t TALE_LINES[] = {' + ', '.join(str(len(t)) for t in talk.TURNS) + '};\n')
+        f.write('inline constexpr const char* NAMES[] = {' + ', '.join(f'"{m}"' for m in k) + '};\n')
+        seen = {}
+        for m in k:
+            a = tuple(talk.ARGS[m])
+            if a == ('Any',) or m == 'Tale': continue
+            if a in seen: f.write(f'namespace {m} = {seen[a]};\n'); continue
+            seen[a] = m; f.write(f'namespace {m} {{ enum : int {{ {", ".join(a)} }}; }}\n')
+        f.write('}  // namespace says\n')
 
 
 if __name__ == '__main__':
@@ -88,6 +107,16 @@ if __name__ == '__main__':
                 if os.path.exists(p): jobs.append((2, i, f, '.cwtp'.index(who), p, None, 0.15 if k in SHOUT else 0.055 if k in HUSH else 0.09, 2))
                 else: lost += 1
     if lost: print(lost, 'lines have no recording yet')
+    for i, n in enumerate(NUMBERS):                                    # what they call each other
+        for f, m in enumerate(('M1', 'M2')):
+            p = f'{raw}/Name_{i:02d}_{m}.wav'
+            if os.path.exists(p): jobs.append((5, i, f, 0, p, None, 0.09, 1))
+    at = dict(zip(talk.ORDER, np.cumsum([0] + [len(talk.ARGS[m]) for m in talk.ORDER]))); text = {}; lost = 0
+    for m, a, who, st, line, v, w in talk.jobs():
+        p = f'{raw}/{w}'
+        if os.path.exists(p): jobs.append((4, int(at[m]) + a, v, '.cwtp'.index(who), p, None, 0.13 if m in ('BreakOff', 'NoForgive') else 0.09, -1)); text[p] = line
+        else: lost += 1
+    if lost: print(lost, 'lines of conversation have no recording yet')
     said = {r[0]: r[1] for r in csv.reader(open(f'{corpus}/transcription.csv', encoding='utf-8'), delimiter='|')}
     for i, k in enumerate(names('Voice')):
         if k not in CRY: continue
@@ -100,10 +129,14 @@ if __name__ == '__main__':
                 for line in open(a):
                     c = line.split()
                     if len(c) >= 2 and 0.12 < float(c[1]) - float(c[0]) < 4: jobs.append((3, i, f, 0, b, (float(c[0]), float(c[1])), LEVEL.get(k, 0.09), 3))
-    with ProcessPoolExecutor(4) as p: clips = [c for c in p.map(one, jobs, chunksize=8) if c]
-    head = struct.pack('<4sI', b'KSN1', len(clips)); pos = 8 + 20 * len(clips); idx = blob = b''; parts = []
+    with ProcessPoolExecutor(4) as p: got = list(p.map(one, jobs, chunksize=8))
+    clips = [c for c in got if c]
+    if len(sys.argv) > 5:                                              # what every clip says, to read a conversation
+        spoken_ = lambda j: text.get(j[4]) or (T[list(T)[j[1]]][3][int(os.path.basename(j[4]).split('_')[1])][1] if j[0] == 2 else f'<{NUMBERS[j[1]]}>' if j[0] == 5 else f'({names("Voice")[j[1]]})' if j[0] == 3 else '')
+        open(sys.argv[5], 'w').write('\n'.join(spoken_(j) for j, c in zip(jobs, got) if c))
+    head = struct.pack('<4sI', b'KSN2', len(clips)); pos = 8 + 20 * len(clips); idx = blob = b''; parts = []
     for kind, id_, fam, who, sec, data in clips:
-        idx += struct.pack('<IIfBBBBf', pos, len(data), sec, kind, id_, fam, who, 1.0); parts.append(data); pos += len(data)
+        idx += struct.pack('<IIfHBBBxH', pos, len(data), sec, id_, kind, fam, who, 1000); parts.append(data); pos += len(data)
     os.makedirs(out, exist_ok=True); open(f'{out}/sounds.pack', 'wb').write(head + idx + b''.join(parts))
     cnt = lambda q: sum(c[0] == q for c in clips)
-    print(f'{cnt(0)} effects, {cnt(1)} layers, {cnt(2)} spoken, {cnt(3)} cries, {sum(c[4] for c in clips):.0f} s, {pos / 1e6:.1f} MB')
+    print(f'{cnt(0)} effects, {cnt(1)} layers, {cnt(2)} spoken, {cnt(3)} cries, {cnt(4)} lines of conversation, {cnt(5)} names, {sum(c[4] for c in clips):.0f} s, {pos / 1e6:.1f} MB')

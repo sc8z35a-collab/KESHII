@@ -7,13 +7,15 @@
 #include "core/math.h"
 
 namespace audio {
-enum Kind : uint8_t { EFFECT, LAYER, SPOKEN, CRY };
+enum Kind : uint8_t { EFFECT, LAYER, SPOKEN, CRY, TALK, NAME, KINDS };      // TALK: id = says::BASE[move] + argument; NAME: id = which number
 enum Persona : uint8_t { ANYONE, CHEEKY, WEEPER, TOUGH, GENTLE, PERSONAS };
 struct Clip {
     uint32_t at = 0, bytes = 0;
     float sec = 0;
-    uint8_t kind = 0, id = 0, family = 255, who = 0;
-    float gain = 1;
+    uint16_t id = 0;
+    uint8_t kind = 0, family = 255, who = 0, spare = 0;
+    uint16_t level = 1000;         // thousandths
+    float gain() const { return float(level) * 0.001f; }
 };
 static_assert(sizeof(Clip) == 20);
 struct Pcm {
@@ -36,6 +38,6 @@ class Bank {
     const std::vector<int>& of(Kind k, int id) const;
     std::vector<uint8_t> file_;
     std::vector<Clip> clips_;
-    std::vector<std::vector<int>> by_;
+    std::vector<std::vector<int>> by_[KINDS];
 };
 }  // namespace audio

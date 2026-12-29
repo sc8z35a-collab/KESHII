@@ -49,8 +49,10 @@ void Mixer::prepare(const SoundReq& r) {
     Play p;
     p.r = r;
     if (r.id == Snd::Count) {
-        if (r.clip < 0 || r.clip >= bank_->size()) return;
-        p.pcm = fetch(r.clip), p.gain = (*bank_)[r.clip].gain * 1.6f, p.voice = true;
+        if (r.clip >= bank_->size()) return;
+        p.voice = true;
+        if (r.clip >= 0) p.pcm = fetch(r.clip), p.gain = (*bank_)[r.clip].gain() * 1.6f;
+        if (r.clip >= 0 && !p.pcm) return;                                 // without a recording: that one falls silent
     } else {
         std::lock_guard<std::mutex> g(m_);
         auto& v = effect_[int(r.id)];
@@ -61,7 +63,7 @@ void Mixer::prepare(const SoundReq& r) {
         p.r.pitch *= rng_.range(0.95f, 1.05f);
     }
     uint32_t h = head_.load(std::memory_order_relaxed);
-    if (!p.pcm || h - tail_.load(std::memory_order_acquire) >= RING) return;
+    if ((!p.pcm && !p.voice) || h - tail_.load(std::memory_order_acquire) >= RING) return;
     ring_[h % RING] = std::move(p);
     head_.store(h + 1, std::memory_order_release);
 }
@@ -83,6 +85,7 @@ void Mixer::frame(const std::vector<SoundReq>& reqs, const Scene& s) {
     const float e[6] = {s.ear.x, s.ear.y, s.ear.z, s.right.x, s.right.y, s.right.z};
     for (int i = 0; i < 6; i++) ear_[i].store(e[i], std::memory_order_relaxed);
     muffle_.store(s.muffle, std::memory_order_relaxed), gain_.store(s.gain, std::memory_order_relaxed), site_.store(s.site, std::memory_order_relaxed);
+    focus_.store(s.focus, std::memory_order_relaxed), zoom_.store(s.zoom, std::memory_order_relaxed);
     if (reqs.empty()) return;
     if (!threaded_) { for (const SoundReq& r : reqs) prepare(r); return; }
     {
@@ -126,6 +129,7 @@ void Mixer::render(float* out, int frames) {
             float q = s.on ? std::max(s.l, s.r) * s.fade * (s.p.voice ? 1.5f : 1.f) + 1e-3f : 0;
             if (q < least) least = q, best = i;
         }
+        if (!p.pcm) continue;
         src_[best] = {};
         src_[best].p = std::move(p), src_[best].on = true;
     }
@@ -173,6 +177,8 @@ void Mixer::render(float* out, int frames) {
     }
 
     // ---- single sounds
+    const int focus = focus_.load(std::memory_order_relaxed);
+    const float zoom = std::max(zoom_.load(std::memory_order_relaxed), 0.2f);
     for (int i = 0; i < SOURCES; i++) {
         Source& s = src_[i];
         if (!s.on) { said_[i].who.store(-1, std::memory_order_relaxed); continue; }
@@ -181,6 +187,11 @@ void Mixer::render(float* out, int frames) {
         float dist = length(d), near = 1 / (1 + sq(dist / 0.55f)), side = dist > 0.02f ? clampf(dot(d, right) / dist, -1, 1) * std::min(1.f, dist * 3) : 0;
         float g = s.p.r.gain * s.p.gain * (0.18f + 0.95f * near) * (s.p.r.wall > 1.5f ? 0.65f : s.p.r.wall > 0.5f ? 0.8f : 1.f), ang = (side * 0.8f + 1) * PI / 4;
         float gl = g * std::cos(ang) * 1.3f, gr = g * std::sin(ang) * 1.3f;
+        if (s.p.voice) {
+            // a voice carries as far as a small chest can push it: two hands away it is a murmur, across the room nothing
+            const float hear = std::exp(-sq(std::max(dist / zoom - 0.30f, 0.f) / 0.48f)) * (s.p.r.who == focus || focus < 0 ? 1.f : 0.27f);
+            gl *= hear, gr *= hear;
+        }
         if (s.fresh) s.l = gl, s.r = gr, s.fresh = false;
         float dl = (gl - s.l) / float(frames), dr = (gr - s.r) / float(frames);
         float top = s.p.r.wall > 1.5f ? 1100.f : s.p.r.wall > 0.5f ? 3400.f : lerp(17000.f, 5200.f, sat(dist / 2.5f)), a = std::exp(-2 * PI * top * dt), b = s.p.voice ? std::exp(-2 * PI * 210 * dt) : 0;
