@@ -175,7 +175,7 @@ struct Ordeal {
     float left() const { return kind == Ache::None ? 0.f : sat(1 - t / std::max(span, 0.01f)); }
     int tier() const;                            // 0 nothing .. 5 beyond bearing
     // The worst stretch, in which nothing else can be thought or done.
-    bool rules() const { return tier() >= 4 && t < 0.45f * span; }
+    bool rules() const { return tier() >= 4 && t < 0.60f * span; }
 };
 struct Memory { Stim what = S_NONE; int8_t valence = 0; uint8_t weight = 0; int16_t who = -1; int32_t day = 0; };
 // How far one relies on somebody. It is earned slowly and lost quickly.
@@ -250,6 +250,8 @@ class Mind {
     float misdeed = 0;                            // guilt in the factory's eyes
     Ordeal ordeal;                                // the pain it is going through
     float torment = 0;                            // pain piled up; too much of it and the lights go out
+    bool sunken = false, kindled = false;         // had given up; has just found its will again
+    void lift(float x);                           // that much less despair, now and at the bottom of its heart
     float swoon = 0;                              // seconds of unconsciousness left
     float wept = 0;                               // how much of its tears it has cried
     float dry = 0;                                // seconds until there are any again

@@ -233,8 +233,9 @@ bool Stage::faces(Actor& a, vec3 p, float dt, Fx& fx) {
     return false;
 }
 
-// Pain beyond bearing takes the body over: it is flung up, doubles over, goes down, arches, rolls from side to side and kicks.
-// Everybody has a way of their own: tumbling about blindly, rolling on the floor, or going rigid and shaking.
+// Pain beyond bearing takes the body over, with all the strength there is. Twelve ways to fight it, and everybody has a few that are
+// its own: which ones depends on its nature, on what kind of pain it is, on what it has just done, and on whether it lies or stands.
+namespace { enum Throe { Leap, Fold, Stagger, Roll, Arch, Curl, Spin, Hammer, Kick, Flop, Scrabble, Quake, THROES }; }
 void Stage::throes(Actor& a, float dt, Fx& fx) {
     Mind& m = a.e.mind;
     Gait& g = a.gait;
@@ -242,46 +243,120 @@ void Stage::throes(Actor& a, float dt, Fx& fx) {
     const Ordeal& o = m.ordeal;
     g.down = 0;
     const int way = m.nerve() == Mind::Nerve::Run || m.nerve() == Mind::Nerve::Stand ? 0 : m.nerve() == Mind::Nerve::Freeze ? 2 : int(a.e.seed % 3);
-    const float k = (0.55f + 0.45f * o.force) * (0.50f + 0.50f * o.left()) * (0.60f + 0.40f * clampf(vim(a), 0, 1.2f)) * (o.kind == Ache::Stab ? 0.75f : 1.f);
-    const bool ground = phys.supported(a.body);
+    // it does not grow weaker because it lasts: only blood loss and exhaustion take the force out of it
+    const float k = (0.72f + 0.45f * o.force) * (0.62f + 0.48f * o.left()) * (0.62f + 0.48f * clampf(vim(a), 0, 1.3f)) * (o.kind == Ache::Stab ? 0.88f : 1.f);
+    const bool ground = phys.supported(a.body), up = a.upAxis.y > 0.62f;
     const float side = o.part == P_ARM_R || o.part == P_RIGHT ? -1.f : o.part == P_ARM_L || o.part == P_LEFT ? 1.f : rng.chance(0.5f) ? 1.f : -1.f;
     if (o.t < 0.10f && g.sink >= 0) {                              // it jolts as if it had touched fire
-        g.sink = -1, g.fit = 0.22f, g.press = -0.14f;
-        b.wake(), b.v += vec3{-side * 0.10f, 0.42f, 0.05f} * k, b.w += rotate(b.q, vec3{rng.range(-2.5f, 2.5f), rng.range(-6, 6), side * 2.0f} * k);
+        g.sink = -1, g.fit = 0.20f, g.press = -0.17f, g.again = 0;
+        b.wake(), b.v += vec3{-side * 0.13f, 0.50f, 0.06f} * k, b.w += rotate(b.q, vec3{rng.range(-3.5f, 3.5f), rng.range(-8, 8), side * 3.0f} * k);
         return;
     }
     if (o.t >= 0.10f) g.sink = 0;
     // between the fits every muscle shakes
-    b.wake(), b.w += rotate(b.q, vec3{rng.normal(), 0.6f * rng.normal(), rng.normal()}) * (26 * k * std::sqrt(dt) * (way == 2 ? 0.5f : 0.3f));
-    g.press = 0.07f * std::sin(o.t * (way == 2 ? 41 : 23)) * k;
+    b.wake(), b.w += rotate(b.q, vec3{rng.normal(), 0.6f * rng.normal(), rng.normal()}) * (34 * k * std::sqrt(dt) * (way == 2 ? 0.55f : 0.35f));
+    g.press = 0.09f * std::sin(o.t * (way == 2 ? 41 : 23)) * k;
     if ((g.fit -= dt) > 0) return;
     if (!ground) { g.fit = 0.03f; return; }
     auto turn = [&](vec3 w) { b.w += rotate(b.q, w); };
-    if (a.upAxis.y > 0.62f) {
-        if (way == 0 && rng.chance(0.62f)) {                       // leaps about without knowing where
-            const float w = rng.range(0, 6.28f);
-            b.v += vec3{std::sin(w) * 0.26f, rng.range(0.38f, 0.60f), std::cos(w) * 0.26f} * k;
-            turn({rng.range(-4, 4), rng.range(-9, 9), rng.range(-3, 3)});
-            g.press = -0.12f, g.fit = rng.range(0.24f, 0.36f);
-        } else {                                                   // doubles over the wound and goes down
-            const float ahead = way == 2 && rng.chance(0.6f) ? -1.f : 1.f;
-            b.v += vec3{0, 0.10f, 0};
-            turn({ahead * rng.range(7.5f, 11), rng.range(-2, 2), -side * rng.range(0, 3)});
-            g.press = 0.15f, g.fit = rng.range(0.45f, 0.8f);
+    auto noise = [&](Snd s, float v, float lo, float hi) { fx.play(s, foot(a), v, rng.range(lo, hi)); };
+    if (g.again <= 0) {                                            // what next? never the same thing twice running
+        float w[THROES] = {};
+        if (up) w[Leap] = way == 0 ? 1.1f : 0.25f, w[Fold] = way == 2 ? 0.9f : 0.7f, w[Stagger] = way == 0 ? 0.8f : 0.4f;
+        else {
+            w[Roll] = 1.0f, w[Arch] = way == 2 ? 1.2f : 0.9f, w[Curl] = way == 1 ? 0.6f : 0.25f, w[Spin] = way == 0 ? 0.7f : 0.35f, w[Hammer] = 0.35f + 0.6f * m.trait[TEMPER], w[Kick] = 0.8f;
+            w[Flop] = 0.75f, w[Scrabble] = way == 0 ? 0.7f : 0.35f, w[Quake] = way == 2 ? 0.9f : 0.3f;
+            if (o.kind == Ache::Maim) w[Roll] *= 1.3f, w[Flop] *= 1.3f;
+            if (o.kind == Ache::Crush) w[Arch] *= 1.4f, w[Quake] *= 1.3f, w[Flop] *= 0.6f;
+            if (o.kind == Ache::Stab) w[Curl] *= 1.8f, w[Kick] *= 1.3f;
         }
-        fx.play(Snd::Swish, foot(a), 0.08f, rng.range(1.5f, 1.9f));
-        return;
+        for (int i = 0; i < THROES; i++) w[i] *= 0.45f + 1.1f * seedFloat(a.e.seed * 41 + uint64_t(i));      // its own way of suffering
+        if (g.throe >= 0 && g.throe < THROES) w[g.throe] = 0;
+        if (g.throeWas >= 0 && g.throeWas < THROES) w[g.throeWas] *= 0.4f;
+        float sum = 0;
+        for (float x : w) sum += x;
+        float pick = rng.f() * sum;
+        int t = up ? int(Fold) : int(Roll);
+        for (int i = 0; i < THROES; i++) if (w[i] > 0 && (pick -= w[i]) <= 0) { t = i; break; }
+        g.throeWas = g.throe, g.throe = t, throes_[t]++;
+        g.again = t == Roll ? rng.below(3) + 2 : t == Hammer ? rng.below(4) + 3 : t == Kick ? rng.below(5) + 4 : t == Flop ? rng.below(3) + 2 : t == Scrabble ? rng.below(3) + 3 : t == Stagger ? rng.below(3) + 2 : t == Spin ? rng.below(2) + 2 : 1;
+        if (rng.chance(0.6f)) g.roll = -g.roll;
     }
-    const float pick = rng.f();
-    if (way == 2 ? pick < 0.25f : pick < 0.55f) {                  // rolls over its long edge, and back
-        if (rng.chance(0.75f)) g.roll = -g.roll;
-        b.v += vec3{0, 0.16f, 0} * k, turn({rng.range(-2, 2), float(g.roll) * rng.range(12, 27) * k, 0});
-        g.fit = rng.range(0.20f, 0.42f);
-    } else if (pick < 0.85f) {                                     // arches: both ends whip, the middle leaves the floor
-        b.v += vec3{0, rng.range(0.16f, 0.34f), 0} * k, turn({(rng.chance(0.5f) ? 1.f : -1.f) * rng.range(5, 12) * k, rng.range(-3, 3), rng.range(-6, 6) * k});
-        g.press = -0.13f * k, g.fit = rng.range(0.16f, 0.34f);
-    } else g.press = 0.16f * k, g.fit = rng.range(0.25f, 0.55f);   // curls up around it
-    if (rng.chance(0.35f)) fx.play(Snd::Slap, foot(a), 0.10f + 0.10f * k, rng.range(0.9f, 1.3f));
+    g.again--;
+    const float s = float(g.roll), alt = g.again & 1 ? 1.f : -1.f;
+    switch (up && g.throe > Stagger ? int(Fold) : !up && g.throe <= Stagger ? int(Roll) : g.throe) {
+        case Leap: {                                               // leaps about without knowing where
+            const float w = rng.range(0, 6.28f);
+            b.v += vec3{std::sin(w) * 0.32f, rng.range(0.45f, 0.72f), std::cos(w) * 0.32f} * k;
+            turn({rng.range(-6, 6), rng.range(-12, 12), rng.range(-5, 5)});
+            g.press = -0.15f, g.fit = rng.range(0.22f, 0.34f), noise(Snd::Swish, 0.08f, 1.5f, 1.9f);
+            break;
+        }
+        case Fold: {                                               // doubles over the wound and goes down
+            const float ahead = way == 2 && rng.chance(0.6f) ? -1.f : 1.f;
+            b.v += vec3{0, 0.10f, 0}, turn({ahead * rng.range(8.5f, 12), rng.range(-3, 3), -side * rng.range(0, 4)});
+            g.press = 0.18f, g.fit = rng.range(0.35f, 0.6f), noise(Snd::Swish, 0.08f, 1.5f, 1.9f);
+            break;
+        }
+        case Stagger:                                              // reels from one corner to the other, half falling
+            b.v += rotate(b.q, vec3{alt * 0.20f, 0.14f, rng.range(-0.12f, 0.12f)}) * k, turn({rng.range(-3, 3), alt * rng.range(3, 7), -alt * rng.range(4, 7) * k});
+            g.press = 0.08f * alt, g.fit = rng.range(0.13f, 0.21f), noise(Snd::Tap, 0.07f, 1.1f, 1.5f);
+            break;
+        case Roll:                                                 // over and over its long edge, and then back
+            b.v += vec3{0, 0.17f, 0} * k, turn({rng.range(-2, 2), s * rng.range(17, 30) * k, 0});
+            g.fit = rng.range(0.17f, 0.30f), noise(Snd::Slap, 0.09f + 0.08f * k, 0.9f, 1.3f);
+            break;
+        case Arch:                                                 // both ends whip, the middle leaves the floor
+            b.v += vec3{0, rng.range(0.20f, 0.38f), 0} * k, turn({(rng.chance(0.5f) ? 1.f : -1.f) * rng.range(8, 15) * k, rng.range(-4, 4), rng.range(-8, 8) * k});
+            g.press = -0.17f * k, g.fit = rng.range(0.15f, 0.30f), noise(Snd::Slap, 0.10f + 0.10f * k, 0.8f, 1.2f);
+            break;
+        case Curl: g.press = 0.20f * k, turn({4 * k, s * 3, 0}), g.fit = rng.range(0.25f, 0.50f); break;                    // around it, as small as it can
+        case Spin: {                                               // round and round on the floor
+            b.v += vec3{rng.range(-0.08f, 0.08f), 0.10f, rng.range(-0.08f, 0.08f)} * k, b.w += vec3{0, s * rng.range(13, 22) * k, 0};
+            g.fit = rng.range(0.20f, 0.32f), noise(Snd::Rub, 0.12f, 1.1f, 1.5f);
+            break;
+        }
+        case Hammer:                                               // beats its own head against the floor
+            b.v += vec3{0, 0.07f, 0} * k, turn({alt * 11 * k, 0, rng.range(-1, 1)});
+            g.press = 0.06f, g.fit = rng.range(0.10f, 0.15f);
+            if (alt < 0) noise(Snd::Thud, 0.10f + 0.10f * k, 1.4f, 1.8f);
+            break;
+        case Kick:                                                 // the lower end drums on the floor
+            b.impulse(rotate(b.q, vec3{alt * 0.0016f, 0, alt * 0.0014f}) * k + vec3{0, 0.0012f * k, 0}, foot(a)), turn({alt * 5 * k, alt * 7 * k, 0});
+            g.press = -0.07f * alt, g.fit = rng.range(0.07f, 0.12f);
+            if (g.again & 1) noise(Snd::Slap, 0.08f + 0.06f * k, 1.2f, 1.7f);
+            break;
+        case Flop:                                                 // like a fish on the quay
+            b.v += vec3{rng.range(-0.10f, 0.10f), rng.range(0.36f, 0.56f), rng.range(-0.10f, 0.10f)} * k, turn({alt * rng.range(9, 14) * k, s * rng.range(2, 9), rng.range(-5, 5)});
+            g.press = -0.18f * k, g.fit = rng.range(0.16f, 0.26f), noise(Snd::Slap, 0.14f + 0.10f * k, 0.8f, 1.1f);
+            break;
+        case Scrabble: {                                           // away from it, blindly, though it goes along
+            const vec3 d = rotate(b.q, vec3{0, 1, 0});
+            b.v += (vec3{d.x, 0, d.z} * rng.range(0.16f, 0.30f) + vec3{0, 0.06f, 0}) * k, turn({0, alt * 6 * k, alt * 5 * k});
+            g.press = -0.10f * alt, g.fit = rng.range(0.12f, 0.20f), noise(Snd::Scratch, 0.10f, 1.0f, 1.4f);
+            break;
+        }
+        default:                                                   // stiff as a board, and every fibre of it trembles
+            turn({rng.range(-9, 9) * k, rng.range(-9, 9) * k, rng.range(-9, 9) * k}), g.press = -0.12f, g.fit = rng.range(0.10f, 0.4f);
+    }
+}
+// In somebody's fingers, under the press or on the needles it cannot get away; it fights all the same.
+void Stage::writhe(Actor& a, float dt, Fx& fx) {
+    const Mind& m = a.e.mind;
+    Gait& g = a.gait;
+    const Ordeal& o = m.ordeal;
+    if (a.e.dead || m.out()) return;
+    const float k = sat((o.tier() >= 3 ? (0.35f + 0.13f * float(o.tier())) * (0.35f + 0.65f * o.left()) * (0.6f + 0.4f * o.force) : 0.f) + 0.5f * std::max(m.painTotal() - 0.45f, 0.f)) * (0.55f + 0.5f * clampf(vim(a), 0, 1.3f));
+    if (k < 0.12f || (g.fit -= dt) > 0) return;
+    Body& b = phys.bodies[size_t(a.body)];
+    g.roll = -g.roll;
+    const bool burst = rng.chance(0.3f);
+    if (a.held) b.wake(), b.w += rotate(b.q, vec3{rng.range(-1, 1), 0.8f * float(g.roll), rng.range(-1, 1)}) * ((burst ? 34.f : 20.f) * k), b.v += b.w * 0.002f + rotate(b.q, vec3{rng.range(-0.25f, 0.25f), rng.range(-0.12f, 0.25f), rng.range(-0.2f, 0.2f)}) * k;
+    g.press = (burst ? -0.20f : 0.13f * float(g.roll)) * k;
+    g.fit = burst ? rng.range(0.16f, 0.34f) : rng.range(0.06f, 0.15f);
+    writhes_++;
+    if (a.held) fx.haptic(0.10f + 0.35f * k, burst ? 1 : 0);
+    if (rng.chance(0.25f)) fx.play(Snd::Squish, foot(a), 0.06f + 0.12f * k, rng.range(1.2f, 1.6f));
 }
 
 // Every tick, for everybody.
@@ -296,7 +371,12 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
     spring(g.spring, g.springV, -g.press, 2000, 52, dt);
     if (g.spring < -0.32f || g.spring > 0.28f) g.spring = clampf(g.spring, -0.32f, 0.28f), g.springV = 0;
     a.sole = std::max(0.f, a.sole - 0.02f * dt);
-    if (a.held) { const float s = g.spring, v = g.springV; g = Gait{}, g.spring = s, g.springV = v; return; }
+    if (a.held) {
+        const Gait was = g;
+        g = Gait{}, g.spring = was.spring, g.springV = was.springV, g.fit = was.fit, g.roll = was.roll;
+        writhe(a, dt, fx);
+        return;
+    }
     const bool gone = e.dead || m.out() || (m.phys[AWAKE] < 0.2f && a.will.nap <= 0);
     if (gone && !g.limp) {                                        // everything goes slack at once
         g.limp = true;
@@ -309,6 +389,7 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
         if (g.sink > 0.25f && phys.supported(a.body)) b.w += rotate(b.q, vec3{float(g.roll), 0, 0.22f * noise1(g.sink, a.e.id)}) * ((210 + 170 * std::min(g.sink, 2.f)) * dt);          // the floor takes three quarters of it
     }
     else if (gone) g.press = 0.03f;
+    if (!gone && !a.hidden && (a.pinned || a.squash > 0 || a.place == AT_PRESS)) writhe(a, dt, fx);
     if (gone || a.guide.kind != Guide::None || a.squash > 0 || a.pinned || a.hidden || a.place == AT_BOX || a.place == AT_PRESS || a.place == AT_GATE) { if (g.kind != Gait::None) stopGait(a); return; }
     const vec3 Y{0, 1, 0};
     const float v = clampf(vim(a), 0.2f, 1.4f);
@@ -397,6 +478,16 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
     }
     g.moved = false;
     if (m.ordeal.rules() && g.kind == Gait::None) { throes(a, dt, fx); return; }
+    // the worst is over, but it comes back in waves: a jerk, a kick, a cramp
+    if (g.kind == Gait::None && !a.air && m.ordeal.tier() >= 3 && m.ordeal.left() > 0.08f && (g.fit -= dt) <= 0) {
+        const float k = (0.4f + 0.6f * m.ordeal.force) * (0.35f + 0.65f * m.ordeal.left());
+        g.fit = rng.range(0.35f, 1.4f), g.press = (rng.chance(0.5f) ? 0.17f : -0.13f) * k, spasms_++;
+        if (phys.supported(a.body)) {
+            b.wake();
+            if (a.lying) b.v.y += 0.13f * k, b.w += rotate(b.q, vec3{rng.range(-7, 7), rng.range(-13, 13), rng.range(-3, 3)}) * k;
+            else b.w += rotate(b.q, vec3{rng.range(-1.6f, 2.4f), rng.range(-3, 3), rng.range(-1.6f, 1.6f)}) * k;
+        }
+    } else if (m.ordeal.tier() < 3) g.fit = 0;
     if (g.kind != Gait::None) { g.turned = g.kind == Gait::Walk ? g.turned : 0; return; }
     if (a.air) { g.down = 0; return; }
     if (a.lying) {

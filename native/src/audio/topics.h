@@ -31,6 +31,8 @@ enum class Topic : uint16_t {
     HoldHim, Unhand, HaulOff, PeeNeed, PeeDone, CupJoy, PodJoy, BoxCheer, BoxSqueeze, BoxSqueezeBack,
     BoxWhere, BoxDream, BoxWorry, BoxCalm, BoxBye, BoxWait, BoxHand, BoxThanks, BoxSing, BoxLid,
     Quarrel, QuarrelBack, Provoke, BackDown, CoolOff, TearYou, RipYou, PinYou, Pinned2, Halved,
+    HumanOw, HumanStop, HumanWhy, HumanSwear, HumanSorry, SwearKept, SwearBroken, Writhe, StripWail, StripSob,
+    StripBeg, StripHate, StripHide, BareLaugh, BareSaw, BareWorry, BareDefend, Kindled,
     Count
 };
 // What must be so for a sentence to be true (Stage::holds).

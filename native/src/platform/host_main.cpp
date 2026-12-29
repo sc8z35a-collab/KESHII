@@ -692,6 +692,8 @@ struct Player {
                 if (x == "band") a.e.bind({0, 52, 8}, 3, 9), a.e.bind({4, 26, 8}, 7, 8), a.e.band[0].soak = 0.7f, a.e.band[1].soak = 0.3f;
                 if (x == "gash") a.e.slash({-4, 34, 8}, {0, 0, 1}, normalize(vec3{0.5f, 1, 0}), 8, 4.5f), a.e.slash({6, 60, 8}, {0, 0, 1}, normalize(vec3{1, 0.3f, 0}), 5, 3);
                 if (x == "cut") { Fx fx; q.sever(a, normalize(vec3{0.35f, 1, 0.1f}), 56, 1, fx); }
+                if (x == "strip") { Fx fx; q.strip(a, fx, true); }
+                if (x == "pain") q.feel(a, k == 0 ? mind::S_CUT : k == 1 ? mind::S_STABBED : mind::S_TEAR, 1, -1, q.shoulder(a), k == 2 ? mind::P_ARM_L : mind::P_BELLY);
                 if (x == "dirt") a.e.dirt = 0.1f * float(k), a.e.wear = 0.1f * float(k), a.e.sleeve.dirt = a.e.sleeve.wear = a.e.sleeve.crumple = 0.1f * float(k);
                 if (x == "rob") a.e.sleeve.lost = 14;
                 if (x == "arm") { Thing& t = q.put(Thing::Kind(k), q.foot(a) + vec3{0, 0.05f, 0}, {}); a.item = t.id, t.holder = a.e.id; }

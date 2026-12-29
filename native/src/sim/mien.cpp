@@ -59,6 +59,7 @@ static const MienDef DEF[] = {
 
     {"sad", Mood::Sad, {.50f, .2f, -.5f, 0}, {.1f, .85f, .15f, .1f}, {0, .45f, -.60f, 0}, {0, 0, 0, .6f}, {0, 0, 0, .2f}, {-.35f, .6f}, {.18f, .02f, 0, 0}, {H2(HandOnChest, HandOnChest), H2(RubArm, RubArm), H2(HandsLap, HandsLap)}, V(Sigh)},
     {"weeping", Mood::Sad, {.30f, .55f, -.55f, .4f}, {.25f, 1, .4f, .1f}, {.50f, .85f, -.75f, 0}, {.2f, .3f, 0, .4f}, {0, 0, 0, .7f}, {-.3f, .4f}, {.24f, .03f, .03f, .15f}, {H2(WipeTears, WipeTears), H2(FaceBuried, FaceBuried), H2(CoverEyes, CoverEyes)}, V(Sob)},
+    {"bawling", Mood::Sad, {.06f, .75f, -.45f, .95f}, {.45f, 1, .75f, .1f}, {1.18f, .95f, -.85f, 0}, {.45f, 0, .15f, .8f}, {0, 0, 0, 1}, {.45f, .1f}, {-.20f, .05f, .10f, .55f}, {H2(BawlRub, BawlRub), H2(BawlSky, BawlSky), H2(BawlRub, BawlSky)}, V(Sob)},
     {"grief", Mood::Sad, {.35f, .45f, -.6f, .4f}, {.35f, 1, .5f, .1f}, {.80f, .8f, -.70f, 0}, {.3f, .1f, 0, .2f}, {0, 0, 0, .5f}, {.2f, .3f}, {.10f, .02f, .10f, .1f}, {H2(ArmsToHeaven, ArmsToHeaven), H2(HeadInHands, HeadInHands), H2(PoundGround, PoundGround)}, V(Sob)},
     {"despair", Mood::Sad, {.90f, .1f, -.5f, 0}, {.3f, .9f, .5f, .1f}, {.45f, .5f, -.60f, 0}, {0, 0, 0, .3f}, {0, 0, 0, .3f}, {-.2f, .2f}, {.32f, .04f, .05f, .1f}, {H2(ClawHead, ClawHead), H2(PoundGround, PoundGround), H2(HeadInHands, HeadInHands)}, V(Moan)},
     {"hollow", Mood::Numb, {.62f, .05f, -.3f, 0}, {.05f, .4f, .1f, .15f}, {.18f, .42f, -.35f, 0}, {0, 0, 0, .1f}, {0, 0, 0, 0}, {-.05f, .05f}, {.16f, .02f, .02f, 0}, {H2(ReachNothing, ReachNothing), H2(SlowDrop, SlowDrop), H2(PalmsUpLimp, PalmsUpLimp)}, V(Sigh)},
@@ -75,11 +76,11 @@ static const MienDef DEF[] = {
     {"groan", Mood::Pain, {.25f, .4f, -.35f, .45f}, {.1f, .7f, .6f, .1f}, {.40f, .55f, -.45f, .1f}, {.1f, 0, .1f, .2f}, {.1f, 0, 0, .2f}, {-.3f, .3f}, {.28f, .04f, .07f, 0}, {H2(GripBelly, GripBelly), H2(RubSpot, HugSelf), H2(HugSelf, HugSelf)}, V(Moan)},
     {"winded", Mood::Pain, {1.05f, .1f, -.25f, 0}, {.7f, .6f, .4f, .2f}, {.65f, .35f, -.10f, .45f}, {0, 0, .2f, 0}, {0, 0, 0, .2f}, {-.1f, .3f}, {.32f, .05f, 0, .1f}, {H2(HandOnChest, GripBelly), H2(GripBelly, GripBelly), H2(ClutchThroat, ClutchThroat)}, V(Gasp)},
     {"held breath", Mood::Pain, {.85f, .3f, 0, .15f}, {.1f, .3f, .8f, .1f}, {0, .35f, -.20f, .35f}, {0, .5f, 0, .2f}, {0, 0, 0, .4f}, {-.1f, .3f}, {.18f, .02f, 0, .05f}, {H2(PressWound, PressWound), H2(GripBelly, GripBelly), H2(Rigid, Rigid)}, V(None)},
-    {"scream", Mood::Pain, {.50f, .5f, -.2f, .45f}, {.35f, .7f, .9f, .1f}, {1.1f, .95f, -.45f, 0}, {.5f, .1f, .3f, 0}, {.1f, 0, 0, .5f}, {.2f, .2f}, {-.18f, 0, .02f, .9f}, {H2(Convulse, Convulse), H2(ClutchStump, ClutchStump), H2(ClawHead, ClawHead)}, V(Scream)},
-    {"howl", Mood::Pain, {.10f, .5f, -.5f, .7f}, {.5f, 1, .7f, .1f}, {1.05f, .7f, -.60f, 0}, {.2f, 0, .2f, 0}, {0, 0, 0, .5f}, {.5f, .1f}, {-.34f, -.02f, .05f, .4f}, {H2(ClutchStump, ClutchStump), H2(ArmsToHeaven, ArmsToHeaven), H2(Convulse, Convulse)}, V(Scream)},
-    {"agony, eyes shut", Mood::Pain, {.04f, .8f, -.1f, 1}, {-.1f, .6f, 1, .1f}, {.55f, 1, -.50f, 0}, {.8f, 1, 0, 0}, {.2f, 0, 0, .8f}, {-.2f, .1f}, {.42f, .06f, .03f, .4f}, {H2(PressWound, PressWound), H2(ClutchStump, ClutchStump), H2(ClawFloor, ClawFloor)}, V(Moan)},
-    {"agony, eyes wide", Mood::Pain, {1.15f, .1f, -.2f, 0}, {.7f, .9f, .8f, .1f}, {.85f, .6f, -.50f, 0}, {.2f, 0, .3f, 0}, {0, 0, 0, .6f}, {.1f, .1f}, {.10f, .03f, 0, .5f}, {H2(FrozenHands, FrozenHands), H2(Convulse, Convulse), H2(ClutchStump, ClutchStump)}, V(Scream)},
-    {"contorted", Mood::Pain, {.30f, .7f, .3f, .7f}, {-.1f, .7f, 1, .1f}, {.75f, 1, -.35f, 0}, {.9f, .6f, .4f, 0}, {.8f, .7f, .6f, .6f}, {0, .2f}, {.12f, .02f, .04f, .7f}, {H2(ClawHead, ClawHead), H2(ClawFloor, ClawFloor), H2(Convulse, Convulse)}, V(Scream)},
+    {"scream", Mood::Pain, {.50f, .5f, -.2f, .45f}, {.35f, .7f, .9f, .1f}, {1.1f, .95f, -.45f, 0}, {.5f, .1f, .3f, 0}, {.1f, 0, 0, .5f}, {.2f, .2f}, {-.18f, 0, .02f, .9f}, {H2(Thrash, Thrash), H2(ClawWound, ClawWound), H2(TearHead, TearHead)}, V(Scream)},
+    {"howl", Mood::Pain, {.10f, .5f, -.5f, .7f}, {.5f, 1, .7f, .1f}, {1.05f, .7f, -.60f, 0}, {.2f, 0, .2f, 0}, {0, 0, 0, .5f}, {.5f, .1f}, {-.34f, -.02f, .05f, .4f}, {H2(ClutchStump, ClutchStump), H2(ArchFists, ArchFists), H2(SlapFloor, SlapFloor)}, V(Scream)},
+    {"agony, eyes shut", Mood::Pain, {.04f, .8f, -.1f, 1}, {-.1f, .6f, 1, .1f}, {.55f, 1, -.50f, 0}, {.8f, 1, 0, 0}, {.2f, 0, 0, .8f}, {-.2f, .1f}, {.42f, .06f, .03f, .4f}, {H2(ClawWound, ClawWound), H2(WringSelf, WringSelf), H2(ClawFloor, ClawFloor)}, V(Moan)},
+    {"agony, eyes wide", Mood::Pain, {1.15f, .1f, -.2f, 0}, {.7f, .9f, .8f, .1f}, {.85f, .6f, -.50f, 0}, {.2f, 0, .3f, 0}, {0, 0, 0, .6f}, {.1f, .1f}, {.10f, .03f, 0, .5f}, {H2(ArchFists, ArchFists), H2(Whirl, Whirl), H2(ClutchStump, ClutchStump)}, V(Scream)},
+    {"contorted", Mood::Pain, {.30f, .7f, .3f, .7f}, {-.1f, .7f, 1, .1f}, {.75f, 1, -.35f, 0}, {.9f, .6f, .4f, 0}, {.8f, .7f, .6f, .6f}, {0, .2f}, {.12f, .02f, .04f, .7f}, {H2(BeatHead, BeatHead), H2(BiteArm, BiteArm), H2(Convulse, Convulse)}, V(Scream)},
     {"eyes rolled up", Mood::Pain, {.55f, .05f, -.1f, 0}, {.4f, .5f, .1f, .1f}, {.50f, .5f, -.20f, 0}, {0, 0, .4f, 0}, {.1f, 0, 0, .3f}, {1.25f, 0}, {-.22f, .02f, .02f, .3f}, {H2(Convulse, Convulse), H2(Limp, Limp), H2(FrozenHands, FrozenHands)}, V(Moan)},
     {"swooning", Mood::Pain, {.25f, .05f, -.3f, 0}, {.3f, .6f, .1f, .1f}, {.30f, .4f, -.20f, 0}, {0, 0, .1f, .1f}, {0, 0, 0, .1f}, {.7f, 0}, {.05f, .04f, .18f, 0}, {H2(WipeBrow, Limp), H2(Limp, Limp), H2(DangleForward, DangleForward)}, V(Sigh)},
     {"shivering", Mood::Pain, {.60f, .35f, -.4f, .15f}, {.3f, .85f, .5f, .1f}, {.12f, .8f, -.40f, 0}, {.1f, .8f, 0, 0}, {0, 0, 0, 1}, {-.2f, .4f}, {.27f, .06f, .02f, .2f}, {H2(HugSelf, HugSelf), H2(ClutchStump, ClutchStump), H2(Clasp, Clasp)}, V(Whimper)},
@@ -190,6 +191,7 @@ void weigh(const Inner& x, float s[MIENS]) {
 
     M(Mien::Sad) = 0.95f * x.Sa * (1 - 0.4f * x.R) - 0.08f;
     M(Mien::Weeping) = 1.35f * x.tears + 0.35f * x.Sa - 0.32f;
+    M(Mien::Bawling) = 2.6f * x.tears + 0.25f * std::max(x.S, x.Sa) - 1.40f;          // when it can hold nothing back any more
     M(Mien::Grief) = 1.3f * x.Gr - 0.20f;
     M(Mien::Despair) = (1.25f * x.De - 0.25f) * (0.55f + 0.5f * x.arousal + 0.4f * x.F) * (1 - 0.45f * limp);
     M(Mien::Hollow) = 1.15f * x.De * (1 - 0.6f * scared) - 0.28f;
@@ -250,7 +252,11 @@ void weigh(const Inner& x, float s[MIENS]) {
         case Act::PointTremble: only({Mien::Horror, Mien::Terror, Mien::Shocked, Mien::Dread}, k); break;
         case Act::Grovel: only({Mien::Begging, Mien::Weeping, Mien::Dread, Mien::Bashful, Mien::Sad}, k); break;
         case Act::BiteFist: case Act::HugLow: only({Mien::Weeping, Mien::Grief, Mien::Groan, Mien::Dread, Mien::Sad, Mien::Shivering}, k); break;
-        case Act::SmearEyes: only({Mien::Weeping, Mien::Sad, Mien::Wince, Mien::OneEye}, 0.8f * k); break;
+        case Act::BawlRub: case Act::BawlSky: only({Mien::Bawling, Mien::Howl}, 1.2f * k); break;
+        case Act::Thrash: case Act::SlapFloor: case Act::ClawWound: case Act::TearHead: case Act::BeatHead: case Act::Whirl: only({Mien::Scream, Mien::Howl, Mien::Contorted, Mien::AgonyShut, Mien::AgonyWide}, k); break;
+        case Act::ReachOut: only({Mien::Begging, Mien::Howl, Mien::AgonyWide, Mien::Scream}, k); break;
+        case Act::BiteArm: case Act::ArchFists: case Act::WringSelf: only({Mien::AgonyShut, Mien::Teeth, Mien::Contorted, Mien::Grimace}, k); break;
+        case Act::SmearEyes: only({Mien::Weeping, Mien::Bawling, Mien::Sad, Mien::Wince, Mien::OneEye}, 0.8f * k); break;
         case Act::Stretch: only({Mien::Sleepy, Mien::Calm, Mien::Relieved, Mien::Smile}, k); break;
         case Act::Pat: only({Mien::Tender, Mien::Smile, Mien::Uneasy, Mien::Sad}, k); break;
         case Act::Tend: case Act::Hug: only({Mien::Tender, Mien::Uneasy, Mien::Sad, Mien::Dread, Mien::Weeping}, k); break;

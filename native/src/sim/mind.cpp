@@ -371,6 +371,7 @@ Mind::Nerve Mind::nerve() const {
     for (size_t i = 1; i < 5; i++) if (w[i] > w[b]) b = i;
     return Nerve(b);
 }
+void Mind::lift(float x) { emo[DESPAIR] = std::max(0.f, emo[DESPAIR] - x), mood[DESPAIR] = std::max(0.f, mood[DESPAIR] - 1.2f * x); }
 float Mind::common() const { return smooth(0.42f, 0.90f, belief[B_HAND_CRUEL]) * sat(0.35f + 0.5f * trait[EMPATHY] + 0.8f * social + 0.25f * trait[GRUDGE] - 0.3f * emo[CONTEMPT]); }
 float Mind::scum() const {
     float s = 0.30f * trait[SELFISH] + 0.28f * trait[DECEIT] + 0.24f * trait[BRAVADO] + 0.22f * trait[DOMINANT] + 0.18f * trait[HUMOUR] + 0.12f * trait[GREED] - 0.45f * trait[EMPATHY] - 0.35f * trait[POLITE];
@@ -464,7 +465,7 @@ void Mind::feel(const Event& in) {
         if (k != Ache::None && a.hurt * e.strength > 0.015f) {
             Ordeal o;
             o.kind = k, o.part = e.part, o.force = e.strength;
-            static const float SPAN[] = {0, 1.1f, 2.4f, 5, 3.2f, 3, 1.4f, 9, 18, 20};
+            static const float SPAN[] = {0, 1.1f, 2.6f, 5.6f, 3.4f, 3.2f, 1.6f, 11, 22, 25};
             o.span = SPAN[size_t(k)] * (0.65f + 0.7f * trait[PAINFUL]) * (0.6f + 0.5f * e.strength) * (1 - 0.35f * high);
             float was = float(ordeal.tier()) * ordeal.left();
             const float again = k == ordeal.kind && ordeal.t < 3 ? 0.35f : 1.f;       // the same wound, still
@@ -575,6 +576,8 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     if (a.novelty > 0) add(INTEREST, s * a.novelty * 0.4f * trait[CURIOUS] * (1 - threat)), emo[BOREDOM] *= 1 - 0.7f * s * a.novelty;
     else add(BOREDOM, -s * a.novelty * 0.25f * (1.1f - trait[PATIENT]));
     if (a.social > 0) emo[LONELY] *= 1 - 0.6f * s * a.social;
+    // a good word, a hand, a little luck: whoever had given up finds back, a step at a time
+    if (const float up = e.type == S_TALKED ? 0.025f : e.type == S_COMFORTED || e.type == S_HELPED || e.type == S_PLAYED || e.type == S_NURSED ? 0.050f : e.type == S_CONSOLED || e.type == S_HUGGED || e.type == S_GIFT ? 0.070f : e.type == S_STROKE || e.type == S_HUSHED ? 0.030f : e.type == S_RESCUED ? 0.150f : 0.f; up > 0) lift(up * s * (0.7f + 0.6f * social));
     else add(LONELY, -s * a.social * 0.3f * (0.3f + trait[SOCIAL] + social));
     if (e.type == S_CRUMB_SEEN || e.type == S_SEE_FED) add(CRAVING, s * (0.4f + 0.6f * trait[GREED]) * (1.2f - belief[B_FED]));
     if (e.type == S_SEE_CORPSE) {                    // whoever has lived among the dead for long looks past them
@@ -748,8 +751,9 @@ void Mind::tick(const Context& c) {
     float pt = painTotal();
     // Pain adds up. Past what this one can take it faints, and is spared for a while.
     torment = std::max(0.f, torment + dt * (0.055f * std::max(pt - 0.62f, 0.f) * (0.6f + trait[PAINFUL]) - 0.010f - 0.02f * (1 - pt)));
-    const float bears = 0.52f + 0.62f * trait[RESILIENT] - 0.18f * trait[PAINFUL] + 0.22f * phys[ADRENALINE] + 0.4f * high - 0.35f * (1 - c.blood);
-    if (swoon <= 0 && torment > std::max(bears, 0.25f) && !(ordeal.tier() >= 4 && ordeal.t < 2.6f + 4.5f * trait[RESILIENT])) swoon = rng.range(8.f, 26.f) * (1.3f - 0.6f * trait[RESILIENT]), torment = 0.2f;
+    // Hardly anybody is let off that way: most go through it awake, to the end.
+    const float bears = 1.10f + 0.80f * trait[RESILIENT] - 0.15f * trait[PAINFUL] + 0.25f * phys[ADRENALINE] + 0.4f * high - 0.70f * (1 - c.blood);
+    if (swoon <= 0 && torment > std::max(bears, 0.55f) && !(ordeal.tier() >= 4 && ordeal.t < 2.6f + 4.5f * trait[RESILIENT])) swoon = rng.range(4.f, 13.f) * (1.3f - 0.6f * trait[RESILIENT]), torment = 0.1f;
     if (swoon > 0 && (swoon -= dt) <= 0) phys[SHOCK] *= 0.6f, ordeal = {};
     float drive = sat(0.75f * emo[PANIC] + 0.55f * emo[FEAR] + 0.75f * emo[RAGE] + 0.3f * emo[ANGER] + 0.45f * pt + 0.25f * emo[JOY] + 0.3f * emo[SHAME]);
     phys[ADRENALINE] = approach(phys[ADRENALINE], drive * 0.75f, phys[ADRENALINE] > drive ? 0.12f : 0.9f, dt);
@@ -773,10 +777,10 @@ void Mind::tick(const Context& c) {
         if (wept >= 1) dry = rng.range(150.f, 420.f) * (1.3f - 0.6f * trait[TEARFUL]);
     }
     cry *= dry > 0 ? (ordeal.tier() >= 4 ? 0.45f : 0.04f) : 1 - 0.5f * smooth(0.6f, 1, wept);
-    phys[TEARS] = approach(phys[TEARS], cry, cry > phys[TEARS] ? 0.8f : 0.32f, dt);
+    phys[TEARS] = approach(phys[TEARS], cry, cry > phys[TEARS] ? 1.7f : 0.26f, dt);
     phys[NAUSEA] = approach(phys[NAUSEA], sat(0.5f * phys[INFECTION] + 0.35f * emo[DISGUST] - 0.15f), 0.2f, dt);
     phys[INFLAMED] = approach(phys[INFLAMED], sat(c.openWounds * 0.8f + phys[INFECTION] * 0.5f), 0.02f, dt);
-    float faint = sat((loss - 0.45f) * 3) + sat(phys[SHOCK] - 0.75f) * 1.5f;
+    float faint = sat((loss - 0.52f) * 3) + sat(phys[SHOCK] - 0.85f) * 1.2f;
     float target = sat(1 - faint - 0.35f * phys[INFECTION] - 0.3f * phys[FATIGUE] * (1 - phys[ADRENALINE]) - 0.25f * phys[DEMENTIA]);
     if (traffic.flow() == Flow::Dissociated) target = std::min(target, 0.45f);
     if (c.asleep) target = std::min(target, 0.10f), phys[FATIGUE] = std::max(0.f, phys[FATIGUE] - dt * 0.012f), phys[SLEEPDEBT] = std::max(0.f, phys[SLEEPDEBT] - dt * 0.006f);
@@ -789,6 +793,12 @@ void Mind::tick(const Context& c) {
     }
 
     for (auto& t : cueTrace) t = std::max(0.f, t - dt / 6);
+
+    // ---- nobody stays without any will for ever: time helps, and gladness helps a great deal more
+    if (emo[DESPAIR] > 0.02f && c.place != AT_PRESS && pt < 0.6f)
+        lift(dt * ((0.35f + 0.65f * trait[RESILIENT]) / 420 + 0.030f * emo[JOY] + 0.016f * emo[RELIEF] + 0.012f * emo[HOPE]) * (c.place == AT_PIT ? 0.45f : 1.f));
+    if (emo[DESPAIR] > 0.65f) sunken = true;
+    else if (sunken && emo[DESPAIR] < 0.42f) sunken = false, kindled = true, phys[FATIGUE] *= 0.6f, add(HOPE, 0.25f), add(RELIEF, 0.10f);
 
     // ---- needs build up on their own
     auto grow = [&](Need n, float to, float rate) { need[n] = approach(need[n], sat(to), rate, dt); };

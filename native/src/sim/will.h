@@ -41,6 +41,7 @@ struct Offer {
     float odds = 1;                // chance that it works, as an onlooker would judge it
     float risk = 0;                // what it could cost, 0..1
     float like = 0, fear = 0;      // what it thinks of the other one
+    float veto = 0;                // it has given its word not to
     bool meant = false;            // agreed on, promised or planned: not dropped for the first thing that comes along
 };
 

@@ -174,7 +174,7 @@ void Stage::raiment(Actor& a, float dt, Fx& fx) {
             return;
         }
         removeBody(l.body), loose.erase(loose.begin() + long(i));
-        if (!e.naked()) if (Loose* mine = strip(a, fx, false)) mine->owner = -1;
+        if (!e.naked()) if (Loose* mine = strip(a, fx, false, -2)) mine->owner = -1;
         dress(a, coat, fx), swapped_++, a.a.wiggle = 1;
         act(a, rng.chance(0.5f) ? Act::Dust : Act::Flex, s, 1.1f, 2), a.wear = Mien::Proud, a.wearT = 2.5f, saying(a, Move::Rag, G_::Wear, 0.45f, fx);
         return;
@@ -207,7 +207,7 @@ void Stage::raiment(Actor& a, float dt, Fx& fx) {
         robbedFor_++;
         saying(a, Move::Rag, from->e.dead ? G_::Pardon : G_::Strip, 0.6f, fx, from->e.id);
         if (from->e.dead) {
-            if (flat(foot(*from) - f) < 0.06f) { if (Loose* l = strip(*from, fx, false)) fetchRag(a, l->id, v->e.id); }
+            if (flat(foot(*from) - f) < 0.06f) { if (Loose* l = strip(*from, fx, true, e.id)) fetchRag(a, l->id, v->e.id); }
             else queue(a, D_WANDER, -1, -1, true, foot(*from), 0.045f), a.dressT = 2;
         } else queue(a, D_STRIPROB, from->e.id, -1, true, foot(*from), 0.034f), queue(a, D_DRESS, v == &a ? -1 : v->e.id, -1, false, foot(*v), 0.038f);
     } else if (v && a.rag >= 0) queue(a, D_DRESS, v == &a ? -1 : v->e.id, -1, true, foot(*v), 0.038f), a.dressT = 6;

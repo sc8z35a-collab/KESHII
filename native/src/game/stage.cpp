@@ -363,6 +363,8 @@ void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part 
     a.e.mind.feel(ev);
     a.a.jolt(a.e, ev);
     if ((s == S_IMPACT || s == S_FALL) && strength > 0.55f) happen(Happening::Fall, a.e.id, foot(a));
+    // whose doing it is: his hand, his blade, or the fall he sent it on
+    if (source == -1 && (s == S_SQUEEZE || s == S_SHAKE || s == S_THROWN || s == S_STRETCH || s == S_TEAR || s == S_CUT || s == S_KNIFE_CUT || s == S_POKE || s == S_SHOT || s == S_PINNED || s == S_PRESSED || s == S_PART_LOST || (s == S_IMPACT && a.agony.byHand > 0))) a.agony.byHand = 12;
     if (const float d = a.e.mind.painTotal() - was; d > 0.03f) ache(a, s, part, d);
 }
 void Stage::tell(Stim s, vec3 at, float radius, float strength, int except, int source) {
@@ -379,14 +381,23 @@ void Stage::tell(Stim s, vec3 at, float radius, float strength, int except, int 
 }
 
 // ------------------------------------------------------------------------------------------------- injuries
-Loose* Stage::strip(Actor& a, Fx& fx, bool byForce) {
+Loose* Stage::strip(Actor& a, Fx& fx, bool byForce, int by) {
     if (a.e.naked()) return nullptr;
     Loose l;
     l.s = a.e.sleeve, l.owner = a.e.id, l.seed = a.e.seed, l.id = (*nextId)++;
     Body b = sleeveBody(l.id);
     const Body& o = phys.bodies[size_t(a.body)];
-    b.q = o.q, b.p = foot(a) + rotate(o.q, vec3{0, 0.0205f - 0.030f, 0});
-    b.v = o.v + rotate(o.q, vec3{0, -0.25f, 0.05f});
+    // it comes down beside the body, on whichever side there is most room: inside of it the two would throw each other into the air
+    vec3 side = a.g.r2;
+    float room = -1;
+    for (int i = 0; i < 4; i++) {
+        const vec3 d = (i < 2 ? a.g.r2 : normalize(cross(vec3{0, 1, 0}, a.g.r2) + vec3{1e-5f, 0, 0})) * (i & 1 ? -1.f : 1.f), p = foot(a) + d * (i < 2 ? 0.024f : 0.042f);
+        float r = i == 2 ? 0.058f : i == 0 ? 0.040f : 0.050f;      // best to the right of it, last of all before its face
+        for (auto& k : actors) if (k.get() != &a && !k->hidden) r = std::min(r, length(foot(*k) - p));
+        if (r > room + 0.004f) room = r, side = d * (i < 2 ? 0.024f : 0.042f);
+    }
+    b.q = normalize(axisAngle(a.g.r2, 1.45f) * o.q), b.p = foot(a) + side * 1.05f + vec3{0, 0.022f, 0};
+    b.v = o.v + side * 4.f;
     l.s.shift = 0;
     a.e.sleeve = Sleeve{};
     a.e.sleeve.pattern = -1;
@@ -394,8 +405,8 @@ Loose* Stage::strip(Actor& a, Fx& fx, bool byForce) {
     l.body = phys.add(b);
     loose.push_back(l);
     refit(a);
-    if (byForce) feel(a, S_SLEEVE_OFF, 1);
-    else feel(a, S_SLEEVE_OFF, 0.7f);
+    if (by != -2) feel(a, S_SLEEVE_OFF, byForce ? 1.f : 0.7f, by), a.sly = 0;
+    stripped(a, by);
     fx.play(Snd::SleevePop, foot(a), 0.8f, rng.range(0.92f, 1.1f));
     tell(S_SEE_NAKED, foot(a), 0.45f, 0.8f, a.e.id, a.e.id);
     return &loose.back();
@@ -766,7 +777,7 @@ void Stage::perceive(Actor& a, float dt, const Hand& hand, Fx& fx) {
         float slack = s.loose + 0.6f * s.torn + 0.35f * s.wet + 0.2f * s.wear;
         float shakes = m.phys[TREMOR] + (a.air ? 1.f : 0.f) + 0.6f * m.emo[RAGE];
         if (slack > 0.55f) s.shift = std::max(-46.f, s.shift - dt * shakes * (slack - 0.5f) * 9);
-        if (s.shift < -30) strip(a, fx, false);
+        if (s.shift < -30) strip(a, fx, false, a.held ? -1 : -2);
     }
 }
 
@@ -911,10 +922,14 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
         if (a.tile < 0) a.tile = tiles->take(e.id, fx);
         a.tearT -= dt * (cry - 0.2f);
         if (a.tearT <= 0 && a.tile >= 0) {
-            a.tearT = rng.range(0.015f, 0.05f);
+            const float flood = smooth(0.55f, 0.95f, cry);          // in floods: they no longer run, they fly
+            a.tearT = rng.range(0.015f, 0.05f) * (1 - 0.55f * flood);
             float s = rng.chance(0.5f) ? 1.f : -1.f;
-            fluids.onBody(a.tile, {s * (e.look.spacing + rng.range(-0.8f, 1.6f)), 55.0f + e.look.faceY, 8}, {0, 0, 1}, 0.75f, 5, {0, 0.05f * cry, 0, 0});
-            if (cry > 0.7f && rng.chance(0.06f)) fluids.emit(restToWorld(a, {s * 7, 54, 9.5f}), vel + body::dirWorld(a.g, {0, 0, 0.12f}), 0.0007f, 1, e.id);
+            fluids.onBody(a.tile, {s * (e.look.spacing + rng.range(-0.8f, 1.6f)), 55.0f + e.look.faceY, 8}, {0, 0, 1}, 0.75f + 0.35f * flood, 5, {0, (0.05f + 0.04f * flood) * cry, 0, 0});
+            if (rng.f() < 0.04f + 0.66f * flood) {
+                const bool far = rng.f() < 0.55f * flood;
+                fluids.emit(restToWorld(a, {s * (e.look.spacing + rng.range(-1, 2.5f)), 55 + e.look.faceY, 9.5f}), vel + body::dirWorld(a.g, far ? vec3{s * rng.range(0.06f, 0.20f), rng.range(0.10f, 0.32f), rng.range(0.10f, 0.26f)} : vec3{s * 0.02f, 0, 0.10f}), rng.range(0.0006f, 0.0010f), 1, e.id);
+            }
         }
         e.sleeve.wet = sat(e.sleeve.wet + dt * 0.006f * cry);
     }
@@ -1231,7 +1246,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
                 if (a.a.say == Voice::Scream && f > 0.6f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * f, e.id, e.id);
             }
         }
-        agony(a, dt, fx), aware(a, dt, fx);
+        agony(a, dt, fx), shame(a, dt, fx), oaths(a, dt, fx), aware(a, dt, fx);
         speech(a, dt, fx);
         a.speaking = std::max(0.f, a.speaking - dt);
         a.a.say = Voice::None, a.a.sayForce = 0;

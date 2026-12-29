@@ -64,6 +64,7 @@ void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float
     if (Actor::Spin& z = a.spin; z.deed == uint8_t(d) && z.who == who && lived_ - z.t < 0.6f && len2(at - z.at) < sq(0.015f)) { z.t = float(lived_); if (++z.n > 3) { spins_++; return; } }
     else z = {uint8_t(d), who, float(lived_), 0, at};
     if (d == D_FIGHT && who >= 0) if (const Actor* k = find(who); k && !strikes(a, *k)) d = lived_ - a.argued < 25 ? D_GLARE : D_QUARREL, reach = 0.055f, thg = -1;
+    if (a.oath.left > 0 && holds(a, d, who)) return;              // it has given its word
     Offer o;
     o.deed = d, o.who = who, o.thing = thg, o.at = len2(at) > 0 ? at : foot(a), o.reach = reach, o.value = 0.7f, o.meant = true;
     if (who >= 0) if (const Relation* r = a.e.mind.knows(who)) o.like = r->like, o.fear = r->fear;
@@ -683,11 +684,12 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
         case D_SOB:
             if (w.step == 0) { cry(a, Voice::Sob, 0.45f, fx), next(rng.range(3, 6.5f)), now.thing = rng.below(4); break; }
             if (e.hands()) {
-                static const Act WAYS[] = {Act::FaceBuried, Act::HeadInHands, Act::HugLow, Act::SmearEyes};
-                act(a, w.t > a.span - 1.2f ? Act::WipeTears : WAYS[now.thing & 3], s, 1.15f, 0.25f), lean(0.30f + 0.06f * std::sin(w.t * 9));
+                static const Act WAYS[] = {Act::FaceBuried, Act::HeadInHands, Act::HugLow, Act::SmearEyes}, LOUD[] = {Act::BawlRub, Act::BawlSky, Act::BawlRub, Act::PoundGround};
+                const bool loud = m.phys[TEARS] > 0.55f;
+                act(a, w.t > a.span - 1.2f ? Act::WipeTears : loud ? LOUD[(now.thing + int(w.t * 0.6f)) & 3] : WAYS[now.thing & 3], s, 1.15f, 0.25f), lean((loud && ((now.thing + int(w.t * 0.6f)) & 3) == 1 ? -0.20f : 0.30f) + (loud ? 0.13f : 0.06f) * std::sin(w.t * 9));
             }
             a.gait.press = 0.035f;
-            if (a.speaking <= 0 && rng.f() < dt * 0.7f) cry(a, Voice::Sob, 0.38f, fx);
+            if (a.speaking <= 0 && rng.f() < dt * (m.phys[TEARS] > 0.55f ? 1.6f : 0.7f)) cry(a, Voice::Sob, 0.38f + 0.4f * smooth(0.5f, 0.9f, m.phys[TEARS]), fx);
             if (w.t > a.span) m.phys[TEARS] *= 0.75f, m.emo[DISTRESS] *= 0.7f, end(0.3f);
             break;
 

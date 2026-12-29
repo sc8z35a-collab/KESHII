@@ -229,7 +229,7 @@ static void pain_has_kinds() {
     printf("  pain        bump   punch  stab   maim\n   lasts   %6.1f %6.1f %6.1f %6.1f s\n   worst   %6.2f %6.2f %6.2f %6.2f\n   rules   %6.1f %6.1f %6.1f %6.1f s\n   faint   %6d %6d %6d %6d of %d\n", span[0], span[1], span[2], span[3], pain[0], pain[1], pain[2], pain[3], ruled[0], ruled[1], ruled[2], ruled[3], fainted[0], fainted[1], fainted[2], fainted[3], N);
     for (int k = 1; k < 4; k++) { CHECK(span[k] > span[k - 1] * 1.4f, "kind %d", k); CHECK(pain[k] > pain[k - 1], "kind %d", k); }
     CHECK(ruled[1] < 0.01f && ruled[3] > 4, "%.2f %.2f", ruled[1], ruled[3]);
-    CHECK(fainted[0] + fainted[1] == 0 && fainted[3] > N / 20 && fainted[3] < N * 0.7f, "%d %d", fainted[1], fainted[3]);
+    CHECK(fainted[0] + fainted[1] == 0 && fainted[3] < N / 6, "%d %d", fainted[1], fainted[3]);
 }
 // Whatever happened, the tears run dry. Hardly anybody is made otherwise.
 static void nobody_cries_forever() {

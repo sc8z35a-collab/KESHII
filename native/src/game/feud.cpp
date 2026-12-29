@@ -220,7 +220,7 @@ void Stage::rip(Actor& v, int by, Fx& fx) {
     const vec3 p = restToWorld(v, {rng.range(-9, 9), 30, 9});
     k.torn = sat(k.torn + rng.range(0.28f, 0.5f)), k.lost += rng.range(5, 11), k.crumple = sat(k.crumple + 0.4f);
     fx.play(Snd::Rip, p, 0.75f, rng.range(1.15f, 1.5f)), fx.play(Snd::Cloth, p, 0.6f, 1.1f);
-    if (k.torn > 0.85f) strip(v, fx, true), feel(v, S_HUMILIATED, 0.7f, by, p);
+    if (k.torn > 0.85f) strip(v, fx, true, by), feel(v, S_HUMILIATED, 0.7f, by, p);
     else refit(v), feel(v, S_SLEEVE_TUG, 1, by, p), v.e.mind.add(SHAME, 0.25f);
 }
 // A piece out of the living flesh, with bare hands.

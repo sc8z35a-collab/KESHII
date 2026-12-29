@@ -34,6 +34,8 @@ enum class Act : uint8_t {
     TalkHands, TalkSelf, TapHead, YawnCover, Flex, Sway, Haul, PinDown, Facepalm,
     // air that stinks, a nose that runs; manners; leading others; keeping watch; play; and holding on to what must be held on to
     HoldNose, Fan, Sneeze, BlowNose, Bow, Bless, Conduct, March, Telescope, HeartArms, Balance, ShadowBox, Dig, ThumbDown, Cradle, WaveBoth, BellyDrum, Hush, Juggle, Offer, CatchLow, Swim, HoldIt, TipToe,
+    // pain beyond bearing, and crying with the whole body
+    Thrash, SlapFloor, ClawWound, TearHead, BeatHead, ReachOut, BiteArm, ArchFists, Whirl, WringSelf, BawlRub, BawlSky,
     Count
 };
 constexpr int ACTS = int(Act::Count);

@@ -559,7 +559,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         // the whole body wears the expression: doubled over, thrown back, rocking, jerking, or stock-still
         const bool glad = look.mood == Mood::Joy || look.mood == Mood::Cheek;
         const float amp = in.held ? 0.8f : look.mood == Mood::Pain ? 1.45f : look.mood == Mood::Fear ? 1.25f : 1.f, w0 = glad ? 7.6f : look.mood == Mood::Pain && mien != Mien::Swooning && mien != Mien::Delirious ? 3.6f : 1.9f;
-        want.x = amp * look.body[0] + 0.34f * away.y + 0.18f * m.phys[STIFFNESS] + 0.10f * sob;
+        want.x = amp * look.body[0] + 0.34f * away.y + 0.18f * m.phys[STIFFNESS] + 0.24f * sob;
         want.y = 0.34f * away.x + 0.05f * noise1(t * 0.21f, uint32_t(e.id) + 17) * still;
         if (look.body[2] > 0) (glad ? want.y : want.x) += amp * look.body[2] * std::sin(t * w0 + float(e.id)), want.y += 0.5f * amp * look.body[2] * std::sin(t * w0 * 0.63f);
         if (look.body[3] > 0) {
@@ -588,6 +588,12 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         if (act[0] == Act::Crawl) want.y += 0.12f * std::sin(actT[0] * 0.85f * 2 * PI);
         if (in.order.left > 0 && !in.held && (act[0] == in.order.act || act[1] == in.order.act)) want += in.order.lean;
     }
+    // wrenched about by it: every second or so another way, as far as the column goes
+    if (!e.dead && (torn || (m.ordeal.tier() >= 3 && m.ordeal.left() > 0.4f))) {
+        const float k = (torn ? 0.75f : 0.34f) * (0.5f + 0.5f * m.ordeal.force), w = 3.1f + 1.7f * noise1(t * 0.7f, uint32_t(e.id) + 81);
+        want += vec3{noise1(t * w, uint32_t(e.id) + 82), noise1(t * w * 1.15f, uint32_t(e.id) + 83), 1.5f * noise1(t * w * 0.8f, uint32_t(e.id) + 84)} * k;
+    }
+    if (!e.dead && mien == Mien::Bawling) want.y += 0.10f * std::sin(t * 7.3f + float(e.id)), want.x += 0.06f * std::sin(t * 11);
     float K = 520 * (e.dead ? 0.8f : 1.f), D = 21;
     vec3 push{-al.z * 5.5f, -al.x * 5.5f, 0};
     spring(sway, swayV, want + push * (1 / K), K, D, dt);

@@ -292,6 +292,49 @@ int main(int argc, char** argv) {
         until(*g, Phase::Leave);
         CHECK(living == 0 && g->phase == Phase::Leave, "the door does not open");
     }
+    if (part(8)) {   // a weapon as a present is never given back; and out of the pocket everything can follow
+        auto g = fresh(31);
+        run(*g, 3);
+        g->home.actors.clear();
+        Stage& h = g->home;
+        for (int i = 0; i < 3; i++) {
+            auto a = std::make_unique<Actor>();
+            a->e.birth(700 + i, 8100 + uint64_t(i), i, 0.5f), a->e.months = 12, a->place = AT_HOME;
+            h.spawn(std::move(a), {-0.04f + 0.04f * float(i), 0.002f, 0}, 0);
+        }
+        g->pocket.clear();
+        for (int i = 0; i < 2; i++) { auto a = std::make_unique<Actor>(); a->e.birth(710 + i, 8200 + uint64_t(i), i, 0.5f), a->e.months = 12; g->pocket.push_back(std::move(a)); }
+        g->next_ = {}, g->go(Phase::Home);
+        until(*g, Phase::Home);
+        CHECK(g->phase == Phase::Home, "not at home: %d", int(g->phase));
+        Actor& w = *h.actors[0];
+        w.e.mind.belief[B_HAND_CRUEL] = 0.1f;
+        const float before = w.e.mind.trust;
+        Thing& k = h.put(Thing::Needle, h.foot(w) + vec3{0, 0.05f, 0.02f});
+        const int id = k.id;
+        Fx fx;
+        g->give(id, w, fx);
+        const float after = w.e.mind.trust;
+        CHECK(after > before + 0.1f && w.gifted == id && w.item == id, "a weapon as a present: trust %.2f -> %.2f", before, after);
+        Touch t;
+        t.kind = 10, t.target = id, t.p0 = t.p = {0.9f, 0.5f};
+        for (int i = 0; i < 180; i++) { Fx q; CHECK(!g->wrest(t, w, q), "it lets go without a pull"); }
+        t.p.x += 0.02f;
+        for (int i = 0; i < 120; i++) { Fx q; CHECK(!g->wrest(t, w, q), "it lets go for a little pull"); }
+        const int arms = int(w.e.arm[0].usable()) + int(w.e.arm[1].usable());
+        t.p.x += 0.33f;
+        int n = 0;
+        for (; n < 60 * 8; n++) { Fx q; if (g->wrest(t, w, q)) break; }
+        printf("a present: trust %.2f -> %.2f, torn away after %.1f s, trust %.2f, arms %d -> %d\n", before, after, n / 60.0, w.e.mind.trust, arms, int(w.e.arm[0].usable()) + int(w.e.arm[1].usable()));
+        CHECK(n > 60 && n < 60 * 8 && w.e.mind.trust < after - 0.4f && int(w.e.arm[0].usable()) + int(w.e.arm[1].usable()) == arms - 1 && w.gifted < 0, "it can be had for nothing");
+        // ---- out of the pocket, into the hand; and from there to wherever he likes
+        Touch out;
+        out.id = 5, out.p = out.p0 = {1.0f, 0.5f};
+        const size_t was = h.actors.size();
+        g->outOfPocket(out, fx);
+        CHECK(g->pocket.size() == 1 && h.actors.size() == was + 1 && g->held.kind == 1, "nothing comes out: %zu left, %zu here, held %d", g->pocket.size(), h.actors.size(), g->held.kind);
+        if (Actor* x = g->held.kind == 1 ? h.find(g->held.id) : nullptr) { g->drop({}, fx), run(*g, 1); CHECK(!x->e.dead && (x->place == AT_HOME || x->place == AT_LOOSE), "it is not at home: dead %d, place %d", x->e.dead, int(x->place)); }
+    }
     if (part(7)) {   // a census of the line and of the house: what do they do there, all in all?
         int total[2][will::DEED_COUNT] = {};
         for (int seed = 0; seed < 3; seed++) {

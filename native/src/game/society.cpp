@@ -609,7 +609,8 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         }
         if (a.speaking <= 0) {
             if (like < 0.25f) offer(D_INSULT, f, 1, 0, o.e.id);
-            float butt = o.e.naked() ? 0.9f : o.e.hands() == 0 ? 0.7f : o.e.mind.phys[TEARS] > 0.4f ? 0.55f : o.lying && !a.lying ? 0.5f : 0.05f;
+            const bool known = (o.e.naked() || o.e.mind.shamed > 0) && knowing(a, says::News::Shame, o.e.id) > 0;          // it was naked, and everybody knows
+            float butt = o.e.naked() ? 0.9f : known ? 0.65f : o.e.hands() == 0 ? 0.7f : o.e.mind.phys[TEARS] > 0.4f ? 0.55f : o.lying && !a.lying ? 0.5f : 0.05f;
             if (like < 0.3f) offer(D_MOCK, f, 1, butt, o.e.id);
         }
         if (hands) {
@@ -620,7 +621,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
             if (!line) {
                 bool ours = false;
                 for (auto& k : actors) ours |= k->will.busy && k->will.now.who == o.e.id && (k->will.now.deed == D_FIGHT || k->will.now.deed == D_BULLY) && k.get() != &a && ((a.gang >= 0 && k->gang == a.gang) || (m.knows(k->e.id) && m.knows(k->e.id)->like > 0.2f));
-                if (odds > 0.55f || ours) offer(D_BULLY, c, 0.034f, ours ? 0.9f : 0.5f * (odds - 0.5f) + 0.25f * hate, o.e.id, -1, odds, 0.25f);
+                if (odds > 0.55f || ours) offer(D_BULLY, c, 0.034f, ours ? 0.9f : 0.5f * (odds - 0.5f) + 0.25f * hate + ((o.e.naked() || o.e.mind.shamed > 0) && knowing(a, says::News::Shame, o.e.id) > 0 ? 0.40f : 0.f), o.e.id, -1, odds, 0.25f);
                 bool helpless = o.lying && (o.e.hands() == 0 || o.e.blood < 0.75f || o.e.mind.painTotal() > 0.4f || o.e.mind.emo[DESPAIR] > 0.7f || odds > 0.85f);
                 if (helpless && (site == PIT || e.damage() > 0.03f || m.need[N_FOOD] > 0.6f)) offer(D_SKIN, c, 0.036f, sat(5 * e.damage() + 0.5f * m.need[N_FOOD] + (e.old() ? 0.3f : 0.f)), o.e.id, -1, odds, 0.3f);
                 if (worth(o.purse, 3) > 0.25f) offer(D_ROB, c, 0.036f, sat(0.4f * worth(o.purse, 3)), o.e.id, -1, odds, 0.35f);
@@ -1190,6 +1191,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         case D_HIDE:
             if (w.step == 0) { if (go(now.at, now.reach, haste)) next(); break; }
+            if (a.bare.hide > 0) { if (e.hands() && a.order.left <= 0.05f) act(a, anyOf({Act::HugLow, Act::HideBody, Act::BawlRub, Act::FaceBuried, Act::NapeCover}), f, 1.2f, 2.5f), a.order.lean = {0.34f, 0, 0}; break; }          // see shame.cpp
             if (e.hands()) act(a, e.naked() ? Act::HideBody : Act::CoverEyes, f, 0.9f, 0.4f);
             if (w.t > 4 + 8 * m.emo[FEAR]) end(0.3f);
             break;
@@ -1219,7 +1221,16 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.t > 3) end(0.7f);
             break;
         case D_SHARE:
-            if (w.step == 0) { if (go(at, now.reach, haste)) { pay(a, *o, 0.9f), feel(*o, S_HELPED, 0.7f, e.id, s), act(a, Act::Reach, restToWorld(*o, {0, 40, 8}), 1.2f, 1.2f), next(); } break; }
+            if (w.step == 0) {
+                if (worth(a.purse, 3) < 0.03f) { end(-0.1f); break; }
+                if (!go(at, now.reach, haste)) break;
+                pay(a, *o, 0.9f), feel(*o, S_HELPED, 0.7f, e.id, s), act(a, Act::Reach, restToWorld(*o, {0, 40, 8}), 1.2f, 1.2f), next(), brought_++;
+                // the hungry and the sick eat it at once; the greedy nurse wants to see something for it later
+                Mind& om = o->e.mind;
+                if (om.need[N_FOOD] > 0.2f && o->purse.y + o->purse.x > 0.05f) { const float k = std::min(0.25f, std::max(o->purse.x, o->purse.y)); const bool wh = o->purse.x > o->purse.y; (wh ? o->purse.x : o->purse.y) -= k, om.feel(wh ? S_ATE_WHITE : S_ATE_BLACK, 0.6f), om.need[N_FOOD] = std::max(0.f, om.need[N_FOOD] - k); }
+                if (m.trait[GREED] > 0.6f && m.trait[EMPATHY] < 0.5f) lend(a, *o, 0.6f); else closer(*o, a, 0.05f);
+                break;
+            }
             if (w.t > 1.2f) end(0.6f);
             break;
         case D_EAT: {
@@ -1427,7 +1438,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 if (e.hands()) act(a, Act::HeadInHands, at, 0.9f, 0.4f);
                 if (w.t < 3) break;
                 if (o && !o->e.naked() && !a.relic && e.hands()) {               // something to remember it by, or simply a good sleeve
-                    if (Loose* l = strip(*o, fx, false)) l->keeper = e.id, a.relic = l->id, talk(a, Topic::Memento, 0.35f, fx), feel(a, S_MEMENTO, 1);
+                    if (Loose* l = strip(*o, fx, false, -2)) l->keeper = e.id, a.relic = l->id, talk(a, Topic::Memento, 0.35f, fx), feel(a, S_MEMENTO, 1);
                 }
                 next();
             } else if (w.t > 1.5f) m.emo[GRIEF] *= 0.8f, end(0.5f);
@@ -1626,7 +1637,17 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 a.peckT = rng.range(1.6f, 3), feel(*o, S_NURSED, 0.6f, e.id, s);
                 if (o->speaking <= 0 && rng.chance(0.3f)) talk(a, Topic::Comfort, 0.3f, fx, o->e.id);
             }
-            if (w.t > 3.5f && (bl < 0.03f || w.t > 11)) m.add(JOY, 0.1f), end(0.8f), a.think = 0;
+            if (w.t > 3.5f && (bl < 0.03f || w.t > 11)) {
+                // whoever lies there cannot fetch anything to eat: it is brought
+                if (o->e.mind.need[N_FOOD] > 0.30f || o->e.health.any()) {
+                    if (worth(a.purse, 3) < 0.15f) {
+                        const Crumbs* k = nullptr;
+                        for (const Crumbs& c : crumbs) if (c.ml > 0.10f && way(f, c.p) < 0.6f && (!k || length(c.p - f) < length(k->p - f))) k = &c;
+                        if (k) queue(a, D_SHARE, o->e.id, -1, true, foot(*o), 0.045f), queue(a, D_EAT, -1, -1, true, k->p, 0.030f), fetched_++;
+                    } else queue(a, D_SHARE, o->e.id, -1, true, foot(*o), 0.045f), fetched_++;
+                }
+                m.add(JOY, 0.1f), end(0.8f), a.think = 0;
+            }
             break;
         }
         case D_SHIELD: {
@@ -1798,6 +1819,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         }
         if (!asleep || m.arousal() > 0.45f) {
             offers(a, menu_);
+            if (a.oath.left > 0) minds(a, menu_);
             for (int d = 0; d < DEED_COUNT; d++) rare_[d] = smooth(15, 240, lived_ - lastDone_[d]);
             if (a.will.decide(m, menu_, gap, rng, rare_)) counts[a.will.now.deed]++, lastDone_[a.will.now.deed] = lived_, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
         }

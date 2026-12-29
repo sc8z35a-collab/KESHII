@@ -51,6 +51,8 @@ constexpr Beat BEATS[] = {
     {Act::Scribble, Snd::Scratch, 1.3f, 0, 0.04f, 2.1f}, {Act::ElbowOut, Snd::Guard, 0, 0.18f, 0.10f, 1.5f}, {Act::Grovel, Snd::BodyFall, 0, 0.35f, 0.08f, 1.7f},
     {Act::PinDown, Snd::Grab, 0, 0.12f, 0.16f, 1.4f}, {Act::Grip, Snd::Grab, 0, 0.12f, 0.18f, 1.3f}, {Act::Clutch, Snd::Grab, 0, 0.12f, 0.08f, 1.7f},
     {Act::Reach, Snd::Cloth, 0, 0.10f, 0.03f, 2.1f}, {Act::Clasp, Snd::Pat, 0, 0.15f, 0.07f, 1.7f}, {Act::Tend, Snd::Cloth, 0.8f, 0.2f, 0.08f, 1.6f},
+    {Act::Thrash, Snd::Slap, 2.4f, 0.2f, 0.10f, 1.3f}, {Act::SlapFloor, Snd::Slap, 3.6f, 0.45f, 0.13f, 1.2f}, {Act::ClawWound, Snd::Scratch, 2.7f, 0, 0.09f, 1.6f},
+    {Act::BeatHead, Snd::ChestThump, 3.1f, 0.5f, 0.12f, 1.5f}, {Act::Whirl, Snd::Whoosh, 2.1f, 0, 0.09f, 1.8f}, {Act::BawlRub, Snd::Sniff, 0.7f, 0.2f, 0.11f, 1.25f}, {Act::BawlSky, Snd::Sniff, 0.45f, 0.5f, 0.12f, 1.15f},
     {Act::LiftLid, Snd::Paper, 0, 0.2f, 0.06f, 1.8f}, {Act::HoldHand, Snd::Pat, 0, 0.2f, 0.05f, 1.4f}, {Act::HoldSides, Snd::Pat, 2.4f, 0.2f, 0.05f, 1.3f},
 };
 }

@@ -213,6 +213,7 @@ float Will::pull(const Mind& m, const Offer& o) const {
     s *= 1 + 0.40f * luck[d];
     s *= 1 - 0.72f * tired[d];
     s -= sated(o.deed) * smooth(0.25f, 0.95f, tired[d]);
+    s -= o.veto;
     return std::isfinite(s) ? s : 0;
 }
 

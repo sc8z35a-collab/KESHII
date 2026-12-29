@@ -39,7 +39,7 @@ struct Gait {
     float press = 0, spring = 0, springV = 0;      // drawn together (+) or stretched (-), wanted and actual
     float down = 0, rest = 0, daze = 0, off = 0, turned = 0;      // seconds: lying, not trying, not keeping its balance, without ground or room, turning
     float fit = 0, sink = 0;       // seconds to the next convulsion; how long it has been sagging
-    int roll = 1;
+    int roll = 1, throe = -1, throeWas = -1, again = 0;      // how it writhes at the moment, and before that; how many more times
     bool moved = false, limp = false;
 };
 // One thing it knows. Deed: `what` is one of says::News, `id` whoever it is about.
@@ -99,6 +99,14 @@ enum class Notice : uint8_t { Blade, Gun, Cloth, Kindly, Watched, AtFriend, Comi
 struct Happening {                 // something everybody near notices
     enum Kind : uint8_t { Fart, Pee, Cough, Death, Bang, Vomit, Fall, KINDS } kind = Fart;
     int who = -1; vec3 at; float t = 0;
+};
+// "I will never do it again", said to the human in its need. See plea.cpp.
+struct Oath {
+    enum What : int { Flee = 1, Harm = 2, Steal = 4 };
+    int what = 0;
+    float firm = 0, left = 0, quiet = 0;       // how much it means it; seconds it holds; until it says so again
+    template <class A>
+    void io(A& a) { a(what)(firm)(left); }
 };
 struct Convo {
     int who[2] = {-1, -1};
@@ -347,7 +355,10 @@ struct Actor {
     double metAt(int id) const { for (auto& k : met) if (k.first == id) return k.second; return 1e18; }        // never: that is no reunion
     void meet(int id, double at) { for (auto& k : met) if (k.first == id) { k.second = at; return; } if (met.size() < 40) met.push_back({id, at}); }
     // How it bears pain and fear at the moment, see agony.cpp
-    struct Agony { float hit = 0, wait = 0, level = 0, after = 0, hoarse = 0, strain = 0, choke = 0, air = 1, force = 0, fear = 0, dreadT = 0, last = 0; int kind = 0, step = 0, stage = 0, peak = 0; mind::Part part = mind::P_CHEST; bool froze = false; } agony;
+    struct Agony { float byHand = 0, thrash = 0; int pleas = 0; Topic said = Topic::Count; Act acts[3] = {Act::Count, Act::Count, Act::Count}; float hit = 0, wait = 0, level = 0, after = 0, hoarse = 0, strain = 0, choke = 0, air = 1, force = 0, fear = 0, dreadT = 0, last = 0; int kind = 0, step = 0, stage = 0, peak = 0; mind::Part part = mind::P_CHEST; bool froze = false; } agony;
+    // Without its sleeve, see shame.cpp: who did it, how long it wails and hides, how deep it goes; and what it makes of others who are in that state
+    struct Bare { int by = -2, n = 0, used = 0, by2 = -1, of = -1; float deep = 0, fit = 0, hide = 0, word = 0, gest = 0, wait = 0, found = 0, look = 0, tell = 0; double jeerAt = -1e3, again = -1e3; bool hates = false, swore = false; } bare;
+    Oath oath;                     // what it has sworn to the human
     std::vector<int> nosed;        // whiffs it has already taken in
     float burn = 0, burnT = 0, burnWay = 0;        // how scorched it is
     float grabT[2] = {};           // somebody has hold of that arm
@@ -369,7 +380,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(voicedAt)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ)(lodger)(stray)(loud); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(voicedAt)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ)(lodger)(stray)(loud)(oath); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -610,10 +621,26 @@ class Stage {
     int notices[size_t(Notice::Count)] = {}, warned_ = 0, shared_ = 0;
     void aware(Actor& a, float dt, Fx& fx);
     // ---- agony.cpp
+    int throes_[12] = {}, writhes_ = 0, spasms_ = 0, implored_ = 0, sworn_ = 0, oathKept_ = 0, oathBroken_ = 0, wailed_ = 0, jeered_ = 0, worried_ = 0, defended_ = 0, hated_ = 0, hid_ = 0, kindled_ = 0;
     int aches_[16] = {}, dreads_[8] = {}, froze_ = 0, broke_ = 0, ebbed_ = 0, swallowed_ = 0, hushed_ = 0;
     void ache(Actor& a, mind::Stim s, mind::Part p, float d);
     void wail(Actor& a, Move m, int arg, Voice v, float force, float words, Fx& fx);
     void agony(Actor& a, float dt, Fx& fx);
+    Act anyOf(std::initializer_list<Act> l) { return l.begin()[rng.below(int(l.size()))]; }
+    Mien anyOf(std::initializer_list<Mien> l) { return l.begin()[rng.below(int(l.size()))]; }
+    void contort(Actor& a, float x);                       // what the arms do in the worst of it
+    // ---- shame.cpp, plea.cpp
+    int outcries_ = 0, fetched_ = 0, brought_ = 0, gossips_ = 0, picked_ = 0;
+    vec3 lonely(const Actor& a);
+    void stripped(Actor& a, int by);
+    void gape(Actor& a, float dt, Fx& fx);
+    void shame(Actor& a, float dt, Fx& fx);
+    bool pleads(const Actor& a) const;
+    bool implore(Actor& a, float x, bool strike, Fx& fx);
+    void swear(Actor& a);
+    bool holds(Actor& a, will::Deed d, int who);
+    void minds(Actor& a, std::vector<will::Offer>& menu);
+    void oaths(Actor& a, float dt, Fx& fx);
     // ---- rescue.cpp
     int saves_[5] = {}, tugs_ = 0, reunited_ = 0, overcame_ = 0, joinedIn_ = 0, ragsUsed_ = 0, padded_ = 0, swapped_ = 0, robbedFor_ = 0;
     float devotion(const Actor& a, const Actor& o) const;
@@ -670,7 +697,7 @@ class Stage {
     // ---- things that can be done to an eraser
     void feel(Actor& a, mind::Stim s, float strength = 1, int source = -1, vec3 where = {}, mind::Part part = mind::P_CHEST);
     void tell(mind::Stim s, vec3 at, float radius, float strength, int except = -1, int source = -1);
-    Loose* strip(Actor& a, Fx& fx, bool byForce);
+    Loose* strip(Actor& a, Fx& fx, bool byForce, int by = -1);      // by: -1 the inspector, -2 nobody else had a hand in it
     void dress(Actor& a, const Sleeve& s, Fx& fx);
     // Rest-space plane (mm). kind: 0 torn by hand, 1 scissors, 2 knife.
     bool sever(Actor& a, vec3 n, float d, int kind, Fx& fx);
@@ -948,6 +975,7 @@ class Stage {
     bool faces(Actor& a, vec3 p, float dt, Fx& fx);
     void gait(Actor& a, float dt, Fx& fx);
     void throes(Actor& a, float dt, Fx& fx);               // a body in unbearable pain
+    void writhe(Actor& a, float dt, Fx& fx);               // the same where it cannot get away
     void guided(Actor& a, float dt, Fx& fx);
     float might(const Actor& a) const;
     float chance(const Actor& a, const Actor& o) const;

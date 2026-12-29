@@ -267,12 +267,12 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                     fx.play(Snd::Rip, hem, 0.6f, 1.3f), feel(*o, S_ROBBED, 0.7f, e.id, s), knock(a, d * 0.0030f, s, 0.2f), next(0.8f), now.thing = 1;
                     break;
                 }
-                Loose* l = strip(*o, fx, true);
+                Loose* l = strip(*o, fx, true, e.id);
                 feel(*o, mean ? S_HUMILIATED : S_ROBBED, 1, e.id, s), fx.play(Snd::Rip, hem, 0.35f, 1.5f);
                 if (l && !mean && (e.naked() || e.sleeve.lost > l->s.lost + 4 || e.sleeve.torn > l->s.torn + 0.2f)) {      // on with it at once
                     const Sleeve coat = l->s;
                     const int id = l->id;
-                    if (!e.naked()) if (Loose* mine = strip(a, fx, false)) mine->owner = -1;
+                    if (!e.naked()) if (Loose* mine = strip(a, fx, false, -2)) mine->owner = -1;
                     for (size_t i = 0; i < loose.size(); i++) if (loose[i].id == id) { removeBody(loose[i].body), loose.erase(loose.begin() + int(i)); break; }
                     dress(a, coat, fx);
                 } else if (l && l->body >= 0) {                      // away with it, as far as it goes

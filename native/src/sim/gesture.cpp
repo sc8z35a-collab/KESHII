@@ -734,6 +734,57 @@ HandPose gesture(Act a, int side, float t, float vig, vec3 tg, vec3 down, uint32
             const vec3 w = S + dir * std::min(dist, 26.f);
             return make({13.5f, std::max(w.y, 66.f) + 0.5f * n(3, 1), std::max(w.z, 12.f)}, normalize(vec3{0, 0.35f, 0.9f}), {0.05f, 0.95f, -0.3f}, 0.70f, 0.18f, {1, -0.3f, 0});
         }
+        // ---- with all its strength
+        case Act::Thrash: {                                          // one arm up, the other down, as if it could beat it off
+            const float w = t * 15 + (side > 0 ? 0.f : 2.6f) + 0.9f * n(3, 1), s = std::sin(w);
+            return make({20 + 5 * n(5, 2), 44 + 21 * s, 9 + 9 * std::cos(w * 0.9f)}, normalize(vec3{0.35f + 0.3f * n(4, 3), 0.9f * s, 0.45f}), normalize(vec3{0.3f, 0.2f, -1}), 0.35f + 0.55f * smooth(0.2f, 0.9f, n(3, 4)), 0.6f, {1, -0.2f, -0.3f});
+        }
+        case Act::SlapFloor: {                                       // open palms, again and again
+            const float ph = std::fmod(t * 3.6f + (side > 0 ? 0.f : 0.5f), 1.f), k = ph < 0.45f ? smooth(0, 0.40f, ph) : smooth(0.62f, 0.45f, ph);
+            const vec3 hit = S + normalize(down + vec3{0.45f, 0.1f, 0.35f}) * 24.f;
+            return make(lerp(hit, vec3{24, 58, 12}, k), normalize(lerp(down + vec3{0.3f, 0, 0.3f}, vec3{0.3f, 0.9f, 0.2f}, k)), normalize(down * 0.8f + vec3{0, 0, 0.4f}), 0.06f, 0.9f, {1, 0, -0.3f});
+        }
+        case Act::ClawWound: {                                       // digs at the place as though it could be taken out
+            const float a = t * 17 + (side > 0 ? 0.f : PI);
+            const vec3 w = tg + normalize(vec3{tg.x * 0.3f + 2.4f, 0, tg.z + 3}) * (3.4f + 0.8f * std::sin(a)) + vec3{2.2f * std::sin(a * 0.7f), 3.2f * std::sin(a), side < 0 ? 1.8f : 0.f};
+            return make(w, normalize(vec3{-0.7f, 0.55f + 0.4f * std::sin(a), 0}), normalize(vec3{0.1f, 0.2f, 1}), 0.62f + 0.25f * std::sin(a), 0.45f, {1, -0.2f, 0});
+        }
+        case Act::TearHead: {                                        // both hands in it, and it throws the head from side to side
+            const float s = std::sin(t * 13);
+            return make({15.5f + 2.2f * s * float(side), 63 + 2.4f * std::fabs(s), 5.5f + 1.5f * n(6, 1)}, {-0.55f, 0.78f, -0.18f}, {0.75f, 0.35f, 0.5f}, 0.78f, 0.3f, {1, 0.35f, 0.5f});
+        }
+        case Act::BeatHead: {
+            const float ph = std::fmod(t * 3.1f + (side > 0 ? 0.f : 0.5f), 1.f), k = std::fabs(std::sin(PI * ph));
+            return make({lerp(14.f, 23.f, k), lerp(64.f, 74.f, k), lerp(6.f, 11.f, k)}, normalize(vec3{-0.8f, 0.4f, -0.2f}), {0.4f, 0.8f, 0.4f}, 1, 0, {1, 0.4f, 0.3f});
+        }
+        case Act::ReachOut: {                                        // one hand held out to whoever could end it, the other on the wound
+            if (side < 0) return gesture(Act::PressWound, side, t, vig, tg, down, seed);
+            const vec3 d = normalize(dir + vec3{0.10f * n(9, 1), 0.10f * n(10, 2) + 0.12f, 0});
+            return make(S + d * (22.5f + 1.6f * std::sin(t * 6)), d, {0.15f, -0.9f, 0.35f}, 0.10f + 0.10f * n(11, 3), 0.95f);
+        }
+        case Act::BiteArm: {
+            if (side > 0) return make({2.5f + 0.9f * n(12, 1), 47.5f + 0.7f * n(11, 2), 15.2f}, {-0.93f, 0.20f, 0.1f}, {0.1f, 0.9f, 0.3f}, 0.95f, 0, {1, 0.05f, 0.55f});
+            return make({9.5f + 0.8f * n(12, 3), 40.5f + 0.7f * n(11, 4), 15.6f}, {-0.35f, 0.85f, 0.1f}, {0.2f, 0.2f, -0.9f}, 0.85f, 0.1f, {1, -0.7f, 0.1f});
+        }
+        case Act::ArchFists: return make({25 + 0.8f * n(16, 1), 27 + 1.1f * n(15, 2), -3.5f + 0.8f * n(17, 3)}, normalize(vec3{0.35f, -0.9f, -0.25f}), {0.9f, 0.3f, 0}, 1, 0, {0.7f, 0.1f, -0.9f});
+        case Act::Whirl: {
+            const float w = -t * 13.5f + (side < 0 ? PI : 0.f);
+            return make({22, 46 + 20 * std::cos(w), 6 + 18 * std::sin(w)}, normalize(vec3{0.3f, std::cos(w), std::sin(w)}), normalize(vec3{0.3f, 0.1f, -1}), 0.25f, 0.85f, {1, 0, -0.3f});
+        }
+        case Act::WringSelf: {                                       // arms locked across the body, wrenching this way and that
+            const float s = std::sin(t * 7.5f);
+            HandPose h = make({-9.5f + 1.6f * s, (side > 0 ? 36.f : 29.f) + 2.6f * s * float(side), 13.6f + (side > 0 ? 1.8f : 0.f)}, {-0.96f, 0.10f, -0.2f}, {0.05f, 0, 1}, 0.80f, 0.1f, {1, -0.5f, 0.2f});
+            return h;
+        }
+        // ---- in floods of tears
+        case Act::BawlRub: {                                         // fists grinding in the eyes
+            const float a = t * 9.5f + (side > 0 ? 0.f : 1.7f);
+            return make({7.0f + 1.7f * std::cos(a), 56.0f + 1.6f * std::sin(a), 13.6f}, {-0.50f, 0.80f, -0.2f}, {0.25f, 0.1f, 1}, 0.96f, 0.05f, {1, -0.35f, 0.35f});
+        }
+        case Act::BawlSky: {                                         // the arms simply hang out and shake, the mouth is wide open to the ceiling
+            const float s = std::sin(t * 8 + (side > 0 ? 0.f : 0.6f));
+            return make({25 + 0.9f * n(9, 1), 29 + 1.9f * s, 7 + 0.9f * n(8, 2)}, normalize(vec3{0.55f, -0.62f + 0.1f * s, 0.5f}), normalize(vec3{0.3f, -0.4f, 0.9f}), 0.45f + 0.45f * std::sin(t * 3.1f), 0.5f, {0.8f, -0.5f, -0.4f});
+        }
         default: return make({19, 21, 2}, {0, -1, 0.1f}, {1, 0, 0}, 0.35f, 0.1f);
     }
 }
@@ -745,7 +796,8 @@ bool quickAct(Act a) {
         case Act::SwingArms: case Act::LeapArms: case Act::Push: case Act::RubSpot: case Act::ClawFloor: case Act::Clasp: case Act::Prop: case Act::Dance: case Act::HoldSides:
         case Act::Blow: case Act::Rip: case Act::Wrap: case Act::Aim: case Act::Reload: case Act::CrackFists: case Act::Grip: case Act::Scribble: case Act::Dust: case Act::SmearEyes:
         case Act::HighFive: case Act::Clap: case Act::ShooAway: case Act::FistPump: case Act::ElbowOut: case Act::KnockUp: case Act::CountFingers: case Act::TapHead: case Act::Haul: case Act::PinDown:
-        case Act::Fan: case Act::Sneeze: case Act::Conduct: case Act::March: case Act::ShadowBox: case Act::Dig: case Act::WaveBoth: case Act::BellyDrum: case Act::Juggle: case Act::Swim: case Act::HoldNose: return true;
+        case Act::Fan: case Act::Sneeze: case Act::Conduct: case Act::March: case Act::ShadowBox: case Act::Dig: case Act::WaveBoth: case Act::BellyDrum: case Act::Juggle: case Act::Swim: case Act::HoldNose:
+        case Act::Thrash: case Act::SlapFloor: case Act::ClawWound: case Act::TearHead: case Act::BeatHead: case Act::ReachOut: case Act::BiteArm: case Act::ArchFists: case Act::Whirl: case Act::WringSelf: case Act::BawlRub: case Act::BawlSky: return true;
         default: return false;
     }
 }

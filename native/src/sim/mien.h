@@ -11,7 +11,7 @@ enum class Mien : uint8_t {
     Uneasy, Nervous, Wary, Dread, Terror, Panic, Frozen, Begging, Cower, Horror,
     Bashful, Mortified, Indignant,
     Disgusted, Queasy,
-    Sad, Weeping, Grief, Despair, Hollow, Resigned, Lifeless, Forlorn,
+    Sad, Weeping, Bawling, Grief, Despair, Hollow, Resigned, Lifeless, Forlorn,
     Wince, OneEye, Ouch, Flinch, Grimace, Teeth, Groan, Winded, HeldBreath, Scream, Howl, AgonyShut, AgonyWide, Contorted, RolledEyes, Swooning, Shivering, Choking,
     SpitBlood, Delirious,
     Dazed, Shocked, Unconscious, Asleep,

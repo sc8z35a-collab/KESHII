@@ -835,6 +835,7 @@ int main(int argc, char** argv) {
                 if (step == 16) k[4]->will.nap = 20;
                 if (step == 25) s.dress(*k[2], k[2]->e.sleeve, *std::make_unique<Fx>()), k[2]->dressT = 12;
                 if (step == 35) for (Actor* a : k) a->e.mind.phys[WARMTH] = 0.95f, a->e.mind.need[N_FOOD] = 0.8f;
+                if (step == 50) for (Actor* a : k) a->order = {Act::Stretch, s.shoulder(*a), 1.2f, 2, {}, false};
                 if (step == 36) k[1]->order = {Act::Eat, s.shoulder(*k[1]), 1.2f, 3, {}, false};
                 if (step > 60) s.dark = 0.8f;
                 if (step == 70) for (Actor* a : k) a->e.mind.phys[WARMTH] = 0.1f, a->e.mind.need[N_FOOD] = 0.8f;
@@ -925,7 +926,7 @@ int main(int argc, char** argv) {
                 auto k = pit(s, 2850 + seed, 3);
                 Mind &m = k[0]->e.mind, &v = k[1]->e.mind;
                 for (Actor* a : k) a->e.mind.trait[CRUEL] = a->e.mind.trait[TEMPER] = a->e.mind.trait[DOMINANT] = 0.05f, a->e.mind.trait[GREED] = 0.2f;
-                m.trait[DECEIT] = m.trait[GREED] = m.trait[SELFISH] = 0.95f, m.trait[EMPATHY] = m.trait[LOYAL] = m.trait[CLEVER] = 0.05f, v.trait[TRUSTING] = 0.95f, v.trait[CLEVER] = 0.1f, v.belief[B_ESCAPE] = 0.8f;
+                m.trait[DECEIT] = m.trait[GREED] = m.trait[SELFISH] = 0.95f, m.trait[EMPATHY] = m.trait[LOYAL] = m.trait[CLEVER] = 0.05f, v.trait[TRUSTING] = 0.95f, v.trait[CLEVER] = 0.1f, v.trait[GRUDGE] = 0.9f, v.belief[B_ESCAPE] = 0.8f;
                 k[1]->purse = {0, 1.5f};
                 for (Actor* a : k) a->e.mind.emo = {}, a->e.mind.memory = {};
                 for (int i = 0; i < 150 && !s.swindles_; i++) { const float had = k[1]->purse.y; run(s, 1, t); if (s.swindles_) cost += had - k[1]->purse.y; if (i % 15 == 14) k[0]->cheatT = 0; }
@@ -1802,6 +1803,186 @@ int main(int argc, char** argv) {
         s.shakeTo = {0.02f, 0, 0}, run(s, 0.3f, t), s.shakeTo = {-0.02f, 0, 0}, run(s, 0.3f, t), s.shakeTo = {}, run(s, 1, t);
         CHECK(length(s.shakeP) < 0.002f, "the house does not come to rest: %.4f", length(s.shakeP));
         s.settle(), s.restore(), run(s, 1, t);
+    }
+    if (on(34)) {  // stripped of everything, begging the human, and pain that takes the whole body
+        Tally t;
+        // ---- before all the others
+        int jeer = 0, sorry = 0, wails = 0, hid = 0, hated = 0, told = 0, bullied = 0, drops = 0, stood = 0;
+        float tears = 0, ashamed = 0, joy0 = 0, joy1 = 0, strain0 = 0, strain1 = 0;
+        for (int k = 0; k < 6; k++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(700 + uint64_t(k)), s.eye = {0, 0.2f, 0.5f};
+            s.buildHome(1);
+            for (int i = 0; i < 9; i++) {
+                auto a = make(next++, 41000 + 100 * uint64_t(k) + uint64_t(i), 20);
+                a->place = mind::AT_HOME;
+                s.spawn(std::move(a), {-0.09f + 0.045f * float(i % 5), 0.002f, -0.02f + 0.05f * float(i / 5)}, i < 5 ? 0.f : 3.1f);
+            }
+            run(s, 2, t);
+            Actor& v = *s.actors[2];
+            for (auto& a : s.actors) if (a.get() != &v) a->e.mind.phys[mind::CORTISOL] = 0.5f, a->e.mind.emo[mind::DISTRESS] = 0.4f;
+            for (auto& a : s.actors) if (a.get() != &v) joy0 += a->e.mind.emo[mind::JOY], strain0 += a->e.mind.phys[mind::CORTISOL];
+            Fx fx;
+            s.strip(v, fx, true);
+            const vec3 p0 = s.foot(v);
+            float up = 0;
+            for (int q = 0; q < 12; q++) run(s, 1.01f / 60, t), up = std::max(up, s.foot(v).y - p0.y);
+            CHECK(up < 0.012f, "its own sleeve throws it %.0f mm into the air", 1000.0 * double(up));
+            float cry = 0, red = 0;
+            std::map<int, float> glad;
+            for (int q = 0; q < 9; q++) { for (int f = 0; f < 60; f++) { run(s, 1.01f / 60, t); int n = 0; for (auto& d : s.fluids.drops) n += d.kind == 1; drops = std::max(drops, n); }
+                for (auto& a : s.actors) if (a.get() != &v) glad[a->e.id] = std::max(glad[a->e.id], a->e.mind.emo[mind::JOY]);
+                cry = std::max(cry, v.e.mind.phys[mind::TEARS]), red = std::max(red, v.e.mind.emo[mind::SHAME]);}
+            for (auto& [id, x] : glad) joy1 += x;
+            for (auto& a : s.actors) if (a.get() != &v) strain1 += a->e.mind.phys[mind::CORTISOL];
+            run(s, 45, t);
+            tears += cry / 6, ashamed += red / 6, wails += s.wailed_, jeer += s.jeered_, sorry += s.worried_, hid += s.hid_, hated += s.hated_, told += s.gossips_, bullied += s.picked_, stood += s.defended_;
+        }
+        printf("stripped: tears %.2f shame %.2f, wailed %d, %d tears in the air; laughed %d, sorry %d, stood up %d, told on %d, picked on %d, hid %d, hates him %d/6; joy %.2f -> %.2f, strain %.3f -> %.3f\n", double(tears), double(ashamed), wails, drops, jeer, sorry, stood, told, bullied, hid, hated, double(joy0 / 48), double(joy1 / 48), double(strain0 / 48), double(strain1 / 48));
+        CHECK(tears > 0.7f && ashamed > 0.75f && wails >= 6, "it hardly minds: tears %.2f shame %.2f", double(tears), double(ashamed));
+        CHECK(drops > 8, "no tears to be seen: %d", drops);
+        CHECK(jeer > 2 * sorry && sorry > 0, "laughed %d, sorry %d", jeer, sorry);
+        CHECK(told > 0 && bullied > 0 && hid > 0, "told %d, bullied %d, hid %d", told, bullied, hid);
+        CHECK(joy1 > joy0 && strain1 < 0.95f * strain0, "laughing does them no good");
+        {   // the same thing done to three hundred of them: not one like the other
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(77);
+            s.buildHome(0);
+            int hate = 0, hide = 0, thick = 0;
+            float hands = -9;
+            for (int i = 0; i < 300; i++) {
+                auto a = make(next++, 52000 + uint64_t(i), 12);
+                a->place = mind::AT_HOME;
+                s.stripped(*a, -1), hate += a->bare.hates, hide += a->bare.hide > 0, thick += a->bare.deep < 0.6f;
+                if (a->bare.hates) hands = std::max(hands, a->e.mind.trust);
+            }
+            printf("  of 300: %d hate him for it, %d hide, %d hardly mind\n", hate, hide, thick);
+            CHECK(hate > 40 && hate < 200 && hide > 90 && hide < 285 && thick < 60 && hands < -0.5f, "hate %d hide %d thick %d trust %.2f", hate, hide, thick, double(hands));
+        }
+        // ---- to the human
+        int beg = 0, sworn = 0, called = 0, silent = 0, firm = 0, loose = 0, throes[12] = {}, writhes = 0, spasms = 0, out = 0;
+        std::set<int> ways;
+        float spin = 0, still = 0;
+        int spins = 0;
+        for (int k = 0; k < 5; k++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(800 + uint64_t(k)), s.eye = {0, 0.2f, 0.5f};
+            s.buildHome(2);
+            for (int i = 0; i < 10; i++) {
+                auto a = make(next++, 43000 + 100 * uint64_t(k) + uint64_t(i), 20);
+                a->place = mind::AT_HOME;
+                s.spawn(std::move(a), {-0.12f + 0.055f * float(i % 5), 0.002f, -0.03f + 0.07f * float(i / 5)}, 0);
+            }
+            run(s, 1, t);
+            Hand h;
+            h.there = true, h.p = {0, 0.10f, 0.05f};
+            for (auto& a : s.actors) s.feel(*a, k & 1 ? mind::S_STABBED : mind::S_CUT, 1, -1, h.p, mind::P_BELLY);
+            for (int q = 0; q < 14 * 6; q++) {
+                run(s, 1.f / 6, t, h);
+                for (auto& a : s.actors) {
+                    if (a->e.mind.ordeal.rules()) spin += length(s.phys.bodies[size_t(a->body)].w), spins++, still += length(s.phys.bodies[size_t(a->body)].w) < 1.0f;
+                    if (a->e.mind.ordeal.tier() >= 3 && a->order.left > 0) ways.insert(int(a->order.act));
+                    out += a->e.mind.out();
+                }
+            }
+            for (auto& a : s.actors) if (a->oath.left > 0) (a->oath.firm > 0.5f ? firm : loose)++;
+            called += s.outcries_, beg += s.implored_, sworn += s.sworn_, writhes += s.writhes_, spasms += s.spasms_;
+            for (int i = 0; i < 12; i++) throes[i] += s.throes_[i];
+        }
+        int kinds = 0;
+        for (int n : throes) kinds += n > 0;
+        printf("hurt by the human: called to him %d times, begged %d, swore %d (%d mean it, %d do not); %d kinds of throes, %zu gestures, turning at %.1f rad/s, still %.0f%%, %d spasms, senseless %.1f%% of the time\n", called, beg, sworn, firm, loose, kinds, ways.size(), double(spin / float(std::max(spins, 1))), 100.0 * double(still) / std::max(spins, 1), spasms, 100.0 * out / (50 * 84));
+        CHECK(called > 60 && beg > 20 && beg < called && sworn > 4, "called %d begged %d swore %d", called, beg, sworn);
+        CHECK(firm > 0 && loose > 0, "firm %d loose %d", firm, loose);
+        CHECK(kinds >= 11 && ways.size() >= 14, "throes %d gestures %zu", kinds, ways.size());
+        CHECK(spin > 3.0f * float(spins) && still < 0.2f * float(spins), "it does not fight: %.2f rad/s", double(spin / float(std::max(spins, 1))));
+        CHECK(out < 50 * 84 * 4 / 100, "they faint: %d", out);
+        (void)silent;
+        {   // in the hand it fights as well
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(5);
+            s.buildHome(0);
+            auto a = make(next++, 44001, 20);
+            a->place = mind::AT_HOME;
+            s.spawn(std::move(a), {0, 0.002f, 0}, 0);
+            Actor& v = *s.actors[0];
+            phys::Body& b = s.phys.bodies[size_t(v.body)];
+            v.held = b.held = true, b.target = {0, 0.2f, 0}, b.holdForce = 4, b.holdTorque = 0.10f, b.holdRate = 30, b.holdRateQ = 16;
+            run(s, 1, t);
+            s.feel(v, mind::S_TEAR, 1, -1, {}, mind::P_ARM_L);
+            float w = 0;
+            for (int i = 0; i < 60 * 3; i++) run(s, 1.f / 60, t), w += length(b.w) / 180;
+            printf("  held: %d jerks in 3 s, %.1f rad/s, %.0f mm from the hand, called %d\n", s.writhes_, double(w), 1000.0 * double(length(b.p - b.target)), s.outcries_);
+            CHECK(s.writhes_ > 12 && w > 1.5f && length(b.p - b.target) < 0.03f && s.outcries_ > 0, "it hangs there: %d, %.2f", s.writhes_, double(w));
+        }
+        {   // a word is a word, or it is not
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(9), s.eye = {0, 0.2f, 0.5f};
+            s.buildHome(2);
+            for (int i = 0; i < 12; i++) {
+                auto a = make(next++, 45000 + uint64_t(i), 25);
+                a->place = mind::AT_HOME, a->e.mind.trait[mind::TEMPER] = 0.9f, a->e.mind.trait[mind::DOMINANT] = 0.9f, a->e.mind.trait[mind::EMPATHY] = 0.1f, a->e.mind.need[mind::N_FREEDOM] = 0.9f;
+                a->oath.what = 7, a->oath.left = 100 + 10 * float(i), a->oath.firm = i & 1 ? 0.95f : 0.05f;
+                s.spawn(std::move(a), {-0.12f + 0.055f * float(i % 5), 0.002f, -0.04f + 0.04f * float(i / 5)}, 0);
+            }
+            std::vector<int> f, l;
+            for (auto& a : s.actors) (a->oath.firm > 0.5f ? f : l).push_back(a->e.id);
+            int brokeF = 0, brokeL = 0;
+            std::map<int, float> was;
+            for (int q = 0; q < 95; q++) {
+                for (auto& a : s.actors) was[a->e.id] = a->oath.left;
+                std::map<int, int> did;
+                for (auto& a : s.actors) did[a->e.id] = a->will.busy ? int(a->will.now.deed) : -1;
+                run(s, 1, t);
+                for (auto& a : s.actors) if (was[a->e.id] > 2 && a->oath.left <= 0 && !a->e.dead) (std::find(f.begin(), f.end(), a->e.id) != f.end() ? brokeF : brokeL)++, printf("    %d broke it at %d s: before %s, now %s\n", a->e.id, q, did[a->e.id] < 0 ? "-" : will::name(will::Deed(did[a->e.id])), a->will.busy ? will::name(a->will.now.deed) : "-");
+            }
+            run(s, 130, t);
+            printf("  sworn: %d of 6 who meant it broke it, %d of 6 who did not; kept to the end %d\n", brokeF, brokeL, s.oathKept_);
+            CHECK(brokeF < brokeL && s.oathKept_ > 0, "meant %d, not meant %d", brokeF, brokeL);
+        }
+        {   // whoever is ill or hurt gets something to eat brought
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(11), s.eye = {0, 0.2f, 0.5f};
+            s.buildHome(1);
+            for (int i = 0; i < 6; i++) {
+                auto a = make(next++, 46000 + uint64_t(i), 25);
+                a->place = mind::AT_HOME, a->e.mind.trait[mind::EMPATHY] = 0.95f, a->e.mind.need[mind::N_FOOD] = i ? 0.05f : 0.8f;
+                if (i & 1) a->purse = {0, 0.8f};
+                s.spawn(std::move(a), {-0.06f + 0.045f * float(i % 3), 0.002f, -0.02f + 0.05f * float(i / 3)}, 0);
+            }
+            s.crumbs.push_back({{0.05f, 0.002f, 0.06f}, 1.5f});
+            Fx fx;
+            s.queue(*s.actors[1], will::D_NURSE, s.actors[0]->e.id, -1, true, s.foot(*s.actors[0]), 0.041f);
+            s.queue(*s.actors[2], will::D_NURSE, s.actors[0]->e.id, -1, true, s.foot(*s.actors[0]), 0.041f);
+            run(s, 60, t);
+            printf("  nurses: went for food %d times, brought it %d times, the sick one is at %.2f\n", s.fetched_, s.brought_, double(s.actors[0]->e.mind.need[mind::N_FOOD]));
+            CHECK(s.fetched_ > 0 && s.brought_ > 0, "nobody brings food: %d %d", s.fetched_, s.brought_);
+        }
+        {   // no will left: what brings it back
+            auto until = [&](int how) {
+                float sum = 0;
+                for (int i = 0; i < 20; i++) {
+                    mind::Mind m;
+                    m.birth(61000 + uint64_t(i), false);
+                    mind::Context c;
+                    c.place = mind::AT_HOME, c.privacy = 1;
+                    m.emo[mind::DESPAIR] = m.mood[mind::DESPAIR] = 0.95f;
+                    float q = 0;
+                    for (; q < 1500 && !m.kindled; q += 1.f / 30) {
+                        c.dt = 1.f / 30;
+                        const int k = int(q * 30);
+                        if (how == 1 && k % (30 * 12) == 0) m.feel(mind::S_TALKED, 0.8f, 7);
+                        if (how == 2) m.emo[mind::JOY] = std::max(m.emo[mind::JOY], 0.5f);
+                        m.tick(c);
+                    }
+                    sum += q / 20;
+                }
+                return sum;
+            };
+            const float alone = until(0), talk = until(1), glad = until(2);
+            printf("  no will left: back after %.0f s by itself, %.0f s with somebody to talk to, %.0f s when it has something to be glad of\n", double(alone), double(talk), double(glad));
+            CHECK(alone < 700 && alone > 60 && talk < 0.8f * alone && glad < 0.5f * alone, "alone %.0f talk %.0f glad %.0f", double(alone), double(talk), double(glad));
+        }
     }
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     printf("stage: %s, %.0f ms\n", bad ? "FAILED" : "ok", ms);
