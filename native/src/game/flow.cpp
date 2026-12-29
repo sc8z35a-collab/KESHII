@@ -4,11 +4,11 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 10;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 11;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
-                                        "camera_led", "camera_arm", "rod", "slab", "block", "ladder", "ball", "toyblock", "needle", "blade", "clasp", "catch", "lever", "knob", "drape", "pistol", "gunslide", "board", "nozzle", "hose", "eyeball", "putty", "leadgun", "lead"};
+                                        "camera_led", "camera_arm", "rod", "slab", "block", "ladder", "ball", "toyblock", "needle", "blade", "clasp", "catch", "lever", "knob", "drape", "pistol", "gunslide", "board", "nozzle", "hose", "eyeball", "putty", "leadgun", "lead", "bale", "mikan", "heater", "heatbar", "rope", "cup"};
     R = r;
     for (int i = 0; i < MESHES; i++) mesh_[i] = R ? R->mesh(NAMES[i]) : -1;
     if (R) uiTex_ = R->texture("ui"), shopTex_ = R->texture("shop"), goodsTex_ = R->texture("goods"), chairTex_ = R->texture("chair"), roadTex_ = R->texture("road");
@@ -142,7 +142,7 @@ void Game::populatePit() {
 }
 void Game::newGame() {
     money = START_MONEY, day = 1, wage = PAY_START, extraTally = 0, food = 70, drink = 70, house = 0, feeder = false;
-    feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = blades = putties = leads = 0, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
+    feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = blades = putties = leads = bales = mikans = cupsN = cupsD = 0, pod = heater = heatOn = false, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
     career = {}, abroad.clear(), shelf.clear(), camera = annex = false, glove = 0, auditIn = 24, memset(routine, 0, sizeof routine);
     auditT_ = -1, auditAt_ = blame_ = praise_ = 0;
     suspicion = 0, clock = 0, nextId = 1, held = {}, snip = {}, slides_.clear();
@@ -193,7 +193,7 @@ void Game::arrive() {
         for (int& c : cart_) c = 0;
         for (bool& p : pick_) p = false;
         shelfOpen_ = false;
-        if (phase == Phase::Home) orbit_ = 0.45f, tilt_ = -0.30f, dist_ = restDist(), pan_ = {}, here_ = 0, look_ = {0, tankSize().y * 0.42f, 0};
+        if (phase == Phase::Home) orbit_ = 0.45f, tilt_ = -0.30f, dist_ = restDist(), pan_ = {}, here_ = 0, ghost_ = false, look_ = {0, tankSize().y * 0.42f, 0};
     } else view = next_.v;
     viewT_ = 0, tool = T_HAND, toolOn_ = lean_ = false, yawV_ = pitchV_ = orbitV_ = tiltV_ = glide_ = 0;
     if (view == View::Bench && !returning.empty()) bringBack();
@@ -331,6 +331,7 @@ void Game::press(int id, Fx& fx) {
         case B_SHELF: shelfOpen_ = !shelfOpen_, fx.play(Snd::Swish, ear, 0.3f, 1.3f); break;
         case B_WORK: career.off = false, career.extra = true, beginShift(), go(Phase::Work); break;      // on a free day: more pay
         case B_SHOP: go(Phase::Phone); break;
+        case B_SPECTATE: ghost_ = !ghost_, tool = T_HAND, fx.play(Snd::Click, ear, 0.4f, ghost_ ? 0.8f : 1.1f); break;
         case B_HOUSE: turnTo(1 - here_, fx); break;
         case B_DESK: go(view == View::Desk ? View::Tank : View::Desk), pan_ = {}, distTo_ = restDist(), glide_ = 1; break;
         case B_EAT: if (noodles > 0) noodles--, food = std::min(GAUGE_MAX, food + NOODLE_FOOD), fx.play(Snd::Crunch, ear, 0.4f, 0.7f); break;
@@ -343,7 +344,8 @@ void Game::press(int id, Fx& fx) {
             money -= sum, coin_ = -sum, coinT_ = 2;
             noodles += cart_[I_NOODLE], drinks += cart_[I_DRINK];
             needles += cart_[I_NEEDLES] * NEEDLE_PACK, blades += cart_[I_BLADE], pellets += cart_[I_PELLETS] * PELLET_PACK, drape = drape || cart_[I_COVER], camera = camera || cart_[I_CAMERA];
-            putties += cart_[I_PUTTY] * PUTTY_PACK, leads += cart_[I_LEADS] * LEAD_PACK;
+            putties += cart_[I_PUTTY] * PUTTY_PACK, leads += cart_[I_LEADS] * LEAD_PACK, bales += cart_[I_BALE], mikans += cart_[I_MIKAN] * MIKAN_PACK;
+            if ((cart_[I_POD] && !pod) || (cart_[I_HEATER] && !heater)) pod = pod || cart_[I_POD], heater = heater || cart_[I_HEATER], rebuildTank();
             if (cart_[I_ANNEX] && !annex) annex = true, rebuildTank();
             for (int k = 0; k < 4; k++) if (cart_[I_CLEAN + k]) cleanUp(k), fx.play(Snd::Wipe, ear, 0.5f, 1), fx.play(Snd::Bag, ear, 0.4f, 1);
             if (cart_[I_HOUSE]) house = std::min(3, house + 1), rebuildTank();
@@ -403,6 +405,7 @@ void Game::touchDown(Touch& t, Fx& fx) {
     }
     if (phase == Phase::Result && phaseT_ > 0.5f && settled()) { t.role = Touch::Button, t.button = B_NEXT; return; }
     if (paused || !settled() || (phase != Phase::Work && phase != Phase::Home) || view == View::Watch) return;
+    if (ghost_ && atHome()) { t.role = Touch::Look; return; }
     if (held.kind) {
         // near what is held: the other hand; far away: the head turns while the hand stays
         vec2 c;
@@ -434,6 +437,8 @@ void Game::touchDown(Touch& t, Fx& fx) {
     }
     t.role = Touch::Look;
     if (!atHome()) return;
+    if (float q; overHeater(o, d, &q)) { t.role = Touch::Heat, t.hit = o + d * q; return; }
+    if (const float q = pod ? phys::rayBox(o, d, home.podBox()) : -1; q > 0) { t.role = Touch::Pod, t.hit = o + d * q; return; }
     // the house itself: a tap knocks on the glass, held a moment it can be shaken; the other one is turned to first
     float g = -1;
     int glass = 0;
@@ -454,7 +459,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
             // some icons hand something out when pulled
             if (t.button == B_POCKET && length(t.p - t.p0) > 0.045f && !held.kind && !paused) { outOfPocket(t, fx); break; }
             if (length(t.p - t.p0) > 0.045f && !held.kind && phase == Phase::Home && !paused) {
-                int kind = t.button == B_JAR_WHITE ? 5 : t.button == B_JAR_BLACK ? 6 : t.button == B_EAT ? 7 : t.button == B_SIP ? 8 : t.button == B_COATS ? 9 : t.button == B_NEEDLE ? 11 : t.button == B_BLADE ? 12 : t.button == B_PUTTY ? 13 : t.button == B_LEAD ? 14 : 0;
+                int kind = t.button == B_JAR_WHITE ? 5 : t.button == B_JAR_BLACK ? 6 : t.button == B_EAT ? 7 : t.button == B_SIP ? 8 : t.button == B_COATS ? 9 : t.button == B_NEEDLE ? 11 : t.button == B_BLADE ? 12 : t.button == B_PUTTY ? 13 : t.button == B_LEAD ? 14 : t.button == B_BALE ? 15 : t.button == B_MIKAN ? 16 : 0;
                 if (kind) takeOut(t, kind, fx);
             }
             break;

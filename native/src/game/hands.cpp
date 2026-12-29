@@ -81,6 +81,8 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
         return Z_AIR;
     }
     if (atHome()) {
+        if (float q; overHeater(o, d, &q)) { t = std::max(0.10f, q - 0.02f), foot = HEATER_AT; return Z_HEATER; }
+        if (const float q = pod ? phys::rayBox(o, d, home.podBox()) : -1; q > 0) { t = q + POD_H.z * 0.6f, foot = POD_AT + vec3{0, 0.002f, 0}; return Z_POD; }
         if (int z = houseZone(o, d, t, foot)) return z;
         if (on(SHEET, Y, 0.004f, 0.150f, 0.106f, at, k)) { t = k, foot = at; return Z_PAPER; }
         if (on(JAR_WHITE, Y, 0.03f, 0.03f, 0.03f, at, k) || on(JAR_BLACK, Y, 0.03f, 0.03f, 0.03f, at, k)) { t = k, foot = at; return Z_JAR; }
@@ -186,6 +188,7 @@ void Game::grab(Touch& t, Fx& fx) {
         b.mask = b.layer = 1;
         bool leftBox = a->place == AT_BOX || a->place == AT_TRAY;
         if (a->pinned) unpin(*a, fx);
+        if (s.site == HOME && home.inPod(s.foot(*a))) home.podLid = 1.4f;
         a->held = true, a->slot = -1, a->order = {}, a->foe = -1, a->hidden = false;
         a->handKind = float(a->place);
         a->place = AT_HAND;
@@ -210,7 +213,11 @@ void Game::grab(Touch& t, Fx& fx) {
         Thing* k = s.thing(t.target);
         if (!k || k->body < 0) return;
         if (Actor* w = k->holder >= 0 ? s.find(k->holder) : nullptr; w && w->gifted == k->id && !w->e.dead && w->e.hands() && !wrest(t, *w, fx)) { t.lifted = false; return; }
-        if (Actor* w = k->holder >= 0 ? s.find(k->holder) : nullptr) w->item = -1, s.feel(*w, S_ROBBED, 0.9f, -1, t.hit), w->regard = t.hit, w->regardT = 2;
+        if (Actor* w = k->holder >= 0 ? s.find(k->holder) : nullptr) {
+            w->item = w->item == k->id ? -1 : w->item, w->regard = t.hit, w->regardT = 2;
+            if (k->kind == Thing::Mikan) s.mikanGone(*w, t.hit, fx); else if (k->kind == Thing::Bale) w->load = -1, k->owner = w->e.id; else s.feel(*w, S_ROBBED, 0.9f, -1, t.hit);
+        }
+        if (k->kind == Thing::Bale) s.baleGone(*k, -1, t.hit, fx);
         k->holder = -1, k->held = true, h.q = s.phys.bodies[size_t(k->body)].q;
         fx.play(k->sharp() ? Snd::Needle : Snd::Tap, t.hit, 0.3f, 1.2f), fx.haptic(0.2f);
     } else return;
@@ -265,24 +272,29 @@ void Game::cleanUp(int where) {
 void Game::takeOut(Touch& t, int kind, Fx& fx) {
     Held h;
     h.kind = kind, h.finger = t.id;
+    int& stock = kind == 11 ? needles : kind == 12 ? blades : kind == 13 ? putties : kind == 14 ? leads : kind == 15 ? bales : mikans;
     if (kind == 5 || kind == 6) {
         float& jar = kind == 5 ? jarWhite : jarBlack;
         if (jar < 0.05f) return;
         h.ml = std::min(jar, 2.5f), jar -= h.ml;
-    } else if (kind == 7) { if (noodles <= 0) return; noodles--, h.ml = 3; }
-    else if (kind == 8) { if (drinks <= 0) return; drinks--, h.ml = 3; }
+    } else if (kind == 7 || kind == 8) {                   // opened once, it is shared out into little cups
+        int &whole = kind == 7 ? noodles : drinks, &cups = kind == 7 ? cupsN : cupsD;
+        if (cups <= 0) { if (whole <= 0) return; whole--, cups = CUPS, fx.play(kind == 7 ? Snd::Rip : Snd::Click, ear, 0.4f, 1.3f); }
+        cups--, h.ml = CUP_ML;
+    }
     else if (kind == 9) { if (coats.empty()) return; h.pattern = coats.back(), coats.pop_back(); }
-    else if ((kind == 11 ? needles : kind == 12 ? blades : kind == 13 ? putties : leads) <= 0) return;
+    else if (stock <= 0) return;
     t.role = Touch::Grab, t.lifted = true;
     vec3 o, d;
     ray(t.p, o, d);
     h.dist = h.reach = atHome() ? clampf(dist_ * 0.85f, 0.14f, 0.7f) : 0.36f;
     h.at = o + d * h.dist;
     if (kind >= 11) {                                      // from now on it is a thing like any other
-        (kind == 11 ? needles : kind == 12 ? blades : kind == 13 ? putties : leads)--;
-        Thing& k = home.put(kind == 11 ? Thing::Needle : kind == 12 ? Thing::Blade : kind == 13 ? Thing::Putty : Thing::Lead, h.at);
+        stock--;
+        Thing& k = home.put(kind == 11 ? Thing::Needle : kind == 12 ? Thing::Blade : kind == 13 ? Thing::Putty : kind == 14 ? Thing::Lead : kind == 15 ? Thing::Bale : Thing::Mikan, h.at);
         k.held = true, h.kind = 10, h.id = k.id, h.q = axisAngle({0, 0, 1}, -0.5f), held = h;
-        fx.play(kind == 13 ? Snd::Squish : Snd::Needle, h.at, 0.5f, kind == 11 ? 1.1f : kind == 14 ? 1.5f : 0.8f), fx.haptic(0.3f);
+        if (kind >= 15) held.q = {};
+        fx.play(kind == 13 || kind == 16 ? Snd::Squish : kind == 15 ? Snd::Cloth : Snd::Needle, h.at, 0.5f, kind == 11 ? 1.1f : kind == 14 ? 1.5f : 0.8f), fx.haptic(0.3f);
         return;
     }
     held = h;
@@ -649,8 +661,8 @@ void Game::drop(vec3 vel, Fx& fx) {
         if (Thing* k = s.thing(held.id)) k->held = false, s.phys.bodies[size_t(k->body)].held = false, s.phys.bodies[size_t(k->body)].v = vel, s.phys.bodies[size_t(k->body)].wake();
     } else if (held.kind == 5) jarWhite += held.ml;
     else if (held.kind == 6) jarBlack += held.ml;
-    else if (held.kind == 7) noodles++;
-    else if (held.kind == 8) drinks++;
+    else if (held.kind == 7) cupsN++;
+    else if (held.kind == 8) cupsD++;
     else if (held.kind == 9) coats.push_back(held.pattern);
     (void)fx;
     held = {};
@@ -670,6 +682,14 @@ void Game::give(int thing, Actor& w, Fx& fx) {
         if (k->kind == Thing::Putty) w.putty++, thank(1, 0.12f); else w.leads++, w.wants = std::max(0, w.wants - 1), thank(2, 0.16f);
         s.removeBody(k->body), std::erase_if(s.things, [&](const Thing& q) { return q.id == thing; });
         s.feel(w, S_GIFT, 0.8f), s.say(w, Topic::GiftJoy, 0.45f, fx), fx.haptic(0.3f, 1);
+        return;
+    }
+    if (k->kind == Thing::Mikan) {
+        k->held = false, w.wants_ = 0, thank(3, 0.14f);
+        if (w.item < 0) k->holder = w.e.id, k->side = w.e.arm[0].usable() ? 0 : 1, w.item = k->id;
+        will::Offer q;
+        q.deed = will::D_FEAST, q.thing = k->id, q.at = s.phys.bodies[size_t(k->body)].p, q.reach = 0.036f, q.value = 1;
+        w.will.begin(q), w.think = 1.5f, fx.haptic(0.3f, 1);
         return;
     }
     thank(0, 0.25f), w.gifted = k->id;
@@ -711,6 +731,12 @@ void Game::release(vec2 v, Fx& fx) {
                 held = {};
                 return;
             }
+        } else if (z == Z_POD) {
+            Crumbs c;
+            c.p = foot + vec3{0.020f, 0, 0.012f}, c.ml = h.ml, c.black = h.kind == 6, c.food = h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0;
+            home.podLid = 1.4f, s.crumbs.push_back(c), fx.play(h.kind == 8 ? Snd::Pour : Snd::Rub, c.p, 0.5f, 1.2f), fx.haptic(0.3f);
+            held = {};
+            return;
         } else if (z == Z_TANK || (z == Z_GLASS && !home.cageAt(foot).cloth)) {
             const TankPlan& tp = home.planAt(foot);
             const int which = home.houseOf(foot) == 1;
@@ -723,7 +749,6 @@ void Game::release(vec2 v, Fx& fx) {
             s.crumbs.push_back(c);
             vec3 from{foot.x, foot.y + 0.060f, foot.z};
             if (h.kind <= 6) s.fluids.spray(from, {0, -1, 0}, 0.2f, 0.5f, 40, 0.0008f, h.kind == 6 ? 3 : 2);
-            else if (h.kind == 8) s.fluids.spray(from, {0, -1, 0}, 0.3f, 0.3f, 30, 0.0016f, 1);
             fx.play(h.kind == 8 ? Snd::Pour : Snd::Rub, from, 0.5f, 1.2f), fx.haptic(0.3f);
             s.tell(S_CRUMB_SEEN, c.p, 0.5f, h.kind == 6 ? 0.5f : 0.9f);
             held = {};
@@ -742,9 +767,10 @@ void Game::release(vec2 v, Fx& fx) {
             phys::Box x = s.boxOf(*q);
             x.h += vec3{0.012f, 0.006f, 0.012f};
             float l = phys::rayBox(o, d, x);
-            if (l > 0 && l < best && !q->e.dead && !q->held && (q->item < 0 || (k && (k->kind == Thing::Putty || k->kind == Thing::Lead))) && q->e.hands() && reachable(x.c)) best = l, w = q.get();
+            if (l > 0 && l < best && !q->e.dead && !q->held && (q->item < 0 || (k && (k->kind == Thing::Putty || k->kind == Thing::Lead || k->kind == Thing::Mikan))) && (!k || k->kind != Thing::Mikan || q->belly < 1.2f) && q->e.hands() && reachable(x.c)) best = l, w = q.get();
         }
-        if (k && (k->sharp() || k->kind == Thing::Gun || k->kind == Thing::Putty) && w) { drop({}, fx), give(h.id, *w, fx); return; }
+        if (k && (k->sharp() || k->kind == Thing::Gun || k->kind == Thing::Putty || k->kind == Thing::Mikan) && w) { drop({}, fx), give(h.id, *w, fx); return; }
+        if (k && zone == Z_POD) { drop({}, fx), home.podLid = 1.4f, s.phys.bodies[size_t(k->body)].p = foot + vec3{0.012f, 0.016f, 0}; return; }
         if (k && zone == Z_TANK) { drop({}, fx), s.phys.bodies[size_t(k->body)].p = foot + vec3{0, 0.030f, 0}; return; }
         if (zone == Z_GLASS) fx.play(Snd::GlassTap, h.at, 0.5f, 1.3f), doorHint_ = 1.6f;
         if (k && zone == Z_SCRAP) {
@@ -754,7 +780,8 @@ void Game::release(vec2 v, Fx& fx) {
             const bool putty = k->kind == Thing::Putty, lead = k->kind == Thing::Lead;
             if (putty) putties++;
             if (lead) leads++;
-            if (needle || blade || putty || lead || k->kind == Thing::Eyeball || k->kind == Thing::Gun) {
+            const bool bale = k->kind == Thing::Bale, mikan = k->kind == Thing::Mikan;
+            if (needle || blade || putty || lead || bale || mikan || k->kind == Thing::Eyeball || k->kind == Thing::Gun) {
                 s.removeBody(k->body), std::erase_if(s.things, [&](const Thing& q) { return q.id == h.id; });
                 held = {}, fx.play(Snd::Needle, h.at, 0.4f, 1);
                 return;
@@ -931,6 +958,20 @@ void Game::release(vec2 v, Fx& fx) {
             drop({}, fx);
             putDown(*a, {clampf(foot.x, -0.36f, 0.20f), DESK_Y, home.plan().d / 2 + 0.075f}, yaw, 0.30f, Z_AIR);
             return;
+        case Z_HEATER:
+            if (a->e.dead || a->e.volume < 0.5f) break;
+            drop({}, fx);
+            tie(*a, fx);
+            return;
+        case Z_POD: {
+            int in = 0;
+            for (auto& w : s.actors) in += w.get() != a && !w->e.dead && home.inPod(s.foot(*w));
+            drop({}, fx);
+            if (in >= POD_CAP) { fx.play(Snd::Deny, h.at, 0.4f, 1), putDown(*a, {POD_AT.x, DESK_Y, POD_AT.z + POD_H.z + 0.05f}, yaw, 0.26f, Z_AIR); return; }
+            home.podLid = 1.4f;
+            putDown(*a, POD_AT + vec3{in ? 0.026f : -0.022f, 0.002f, 0}, yaw, 0.26f, Z_AIR);
+            return;
+        }
         case Z_BOARD:
             drop({}, fx);
             pin(*a, fx);

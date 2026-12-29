@@ -12,22 +12,22 @@ const char* name(Deed d) {
                               "mediate", "command", "negotiate", "retreat", "watch", "sorry",
                               "stake", "stash", "burgle", "striprob", "loot", "gouge", "humiliate", "free", "appeal", "board",
                               "hug", "adventure", "attend", "check", "haul", "vow", "console", "putty",
-                              "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand"};
+                              "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff"};
     static_assert(sizeof(N) / sizeof(N[0]) == DEED_COUNT);
     return N[d];
 }
 Stance stanceOf(Deed d) {
     switch (d) {
         case D_INSULT: case D_MOCK: case D_SHOVE: case D_FIGHT: case D_BULLY: case D_SKIN: case D_ROB: case D_TOLL: case D_GLARE: case D_SWAT: case D_STAB: case D_THREAT: case D_WALL: case D_STRIKE: case D_KNOCK: case D_TRAP:
-        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: return Stance::Hostile;
+        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: case D_HOLDARM: case D_HAULOFF: return Stance::Hostile;
         case D_FLEE: case D_HIDE: case D_BOLT: case D_RETREAT: case D_WARN: return Stance::Scared;
         case D_BEG: case D_OFFER: case D_ASKLEAD: return Stance::Pleading;
         case D_CHECKUP: case D_LICKWOUND: return Stance::Hurt;
         case D_SOB: case D_MOURN: case D_CHECK: case D_HAUL: case D_ATTEND: case D_SULK: return Stance::Sad;
         case D_HELP: case D_COMFORT: case D_SHARE: case D_NURSE: case D_DRAG: case D_GREET: case D_SORRY: case D_HUG: case D_CONSOLE: case D_TEACH: case D_FREE: case D_SEEKHAND: return Stance::Warm;
         case D_STRUT: case D_COMMAND: case D_RALLY: case D_CLAIM: case D_STAKE: case D_LOOT: return Stance::Proud;
-        case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: return Stance::Joyful;
-        case D_PANT: case D_DRESS: case D_PUTTY: case D_CRAFT: case D_INVENT: case D_STASH: case D_BURGLE: case D_EAT: return Stance::Busy;
+        case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: case D_NEST: case D_FEAST: return Stance::Joyful;
+        case D_PANT: case D_DRESS: case D_PUTTY: case D_CRAFT: case D_INVENT: case D_STASH: case D_BURGLE: case D_EAT: case D_BALE: case D_PEE: return Stance::Busy;
         case D_MEDIATE: case D_NEGOTIATE: case D_TELLON: case D_PATROL: case D_CHAT: case D_RUMOUR: case D_STROLL: case D_EXPLORE: case D_ADVENTURE: return Stance::Calm;
         default: return Stance::Count;
     }
@@ -140,6 +140,12 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_TEACH: s = -0.10f + 0.85f * fond + 0.40f * m.social + 0.35f * o.value + 0.3f * T(LOYAL) - 0.35f * T(SELFISH); break;
         case D_WARN: s = 0.15f + 0.55f * m.social + 0.40f * T(EMPATHY) + 0.35f * T(LOUD) + 0.35f * T(JUMPY) + 0.35f * o.value - 0.4f * T(SELFISH) - 0.6f * dead; break;
         case D_SEEKHAND: s = -0.15f + 1.10f * std::max(m.trust, 0.f) + 0.40f * m.belief[B_HAND_KIND] + 0.35f * o.value + 0.25f * E(LONELY) - 0.9f * m.belief[B_HAND_CRUEL] - 0.8f * fear - 0.4f * hot; break;
+        case D_BALE: s = 0.10f + 0.75f * o.value + 0.30f * N(N_PRIVACY) + 0.25f * T(GREED) + 0.15f * T(DOMINANT) - 0.5f * fear - 0.4f * dead - (o.odds < 0.99f ? 0.45f * T(POLITE) + 0.35f * T(EMPATHY) + 0.4f * awe : 0.f); break;
+        case D_NEST: s = 0.18f + 0.50f * m.phys[CORTISOL] + 0.45f * m.phys[FATIGUE] + 0.30f * N(N_REST) + 0.35f * E(DISTRESS) + 0.25f * N(N_PRIVACY) - 0.4f * hot - 0.4f * E(PANIC); break;
+        case D_FEAST: s = 0.55f + 0.75f * o.value + 0.35f * T(GREED) + 0.2f * E(CRAVING) - 0.6f * E(PANIC); break;
+        case D_PEE: s = 1.25f * o.value - 0.35f + 0.1f * T(CLEAN) - 0.4f * E(PANIC); break;
+        case D_HOLDARM: s = 0.25f + 0.55f * T(CRUEL) + 0.35f * T(LOYAL) + 0.3f * hate + 0.25f * o.value - 0.55f * T(EMPATHY) - 0.8f * fond - 0.4f * awe; break;
+        case D_HAULOFF: s = -0.1f + 0.9f * T(CRUEL) + 0.45f * hate + 0.2f * T(CLEVER) - 0.7f * fond - 0.6f * T(EMPATHY); break;
         default: break;
     }
     // ---- how fear takes it: no two alike

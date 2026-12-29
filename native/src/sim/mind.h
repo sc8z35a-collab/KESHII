@@ -86,6 +86,8 @@ enum Stim : uint8_t {
     // robbed while away; a present from the inspector, one taken back; the machine that swallows everybody; coughing; a fight close by; blood; stood up to
     S_EYE_LOST, S_HUMILIATED, S_DRESSED_WOUND, S_HUGGED, S_FRIEND_DYING, S_FRIEND_DEAD, S_RESCUED, S_BURGLED, S_GIFT, S_GIFT_TAKEN, S_VACUUM, S_VIRUS,
     S_SEE_FIGHT, S_SEE_BLOOD, S_CALMED, S_GUN_DRAWN, S_CONSOLED, S_KEEPSAKE, S_WANTS_BOX,
+    // straw of its own, and losing it; at rest in it; fruit, and fruit taken away; the heater; arms held; a family
+    S_BALE_GOT, S_BALE_LOST, S_NEST, S_ATE_MIKAN, S_MIKAN_LOST, S_BURN, S_HELD_FAST, S_FAMILY,
     STIM_COUNT
 };
 
@@ -173,7 +175,7 @@ struct Ordeal {
     bool rules() const { return tier() >= 4 && t < 0.45f * span; }
 };
 struct Memory { Stim what = S_NONE; int8_t valence = 0; uint8_t weight = 0; int16_t who = -1; int32_t day = 0; };
-struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0; int shared = 0; };      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
+struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0; int shared = 0; bool kin = false; };      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
 
 enum Place : uint8_t { AT_BELT, AT_TABLE, AT_TRAY, AT_BOX, AT_HAND, AT_POCKET, AT_PIT, AT_PRESS, AT_GATE, AT_HOME, AT_LOOSE };
 

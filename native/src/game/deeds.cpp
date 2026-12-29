@@ -289,6 +289,7 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         if (!line && mates >= 1 && a.gang == e.id && (his || o.pinned || need > 0.3f)) offer(D_COMMAND, f, 1, sat(0.4f + 0.2f * float(mates)), o.e.id, his && his->gang == a.gang ? 1 : o.pinned ? 2 : need > 0.3f && o.gang == a.gang ? 3 : 4);
     }
     if (!line && mates >= 1 && a.gang == e.id && hd < 0.35f && m.belief[B_HAND_CRUEL] > 0.4f) offer(D_COMMAND, f, 1, 0.8f, -1, 5);
+    if (!line) sweets(a, out);
 }
 
 // ------------------------------------------------------------------------------------------------- first aid

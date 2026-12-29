@@ -173,6 +173,12 @@ struct Actor {
     vec3 lodgedAt;
     Tale tale;
     int item = -1;                 // what it holds in its hand (Thing::id)
+    int lastHaul = -1, load = -1, refused = -1;   // the bale it carries in both arms; one it wants nothing to do with
+    float belly = 0, bladder = 0;  // full of fruit; and of drink
+    float burn = 0, burnT = 0, burnWay = 0;        // how scorched it is
+    float grabT[2] = {};           // somebody has hold of that arm
+    float wants_ = 0, spill = 0, kinT = 0;         // a fruit held out to it; a blow on a full belly; has just found a family
+    uint8_t bind = 0;              // what keeps it where it is: 1 needles 2 ropes
     int gang = -1;                 // whom it follows; itself: the leader
     int ward = -1;                 // whom it protects for pay
     float wardT = 0;
@@ -189,7 +195,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -211,7 +217,7 @@ struct Loose {                     // a sleeve without its owner
     void io(A& a) { a(s)(id)(owner)(seed)(restP)(restQ); }
 };
 struct Thing {                     // toys and weapons
-    enum Kind : uint8_t { Ball, Block, Eyeball, Putty, Gun, Needle, Blade, Lead } kind = Ball;
+    enum Kind : uint8_t { Ball, Block, Eyeball, Putty, Gun, Needle, Blade, Lead, Bale, Mikan } kind = Ball;
     int id = 0, body = -1;
     int holder = -1, side = 0;     // an eraser's hand
     int owner = -1;                // lies on somebody's own patch of ground
@@ -220,7 +226,7 @@ struct Thing {                     // toys and weapons
     float seed = 0, blood = 0;
     float away = 0;                // 1: stowed behind the sleeve
     vec3 restP; quat restQ;
-    bool sharp() const { return kind >= Needle; }
+    bool sharp() const { return kind >= Needle && kind <= Lead; }
     template <class A>
     void io(A& a) { a(kind)(id)(holder)(side)(owner)(rounds)(seed)(blood)(restP)(restQ); }
 };
@@ -287,6 +293,10 @@ struct Hand {                      // the player's fingertip as the residents se
     int tool = 0;                  // 0 bare 1 scissors 2 cloth 3 knife
 };
 
+// The small clear room for two stands on the desk, beside the jars.
+const vec3 POD_AT{0.440f, -0.125f, 0.200f}, POD_H{0.052f, 0.046f, 0.044f};
+constexpr int JUICE = -9;          // owner of a drop that is neither blood nor plain water
+
 class Stage {
   public:
     int site = FACTORY;
@@ -302,6 +312,9 @@ class Stage {
     Feeder feeders[2];
     Feeder& feeder = feeders[0];
     TankPlan second{};             // the small one beside it; w = 0: there is none
+    bool podThere = false, podOpen = false;      // a clear little room for two; its door
+    float podDoorA = 0, podLid = 0;
+    vec3 podTo, podP, podV, podA;                // lifted and shaken by hand
     vec3 shakeTo, shakeP, shakeV, shakeA;        // the whole glass house, shoved about on its stand
     phys::World phys;
     Fluids fluids;
@@ -374,6 +387,12 @@ class Stage {
     const TankPlan& plan(int h = 0) const { return h == 1 ? second : tankPlan(cage.level); }
     // which of the two houses that is in; -1: neither
     int houseOf(vec3 p) const { return site != HOME ? 0 : plan().inside(p) ? 0 : second.w > 0 && second.inside(p) ? 1 : -1; }
+    bool inPod(vec3 p, float slack = 0.004f) const;
+    const phys::Box podBox() const;
+    void podTick(float dt, Fx& fx);
+    void scorch(Actor& a, float heat, float dt, Fx& fx);      // tied to the heater
+    void baleGone(Thing& t, int thief, vec3 at, Fx& fx);      // -1: the inspector has taken it
+    void mikanGone(Actor& a, vec3 at, Fx& fx);
     const TankPlan& planAt(vec3 p) const { return plan(houseOf(p) == 1); }
     Cage& cageAt(vec3 p) { return cages[houseOf(p) == 1]; }
     const Cage& cageAt(vec3 p) const { return cages[houseOf(p) == 1]; }
@@ -385,7 +404,7 @@ class Stage {
     void openWindow(bool open, Fx& fx, int h = 0);
     void cover(bool on, Fx& fx, int h = 0);
     void tapGlass(vec3 at, float force, Fx& fx);
-    vec3 swayed(vec3 p) const { return p + shakeP * (site == HOME && plan().inside(p, 0.02f) ? 1.f : 0.f); }
+    vec3 swayed(vec3 p) const { return p + shakeP * (site == HOME && plan().inside(p, 0.02f) ? 1.f : 0.f) + (inPod(p, 0.006f) ? podP : vec3{}); }
     Thing& put(Thing::Kind k, vec3 at, vec3 vel = {});
     Thing* thing(int id);
     void letGo(Actor& a);                     // off the ladder, out of the helper's hands
@@ -411,9 +430,9 @@ class Stage {
     Loose* looseSleeve(int id);
 
     template <class A>
-    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(age)(day)(rng)(fluids.patches); }
+    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podOpen)(age)(day)(rng)(fluids.patches); }
 
-    std::map<int, float> eatenWhite, eatenBlack;      // ml today, by id
+    std::map<int, float> eatenWhite, eatenBlack, eatenJunk;      // ml today, by id
 
   private:
     struct Later { float t; int to; mind::Event ev; };
@@ -474,6 +493,14 @@ class Stage {
     void eyeOut(Actor& a, Actor& by, int side, Fx& fx);
     bool aid(Actor& a, Actor& o, float dt, Fx& fx);           // the steps of tearing off a strip and tying it round; true: done
     void shoot(Actor& a, Actor& o, Fx& fx);
+    // ---- comfort.cpp
+    void sweets(Actor& a, std::vector<will::Offer>& out);
+    bool treat(Actor& a, Actor* o, float dt, Fx& fx);         // true: the deed was one of these
+    void cosy(Actor& a, float dt, Fx& fx);
+    void spew(Actor& a, float how, Fx& fx);
+    void podStatics();
+    Thing* nestOf(const Actor& a);
+    int podDoor_ = -1;
     // ---- bonds.cpp
     void bereave(Actor& dead, int killer);
     void grieve(Actor& a, float dt, Fx& fx);                  // what the loss makes of it

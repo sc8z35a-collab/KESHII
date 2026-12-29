@@ -29,12 +29,12 @@ void Game::boardStatics(Stage& s) {
     s.phys.statics.push_back(b);
 }
 Actor* Game::onBoard(Stage& s) const {
-    for (auto& a : s.actors) if (a->pinned) return a.get();
+    for (auto& a : s.actors) if (a->pinned && a->bind != 2) return a.get();
     return nullptr;
 }
 void Game::pin(Actor& a, Fx& fx) {
     step(a, G_PIN, fx);
-    a.pinned = true, a.pinT = 0, a.held = false, a.lying = false, a.slot = -1;
+    a.pinned = true, a.bind = 1, a.pinT = 0, a.held = false, a.lying = false, a.slot = -1;
     a.place = atHome() ? AT_HOME : AT_LOOSE;
     stage().stopGait(a), a.will.drop();
     std::erase_if(slides_, [&](const Slide& k) { return k.id == a.e.id; });
@@ -42,8 +42,9 @@ void Game::pin(Actor& a, Fx& fx) {
 }
 void Game::unpin(Actor& a, Fx& fx) {
     if (!a.pinned) return;
+    if (a.bind == 2) { untie(a, fx); return; }
     Stage& s = stage();
-    a.pinned = false;
+    a.pinned = false, a.bind = 0;
     s.phys.bodies[size_t(a.body)].held = false;
     const int in = std::min(4, int(a.pinT / PIN_BEAT) + 1);
     for (int i = 0; i < in; i++) {                         // out come the needles, and with them the blood

@@ -11,7 +11,7 @@ static vec3 dispenserAt(const TankPlan& tp) { return {tp.x0 + tp.w / 2 - 0.0245f
 void Game::rebuildTank() {
     const bool grown = home.cage.level != house;
     const float was = home.second.x0;
-    home.buildHome(house, annex);
+    home.podThere = pod, home.buildHome(house, annex);
     if (!annex) here_ = 0;
     // the small house makes way for a bigger one, with all who are in it
     if (annex && was != 0 && was != home.second.x0) {
@@ -171,7 +171,8 @@ void Game::living(float dt, Fx& fx) {
     if (!seen.cloth && phaseT_ > 0.8f)
         for (size_t i = 0; i < home.actors.size(); i++)
             if (Actor& a = *home.actors[i]; a.reunion > 0 && !a.e.dead && (a.reunion -= dt) <= 0) meet(a, fx);
-    home.tick(dt, hand_, fx, level_);
+    hearth(dt, fx);
+    home.tick(dt, ghost_ ? Hand{} : hand_, fx, level_);
     home.misdeeds.clear();
     // those who look on when one of them is taken to the desk
     if (held.kind == 1 && held.t < dt * 1.5f) home.tell(S_SEE_CHOSEN, held.at, 0.6f, 0.4f, held.id, held.id);
@@ -260,6 +261,7 @@ void Game::drawHome(SceneView& v) {
     v.shove = home.shakeP, v.beside = annex ? home.second.x0 : 0;
     drawTank(v, 0);
     if (annex) drawTank(v, 1);
+    drawHearth(v);
     // ---- the desk
     prop(v, M_SHEET, trs(SHEET, axisAngle(Y, -0.03f))).par.w = 5;              // soaks up what lands on the desk
     for (int k = 0; k < 2; k++) {

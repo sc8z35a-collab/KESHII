@@ -81,7 +81,11 @@ void Game::picture(SceneView& v, int item, float x, float y, float size, float a
     if (item >= I_PUTTY) {                                 // drawn, not photographed
         static const Icon WHERE[4] = {Icon::House, Icon::Carton, Icon::Pit, Icon::Tank};
         const vec4 ink{0.10f, 0.11f, 0.14f, alpha};
-        if (item < I_CLEAN) quad(v, 0, x, y, size, size, ink, {0, 0, 0, 0}, uiTex_, cell(int(item == I_PUTTY ? Icon::Putty : Icon::Lead)));
+        if (item < I_CLEAN) {
+            static const Icon WHAT[] = {Icon::Putty, Icon::Lead, Icon::Bale, Icon::Mikan, Icon::Pod, Icon::Heater};
+            const vec4 col = item == I_BALE ? vec4{0.62f, 0.44f, 0.12f, alpha} : item == I_MIKAN ? vec4{0.88f, 0.40f, 0.02f, alpha} : item == I_HEATER ? vec4{0.70f, 0.10f, 0.04f, alpha} : ink;
+            quad(v, 0, x, y, size, size, col, {0, 0, 0, 0}, uiTex_, cell(int(WHAT[item - I_PUTTY])));
+        }
         else quad(v, 0, x - size * 0.04f, y - size * 0.02f, size * 0.80f, size * 0.80f, ink, {0, 0, 0, 0}, uiTex_, cell(int(WHERE[item - I_CLEAN]))), quad(v, 0, x + size * 0.46f, y + size * 0.44f, size * 0.62f, size * 0.62f, {0.10f, 0.42f, 0.72f, alpha}, {0, 0, 0, 0}, uiTex_, cell(int(Icon::Broom)));
         return;
     }
@@ -233,12 +237,12 @@ void Game::hud(SceneView& v, float dt) {
             plain(Icon::Rent, sx + sw - 330, ty, 42, ink), digits(MONTH - day % MONTH, sx + sw - 296, ty, 32, MONTH - day % MONTH <= 3 ? vec4{RED.x, RED.y, RED.z, up} : ink, 0, 0);
             plain(Icon::Sun, sx + sw - 190, ty, 42, ink), digits(day, sx + sw - 156, ty, 32, ink, 0, 0);
             if (shelfOpen_) drawShelf(v, sx, sy, sw, sh, up, sum);
-            // goods: three shelves of six
-            const float gap = 14, cw = (sw - 80 - gap * 5) / 6, ch = 186, pic = 112, bs = 54;
+            // goods: three shelves of eight
+            const float gap = 12, cw = (sw - 60 - gap * 7) / 8, ch = 186, pic = std::min(104.f, cw * 0.52f), bs = 54;
             for (int i = 0; i < ITEMS && !shelfOpen_; i++) {
-                const float x = sx + 40 + float(i % 6) * (cw + gap), gy = sy + 104 + float(i / 6) * (ch + gap);
-                const bool one = i == I_FEEDER || i == I_HOUSE || i == I_COVER || i == I_CAMERA || i == I_ANNEX || i >= I_CLEAN;
-                const bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3) || (i == I_COVER && drape) || (i == I_CAMERA && camera) || (i == I_ANNEX && annex);
+                const float x = sx + 30 + float(i % 8) * (cw + gap), gy = sy + 104 + float(i / 8) * (ch + gap);
+                const bool one = i == I_FEEDER || i == I_HOUSE || i == I_COVER || i == I_CAMERA || i == I_ANNEX || i == I_POD || i == I_HEATER || i >= I_CLEAN;
+                const bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3) || (i == I_COVER && drape) || (i == I_CAMERA && camera) || (i == I_ANNEX && annex) || (i == I_POD && pod) || (i == I_HEATER && heater);
                 quad(v, 1, x, gy, cw, ch, {1, 1, 1, up}, {26, 0, 0, 0});
                 picture(v, i, x + 6, gy + 8, pic, up * (gone ? 0.25f : 1.f));
                 const float rx = x + pic + (cw - pic) * 0.5f;
@@ -256,7 +260,7 @@ void Game::hud(SceneView& v, float dt) {
                     regions_.push_back({B_SHELF, x, gy, cw, ch});
                     continue;
                 }
-                const int pack = i == I_NEEDLES ? NEEDLE_PACK : i == I_PELLETS ? PELLET_PACK : i == I_PUTTY ? PUTTY_PACK : i == I_LEADS ? LEAD_PACK : 0;
+                const int pack = i == I_NEEDLES ? NEEDLE_PACK : i == I_PELLETS ? PELLET_PACK : i == I_PUTTY ? PUTTY_PACK : i == I_LEADS ? LEAD_PACK : i == I_MIKAN ? MIKAN_PACK : 0;
                 if (pack) digits(pack, rx, gy + 84, 24, fade(ink, 0.6f), 1, 16);
                 if (i == I_HOUSE) plain(Icon::Rubber, rx - 24, gy + 84, 26, fade(ink, 0.6f)), digits(HOUSE_CAP[std::min(house + 1, 3)], rx - 4, gy + 84, 24, fade(ink, 0.7f), 0, 0);
                 // minus, count, plus
@@ -481,8 +485,13 @@ void Game::hud(SceneView& v, float dt) {
         supply(B_BLADE, Icon::Dagger, blades > 0, blades, PAPER_);
         supply(B_PUTTY, Icon::Putty, putties > 0, putties, PAPER_);
         supply(B_LEAD, Icon::Lead, leads > 0, leads, PAPER_);
-        supply(B_EAT, Icon::Food, noodles > 0, noodles, PAPER_);
-        supply(B_SIP, Icon::Drink, drinks > 0, drinks, PAPER_);
+        supply(B_BALE, Icon::Bale, bales > 0, bales, PAPER_);
+        supply(B_MIKAN, Icon::Mikan, mikans > 0, mikans, AMBER);
+        supply(B_EAT, Icon::Food, noodles > 0 || cupsN > 0, noodles * CUPS + cupsN, PAPER_);      // in little cups
+        supply(B_SIP, Icon::Drink, drinks > 0 || cupsD > 0, drinks * CUPS + cupsD, PAPER_);
+        // those who have become a family
+        for (auto& a : home.actors)
+            if (vec2 q; !a->e.dead && !a->hidden && (a->kinT > 0 || a->e.id == home.focus) && std::any_of(a->e.mind.relations.begin(), a->e.mind.relations.end(), [&](const Relation& r) { const Actor* o = r.kin ? home.find(r.id) : nullptr; return o && !o->e.dead; }) && project(home.restToWorld(*a, {0, 92, 0}), q)) icon(v, Icon::Kin, q.x * 1080, q.y * 1080, 38, fade(AMBER, 0.8f * up));
         // who is holding out its hand for pencil leads, and for how many
         for (auto& a : home.actors)
             if (vec2 q; a->wants > 0 && !a->e.dead && !a->hidden && project(home.restToWorld(*a, {0, 86, 0}), q) && q.x > 0.1f && q.x < aspect() - 0.1f) icon(v, Icon::Lead, q.x * 1080 - 14, q.y * 1080, 34, fade(AMBER, up)), number(v, a->wants, q.x * 1080 + 10, q.y * 1080, 24, fade(AMBER, up), 0, 16);
@@ -591,7 +600,7 @@ void Game::drawTools(SceneView& v) {
     // ---- what the fingers hold besides erasers
     if (held.kind == 5 || held.kind == 6) {
         prop(v, M_HEAP, trs(held.at - vec3{0, 0.004f, 0}, {}, {0.013f, 0.012f, 0.013f})).par.z = held.kind == 6 ? 0.92f : 0.f;
-    } else if (held.kind == 7) prop(v, M_NOODLE, trs(held.at, axisAngle({0, 1, 0}, 0.4f), {0.8f, 0.8f, 0.8f}));
+    } else if (held.kind == 7 || held.kind == 8) cup(v, held.at - vec3{0, 0.008f, 0}, held.kind == 7 ? 1 : 2, 1);
     else if (held.kind == 9) {
         EraserDraw d;
         for (auto& c : d.g.cut) c = {0, 1, 0, 1000};
@@ -602,9 +611,17 @@ void Game::drawTools(SceneView& v) {
         d.showBody = d.showFace = false, d.showSleeve = true;
         d.box.c = held.at, d.box.ax = r.c[0], d.box.ay = r.c[1], d.box.az = r.c[2], d.box.hx = 0.0155f, d.box.hy = 0.0205f, d.box.hz = 0.0085f;
         v.erasers.push_back(d);
-    } else if (held.kind == 8) {
-        for (int i = 0; i < 5; i++) v.strands.push_back({held.at + vec3{0, -0.004f * float(i), 0}, 0.0022f, held.at + vec3{0, -0.004f * float(i) - 0.005f, 0}, 0.0016f, 1, float(i) * 0.2f});
     }
+}
+// A thimble of a cup, with soup and noodles in it, or something to drink.
+void Game::cup(SceneView& v, vec3 at, int food, float full) {
+    const quat q = axisAngle({0, 1, 0}, at.x * 40);
+    prop(v, M_CUP, trs(at, q));
+    if (full < 0.04f) return;
+    if (food == 1) prop(v, M_NOODLE, trs(at + vec3{0, 0.0015f + 0.0058f * full, 0}, q, {0.30f, 0.42f, 0.30f}));
+    const float r = 0.0046f + 0.0012f * full;
+    PropDraw& p = prop(v, M_ROD, trs(at + vec3{0, 0.0012f, 0}, {}, {r, 0.0008f + 0.0076f * full, r}));
+    p.tint = food == 1 ? vec4{0.62f, 0.34f, 0.12f, 0} : vec4{0.75f, 0.42f, 0.10f, 0};
 }
 // Flies and heaps.
 void Game::drawSwarm(SceneView& v, Stage& s) {
@@ -622,15 +639,15 @@ void Game::drawSwarm(SceneView& v, Stage& s) {
     for (const Thing& t : s.things) {
         if (t.body < 0) continue;
         const phys::Body& b = s.phys.bodies[size_t(t.body)];
-        const int MESH[8] = {M_BALL, M_TOYBLOCK, M_EYEBALL, M_PUTTY, M_LEADGUN, M_NEEDLE, M_BLADE_, M_LEAD};
+        const int MESH[] = {M_BALL, M_TOYBLOCK, M_EYEBALL, M_PUTTY, M_LEADGUN, M_NEEDLE, M_BLADE_, M_LEAD, M_BALE, M_MIKAN};
         PropDraw& p = prop(v, MESH[int(t.kind)], trs(s.swayed(b.p), b.q));
         p.par.x = t.blood, p.seed = t.seed;
     }
     for (const Crumbs& k : s.crumbs) {
         Crumbs c = k;
         c.p = s.swayed(c.p);
-        if (c.food == 1) { prop(v, M_NOODLE, trs(c.p + vec3{0, 0.0004f, 0}, axisAngle({0, 1, 0}, c.p.x * 40), vec3{1, 1, 1} * clampf(0.5f + c.ml * 0.2f, 0.4f, 1.1f))); continue; }
-        if (c.food == 2 || c.ml < 0.03f) continue;
+        if (c.food) { cup(v, c.p, c.food, sat(c.ml / rules::CUP_ML)); continue; }
+        if (c.ml < 0.03f) continue;
         float r = 0.0085f * std::cbrt(std::min(c.ml, 14.f));
         PropDraw& p = prop(v, M_HEAP, trs(c.p + vec3{0, 0.0002f, 0}, axisAngle({0, 1, 0}, c.p.z * 90), {r, r * 0.8f, r}));
         p.par.z = c.black ? 0.92f : 0, p.seed = c.p.x * 13;

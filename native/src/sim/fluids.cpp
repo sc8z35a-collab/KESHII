@@ -181,6 +181,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
 void Fluids::threads(std::vector<Strand>& out) const {
     for (const Drop& d : drops) {
         float sp = length(d.v), k = std::min(sp * 0.0045f, d.r * 5);
+        const float look = d.owner == -9 ? 1.25f : float(d.kind);      // fruit juice and the like: amber
         vec3 tail = sp > 1e-3f ? d.p - d.v * (k / sp) : d.p;
         if (d.kind >= 2) { out.push_back({d.p, d.r, d.p + rng_dir(d.seed) * d.r * 1.6f, d.r * 0.7f, float(d.kind), d.seed}); continue; }
         if (d.link >= 0) {
@@ -188,11 +189,11 @@ void Fluids::threads(std::vector<Strand>& out) const {
             float l = length(o.p - d.p);
             if (l < 0.022f) {
                 float thin = 1 - l / 0.022f;
-                out.push_back({d.p, d.r * (0.35f + 0.65f * thin), o.p, o.r * (0.35f + 0.65f * thin), float(d.kind), d.seed});
+                out.push_back({d.p, d.r * (0.35f + 0.65f * thin), o.p, o.r * (0.35f + 0.65f * thin), look, d.seed});
                 continue;
             }
         }
-        out.push_back({d.p, d.r, tail, d.r * 0.45f, float(d.kind), d.seed});
+        out.push_back({d.p, d.r, tail, d.r * 0.45f, look, d.seed});
     }
 }
 

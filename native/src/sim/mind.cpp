@@ -146,6 +146,14 @@ static const Appraisal TABLE[] = {
     {S_CONSOLED, -.25f, 0, 0, 0, 0, 0, .35f, 0, 1, .2f, -.15f, 1.6f, 2, -1, O_CARE, 3, false},
     {S_KEEPSAKE, 0, 0, 0, 0, .35f, 0, .1f, 0, .2f, .3f, .1f, 2, 2, -1, -1, 8, false},
     {S_WANTS_BOX, 0, 0, 0, 0, 0, 0, .2f, .55f, 0, .3f, .35f, 1, 1, C_BOX, O_SHIP, 4, false},
+    {S_BALE_GOT, -.3f, 0, 0, -.2f, 0, 0, 1, 0, .1f, .5f, .3f, 1.5f, 2, -1, -1, 2, false},
+    {S_BALE_LOST, .45f, 0, 0, 0, 1, .7f, 0, 0, 0, .7f, .8f, 2.4f, 3, -1, -1, 2, false},
+    {S_NEST, -.4f, -.1f, 0, -.2f, 0, 0, .45f, 0, .1f, .1f, 0, .8f, 1, -1, -1, 3, false},
+    {S_ATE_MIKAN, -.3f, 0, 0, -.3f, 0, 0, 1, .1f, .1f, .6f, .3f, 1.4f, 2, C_CRUMB, O_CARE, 1, false},
+    {S_MIKAN_LOST, .05f, 0, 0, 0, .75f, .55f, 0, 0, 0, .5f, .5f, 2, 2, C_HAND, -1, 2, false},
+    {S_BURN, 1, 1, 0, 0, .2f, .2f, 0, -.2f, 0, .4f, 1, .8f, 3, C_HAND, O_PAIN, .4f, true},
+    {S_HELD_FAST, .75f, .1f, .1f, 0, 0, .5f, 0, 0, 0, .6f, .8f, 1, 2, -1, -1, 1.5f, false},
+    {S_FAMILY, -.4f, 0, 0, 0, 0, 0, 1, 0, 1, .6f, .3f, 2.5f, 2, -1, -1, 5, false},
 };
 static_assert(sizeof(TABLE) / sizeof(TABLE[0]) == STIM_COUNT);
 const Appraisal& appraisal(Stim s) { return TABLE[s < STIM_COUNT ? s : 0]; }
@@ -340,7 +348,7 @@ static Ache acheOf(Stim s, float force) {
         case S_SQUEEZE: case S_STRETCH: return Ache::Stretch;
         case S_KNIFE_CUT: case S_STABBED: case S_PINNED: return Ache::Stab;
         case S_PRESSED: return Ache::Crush;
-        case S_TEAR: case S_CUT: case S_EYE_LOST: return Ache::Maim;
+        case S_TEAR: case S_CUT: case S_EYE_LOST: case S_BURN: return Ache::Maim;
         default: return Ache::None;
     }
 }

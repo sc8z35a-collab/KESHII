@@ -387,10 +387,13 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (force > 1.0f) o->freed += dt * 0.16f * (force - 0.8f);
             for (Limb& l : e.arm) if (l.usable()) l.blood = sat(l.blood + 0.05f * dt), l.sore = sat(l.sore + 0.04f * dt);
             if (now.thing == 0 && o->freed > 0.5f) {
-                now.thing = 1, fx.play(Snd::Squish, hand, 0.5f, 1.3f), fluids.spray(hand, {0, 0.6f, 0.6f}, 0.8f, 0.8f, 40, 0.0009f, 0, o->e.id), cry(*o, Voice::Scream, 0.8f, fx), talk(a, Topic::PullFree, 0.6f, fx);
+                now.thing = 1;
+                if (o->bind != 2) fx.play(Snd::Squish, hand, 0.5f, 1.3f), fluids.spray(hand, {0, 0.6f, 0.6f}, 0.8f, 0.8f, 40, 0.0009f, 0, o->e.id), cry(*o, Voice::Scream, 0.8f, fx);
+                talk(a, Topic::PullFree, 0.6f, fx);
             } else if (o->freed >= 1) {
-                o->pinned = false, o->pinT = 0, o->freed = 0;       // the game lets go of the body as soon as it sees this
-                fx.play(Snd::Squish, hand, 0.6f, 1.2f), fluids.spray(hand, {0, 0.6f, 0.6f}, 0.9f, 0.8f, 60, 0.0010f, 0, o->e.id);
+                const bool ropes = o->bind == 2;
+                o->pinned = false, o->bind = 0, o->pinT = 0, o->freed = 0;       // the game lets go of the body as soon as it sees this
+                if (!ropes) fx.play(Snd::Squish, hand, 0.6f, 1.2f), fluids.spray(hand, {0, 0.6f, 0.6f}, 0.9f, 0.8f, 60, 0.0010f, 0, o->e.id); else fx.play(Snd::Cloth, hand, 0.5f, 1.2f);
                 if (o->body >= 0) { Body& b = phys.bodies[size_t(o->body)]; b.held = false, b.mask = 1, b.wake(); }
                 if (site == FACTORY) o->place = AT_LOOSE, o->bolted = true;
                 feel(*o, S_RESCUED, 1, e.id, s), closer(a, *o, 0.30f), talk(*o, Topic::Freed, 0.6f, fx, -1), m.add(JOY, 0.2f);
@@ -539,7 +542,9 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
         if (l.e.exposed() > 0.05f) queue(w, w.putty > 0 ? D_PUTTY : w.e.naked() ? D_LICKWOUND : D_DRESS, l.e.id, -1, false, there, 0.038f);
         queue(w, D_STROLL, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
     } else if (m.trait[CRUEL] > 0.62f && rng.f() < m.trait[CRUEL] && w.e.hands()) {
-        if (!bare && rng.chance(0.6f)) queue(w, D_HUMILIATE, l.e.id, -1, false, there, 0.034f);
+        // off with it to a place where nobody looks on, and there it goes on
+        if (site == HOME && storeyOf(there) >= 0 && l.lying && w.lastHaul != l.e.id && rng.f() < 0.55f * m.trait[CRUEL]) w.lastHaul = l.e.id, queue(w, D_HAULOFF, l.e.id, -1, false, there, 0.040f);
+        else if (!bare && rng.chance(0.6f)) queue(w, D_HUMILIATE, l.e.id, -1, false, there, 0.034f);
         if (l.e.sees() > 0 && l.lying && rng.f() < 0.5f * m.trait[CRUEL]) queue(w, D_GOUGE, l.e.id, -1, false, there, 0.034f);
         queue(w, D_LOOT, l.e.id, -1, false, there, 0.038f), queue(w, D_STRUT);
     } else if (scum > 0.42f) {

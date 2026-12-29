@@ -85,7 +85,7 @@ def one(j):
 
 def topics():
     with open(os.path.join(ROOT, 'audio', 'topics.h'), 'w') as f:
-        k = list(T); f.write('// Written by tools/voice/pack.py: everything they have words for, in the order of tools/voice/lines.py.\n#pragma once\n#include <cstdint>\n\nenum class Topic : uint8_t {\n')
+        k = list(T); f.write('// Written by tools/voice/pack.py: everything they have words for, in the order of tools/voice/lines.py.\n#pragma once\n#include <cstdint>\n\nenum class Topic : uint16_t {\n')
         for i in range(0, len(k), 10): f.write('    ' + ', '.join(k[i:i + 10]) + ',\n')
         f.write('    Count\n};\n')
     with open(os.path.join(ROOT, 'audio', 'moves.h'), 'w') as f:

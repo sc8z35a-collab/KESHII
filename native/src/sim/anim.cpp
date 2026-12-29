@@ -46,6 +46,7 @@ void Anim::jolt(const Eraser& e, const Event& ev) {
         case S_SHOT: reel = std::max(reel, 0.5f); utter(s > 0.55f || m.trait[PAINFUL] > 0.6f ? Voice::Scream : Voice::Yelp, 0.75f + 0.25f * s, Topic::Hurt, 0.3f); break;
         case S_BANG: if (voiceWait < 1.2f) utter(m.trait[COWARD] > 0.6f ? Voice::Scream : Voice::Gasp, 0.35f + 0.25f * s, Topic::Death, 0.3f); break;
         case S_AIMED: if (voiceWait < 1) utter(m.emo[DESPAIR] > 0.6f ? Voice::Sigh : m.trait[BRAVADO] > 0.7f ? Voice::Angry : Voice::Beg, 0.45f, m.emo[DESPAIR] > 0.7f ? Topic::GaveUp : Topic::Plead, 0.7f); break;
+        case S_BURN: reel = std::max(reel, 0.8f); break;
         case S_PINNED: reel = 1; utter(Voice::Scream, 1.1f, Topic::Stabbed, 0.4f); break;
         case S_SEE_CORPSE: if (voiceWait < 1.4f) utter(m.trait[COWARD] > 0.55f ? Voice::Scream : Voice::Gasp, 0.25f + 0.35f * s, Topic::Death, 0.7f); break;
         case S_SWEEP: utter(m.emo[DESPAIR] > 0.7f ? Voice::Moan : Voice::Scream, 0.9f, m.emo[DESPAIR] > 0.7f ? Topic::GaveUp : Topic::Press, 0.4f); break;
@@ -569,7 +570,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     crouch = approach(crouch, e.dead ? 0.f : -look.body[1] - 0.02f * F, 8, dt);
     const float cower = crouch;
     pose0 = {in.stretch + cower * (in.stretch > 0.01f ? 0.f : 1.f) + 0.010f * reel * std::sin(t * 60), sway.x + shx, sway.y + shy, sway.z + shz};
-    pose1 = {in.neckY, in.neck, 0.022f * bw * (0.5f + 1.5f * m.phys[BREATH]) + 0.03f * sob, e.ill * 0.05f};
+    pose1 = {in.neckY, in.neck, 0.022f * bw * (0.5f + 1.5f * m.phys[BREATH]) + 0.03f * sob, e.ill * 0.05f + 0.21f * in.belly};
 
     clear(e, g, in);
     speak(e, in);

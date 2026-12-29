@@ -17,10 +17,10 @@ static uint16_t tone(Topic t) {
                        ALARM = bits(Scared, Hurt, Pleading, Sad, Hostile, Warm, Count, Ashamed), KIND = bits(Warm, Calm, Sad, Busy, Scared, Count);
     switch (t) {
         case Topic::Greet: case Topic::GreetBack: case Topic::Chat: case Topic::ChatBack: case Topic::Rumour: case Topic::RumourBack: case Topic::Play: case Topic::Bored: case Topic::Lick: case Topic::Sleepy: case Topic::Hum: case Topic::Stroll:
-        case Topic::Nap: case Topic::Woken: case Topic::Explore: case Topic::Look: case Topic::Queue: case Topic::Lore: case Topic::WrongLore: case Topic::Craft: case Topic::Invent: case Topic::Spider: case Topic::Boss: case Topic::Meet: case Topic::Climb:
+        case Topic::Nap: case Topic::Woken: case Topic::Explore: case Topic::Look: case Topic::Queue: case Topic::Lore: case Topic::WrongLore: case Topic::Craft: case Topic::Invent: case Topic::Spider: case Topic::Boss: case Topic::Meet: case Topic::Climb: case Topic::PeeNeed: case Topic::PeeDone: case Topic::CupJoy: case Topic::PodJoy: case Topic::BaleJoy: case Topic::MikanJoy: case Topic::MikanFull: case Topic::Family:
             return EASY;
         case Topic::Insult: case Topic::InsultBack: case Topic::Fight: case Topic::Bully: case Topic::Threaten: case Topic::Rent: case Topic::RentBack: case Topic::RoomTake: case Topic::Mine: case Topic::Guard: case Topic::StripRob: case Topic::EyeGouge:
-        case Topic::Humiliate: case Topic::Cruel: case Topic::CaughtThief: case Topic::Revenge: case Topic::Vow: case Topic::TurfWarn: case Topic::Thief: case Topic::ThiefBack: case Topic::Rebel: case Topic::BoxWar: case Topic::FlySwat: case Topic::GunOut: case Topic::Hate:
+        case Topic::Humiliate: case Topic::Cruel: case Topic::CaughtThief: case Topic::Revenge: case Topic::Vow: case Topic::TurfWarn: case Topic::Thief: case Topic::ThiefBack: case Topic::Rebel: case Topic::BoxWar: case Topic::FlySwat: case Topic::GunOut: case Topic::Hate: case Topic::HoldHim: case Topic::HaulOff: case Topic::BaleMine: case Topic::BaleSteal:
             return HARD | bits(Sad);
         case Topic::Win: case Topic::Boast: case Topic::Gang: case Topic::Command: case Topic::Turf: case Topic::Armed: case Topic::Loot: case Topic::Demand: case Topic::GiftArmed: case Topic::Feeder: case Topic::Price: case Topic::Reload:
             return bits(Proud, Hostile, Joyful, Calm, Busy, Count);

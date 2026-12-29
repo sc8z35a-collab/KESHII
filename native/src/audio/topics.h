@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdint>
 
-enum class Topic : uint8_t {
+enum class Topic : uint16_t {
     HandNear, Grabbed, Plead, Thrown, Hurt, Torn, PartLost, PartBinned, SleeveTug, Naked,
     Dressed, Stroked, Wiped, Poked, Scissors, Press, Chute, GaveUp, Passed, NotChosen,
     BoxJoy, Boxed, Panic, Contrary, Pocket, NewHome, KnowCruel, KnowKind, Hate, Demand,
@@ -26,6 +26,8 @@ enum class Topic : uint8_t {
     AboutThief, AboutBrute, AboutCruel, AboutKiller, AboutKind, AboutLeader, AboutWeak, AboutHurt, AboutGone, AboutBoxer,
     AboutTraitor, AboutRich, AboutMad, AboutArmed, AboutShame, Inform, Betrayed, Trial, Guilty, Forgive,
     NotMe, Signal, Dig, Spider, Mould, LatchFound, LatchTell, NightCall, Craft, Lore,
-    WrongLore, Swindle, Fused, OneOf,
+    WrongLore, Swindle, Fused, OneOf, BaleJoy, BaleMine, BaleLost, BaleSteal, MikanWant, MikanJoy,
+    MikanFull, MikanTaken, Spew, Hot, HotBeg, HotHelp, HotSee, HotAfter, Family, LifeFlash,
+    HoldHim, Unhand, HaulOff, PeeNeed, PeeDone, CupJoy, PodJoy,
     Count
 };

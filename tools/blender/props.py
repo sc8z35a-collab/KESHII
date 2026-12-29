@@ -439,6 +439,57 @@ def build():
     B((0.0020, 0.0046, 0.0062), (0, 0.0028, 0.0006), dark, 0.0003, 2)
     group('lead')           # 0.3 mm in the shops; here as thick as it has to be to be seen
     C(0.00042, 0.0400, (0, 0, 0), mat('plastic', (0.045, 0.045, 0.052)), seg=10, bevel=0)
+    group('bale')           # 300 g of barley straw, tied twice
+    import random as _r
+    _r.seed(7)
+    straw = lambda k: mat('crumb', (0.62 * k, 0.45 * k, 0.17 * k))
+    B((0.0300, 0.0195, 0.0180), (0, 0, 0), straw(0.55), 0.0030, 3)
+    for i in range(230):
+        side, u, w_ = _r.randrange(6), _r.uniform(-1, 1), _r.uniform(-1, 1)
+        l, a = _r.uniform(0.006, 0.017), _r.gauss(0, 0.30)
+        if side < 2: p = (u * 0.0110, w_ * 0.0095, (0.0095 if side else -0.0095)); d = (math.cos(a), math.sin(a), _r.gauss(0, 0.06))
+        elif side < 4: p = (u * 0.0110, (0.0102 if side == 2 else -0.0102), w_ * 0.0085); d = (math.cos(a), _r.gauss(0, 0.06), math.sin(a))
+        else: p = ((0.0150 if side == 4 else -0.0150), u * 0.0090, w_ * 0.0085); d = (1, _r.gauss(0, 0.35), _r.gauss(0, 0.35)); l *= 0.45
+        q = [p[i_] + d[i_] * l / 2 for i_ in range(3)]
+        p = [p[i_] - d[i_] * l / 2 for i_ in range(3)]
+        T([tuple(p), tuple(q)], _r.uniform(0.00030, 0.00052), straw(_r.uniform(0.7, 1.25)), 5, bez=False)
+    for x in (-0.0075, 0.0075):
+        T([(x, -0.0106, -0.0098), (x, 0.0106, -0.0098), (x, 0.0106, 0.0098), (x, -0.0106, 0.0098)], 0.00062, mat('cloth', (0.50, 0.33, 0.16)), 8, True, bez=False)
+    group('mikan')          # one segment, veins and all
+    ora = mat('plastic', (0.86, 0.27, 0.012))
+    ell((0.0078, 0.0040, 0.0042), (0, 0, 0), ora, u=36, v=22, f=lambda p: 1 - 0.28 * max(0, -p[2]) * (1 - abs(p[0])) + 0.012 * math.sin(p[0] * 26))
+    for k in (-0.5, 0.0, 0.45):
+        T([(-0.0070 + 0.0140 * t, 0.0040 * math.sin(math.pi * t) * (0.55 + 0.4 * abs(k)) * (1 if k >= 0 else -1), 0.0036 * math.sin(math.pi * t) * (1 - abs(k)) - 0.0004) for t in np.linspace(0.03, 0.97, 9)], 0.00022, mat('crumb', (0.95, 0.86, 0.66)), 6)
+    T([(-0.0072, 0, -0.0010), (0, 0, -0.0033), (0.0072, 0, -0.0010)], 0.00050, mat('crumb', (0.95, 0.88, 0.72)), 8)
+    group('heater')         # an old one with three bars behind a wire guard; it faces the desk's edge
+    ena = mat('steel2', (0.88, 0.85, 0.76))
+    B((0.070, 0.040, 0.010), (0, 0, 0.0060), ena, 0.0030, 3)
+    for x in (-0.028, 0.028):
+        for y in (-0.014, 0.014): C(0.0034, 0.0020, (x, y, 0.0010), dark, seg=20, bevel=0.0004)
+    B((0.070, 0.0050, 0.092), (0, 0.0140, 0.0560), ena, 0.0020, 3)
+    for x in (-0.0330, 0.0330): B((0.0050, 0.0260, 0.092), (x, 0.0030, 0.0560), ena, 0.0020, 3)
+    B((0.071, 0.0290, 0.0060), (0, 0.0020, 0.1030), ena, 0.0024, 3)
+    grid(12, 10, lambda u, v: (-0.030 + 0.060 * u, 0.0110 - 0.0090 * (2 * v - 1) ** 2, 0.0130 + 0.086 * v), steel)
+    for k in range(9): C(0.00055, 0.0620, (0, -0.0080, 0.0180 + 0.0096 * k), wire, (0, 90, 0), 8, 0)
+    for x in (-0.018, 0, 0.018): C(0.00055, 0.0860, (x, -0.0086, 0.0560), wire, seg=8, bevel=0)
+    C(0.0050, 0.0040, (0.0240, -0.0210, 0.0062), dark, (90, 0, 0), 24, 0.0006)
+    T([(-0.030, 0.0170, 0.0060), (-0.045, 0.030, 0.0022), (-0.062, 0.045, 0.0018), (-0.090, 0.050, 0.0018)], 0.0014, dark, 10)
+    group('heatbar')
+    for k in range(3):
+        z = 0.0310 + 0.0250 * k
+        C(0.0030, 0.0570, (0, 0.0035, z), mat('glow', (1.0, 0.42, 0.16)), (0, 90, 0), 18, 0.0004)
+    group('rope')           # twice round one of them and the guard behind it
+    hemp = mat('cloth', (0.62, 0.46, 0.27))
+    for dz in (0, 0.0021):
+        T([(0.0158, -0.0086, dz), (0.0170, 0, dz + 0.0006), (0.0158, 0.0086, dz + 0.0002), (0.0120, 0.0180, dz), (-0.0120, 0.0180, dz + 0.0004), (-0.0158, 0.0086, dz), (-0.0170, 0, dz - 0.0004), (-0.0158, -0.0086, dz + 0.0004)], 0.00105, hemp, 10, True, bez=False)
+    ell((0.0024, 0.0017, 0.0022), (0.0035, -0.0098, 0.0012), hemp, u=16, v=10)
+    T([(0.0035, -0.0105, 0.0010), (0.0052, -0.0118, -0.0040), (0.0046, -0.0112, -0.0090)], 0.00080, hemp, 8)
+    group('cup')            # a paper cup for somebody of their size
+    n = 40
+    prof = [(0.0046, 0.0004), (0.0062, 0.0098), (0.0066, 0.0100), (0.0062, 0.0103), (0.0057, 0.0100), (0.0043, 0.0012)]
+    grid(n, len(prof) - 1, lambda u, v: (prof[round(v * 5)][0] * math.cos(-u * 2 * math.pi), prof[round(v * 5)][0] * math.sin(-u * 2 * math.pi), prof[round(v * 5)][1]), mat('crumb', (1.05, 1.03, 0.98)))
+    C(0.0045, 0.0008, (0, 0, 0.0008), mat('crumb', (1.0, 0.98, 0.93)), seg=n, bevel=0)
+    T([(0.00565 * math.cos(a), 0.00565 * math.sin(a), 0.0062) for a in np.linspace(0, 2 * math.pi, 41)[:-1]], 0.00030, mat('crumb', (0.75, 0.10, 0.06)), 6, True, bez=False)
     group('clasp')          # on the edge of the left door; the lever turns about its own pin
     B((0.0100, 0.0022, 0.0150), (-0.0062, -0.0012, 0), steel2, 0.0007, 3)
     C(0.0032, 0.0030, (-0.0062, -0.0032, 0), steel, (90, 0, 0), 28, 0.0005)

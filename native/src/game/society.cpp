@@ -21,6 +21,7 @@ int Stage::storeyOf(vec3 p) const {
 float Stage::way(vec3 a, vec3 b) const {
     float l = flat(b - a);
     if (site != HOME) return l;
+    if (inPod(a) != inPod(b)) return podOpen && storeyOf(a) < 0 && storeyOf(b) < 0 ? l : 9;
     int s = storeyOf(a), t = storeyOf(b);
     if (s < 0) return t < 0 ? l : 9;                             // the tank stands on legs: nobody climbs back in
     if (t < 0) return cageAt(a).door ? l : 9;                    // over the sill
@@ -103,6 +104,8 @@ static Body thingBody(const Thing& t) {
     else if (t.kind == Thing::Putty) b.h = {0.0080f, 0.0055f, 0.0065f}, b.mass(0.004f), b.restitution = 0.08f, b.friction = 0.95f, b.angDamp = 3;
     else if (t.kind == Thing::Gun) b.h = {0.0026f, 0.0110f, 0.0060f}, b.mass(0.004f), b.restitution = 0.2f, b.friction = 0.5f, b.mat = phys::M_WOOD, b.angDamp = 2;
     else if (t.kind == Thing::Lead) b.h = {0.0007f, 0.0200f, 0.0007f}, b.mass(0.0012f), b.restitution = 0.35f, b.friction = 0.35f, b.angDamp = 2;
+    else if (t.kind == Thing::Bale) b.h = {0.0170f, 0.0105f, 0.0115f}, b.mass(0.016f), b.restitution = 0.05f, b.friction = 0.95f, b.angDamp = 3;
+    else if (t.kind == Thing::Mikan) b.h = {0.0075f, 0.0036f, 0.0040f}, b.mass(0.002f), b.restitution = 0.10f, b.friction = 0.8f, b.angDamp = 3;
     else b.h = {0.0024f, 0.0215f, 0.0013f}, b.mass(0.004f), b.restitution = 0.25f, b.friction = 0.35f, b.mat = phys::M_METAL, b.angDamp = 2;
     return b;
 }
@@ -132,6 +135,11 @@ void Stage::belongings(float dt) {
         Body& b = phys.bodies[size_t(t.body)];
         if (t.holder < 0) continue;
         Actor* a = find(t.holder);
+        if (a && t.kind == Thing::Bale && a->load == t.id) {              // hugged to the chest with both arms, or dragged by one
+            b.mask = 0, b.held = true, b.gravity = 1, b.grip = {}, b.target = restToWorld(*a, {0, 24, 21}), b.targetQ = phys.bodies[size_t(a->body)].q, b.holdForce = 6, b.holdTorque = 0.2f, b.holdRate = 40, b.holdRateQ = 24, b.wake();
+            act(*a, Act::Hug, b.p, 1.2f, 0.2f);
+            continue;
+        }
         if (!a || a->item != t.id) { t.holder = -1, b.held = false, b.mask = 1; continue; }
         if (!a->e.arm[size_t(t.side)].usable()) t.side ^= 1;
         if (!a->e.arm[size_t(t.side)].usable() || a->e.dead || a->e.mind.phys[AWAKE] < 0.15f) { dropItem(*a); continue; }
@@ -178,7 +186,8 @@ float Stage::might(const Actor& a) const {
     float s = (0.35f + 0.75f * m.trait[VIGOUR]) * (0.35f + 0.65f * e.blood) * (1 - 0.5f * m.phys[FATIGUE]) * (1 - 0.6f * m.stiff()) * (0.25f + 0.375f * float(e.hands())) * e.volume * (0.3f + 0.7f * m.phys[AWAKE]);
     s *= 1 + 0.35f * m.emo[RAGE];
     if (a.lying) s *= 0.75f;
-    if (a.item >= 0) s += 0.8f;
+    if (const Thing* t = a.item >= 0 ? const_cast<Stage*>(this)->thing(a.item) : nullptr; t && (t->sharp() || t->kind == Thing::Gun)) s += 0.8f;
+    s *= (a.grabT[0] > 0 ? 0.55f : 1.f) * (a.grabT[1] > 0 ? 0.55f : 1.f);
     vec3 f = foot(a);
     for (auto& o : actors)
         if (o.get() != &a && !o->e.dead && ((a.gang >= 0 && o->gang == a.gang) || o->ward == e.id) && len2(foot(*o) - f) < 0.16f * 0.16f) s += 0.18f;
@@ -660,7 +669,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         offer(D_LICK, w, 0.030f, 0), offer(D_WALL, w, 0.034f, 0);
         vec2 uv;
         if (fluids.patches[0].at(f, 0.05f, uv)) offer(D_SCRUB, f, 1, fluids.patches[0].soiled(uv));
-    } else if (tank && my < 0) offer(D_ESCAPE, refuge(a, eye), 0.03f, 0.4f);
+    } else if (tank && my < 0 && !inPod(f)) offer(D_ESCAPE, refuge(a, eye), 0.03f, 0.4f);
     if (tank && hands && my >= 0 && !here.door) offer(D_WALL, {f.x, f.y, f.z > 0 ? tp.d / 2 : -tp.d / 2}, 0.034f, 0);
     // ---- the inspector
     if (hands && hd < 0.20f) offer(D_BEG, f, 1, sat(1.2f - hd / 0.2f));
@@ -968,13 +977,18 @@ void Stage::bite(Actor& a, Crumbs& k, Fx& fx) {
         (k.black ? eatenBlack : eatenWhite)[e.id] += bit;
         if (!k.black) m.white += bit;
     } else {                                                      // people's food: the body cannot cope
-        feel(a, S_ATE_JUNK, 1, -1, k.p);
-        e.ill = sat(e.ill + 0.10f), e.life = std::max(e.age + 20, e.life - 45), e.healthy -= 60;
-        if (rng.chance(0.25f)) e.mould = sat(e.mould + 0.15f);
+        const float ate = eatenJunk[e.id] += k.food == 1 ? bit : 0.f;      // a little cup of it is a treat; a trough full of it makes them ill
+        a.bladder = sat(a.bladder + (k.food == 2 ? 0.42f : 0.15f) * bit / 0.35f), m.add(JOY, 0.18f), m.phys[CORTISOL] *= 0.9f, m.phys[WARMTH] = sat(m.phys[WARMTH] + 0.2f);
+        if (rng.chance(0.35f)) talk(a, Topic::CupJoy, 0.4f, fx);
+        if (ate > 1.5f) {
+            feel(a, S_ATE_JUNK, 1, -1, k.p);
+            e.ill = sat(e.ill + 0.10f), e.life = std::max(e.age + 20, e.life - 45), e.healthy -= 60;
+            if (rng.chance(0.25f)) e.mould = sat(e.mould + 0.15f);
+        }
     }
     a.a.chew = 1.8f;
     act(a, Act::Eat, k.p, 1.2f, 1.8f);
-    fx.play(Snd::Crunch, k.p, 0.10f, 1.6f);
+    fx.play(k.food == 2 ? Snd::Pour : Snd::Crunch, k.p, 0.10f, 1.6f);
 }
 
 // ------------------------------------------------------------------------------------------------ doing it
@@ -999,6 +1013,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
     }
     vec3 at = now.at;
     if (o) at = boxOf(*o).c, at.y = foot(*o).y;
+    if (now.deed >= D_BALE && treat(a, o, dt, fx)) return;
     auto end = [&](float outcome) { a.foe = -1; a.waitT = 0; if (now.deed < DEED_COUNT) came[now.deed][outcome > 0]++; w.finish(m, outcome); };
     auto next = [&] { w.step++, w.t = 0, a.waitT = 0; };
     // Too long, or no way through.
@@ -1071,6 +1086,11 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             bool knife = now.deed == D_STAB && a.item >= 0;
             if (w.step == 0) {
                 if (rng.chance(0.55f)) talk(a, knife ? Topic::Threaten : now.deed == D_BULLY ? Topic::Bully : Topic::Fight, 0.55f, fx, now.deed == D_BULLY ? o->e.id : -1);
+                // not alone: two to hold it, one to hit it
+                if (a.gang >= 0 && o->e.hands() && now.deed != D_STAB) {
+                    int side = 0;
+                    for (auto& k : actors) if (k.get() != &a && k.get() != o && !k->e.dead && !k->held && k->gang == a.gang && k->e.hands() && side < 2 && length(foot(*k) - f) < 0.4f && bond(*k, o->e.id) < 0.2f && !(k->will.busy && k->will.now.deed == D_FLEE)) { if (!side) talk(a, Topic::HoldHim, 0.6f, fx); queue(*k, D_HOLDARM, o->e.id, side++, true, foot(*o), 0.04f); }
+                }
                 a.peckT = 0.15f, next();
                 break;
             }

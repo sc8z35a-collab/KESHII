@@ -76,7 +76,7 @@ struct Anim {
         float sleeveTug = 0;
         vec3 vel;                  // of the body
         float stretch = 0;         // forced by the fingers, plus neck
-        float neckY = 42, neck = 0;
+        float neckY = 42, neck = 0, belly = 0;
         Order order;
         bool quietTime = false;    // asleep
         int armed = -1;            // the hand that holds a blade

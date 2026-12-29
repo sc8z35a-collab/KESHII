@@ -70,6 +70,12 @@ constexpr float SHOT_BLEED = 0.42f;     // how strongly one hole bleeds at first
 // ---- for them: kneaded eraser, pencil leads
 constexpr int PUTTY_PRICE = 100, PUTTY_PACK = 10, LEAD_PRICE = 400, LEAD_PACK = 50;
 
+// ---- what makes life sweeter, or worse: straw (300 g), mandarins in segments, a clear little room for two, a heater
+constexpr int BALE_PRICE = 100, MIKAN_PRICE = 70, MIKAN_PACK = 8, POD_PRICE = 300, HEATER_PRICE = 1800;
+constexpr int POD_CAP = 2;
+constexpr int CUPS = 6;                 // little cups out of one bowl or one bottle
+constexpr float CUP_ML = 1.2f;
+
 // ---- people who come and clean while nobody is in: the room, the factory, the pit, the glass houses
 constexpr int CLEAN_PRICE[4] = {300, 500, 600, 400};
 

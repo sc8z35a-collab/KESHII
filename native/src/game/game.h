@@ -10,15 +10,15 @@ enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
-    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 60, B_PICK = 80, B_HOUSE = 91, B_LEAD = 92, B_PUTTY = 93, B_WASH = 90
+    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90
 };
 // Where the finger points while something is held.
-enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD };
+enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
 // Things that react to a finger without being picked up.
 enum Spot : int { P_NONE, P_LID, P_TAPE, P_RAM, P_PARCEL, P_LIFT };
 
 struct Touch {
-    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part, Glass };
+    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part, Glass, Pod, Heat };
     int id = -1;
     Role role = Idle;
     int button = 0, part = 0;
@@ -130,13 +130,13 @@ enum Step : uint8_t { G_NONE, G_TABLE, G_THROW, G_STRIP, G_PULL, G_PIN, G_TRAY, 
 enum MeshId : int {
     M_CARTON, M_LID, M_TAPE, M_LABEL, M_SCISSOR_A, M_SCISSOR_B, M_KNIFE_, M_CLOTH, M_RAM, M_CAGE, M_FLY, M_WING, M_BIN, M_SHEET, M_HEAP, M_NOODLE, M_FEEDER, M_HOPPER, M_JAR, M_CAMERA, M_LED,
     M_CAMARM, M_ROD, M_SLAB, M_BLOCK,
-    M_LADDER, M_BALL, M_TOYBLOCK, M_NEEDLE, M_BLADE_, M_CLASP, M_CATCH, M_LEVER, M_KNOB, M_DRAPE, M_PISTOL, M_GUNSLIDE, M_BOARD, M_NOZZLE, M_HOSE, M_EYEBALL, M_PUTTY, M_LEADGUN, M_LEAD, MESHES
+    M_LADDER, M_BALL, M_TOYBLOCK, M_NEEDLE, M_BLADE_, M_CLASP, M_CATCH, M_LEVER, M_KNOB, M_DRAPE, M_PISTOL, M_GUNSLIDE, M_BOARD, M_NOZZLE, M_HOSE, M_EYEBALL, M_PUTTY, M_LEADGUN, M_LEAD, M_BALE, M_MIKAN, M_HEATER, M_HEATBAR, M_ROPE, M_CUP, MESHES
 };
-enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS, I_CAMERA, I_ANNEX, I_PUTTY, I_LEADS, I_CLEAN };      // I_CLEAN + 0 room 1 factory 2 pit 3 glass houses
-constexpr int ITEMS = 18;
+enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS, I_CAMERA, I_ANNEX, I_PUTTY, I_LEADS, I_BALE, I_MIKAN, I_POD, I_HEATER, I_CLEAN };      // I_CLEAN + 0 room 1 factory 2 pit 3 glass houses
+constexpr int ITEMS = 22;
 inline int priceOf(int item, int house) {
     using namespace rules;
-    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE, CAMERA_PRICE, ANNEX_PRICE, PUTTY_PRICE, LEAD_PRICE, CLEAN_PRICE[0], CLEAN_PRICE[1], CLEAN_PRICE[2], CLEAN_PRICE[3]};
+    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE, CAMERA_PRICE, ANNEX_PRICE, PUTTY_PRICE, LEAD_PRICE, BALE_PRICE, MIKAN_PRICE, POD_PRICE, HEATER_PRICE, CLEAN_PRICE[0], CLEAN_PRICE[1], CLEAN_PRICE[2], CLEAN_PRICE[3]};
     return P[item];
 }
 
@@ -169,7 +169,8 @@ class Game {
     bool feeder = false;
     float feederWhite = 0, feederBlack = 0, jarWhite = 0, jarBlack = 0;
     int noodles = 0, drinks = 0;
-    int putties = 0, leads = 0;
+    int putties = 0, leads = 0, bales = 0, mikans = 0, cupsN = 0, cupsD = 0;      // cups: what is left of an opened bowl, an opened bottle
+    bool pod = false, heater = false, heatOn = false;
     int needles = 0, blades = 0, pellets = rules::PELLETS_START;
     bool drape = false;                                    // owns the cloth for the glass house
     bool camera = false, annex = false;                    // the small camera at home; a second, smaller glass house
@@ -230,7 +231,7 @@ class Game {
 
     template <class A>
     void io(A& a) {
-        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(putties)(leads)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
+        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(putties)(leads)(bales)(mikans)(cupsN)(cupsD)(pod)(heater)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
         a(suspicion)(clock)(look)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
     }
 
@@ -411,6 +412,16 @@ class Game {
     bool lean_ = false;                                    // bent down over the blades
     vec2 tapP_;
     vec3 look_, pan_;
+    // ---- comfort.cpp
+    float heatA_ = 0;              // how far it glows
+    bool ghost_ = false;           // at home only to look on: nobody and nothing can be touched
+    Actor* onHeater() const;
+    bool overHeater(vec3 o, vec3 d, float* t = nullptr) const;
+    void tie(Actor& a, Fx& fx);
+    void untie(Actor& a, Fx& fx);
+    void hearth(float dt, Fx& fx);
+    void drawHearth(SceneView& v);
+    void cup(SceneView& v, vec3 at, int food, float full);
     int here_ = 0;                 // which of the two houses he is busy with
     // line
     float beltRun_ = 0, spawnT_ = 0, spun_ = 0, tableRest_ = 0, boxNudge_ = 0;
@@ -468,5 +479,6 @@ const vec3 STAND_AT{0.49085f, 0.05759f, -0.00059f};        // floor of the carto
 const vec3 BELT_END{-0.098f, 0.0402f, -0.074f}, BELT_DIR{0.8f, 0, 0.6f}, CHUTE{-0.232f, 0, -0.004f}, TRAY{0.222f, 0.007f, -0.082f};
 const vec3 PRESS{-0.455f, 0.046f, -0.235f}, LIFT{0.470f, 0.009f, -0.300f};
 constexpr float DESK_Y = -0.125f;
+const vec3 HEATER_AT{-0.330f, DESK_Y, 0.300f};
 const vec3 SHEET{0.02f, DESK_Y, 0.275f}, JAR_WHITE{0.225f, DESK_Y, 0.215f}, JAR_BLACK{0.290f, DESK_Y, 0.235f}, HOME_BIN{-0.40f, DESK_Y, 0.06f};
 inline vec3 Game::binAt() const { return annex ? vec3{-0.60f, DESK_Y, 0.25f} : HOME_BIN; }      // it makes room for the second house

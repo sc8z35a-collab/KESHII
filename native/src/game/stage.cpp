@@ -149,6 +149,7 @@ void Stage::buildHome(int level, bool twin) {
         doorStatic_[n] = int(phys.statics.size()), addStatic({o, H / 2, d + 0.0015f}, {w, H / 2, 0.0015f}, M_PLASTIC, ST_GLASS);
         roofStatic_[n] = int(phys.statics.size()), addStatic({o, H + 0.0015f, 0}, {w + 0.003f, 0.0015f, d + 0.003f}, M_PLASTIC, ST_GLASS);
     }
+    podStatics();
     for (Static& g : phys.statics) g.open = true;
     addStatic({0, -0.145f, 0}, {0.75f, 0.02f, 0.46f}, M_WOOD, ST_DESK);
     addStatic({0.0f, 0.3f, 0.50f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL), addStatic({0, 0.3f, -0.46f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL);
@@ -357,6 +358,7 @@ void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part 
     // it saw that coming
     if (a.braced > 0.1f && (s == S_THROWN || s == S_STRETCH || s == S_SLEEVE_TUG || s == S_SLEEVE_OFF || s == S_IMPACT || s == S_GRAB || s == S_LIFT || s == S_PINNED)) strength *= 1 - 0.40f * a.braced;
     Event ev{s, strength, source, where, part};
+    if (a.belly > 0.3f && (s == S_PUNCHED || s == S_STABBED || s == S_SQUEEZE || s == S_SHOT || (s == S_IMPACT && strength > 0.45f)) && rng.chance(0.45f)) a.spill = std::max(a.spill, strength);
     a.e.mind.feel(ev);
     a.a.jolt(a.e, ev);
 }
@@ -602,7 +604,7 @@ void Stage::impacts(Fx& fx) {
 void Stage::mood(Actor& a, Anim::In& in) {
     using namespace will;
     const Mind& m = a.e.mind;
-    in.pinned = a.pinned, in.gloat = a.gloat, in.guilt = a.guilt, in.poker = a.sly;
+    in.pinned = a.pinned, in.belly = a.belly, in.gloat = a.gloat, in.guilt = a.guilt, in.poker = a.sly;
     if (a.wearT > 0 && !m.ordeal.rules()) { in.wish = a.wear; return; }           // the face that belongs to its words
     const Relation* r = nullptr;
     if (a.foe >= 0) r = m.knows(a.foe);
@@ -1086,7 +1088,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         c.privacy = site != HOME ? 0.f : (own ? 0.75f : 0.f) + (cageAt(foot(a)).cloth ? (own ? 0.25f : 0.5f) : 0.f);
         c.handDistance = a.held ? 0 : hand.there ? length(hand.p - (foot(a) + a.upAxis * 0.045f)) : 10, c.handPos = hand.p, c.handThreat = threat_;
         if (!e.dead) e.mind.tick(c);
-        society(a, dt, fx);
+        cosy(a, dt, fx), society(a, dt, fx);
         if (a.body < 0) continue;
         gait(a, dt, fx);
         a.struckT = std::max(0.f, a.struckT - dt);
@@ -1214,9 +1216,11 @@ void Stage::night(float white, float black) {
         if (auto it = eatenBlack.find(a->e.id); it != eatenBlack.end()) b += it->second;
         for (int k = 0; k < rules::LIFE_SPEED && !(k && a->e.dead); k++) a->e.night(a->place, filth, w, b, int(actors.size()) - 1);      // their week is his day
         a->order = {}, a->foe = -1, a->talked = 0, a->gossip = {}, a->marks = 0;
+        a->bladder = 0, a->belly *= 0.3f;
+        if (nestOf(*a)) a->e.life = std::min(a->e.life + 2.f, rules::LIFE_MAX), a->e.healthy = std::min(a->e.healthy + 2.f, rules::HEALTHY_MAX);      // sleeps well, lives longer
         refit(*a);
     }
-    eatenWhite.clear(), eatenBlack.clear();
+    eatenWhite.clear(), eatenBlack.clear(), eatenJunk.clear();
     for (Bit& b : bits) b.days += 1, b.s.rot = sat(b.s.rot + 0.09f), b.wet = 0;
     fluids.night(site == PIT ? 0.0f : 0.01f);
     flies.clear();

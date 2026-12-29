@@ -685,6 +685,13 @@ struct Player {
                 else if (x == "audit") G.auditIn = t;
                 else if (x == "camera") G.camera = t > 0;
                 else if (x == "annex") G.annex = t > 0;
+                else if (x == "pod") G.pod = t > 0;
+                else if (x == "heater") G.heater = t > 0;
+                else if (x == "bales") G.bales = int(t);
+                else if (x == "mikans") G.mikans = int(t);
+                else if (x == "cups") G.cupsN = G.cupsD = int(t);
+                else if (x == "bladder") { for (auto& a : G.home.actors) a->bladder = t; }
+                else if (x == "belly") { for (auto& a : G.home.actors) a->belly = t; }
                 else if (x == "steal") { for (int i = 0; i < int(t); i++) { auto a = G.make(0.6f, 300); if (a) G.pocket.push_back(std::move(a)); } }
                 else if (x == "phase") G.jump(Phase(int(t)));
             } else if (c == "save") ok &= G.save();

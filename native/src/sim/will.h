@@ -18,7 +18,9 @@ enum Deed : uint8_t {
     D_MEDIATE, D_COMMAND, D_NEGOTIATE, D_RETREAT, D_WATCH, D_SORRY,
     D_STAKE, D_STASH, D_BURGLE, D_STRIPROB, D_LOOT, D_GOUGE, D_HUMILIATE, D_FREE, D_APPEAL, D_BOARD,
     D_HUG, D_ADVENTURE, D_ATTEND, D_CHECK, D_HAUL, D_VOW, D_CONSOLE, D_PUTTY,
-    D_SHOOT, D_CRAFT, D_INVENT, D_ASKLEAD, D_TEACH, D_WARN, D_SEEKHAND, DEED_COUNT
+    D_SHOOT, D_CRAFT, D_INVENT, D_ASKLEAD, D_TEACH, D_WARN, D_SEEKHAND,
+    // ---- see game/comfort.cpp
+    D_BALE, D_NEST, D_FEAST, D_PEE, D_HOLDARM, D_HAULOFF, DEED_COUNT
 };
 const char* name(Deed d);
 // What it looks like from outside: words, face and body all have to agree with it.
