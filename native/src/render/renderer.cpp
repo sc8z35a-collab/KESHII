@@ -704,6 +704,9 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         }
         for (const vec4& q : e.cut) if (q.w <= 900) e.flags |= 16u;
         for (const vec4& q : e.bite) if (q.w > 0) e.flags |= 16u;
+        e.flags &= ~(128u | 256u);
+        for (const vec4& q : e.dent) if (q.w > 0) e.flags |= 128u;
+        for (const vec4& q : e.gash) if (q.w > 0) e.flags |= 16u | 256u;
         if (!src.showSleeve && !(e.flags & 8u)) e.sleeve.w = -1;
         E[k] = e;
         bool hi = vis[k].px > 90 && nHi < 10;

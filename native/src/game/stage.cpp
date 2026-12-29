@@ -151,7 +151,7 @@ void Stage::buildHome(int level, bool twin) {
     }
     podStatics();
     for (Static& g : phys.statics) g.open = true;
-    addStatic({0, -0.145f, 0}, {0.75f, 0.02f, 0.46f}, M_WOOD, ST_DESK);
+    addStatic({0, -0.145f, 0}, {0.75f, 0.02f, 0.46f}, M_WOOD, ST_DESK), phys.statics.back().ground = true;
     addStatic({0.0f, 0.3f, 0.50f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL), addStatic({0, 0.3f, -0.46f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL);
     addStatic({-0.79f, 0.3f, 0}, {0.04f, 0.5f, 0.5f}, M_WOOD, ST_WALL), addStatic({0.79f, 0.3f, 0}, {0.04f, 0.5f, 0.5f}, M_WOOD, ST_WALL);
     exitDir = {0, 0.2f, 1};
@@ -404,7 +404,10 @@ void Stage::dress(Actor& a, const Sleeve& s, Fx& fx) {
 }
 void Stage::kill(Actor& a, Fx& fx) {
     if (a.e.dead) return;
+    if (!a.e.toll.cause) a.e.doom(&a.e.toll.cause);
+    if (!a.e.toll.cause) a.e.toll.cause = C_WORN;
     a.e.dead = true, deaths++;
+    a.e.mind.phys[mind::HEART] = 0;
     a.order = {}, a.dying = 0, a.talking = -1, a.blow.on = false;
     cry(a, Voice::Death, 0.8f, fx);
     bereave(a, culprit_ >= 0 ? culprit_ : a.struckT > 0 && a.struckBy >= 0 ? a.struckBy : harm_ > 0.35f ? -2 : -1);
@@ -495,6 +498,18 @@ bool Stage::severArm(Actor& a, int side, float at, int kind, Fx& fx) {
 void Stage::hurt(Actor& a, vec3 rest, float force, Fx& fx) {
     Eraser& e = a.e;
     e.bruise = sat(e.bruise + 0.10f * force);
+    // rubber gives way as Hertz has it, by the energy of the blow; and what it does inside goes on for longer
+    vec3 in{0, 0, -1};
+    {
+        vec3 q = vmin(vmax(rest, e.lo), e.hi);
+        const float dz = std::min(e.hi.z - q.z, q.z - e.lo.z), dx = std::min(e.hi.x - q.x, q.x - e.lo.x), dy = std::min(e.hi.y - q.y, q.y - e.lo.y);
+        if (dy < dx && dy < dz) in = {0, q.y > e.centre().y ? -1.f : 1.f, 0}, q.y = in.y < 0 ? e.hi.y : e.lo.y;
+        else if (dx < dz) in = {q.x > 0 ? -1.f : 1.f, 0, 0}, q.x = in.x < 0 ? e.hi.x : e.lo.x;
+        else in = {0, 0, q.z > 0 ? -1.f : 1.f}, q.z = in.z < 0 ? e.hi.z : e.lo.z;
+        const float v = 3.9f * force;
+        e.batter(q, in, 0.5f * (1 / std::max(phys.bodies[size_t(a.body)].invM, 1.f)) * v * v, 5);
+        e.shock(q, force, a.struckT <= 0 && !a.held && a.thrown <= 0 && culprit_ < 0 && harm_ < 0.2f);
+    }
     // what gives way inside comes out by the mouth, and after the worst blows by the eyes
     if (force > 0.42f) {
         e.inner = sat(e.inner + 0.55f * (force - 0.42f));
@@ -760,12 +775,21 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
     Mind& m = e.mind;
     bool was = e.dead;
     e.bleed(dt);
-    if (e.dead && !was) {
-        e.dead = false;
-        // too much of it is gone: at once. Run dry: that takes a while, and it knows
-        if (e.damage() > e.fatalLoss + 0.12f) kill(a, fx);
-        else if (a.dying <= 0) a.dying = rng.range(5, 12), a.farewell = false;
+    if (!was) {
+        e.toil(dt, std::max({m.emo[PANIC], m.emo[DESPAIR], 0.9f * m.emo[GRIEF], 0.9f * m.emo[FEAR], m.torment}), a.will.busy && (will::stanceOf(a.will.now.deed) == will::Stance::Hostile || will::stanceOf(a.will.now.deed) == will::Stance::Scared) ? 1.f : a.gait.kind == Gait::Walk ? 0.5f : 0.2f);
+        uint16_t why = 0;
+        const float end = e.doom(&why);
+        // too much of it is gone, or its head is broken: at once. Anything else takes a while, and it knows
+        if (e.dead) e.dead = false, e.toll.cause = why | C_LOSS, kill(a, fx);
+        else if (end >= 1 && a.dying <= 0) {
+            e.toll.cause = why;
+            if (e.toll.brain >= 1.15f || end > 1.55f) kill(a, fx);
+            else a.dying = why & (C_AGE | C_SEPSIS | C_GRIEF | C_WORN | C_SPENT) ? rng.range(9, 18) : rng.range(5, 12), a.farewell = false;
+        }
+        // whoever is carried off, tied up or shut in dies like anybody else
+        else if (a.dying > 0 && a.fading < lived_ - 0.5) passing(a, dt, fx);
     }
+    if (e.dead) a.dying = 0;
     float all = e.bleeding();
     float press = (0.35f + 0.65f * m.phys[HEART]) * smooth(rules::BLOOD_FATAL * 0.7f, 0.75f, e.blood);
     if (all > 0.02f && a.tile < 0) a.tile = tiles->take(e.id, fx);
@@ -1051,6 +1075,8 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     for (auto& a : actors) up += a->speaking > 0 && !a->hidden;
     voicesUp_ = approach(voicesUp_, up, 5, dt);
     lived_ += dt;
+    if (dayWas_ != day) dayWas_ = day, dayT_ = 0;
+    dayT_ += dt, handSeen_ = hand.there, handAt_ = hand.p;
     for (float& t : lately_) t = std::max(0.f, t - dt);
     for (size_t i = 0; i < answers_.size();) {
         answers_[i].t -= dt;
@@ -1113,6 +1139,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         if (!e.dead) perceive(a, dt, hand, fx);
         Context c = e.context(a.place);
         c.dt = dt, c.held = a.held, c.lying = a.lying, c.watched = hand.there || a.held, c.day = day;
+        c.now = now(), c.spot = a.spotNow;
         c.dirt = filthAt(foot(a)), c.dark = dark, c.company = float(actors.size() - 1);
         c.asleep = a.will.nap > 0 && a.lying;
         // a room with a door of one's own, or at least a cloth between oneself and the giant
@@ -1179,7 +1206,6 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         mood(a, in);
         a.a.voiceLevel = level ? level(e.id) : 0;
         a.a.update(e, a.g, in);
-        if (a.squash > 0) a.a.pose0.x = -0.93f * a.squash, a.a.pose0.y *= 1 - a.squash, a.a.pose0.z *= 1 - a.squash;
         a.a.finish(e, a.g, a.arms);
         if (a.a.say != Voice::None && !e.dead && (a.talking < 0 || a.a.sayForce > 0.62f)) {
             // a sentence is only broken off by something that hurts
@@ -1266,6 +1292,7 @@ void Stage::night(float white, float black) {
         if (nestOf(*a)) a->e.life = std::min(a->e.life + 2.f, rules::LIFE_MAX), a->e.healthy = std::min(a->e.healthy + 2.f, rules::HEALTHY_MAX);      // sleeps well, lives longer
         refit(*a);
     }
+    tiesNight();
     eatenWhite.clear(), eatenBlack.clear(), eatenJunk.clear();
     for (Bit& b : bits) b.days += 1, b.s.rot = sat(b.s.rot + 0.09f), b.wet = 0;
     fluids.night(site == PIT ? 0.0f : 0.01f);
@@ -1299,11 +1326,25 @@ void Stage::draw(SceneView& v) {
                 if (r > 0.00004f) v.strands.push_back({q, r, q + vec3{0, r * 2.5f, 0}, r * 0.4f, 4, float(i)});
             }
         }
-        if (a.squash > 0) b.c -= b.r.c[1] * (b.h.y * a.squash), b.h.y *= 1 - 0.93f * a.squash;
+        const float flat = 1 - a.squash, wide = 1 / std::sqrt(std::max(flat, 0.12f)), ground = b.c.y - (std::fabs(b.r.c[0].y) * b.h.x + std::fabs(b.r.c[1].y) * b.h.y + std::fabs(b.r.c[2].y) * b.h.z);
+        const vec3 centre = b.c;
+        auto flatten = [&](vec3 p) { return vec3{centre.x + (p.x - centre.x) * wide, ground + (p.y - ground) * flat, centre.z + (p.z - centre.z) * wide}; };
+        if (a.squash > 0) {                                        // pushed together from above, whichever way it lies; the rubber goes sideways
+            for (vec3* r : {&d.g.r0, &d.g.r1, &d.g.r2}) *r = {r->x * wide, r->y * flat, r->z * wide};
+            const vec3 t = flatten({a.g.tx, a.g.ty, a.g.tz});
+            d.g.tx = t.x + sway.x, d.g.ty = t.y + sway.y, d.g.tz = t.z + sway.z;
+            const int up = std::fabs(b.r.c[0].y) > 0.7f ? 0 : std::fabs(b.r.c[1].y) > 0.7f ? 1 : 2;
+            (up == 0 ? b.h.x : up == 1 ? b.h.y : b.h.z) *= flat, b.c = flatten(b.c);
+        }
         b.c += sway, d.box = boxGpu(b);
         int idx = int(v.erasers.size());
         v.erasers.push_back(d);
-        for (int s = 0; s < 2; s++) if (a.e.arm[size_t(s)].cut > 0.02f) v.arms.push_back({a.arms[s], idx}), v.arms.back().g.s += sway, v.arms.back().g.e += sway, v.arms.back().g.w += sway;
+        for (int s = 0; s < 2; s++) if (a.e.arm[size_t(s)].cut > 0.02f) {
+            v.arms.push_back({a.arms[s], idx});
+            ArmGpu& g = v.arms.back().g;
+            if (a.squash > 0) g.s = flatten(g.s), g.e = flatten(g.e), g.w = flatten(g.w);
+            g.s += sway, g.e += sway, g.w += sway;
+        }
         if (a.tile >= 0) v.tileFlow.push_back({a.tile, body::dirLocal(a.g, down), a.g.seed});
         for (const Band& k : a.e.band) if (k.on()) {               // strips of sleeve tied round it
             EraserDraw q = d;

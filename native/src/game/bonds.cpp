@@ -587,6 +587,7 @@ void Stage::passing(Actor& a, float dt, Fx& fx) {
     Eraser& e = a.e;
     Mind& m = e.mind;
     const float bl = e.bleeding();
+    a.fading = lived_;
     // its life passes before its eyes: that takes its time, and it looks at nothing here any more
     if (!a.past.empty()) {
         if (a.lantern <= 0) a.dying = std::max(a.dying, a.past.size() > 1 ? 13.f : 9.f), a.lantern = 0.001f;
@@ -597,8 +598,10 @@ void Stage::passing(Actor& a, float dt, Fx& fx) {
     a.dying -= dt * (0.55f + 1.2f * sat(bl * 2));
     m.phys[ADRENALINE] *= std::exp(-0.4f * dt), m.phys[HEART] = std::max(m.phys[HEART] - 0.05f * dt, 0.05f), m.phys[SHOCK] = sat(m.phys[SHOCK] + 0.05f * dt);
     e.blood = std::max(e.blood, rules::BLOOD_FATAL + 0.002f);
-    if (bl < 0.035f && a.dying > 1.5f) {                          // somebody has stopped it in time
-        a.dying = 0, a.lantern = 0, a.farewell = false, e.blood = rules::BLOOD_FATAL + 0.05f;
+    // somebody has stopped the blood in time, and there is nothing else that is killing it
+    if (bl < 0.035f && a.dying > 1.5f && e.doom(nullptr, rules::BLOOD_FATAL + 0.09f) < 0.96f) {
+        a.dying = 0, a.lantern = 0, a.farewell = false, e.blood = std::max(e.blood, rules::BLOOD_FATAL + 0.09f), e.toll.cause = 0;
+        e.toll.worn = std::min(e.toll.worn + 0.16f, 1.5f);          // nobody comes back from there as often as he likes
         feel(a, S_RESCUED, 0.9f, a.struckBy), talk(a, Topic::HelpBack, 0.3f, fx);
         return;
     }

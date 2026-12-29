@@ -2248,3 +2248,56 @@ def spoken(n): return ''.join(FIGURE[c] for c in str(n))
 if __name__ == '__main__':
     n = sum(len(v[3]) for v in T.values())
     print(len(T), 'situations,', n, 'lines,', sum(len(l) for v in T.values() for _, l in v[3]), 'characters,', len(NUMBERS), 'numbers')
+
+# ------------------------------------------------------------------ what must be so before a sentence may be said
+# The words themselves, exactly as above, and the condition the game checks (Stage::holds). Everything else is an opinion, a
+# wish, a cry, or true because of the moment in which it is said.
+NEED = {
+    'Hungry': ['はら、へったなあ。', 'おなか、すいたぁ…'],
+    'Sleepless': ['ねむれないんだよね…'],
+    'Quiet': ['きょうは、しずかですね。', '…静かだ。', 'しずかで、いい。'],
+    'Crowded': ['ここ、せまくない？'],
+    'Light': ['あかり、まぶしいな。'],
+    'Cold': ['なんか、さむくない？'],
+    'DirtyWall': ['かべ、またよごれてる。'],
+    'Struck': ['なぐられた所、まだいてえ。'],
+    'Water': ['さっき、水の音がしませんでしたか。'],
+    'Dreamt': ['こわい夢、見たんだ…', 'こわい夢、見てた…'],
+    'YouDressed': ['おまえのふく、いいな。'],
+    'YouTilted': ['おまえ、ちょっとかたむいてない？'],
+    'MyCorners': ['おれの角、きれいだろ。', '見ろよ、このつや。'],
+    'Disliked': ['あいつの顔、気に入らねえ。'],
+    'SawCut': ['聞いた？あいつ、はさみで切られたって。'],
+    'SawGone': ['きのう、ひとり、いなくなったらしいよ…'],
+    'PressNoise': ['プレスの音、聞こえた？'],
+    'Hoard': ['あいつ、消しカスかくしてるよ。'],
+    'AtWork': ['工場長、きょうも来るってよ。'],
+    'Tired': ['ちょっと、つかれてる。'],
+    'Healthy': ['元気、元気。元気じゃないけど。'],
+    'Bleeding': ['血が…血が出てる…'],
+    'RobbedByHim': ['あいつが、おれの物を取ったんだ。', 'わたしの、取られちゃったの…'],
+    'SawSteal': ['あの方が、だまって持っていくのを、見ました。'],
+    'Ahead': ['あと三人…あと三人で、わたし…'],
+    'YouShort': ['ちびのくせに。'],
+    'YouFilthy': ['きたねえな、おまえ。', '近よるな、きたねえ。'],
+    'YouCrying': ['泣き虫！'],
+    'YouChipped': ['はしっこ、欠けてるじゃん。'],
+    'YouRotten': ['失礼ですが、くさってませんか。'],
+    'YouWorn': ['角、丸くなってるぞ。だっせえ。'],
+    'Scarred': ['このきず？くんしょうだよ。'],
+    'AteWhite': ['白いの、さいこう！', '白いのは、やっぱりちがうな。'],
+    'AteBlack': ['黒いの、にがい…'],
+    'Solitary': ['やっと、ひとりだ。'],
+    'Unwatched': ['見られてない…ほっとする。'],
+    'TornByHand': ['あいつだ！おれをちぎったやつだ！'],
+    'Met': ['まだ生きてたか。', 'ああ、おまえか。'],
+    'OtherBleeds': ['やだ、やだやだ、血が、とまらない…！'],
+    'HurtByHim': [],
+    'SawHim': [],
+    'Night': [],
+    'HasFlies': [],
+}
+def need(line):
+    for i, k in enumerate(NEED):
+        if line in NEED[k]: return i + 1
+    return 0

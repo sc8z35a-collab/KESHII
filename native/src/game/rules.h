@@ -34,6 +34,13 @@ constexpr int RANK_RAISE = 30;                  // yen per box with every step
 constexpr float CHAIR_MERIT = 96;               // close enough: now somebody from head office sits in the chair
 constexpr int CHAIR_DAYS = 12;                  // or after so many days as deputy
 
+// ---- trust: stranger, acquaintance, mate, friend, best friend, family, companion for life
+constexpr float TRUST_AT[7] = {0, 12, 60, 150, 600, 850, 1600};       // points; between a friend and a best friend lies a long way
+constexpr float TRUST_MAX = 2000;
+constexpr float FAMILY_DAYS = 10, LIFELONG_DAYS = 30;                  // so long all of it must have held, without a break
+constexpr int FAMILY_PROOFS = 3;                                       // different things done for each other in need
+constexpr float TRUST_DAY = 600;                                       // seconds awake together that count as one day
+
 // ---- the market
 constexpr int SHELF = 10;                       // erasers on offer every day
 constexpr float OWN_SHARE = 0.10f;              // of these from the inspector's own boxes

@@ -484,6 +484,11 @@ struct Player {
             sscanf(what.c_str() + 8, "%f/%f/%f", &q.x, &q.y, &q.z);
             G.project(STAND_AT + STAND * (q * 0.001f), p);
         }
+        else if (what.rfind("deskat", 0) == 0) {               // deskat<x>/<z>: millimetres on the desk at home
+            float x = 0, z = 0;
+            sscanf(what.c_str() + 6, "%f/%f", &x, &z);
+            spot = {x * 0.001f, DESK_Y, z * 0.001f}, G.project(spot + vec3{0, lifted, 0}, p);
+        }
         else if (what == "press") G.project(PRESS + vec3{0, 0.04f, 0}, p);
         else if (what == "ram") G.project(PRESS + vec3{0.02f, 0.20f, 0}, p);
         else if (what == "lift") G.project(LIFT + vec3{0, 0.04f, 0}, p);
@@ -522,6 +527,8 @@ struct Player {
         if (p.x < 0) logf("no such place on the screen: %s", what.c_str());
         return p;
     }
+    vec3 spot;                     // the last place on the desk that was named
+    float lifted = 0;              // the finger holds the middle of what it carries, not its foot
     void put(int f, int ph, vec2 p) { fingers[f] = p, G.touch(f, ph, p.x * float(h), p.y * float(h)); }
     void slide(int f, vec2 to, float sec) {
         vec2 a = fingers[f];
@@ -628,6 +635,33 @@ struct Player {
                     logf("  packed %d in %d: %.1f mm on the open side, %.1f mm from its place", a->e.id, a->slot, up * 1000, off * 1000);
                 }
                 if (n < want || wrong) logf("CARTON WRONG: %d packed, %d wanted, %d not in their place", n, want, wrong), ok = false;
+            }
+            else if (c == "fire") {                        // does the shot arrive where the finger is?
+                lifted = 0, s >> x;
+                const vec2 a = at(x);
+                if (a.x < 0) continue;
+                const int had = G.pellets;
+                put(0, 0, a), wait(0.12f), put(0, 2, a), wait(0.05f);
+                const float off = length(G.struckAt() - spot) * 1000;
+                logf("  shot at %s: %.1f mm off%s", x.c_str(), off, had == G.pellets ? ", NOT FIRED" : "");
+                if (off > 6 || had == G.pellets) ok = false, logf("SHOT WRONG");
+                wait(0.6f);
+            }
+            else if (c == "place") {                       // carries somebody to a spot on the desk and lets go: does it stand there?
+                s >> x >> y;
+                lifted = 0;
+                const vec2 a = at(x);
+                Actor* w = nullptr;
+                float best = 1e9f;
+                for (auto& q : G.stage().actors) { vec2 k; if (!q->held && !q->e.dead && G.project(G.stage().boxOf(*q).c + vec3{0, 0.006f, 0}, k) && length(k - a) < best) best = length(k - a), w = q.get(); }
+                if (a.x < 0 || !w || best > 60) { logf("nobody to carry"), ok = false; continue; }
+                lifted = 0.038f;
+                const vec2 b0 = at(y);
+                put(0, 0, a), wait(0.05f), slide(0, b0, 0.5f), wait(0.3f), slide(0, at(y), 0.1f), wait(0.3f), put(0, 2, fingers[0]), wait(0.32f);
+                const vec3 f = G.stage().foot(*w);
+                const float off = length(vec3{f.x - spot.x, f.y - spot.y, f.z - spot.z}) * 1000;
+                logf("  %d set down at %s: %.1f mm off (%.0f %.0f %.0f)", w->e.id, y.c_str(), off, f.x * 1000, f.y * 1000, f.z * 1000);
+                if (off > 12) ok = false, logf("PLACE WRONG");
             }
             else if (c == "who") who();
             else if (c == "tap") s >> x, tap(at(x));

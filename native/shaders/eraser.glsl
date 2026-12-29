@@ -23,6 +23,8 @@ struct Eraser {
     vec4 hole[6];     // through the sleeve: centre mm, radius
     uint boxIdx[4];
     vec3 heart; float beat;
+    vec4 dent[6], dentN[6];                       // pushed in: middle mm, radius; direction, depth mm
+    vec4 gash[6], gashT[6], gashN[6], gashI[6];   // slits: middle, half length; along, depth; outward, half width; rawness, healed, grey, freshness
 };
 layout(buffer_reference, scalar) readonly buffer EraserRef { Eraser e[]; };
 #ifndef BOXREF
@@ -41,7 +43,20 @@ float rag(vec3 p, float seed) { return vnoise(p * 0.45 + seed * 37.0) * 0.6 + vn
 // Every function below takes the buffer and an index and loads only what it needs: a copy of the whole structure, indexed by
 // loops, needs more registers than the graphics chip has, and its driver then refuses the program.
 #define WOUNDED 16u
+#define DENTED 128u
+#define SLASHED 256u
 
+// How far inside the slit i that point of the skin lies, mm; it tapers to its ends and is never quite straight.
+float slit(EraserRef R, uint k, int i, vec3 p, float r2, float r1) {
+    vec4 g = R.e[k].gash[i];
+    if (g.w <= 0.0) return -1e3;
+    vec4 t = R.e[k].gashT[i], n = R.e[k].gashN[i];
+    vec3 d = p - g.xyz;
+    float a = dot(d, t.xyz) / g.w, h = dot(d, n.xyz);
+    if (abs(a) > 1.2 || h < -t.w || h > 6.0) return -1e3;
+    float c = dot(d, cross(n.xyz, t.xyz)) + r1 * 0.9 + 0.35 * sin(a * 5.0 + g.x);
+    return n.w * sqrt(max(1.0 - a * a, 0.0)) * (1.0 + 0.5 * r2) - abs(c) - 0.25 * max(abs(a) - 0.9, 0.0);
+}
 // Signed amount (mm) by which a rest-space point lies beyond the cuts and bites; >0 is missing.
 float missing(EraserRef R, uint k, vec3 p, out int which) {
     float m = -1e3, sd = R.e[k].seed, r1 = rag(p, sd), r2 = rag(p * 1.7, sd + 5.0) * 0.5;
@@ -56,6 +71,11 @@ float missing(EraserRef R, uint k, vec3 p, out int which) {
         float d = b.w <= 0.0 ? -1e3 : b.w - length(p - b.xyz) + r2;
         if (d > m) { m = d; which = 4 + i; }
     }
+    if ((R.e[k].flags & SLASHED) != 0u)
+        [[dont_unroll]] for (int i = 0; i < 6; i++) {
+            float w = slit(R, k, i, p, r2, r1);
+            if (w > m) { m = w; which = 10 + i; }
+        }
     return m;
 }
 
@@ -90,6 +110,14 @@ vec3 pose(EraserRef R, uint k, vec3 p) {
 }
 
 vec3 mould(EraserRef R, uint k, vec3 p) {
+    if ((R.e[k].flags & DENTED) != 0u)
+        [[dont_unroll]] for (int i = 0; i < 6; i++) {
+            vec4 c = R.e[k].dent[i], n = R.e[k].dentN[i];
+            if (c.w <= 0.0) continue;
+            vec3 d = p - c.xyz;
+            float h = dot(d, d) / (c.w * c.w);
+            p += n.xyz * n.w * (exp(-h * 1.6) - 0.16 * exp(-h * 0.5));       // what is pushed in here comes up round about
+        }
     vec4 d = R.e[k].def0;
     float s = R.e[k].seed * 40.0;
     p += d.x * vec3(sin(p.y * 0.075 + s) + 0.5 * sin(p.y * 0.19 + s * 1.7), 0.8 * sin(p.x * 0.16 + s * 2.1) * p.y / 70.0, sin(p.y * 0.085 + s * 1.3 + 2.0) * 0.7);
@@ -123,6 +151,15 @@ vec3 carve(EraserRef R, uint k, vec3 p) {
         vec3 d = p - b.xyz;
         float l = length(d), q = b.w > 0.0 ? b.w + r : 0.0;
         if (l < q) p = b.xyz + d / max(l, 1e-3) * q;
+    }
+    if ((R.e[k].flags & SLASHED) != 0u) {
+        float r1 = rag(p, sd);
+        vec3 s = p;
+        [[dont_unroll]] for (int i = 0; i < 6; i++) {
+            float w = slit(R, k, i, s, r, r1);                         // both walls run together at the bottom
+            if (w > 0.0) p -= R.e[k].gashN[i].xyz * R.e[k].gashT[i].w * sat(w / max(R.e[k].gashN[i].w, 0.05)) * (1.0 - R.e[k].gashI[i].y);
+            else if (w > -1.1) p += R.e[k].gashN[i].xyz * 0.16 * (1.0 + w / 1.1);      // the lips stand up a little
+        }
     }
     return p;
 }

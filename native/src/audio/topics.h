@@ -33,3 +33,5 @@ enum class Topic : uint16_t {
     Quarrel, QuarrelBack, Provoke, BackDown, CoolOff, TearYou, RipYou, PinYou, Pinned2, Halved,
     Count
 };
+// What must be so for a sentence to be true (Stage::holds).
+enum class Claim : uint8_t { None, Hungry, Sleepless, Quiet, Crowded, Light, Cold, DirtyWall, Struck, Water, Dreamt, YouDressed, YouTilted, MyCorners, Disliked, SawCut, SawGone, PressNoise, Hoard, AtWork, Tired, Healthy, Bleeding, RobbedByHim, SawSteal, Ahead, YouShort, YouFilthy, YouCrying, YouChipped, YouRotten, YouWorn, Scarred, AteWhite, AteBlack, Solitary, Unwatched, TornByHand, Met, OtherBleeds, HurtByHim, SawHim, Night, HasFlies };

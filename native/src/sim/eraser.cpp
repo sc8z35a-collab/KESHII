@@ -8,7 +8,7 @@ void Eraser::birth(int id_, uint64_t seed_, int pattern, float quality) {
     *this = Eraser{};
     id = id_, seed = seed_;
     Rng r(seed);
-    mind.birth(seed, r.chance(0.08f));
+    mind.birth(seed, r.chance(0.08f)), mind.self = id_;
     // ---- how well the machine worked that moment
     float luck = r.f();
     float base = luck < 0.10f ? r.range(0.05f, 0.30f) : luck < 0.36f ? r.range(0.30f, 0.55f) : luck < 0.80f ? r.range(0.52f, 0.80f) : r.range(0.78f, 0.97f);
@@ -235,6 +235,7 @@ float Eraser::exposed() const {
     for (const Wound& w : wound) if (w.on() && w.healed < 0.75f && !dressed(c + w.n * (w.d - dot(w.n, c)))) s += (0.35f + 0.65f * sat(w.depth / 10)) * (1 - w.healed);
     for (const Nick& n : nick) if (n.r > 0 && n.raw > 0.5f && n.healed < 0.75f && !dressed(n.c)) s += 0.10f * n.r * (1 - n.healed);
     for (const Hole& h : hole) if (h.healed < 0.6f && !dressed(h.at)) s += 0.05f;
+    for (const Gash& g : gash) if (g.half > 0 && g.healed < 0.7f && !dressed(g.c)) s += 0.012f * g.half * std::min(g.depth, 6.f) * (1 - g.healed);
     for (size_t i = 0; i < 2; i++) {
         if (arm[i].cut < 0.999f && arm[i].healed < 0.75f && arm[i].days < 1e8f && !dressed({i ? -15.f : 15.f, 45, 0})) s += 0.45f * (1 - arm[i].healed);
         if (eye[i].gone && eye[i].healed < 0.6f) s += 0.3f * (1 - eye[i].healed);
@@ -247,6 +248,7 @@ int Eraser::openWounds() const {
     for (const Wound& w : wound) k += w.on() && w.healed < 0.6f && !dressed(c + w.n * (w.d - dot(w.n, c)));
     for (const Nick& n : nick) k += n.r > 1 && n.raw > 0.5f && n.healed < 0.6f && !dressed(n.c);
     for (size_t i = 0; i < 2; i++) k += arm[i].cut < 0.999f && arm[i].healed < 0.6f && arm[i].days < 1e8f && !dressed({i ? -15.f : 15.f, 45, 0});
+    for (const Gash& g : gash) k += g.half > 2 && g.depth > 1.2f && g.healed < 0.6f && !dressed(g.c);
     int small = 0;
     for (const Hole& h : hole) small += h.healed < 0.5f && !dressed(h.at);
     return k + (small + 2) / 4;
@@ -267,6 +269,7 @@ bool Eraser::bind(vec3 at, int pattern, float height) {
     for (Wound& w : wound) if (w.on() && b.over(c + w.n * (w.d - dot(w.n, c)), 4)) stop(w.bleed);
     for (Nick& n : nick) if (n.r > 0 && b.over(n.c, 2)) stop(n.bleed);
     for (Hole& h : hole) if (b.over(h.at)) stop(h.bleed);
+    for (Gash& g : gash) if (g.half > 0 && b.over(g.c, 3)) stop(g.bleed);
     for (size_t i = 0; i < 2; i++) if (arm[i].cut < 0.999f && b.over({i ? -15.f : 15.f, 45, 0}, 5)) stop(arm[i].bleed);
     b.soak = sat(1.4f * bleeding());
     germs *= 0.75f;
@@ -276,6 +279,7 @@ void Eraser::seal() {
     for (Wound& w : wound) if (w.on()) w.bleed = 0, w.healed = std::max(w.healed, 0.62f), w.fresh = std::min(w.fresh, 0.2f);
     for (Nick& n : nick) if (n.r > 0 && n.raw > 0.5f) n.bleed = 0, n.healed = std::max(n.healed, 0.62f), n.fresh = std::min(n.fresh, 0.2f);
     for (Hole& h : hole) h.bleed = 0, h.healed = std::max(h.healed, 0.7f);
+    for (Gash& g : gash) if (g.half > 0) g.bleed = 0, g.healed = std::max(g.healed, 0.7f), g.fresh = std::min(g.fresh, 0.2f);
     for (Limb& a : arm) if (a.cut < 0.999f) a.bleed = 0, a.healed = std::max(a.healed, 0.62f), a.fresh = std::min(a.fresh, 0.2f);
     for (Eye& y : eye) if (y.gone) y.bleed = 0, y.healed = std::max(y.healed, 0.45f);
     sealed = 1, germs *= 0.4f;
@@ -303,6 +307,7 @@ float Eraser::bleeding() const {
     for (const Wound& w : wound) if (w.on()) b += w.bleed;
     for (const Nick& n : nick) if (n.r > 0) b += n.bleed * 0.5f;
     for (const Hole& h : hole) b += h.bleed * 0.30f;
+    for (const Gash& g : gash) if (g.half > 0) b += g.bleed * 0.45f;
     for (const Limb& a : arm) b += a.bleed * 0.6f;
     return b + 0.10f * mouth + 0.06f * eyes;
 }
@@ -319,11 +324,13 @@ void Eraser::bleed(float dt) {
     for (Nick& n : nick) if (n.r > 0) calm(n.bleed, n.fresh, n.healed);
     for (Hole& h : hole) h.bleed = std::max(0.f, h.bleed - dt * clot * (0.30f + h.bleed));
     for (Limb& a : arm) if (a.cut < 0.999f) calm(a.bleed, a.fresh, a.healed);
+    for (Gash& g : gash) if (g.half > 0) calm(g.bleed, g.fresh, g.healed);
+    for (Dent& d : dent) if (d.r > 0) d.depth = d.set + (d.depth - d.set) * std::exp(-dt / 14);      // what springs back does so within half a minute
     for (Eye& y : eye) y.bleed = std::max(0.f, y.bleed - dt * clot * (0.3f + y.bleed)), y.hurt = std::max(0.f, y.hurt - dt * 0.004f);
     inner = std::max(0.f, inner - 0.0035f * dt), mouth = std::max(0.f, mouth - (0.018f + 0.02f * mouth) * dt), eyes = std::max(0.f, eyes - (0.012f + 0.015f * eyes) * dt);
     if (bleeding() < 0.02f) blood = std::min(1.f, blood + dt * 0.0006f);
     if (dead) return;
-    if (blood < rules::BLOOD_FATAL || damage() > fatalLoss + 0.12f) dead = true;                        // at once
+    if (damage() > fatalLoss + 0.12f) dead = true;                                                      // at once
     else if (damage() > fatalLoss) blood = std::max(0.f, blood - dt * 0.012f);                            // slowly
 }
 
@@ -381,6 +388,14 @@ void Eraser::night(Place place, float filth, float white, float blackMl, int com
     }
     for (Hole& h : hole) h.bleed = 0, h.healed += 0.02f + 0.12f * meal;
     std::erase_if(hole, [](const Hole& h) { return h.healed >= 1; });
+    for (Gash& g : gash) if (g.half > 0) {
+        g.bleed = 0, g.fresh *= 0.5f, g.healed += (0.03f + 0.10f * meal + 0.25f * sealed) * 6 / (4 + g.depth);
+        if (g.healed >= 1) g = {};
+    }
+    for (Dent& d : dent) if (d.r > 0) {
+        d.set *= 0.90f - 0.12f * meal, d.depth = std::min(d.depth, d.set);
+        if (d.set < 0.12f) d = {};
+    }
     for (Nick& n : nick) {
         if (n.r <= 0 || n.raw < 0.5f) continue;
         float k = grow(n.healed, n.grey, n.fresh, n.bleed, 30 + 14 * n.r0);
@@ -420,13 +435,11 @@ void Eraser::night(Place place, float filth, float white, float blackMl, int com
     if (virus > 0) {
         // most get over it. some do not
         virus = sat(virus + r.range(-0.13f, 0.20f) * (1.15f - immune) - 0.10f * immune - 0.03f * meal);
-        if (virus > 0.85f && r.f() < 0.22f * (1.2f - immune)) dead = true;
         blood = std::max(0.f, blood - 0.03f * virus);
     }
     inf = std::max({ill * 0.7f, smooth(0.18f, 1.05f, germs), 0.8f * virus, inf - 0.12f * immune});
     if (germs > 0.9f) {                                          // blood poisoning
         blood = std::max(0.f, blood - 0.06f), rot = sat(rot + 0.01f);
-        if (r.f() < 0.16f * smooth(0.9f, 1.4f, germs) * (1.3f - immune)) dead = true;
     }
     if (dead) return;
     if (place == AT_PIT) rot = sat(rot + 0.0035f * (0.4f + filth) * (1.3f - immune));       // rotting alive, slowly
@@ -442,7 +455,12 @@ void Eraser::night(Place place, float filth, float white, float blackMl, int com
     Context c = context(place);
     c.months = months, c.dirt = filth, c.company = float(company);
     mind.night(c);
-    if (expired()) dead = true;
+    bool nursed = sealed > 0;
+    for (const Band& b : band) nursed |= b.on();
+    toilNight(sat(0.55f + 0.5f * mind.mood[JOY] - 0.8f * mind.mood[FEAR] - 0.6f * mind.mood[SADNESS]), nursed);
+    // who passes away in the night has done so quietly; the rest see their end coming by day
+    uint16_t why = 0;
+    if (expired() || doom(&why) > 1.25f) toll.cause = why | (expired() ? C_AGE : 0), dead = true, mind.phys[HEART] = 0;
 }
 
 Context Eraser::context(Place place) const {
@@ -453,6 +471,38 @@ Context Eraser::context(Place place) const {
     return c;
 }
 
+void Eraser::slash(vec3 at, vec3 n, vec3 along, float half, float depth) {
+    size_t k = 0;
+    for (size_t i = 0; i < gash.size(); i++) {
+        if (gash[i].half <= 0) { k = i; break; }
+        if (gash[i].half > 0 && gash[i].healed < 0.5f && length(gash[i].c - at) < 2.5f && std::fabs(dot(gash[i].t, along)) > 0.8f) {      // into the same wound again
+            gash[i].depth = std::min(gash[i].depth + 0.7f * depth, 13.f), gash[i].half = std::max(gash[i].half, half), gash[i].bleed = 1, gash[i].fresh = 1;
+            return;
+        }
+        if (gash[i].depth * (1.2f - gash[i].healed) < gash[k].depth * (1.2f - gash[k].healed)) k = i;
+    }
+    along = normalize(along - n * dot(along, n) + vec3{1e-5f, 0, 0});
+    gash[k] = {at, along, n, half, std::min(depth, 13.f), 0, 1, sat(0.12f + 0.09f * depth + 0.02f * half)};
+}
+// Hertz: how far a sphere of that radius sinks into a soft solid before its energy is used up. E* of vinyl rubber is about 2 MPa.
+float Eraser::batter(vec3 at, vec3 in, float joule, float radius) {
+    const float d = 1000 * std::pow(15 * joule / (8 * 2.0e6f * (1.35f - 0.7f * tough) * std::sqrt(radius * 0.001f)), 0.4f);
+    if (d < 0.25f || !holds(at + in * 0.8f)) return d;
+    const float spread = std::sqrt(2 * radius * d) + 1.2f, set = d * (0.30f + 0.25f * (1 - tough) + 0.15f * wear);
+    size_t k = 0;
+    for (size_t i = 0; i < dent.size(); i++) {
+        if (dent[i].r <= 0) { k = i; break; }
+        if (length(dent[i].c - at) < 0.6f * (dent[i].r + spread) && dot(dent[i].n, in) > 0.6f) {      // deeper into the old one
+            Dent& o = dent[i];
+            o.c = lerp(o.c, at, 0.3f), o.set = std::min(o.set + 0.6f * set, 5.5f), o.depth = std::min(o.set + d, 7.5f), o.r = std::min(std::max(o.r, spread) + 0.4f, 11.f);
+            return d;
+        }
+        if (dent[i].set < dent[k].set) k = i;
+    }
+    if (dent[k].r > 0 && dent[k].set > set) return d;
+    dent[k] = {at, in, std::min(spread, 10.f), std::min(d, 7.f), std::min(set, 5.f)};
+    return d;
+}
 static void shapeToGpu(EraserGpu& g, const std::array<Wound, 4>& wound, const std::array<Nick, 6>& nick) {
     for (size_t i = 0; i < 4; i++) {
         const Wound& w = wound[i];
@@ -468,6 +518,10 @@ static void shapeToGpu(EraserGpu& g, const std::array<Wound, 4>& wound, const st
 void Eraser::toGpu(EraserGpu& g) const {
     g.def0 = mouldDef;
     shapeToGpu(g, wound, nick);
+    for (size_t i = 0; i < 6; i++) {
+        g.dent[i] = {dent[i].c, dent[i].r}, g.dentN[i] = {dent[i].n, dent[i].depth};
+        g.gash[i] = {gash[i].c, gash[i].half}, g.gashT[i] = {gash[i].t, gash[i].depth}, g.gashN[i] = {gash[i].n, gash[i].half > 0 ? gash[i].gape() : 0.f}, g.gashI[i] = {1, gash[i].healed, 0, gash[i].fresh};
+    }
     g.skinA = {dirt, wear, mould, rot};
     float pale = sat((1 - blood) * 1.5f + (dead ? 0.5f : 0.f) + 0.4f * ill);
     g.skinB = {pale, 0, 0, std::max(ill * 0.8f, mind.phys[INFECTION] * 0.6f)};

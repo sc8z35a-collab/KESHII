@@ -301,7 +301,7 @@ void World::collide() {
         if (!a.on) continue;
         for (size_t k = 0; k < statics.size(); k++) {
             const Static& s = statics[k];
-            if (!s.on || a.asleep || (s.open && a.held && a.through)) continue;
+            if (!s.on || a.asleep || (s.open && a.held && a.through) || (a.held && a.lifted && !s.ground)) continue;
             float r = rad[i] + (s.disc ? length(vec3{s.h.x, s.h.y, 0}) : length(s.h)) + margin;
             if (len2(a.p - s.c) > r * r) continue;
             Manifold m;

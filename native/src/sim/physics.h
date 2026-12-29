@@ -30,6 +30,7 @@ struct Body {
     // soft drive toward a target (the player's fingers, a mechanism)
     bool held = false;
     bool through = true;   // while held it passes whatever is `open`
+    bool lifted = false;   // while held it passes everything it cannot stand on: a hand goes over a jar, not against it
     vec3 grip;         // local, m
     vec3 target;
     quat targetQ;
@@ -61,6 +62,7 @@ struct Static {
     bool disc = false;      // vertical cylinder: h.x radius, h.y half height
     bool on = true;
     bool open = false;      // whatever is held (and `through`) passes it
+    bool ground = false;    // nothing passes it, whatever holds it
     vec3 surfaceVel;        // conveyors
     float spin = 0;         // turntable, rad/s about y
 };

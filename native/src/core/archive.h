@@ -48,7 +48,9 @@ void item(A& a, T& v) {
             if (!a.ok) n = 0;
             v.resize(n);
         }
-        for (auto& e : v) {
+        using E = typename T::value_type;
+        if constexpr (std::is_trivially_copyable_v<E> && !HasIo<E, A> && std::is_same_v<T, std::vector<E>> && !std::is_same_v<E, bool>) { if (n) a.raw(v.data(), sizeof(E) * n); }      // in one go
+        else for (auto& e : v) {
             if (!a.ok) break;
             item(a, e);
         }

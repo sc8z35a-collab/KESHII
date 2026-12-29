@@ -138,10 +138,23 @@ void main() {
     if (mis > -1.6 && which >= 0) {
         vec4 wi;                                              // how raw, healed, grey, fresh
         if (which < 4) wi = vec4(1.0, E.e[I].cutI[which].yzw);
-        else wi = E.e[I].biteI[which - 4];
+        else if (which < 10) wi = E.e[I].biteI[which - 4];
+        else wi = E.e[I].gashI[which - 10];
         alb = mix(alb, alb * mix(vec3(0.80, 0.36, 0.32), vec3(0.55, 0.40, 0.33), 1.0 - wi.w), smoothstep(-1.5, 0.0, mis) * (1.0 - wi.y) * wi.x * 0.8);
         s.cav *= 1.0 - 0.35 * smoothstep(-0.5, 0.0, mis) * wi.x * (1.0 - wi.y);
     }
+
+    // ---- beaten: blue and red round the dent, darkest at its rim
+    if ((E.e[I].flags & DENTED) != 0u)
+        [[dont_unroll]] for (int i = 0; i < 6; i++) {
+            vec4 c = E.e[I].dent[i];
+            if (c.w <= 0.0) continue;
+            float d = length(rest - c.xyz) / c.w + 0.35 * (lo - 0.5), b = sat(E.e[I].dentN[i].w * 0.42);
+            float rim = exp(-sq((d - 0.75) / 0.30)), core = 1.0 - smoothstep(0.0, 1.25, d);
+            alb = mix(alb, alb * vec3(0.72, 0.42, 0.50), b * (0.75 * rim + 0.45 * core) * (0.65 + 0.5 * fn));
+            alb = mix(alb, alb * vec3(0.90, 0.84, 0.52), 0.35 * b * smoothstep(1.7, 1.1, d) * smoothstep(0.8, 1.2, d));
+            s.cav *= 1.0 - 0.22 * b * core;
+        }
 
     // ---- liquid running over the skin
     vec2 fu = filmRect.xy + filmUv(carved, restN) * filmRect.zw;

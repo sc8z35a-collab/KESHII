@@ -12,6 +12,11 @@ HandPose mix(const HandPose& a, const HandPose& b, float t) {
     return r;
 }
 vec3 mould(const EraserGpu& e, vec3 p) {
+    for (int i = 0; i < 6; i++) if (e.dent[i].w > 0) {
+        const vec3 d = p - e.dent[i].xyz();
+        const float k = dot(d, d) / (e.dent[i].w * e.dent[i].w);
+        p += e.dentN[i].xyz() * (e.dentN[i].w * (std::exp(-k * 1.6f) - 0.16f * std::exp(-k * 0.5f)));
+    }
     float s = e.seed * 40, w = e.def0.x;
     p += vec3{std::sin(p.y * 0.075f + s) + 0.5f * std::sin(p.y * 0.19f + s * 1.7f), 0.8f * std::sin(p.x * 0.16f + s * 2.1f) * p.y / 70,
               std::sin(p.y * 0.085f + s * 1.3f + 2) * 0.7f} * w;

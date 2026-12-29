@@ -64,6 +64,39 @@ float Game::overCarton(vec3 o, vec3 d) const {
     if (view == View::Pit || atHome() || carton.arrive < 1 || dot(o - STAND_AT, STAND.c[1]) <= 0) return -1;
     return phys::rayBox(o, d, {STAND_AT + STAND.c[1] * 0.012f, STAND, {0.095f, 0.014f, 0.082f}});
 }
+// The nearest place on the desk where somebody can really stand: not inside a jar, the bin, the board or the stove.
+vec3 Game::clearDesk(vec3 f) const {
+    const float r = 0.020f;
+    for (int turn = 0; turn < 3; turn++) {
+        bool moved = false;
+        auto keep = [&](vec3 c, float hx, float hz, bool round) {
+            const float dx = f.x - c.x, dz = f.z - c.z;
+            if (round) {
+                const float d = std::sqrt(dx * dx + dz * dz), k = hx + r;
+                if (d >= k) return;
+                const vec3 n = d > 1e-4f ? vec3{dx / d, 0, dz / d} : vec3{0, 0, 1};
+                f.x = c.x + n.x * (k + 0.0005f), f.z = c.z + n.z * (k + 0.0005f), moved = true;
+            } else {
+                const float px = hx + r - std::fabs(dx), pz = hz + r - std::fabs(dz);
+                if (px <= 0 || pz <= 0) return;
+                px < pz ? void(f.x += (dx < 0 ? -1.f : 1.f) * (px + 0.0005f)) : void(f.z += (dz < 0 ? -1.f : 1.f) * (pz + 0.0005f));
+                moved = true;
+            }
+        };
+        for (const phys::Static& w : home.phys.statics) {
+            if (unseen(w) || w.ground || w.open) continue;
+            const mat3& m = w.r;
+            const vec3 e = w.disc ? vec3{w.h.x, w.h.y, w.h.x} : vec3{std::fabs(m.c[0].x) * w.h.x + std::fabs(m.c[1].x) * w.h.y + std::fabs(m.c[2].x) * w.h.z,
+                std::fabs(m.c[0].y) * w.h.x + std::fabs(m.c[1].y) * w.h.y + std::fabs(m.c[2].y) * w.h.z, std::fabs(m.c[0].z) * w.h.x + std::fabs(m.c[1].z) * w.h.y + std::fabs(m.c[2].z) * w.h.z};
+            if (w.c.y - e.y < DESK_Y + 0.075f && w.c.y + e.y > DESK_Y + 0.004f) keep(w.c, e.x, e.z, w.disc);
+        }
+        if (heater) keep(HEATER_AT, 0.045f, 0.045f, false);
+        if (pod) keep(POD_AT, POD_H.x, POD_H.z, false);
+        f.x = clampf(f.x, -0.70f, 0.70f), f.z = clampf(f.z, -0.38f, 0.43f);
+        if (!moved) break;
+    }
+    return f;
+}
 int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     const float lift = 0.034f;                             // the finger holds it this far above the foot
     auto on = [&](vec3 c, vec3 n, float hover, float rx, float rz, vec3& at, float& k) {
@@ -78,7 +111,8 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     quat bq;
     if (vec3 bp; board(stage(), bp, bq)) {
         phys::Box b{bp + rotate(bq, {0, 0.060f, -0.004f}), toMat(bq), {0.056f, 0.064f, 0.016f}};
-        if ((k = phys::rayBox(o, d, b)) > 0) { t = std::max(0.10f, k - 0.018f), foot = bp; return Z_BOARD; }
+        const float near = atHome() && d.y < -0.02f ? hitPlane(o, d, {0, DESK_Y + 0.004f + lift, 0}, Y) : -1;       // the desk in front of the board
+        if ((k = phys::rayBox(o, d, b)) > 0 && (near <= 0 || k < near + 0.012f)) { t = std::max(0.10f, k - 0.018f), foot = bp; return Z_BOARD; }
     }
     if (view == View::Pit) {
         if (on(PRESS, Y, 0.012f, 0.085f, 0.085f, at, k)) { t = k, foot = PRESS; return Z_PRESS; }
@@ -88,10 +122,20 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     if (atHome()) {
         if (float q; overHeater(o, d, &q)) { t = std::max(0.10f, q - 0.02f), foot = HEATER_AT; return Z_HEATER; }
         if (const float q = pod ? phys::rayBox(o, d, home.podBox()) : -1; q > 0) { t = q + POD_H.z * 0.6f, foot = POD_AT + vec3{0, 0.002f, 0}; return Z_POD; }
-        if (int z = houseZone(o, d, t, foot)) return z;
-        if (on(SHEET, Y, 0.004f, 0.150f, 0.106f, at, k)) { t = k, foot = at; return Z_PAPER; }
+        // the bare desk under the finger, unless the finger points at the glass house in front of it
+        float house = 1e9f;
+        for (int n = 0; n < 1 + int(annex); n++) { const vec3 q = home.plan(n).size() * 0.5f; if (const float g = phys::rayBox(o, d, {{home.plan(n).x0, q.y, 0}, {}, q}); g > 0) house = std::min(house, g); }
+        const float desk = d.y < -0.02f ? hitPlane(o, d, {0, DESK_Y + 0.004f + lift, 0}, Y) : -1;
+        if (house < 1e8f && (desk <= 0 || house < desk)) if (int z = houseZone(o, d, t, foot)) return z;
         if (on(JAR_WHITE, Y, 0.03f, 0.03f, 0.03f, at, k) || on(JAR_BLACK, Y, 0.03f, 0.03f, 0.03f, at, k)) { t = k, foot = at; return Z_JAR; }
         if ((k = phys::rayBox(o, d, {binAt() + vec3{0, 0.075f, 0}, {}, {0.058f, 0.075f, 0.058f}})) > 0) { t = k + 0.03f, foot = binAt(); return Z_SCRAP; }
+        if (desk > 0 && desk < 1.6f) {
+            at = o + d * desk;
+            if (std::fabs(at.x) < 0.80f && at.z > -0.50f && at.z < 0.52f) {
+                t = desk, foot = clearDesk({at.x, DESK_Y, at.z});
+                return Z_PAPER;
+            }
+        }
         return Z_AIR;
     }
     if (on(STAND_AT, STAND.c[1], 0.012f, 0.10f, 0.085f, at, k)) {
@@ -120,7 +164,7 @@ int Game::partAt(vec3 o, vec3 d, float before, int& index) const {
         // the machine answers to a finger anywhere on it, except on the one who stands there
         phys::Box b{{PRESS.x, 0.21f, PRESS.z}, {}, {0.095f, 0.21f, 0.085f}};
         t = phys::rayBox(o, d, b);
-        if (t > 0 && inPress_ && !crushed_ && (before > 1e8f || before > t + 0.2f)) return P_RAM;
+        if (t > 0 && !crushed_ && (before > 1e8f || before > t + 0.2f)) return P_RAM;
         return P_NONE;
     }
     if (view != View::Bench) return P_NONE;
@@ -162,7 +206,7 @@ void Game::partMove(Touch& t, vec2 d, float dt, Fx& fx) {
             } else if (d.y < -0.02f && carton.tape <= 0) carton.shut = false, carton.lid = 0.5f, t.part = P_LID;
             break;
         }
-        case P_RAM: ramPull_ = inPress_ != 0 && !crushed_; if (dt > 0 && ramPull_) fx.haptic(0.06f); break;
+        case P_RAM: ramPull_ = !crushed_; if (dt > 0 && ramPull_) fx.haptic(0.06f); break;
         case P_PARCEL: {
             if (t.target < 0 || t.target >= int(parcels.size())) break;
             Parcel& p = parcels[size_t(t.target)];
@@ -366,10 +410,14 @@ void Game::carry(float dt, Fx& fx) {
     bool press = held.turns >= 2 && held.turnT > 0 && floorT > 0 && floorT < (view == View::Pit ? 1.1f : 0.8f);
     if (press) zone = held.zone = Z_AIR == zone ? Z_AIR : zone, t = floorT;
     float want = zone != Z_AIR || press ? t : near;
-    held.dist = approach(held.dist, want, held.t < 0.25f ? 9 : 15, dt);
+    held.dist = approach(held.dist, want, held.t < 0.25f ? 11 : home_ ? 24 : 15, dt);
     held.raise = approach(held.raise, zone == Z_TRAY ? 0.070f : press || zone != Z_AIR ? 0.f : 0.006f, 12, dt);
     if (len2(vec3{tremor_.x, tremor_.y, 0}) > 1e-9f) ray(p + tremor_ * (g ? 0.5f : 1.f), o, d);          // an empty stomach
     vec3 at = o + d * held.dist + vec3{0, held.raise, 0};
+    if (home_) {                                           // it is shown where it will stand, beside the jar and not in it
+        held.aside = lerp(held.aside, zone == Z_PAPER && !press ? vec3{foot.x, 0, foot.z} - vec3{(o + d * t).x, 0, (o + d * t).z} : vec3{}, 1 - std::exp(-20 * dt));
+        at += held.aside;
+    }
     vec3 was = held.at;
     held.at = at;
     vec3 v = (at - was) / dt;
@@ -386,8 +434,12 @@ void Game::carry(float dt, Fx& fx) {
     held.q = slerp(held.q, q, 1 - std::exp(-13 * dt));
     if (held.kind == 1) {
         phys::Body& b = s.phys.bodies[size_t(a->body)];
-        b.held = true, b.grip = lerp(b.grip, held.grip, 0.2f), b.target = at, b.targetQ = held.q, b.wake();
+        b.held = true, b.grip = lerp(b.grip, home_ && zone != Z_AIR && !press && !g ? vec3{} : held.grip, 0.2f), b.target = at, b.targetQ = held.q, b.wake();
         b.through = !home_ || zone == Z_TANK || home.storeyOf(s.boxOf(*a).c) >= 0;      // in and out by the open side, never through closed glass
+        // left behind at a jar or a pane while the finger went on: the hand lifts it over
+        held.stuck = home_ && zone != Z_GLASS && length(b.p + rotate(b.q, b.grip) - at) > 0.035f ? held.stuck + dt : std::max(0.f, held.stuck - 2 * dt);
+        b.lifted = home_ && (b.lifted ? held.stuck > 0 : held.stuck > 0.10f);
+        held.stuck = std::min(held.stuck, 0.25f);
         b.holdForce = press ? 5.f : 4.f, b.holdTorque = press ? 0.25f : 0.10f, b.holdRate = 30, b.holdRateQ = 16;
         shown_ = held.id, shownT_ = 2;
         // so near to being shipped: whoever takes that away again has broken a promise
@@ -429,7 +481,7 @@ void Game::carry(float dt, Fx& fx) {
         if (held.kind == 2) { if (Bit* b = s.bit(held.id)) bi = b->body; } else if (held.kind == 10) { if (Thing* k = s.thing(held.id)) bi = k->body; } else if (Loose* l = s.looseSleeve(held.id)) bi = l->body;
         if (bi < 0) { held = {}; return; }
         phys::Body& b = s.phys.bodies[size_t(bi)];
-        b.held = true, b.grip = {}, b.target = at, b.targetQ = held.q, b.holdForce = 2, b.holdTorque = 0.03f, b.mask = 1, b.through = true, b.wake();
+        b.held = true, b.grip = {}, b.target = at, b.targetQ = held.q, b.holdForce = 2, b.holdTorque = 0.03f, b.mask = 1, b.through = true, b.lifted = home_ && length(b.p - at) > 0.035f, b.wake();
     }
     if (!g && held.t > 0.15f) edgePan(f->p, dt);
     if (g && held.kind == 1) twoHands(dt, fx);
@@ -656,7 +708,7 @@ void Game::slides(float dt, Fx& fx) {
             const int i = std::min(int(u), k.vias);
             to = lerp(i ? k.via[i - 1] : k.from, i < k.vias ? k.via[i] : k.to, smooth(0, 1, u - float(i)));
         }
-        b.held = true, b.through = true, b.grip = {}, b.target = to, b.targetQ = slerp(k.q0, k.q1, t), b.holdForce = 5, b.holdTorque = 0.2f, b.holdRate = 40, b.holdRateQ = 30, b.mask = k.t < 0.7f ? 0 : 1, b.wake();       // lifted over the heads of the others
+        b.held = true, b.through = true, b.grip = {}, b.target = to, b.targetQ = slerp(k.q0, k.q1, t), b.holdForce = 5, b.holdTorque = 0.2f, b.holdRate = 40, b.holdRateQ = 30, b.mask = k.t < 0.7f ? 0 : 1, b.lifted = atHome() && k.then == Z_PAPER && k.t < 0.7f, b.wake();       // lifted over the heads of the others
         if (k.t < 1.12f) continue;
         a->thrown = 0;
         if (k.then == Z_CARTON) {
@@ -670,12 +722,20 @@ void Game::slides(float dt, Fx& fx) {
 }
 void Game::drop(vec3 vel, Fx& fx) {
     Stage& s = stage();
+    // a thing let go over the desk stays where it was shown; it does not fly on
+    int thing = -1;
+    if (held.kind == 2) { if (Bit* b = s.bit(held.id)) thing = b->body; } else if (held.kind == 3) { if (Loose* l = s.looseSleeve(held.id)) thing = l->body; } else if (held.kind == 10) { if (Thing* k = s.thing(held.id)) thing = k->body; }
+    if (thing >= 0) {
+        phys::Body& b = s.phys.bodies[size_t(thing)];
+        b.lifted = false;
+        if (atHome() && held.zone == Z_PAPER && length(vel) < 1.2f) vel = {}, b.w = {}, b.p.x = held.at.x, b.p.z = held.at.z;
+    }
     if (held.kind == 1) {
         if (Actor* a = s.find(held.id)) {
             phys::Body& b = s.phys.bodies[size_t(a->body)];
             a->held = false, a->tug = 0, a->stretch = a->neck = 0;
             a->place = s.site == PIT ? AT_PIT : s.site == HOME ? AT_HOME : AT_LOOSE;
-            b.held = false, b.v = vel, b.wake();
+            b.held = b.lifted = false, b.v = vel, b.wake();
             if (a->e.sleeve.shift < 0 && a->e.sleeve.shift > -20) a->e.sleeve.shift *= 0.5f;
             s.feel(*a, S_RELEASED, 0.6f);
         }
@@ -964,7 +1024,7 @@ void Game::release(vec2 v, Fx& fx) {
             fx.play(Snd::Swish, CHUTE, 0.4f, 0.6f);
             return;
         case Z_PRESS:
-            if (inPress_) break;
+            if (ram_ < 0.6f) break;
             drop({}, fx);
             putDown(*a, PRESS, std::atan2(cam.pos.x - PRESS.x, cam.pos.z - PRESS.z), 0.24f, Z_PRESS);
             return;
@@ -1042,7 +1102,7 @@ void Game::poke(Touch& t, Fx& fx) {
     vec3 r = s.worldToRest(*a, t.hit);
     s.feel(*a, S_POKE, 0.7f, -1, t.hit, r.y > 44 ? P_FACE : P_BELLY);
     if (a->sly > 0.05f && rng.chance(0.6f)) unmask(*a, fx);
-    a->a.pulse = std::min(1.f, a->a.pulse + 0.3f);
+    if (!a->e.dead) a->a.pulse = std::min(1.f, a->a.pulse + 0.3f);
     if (a->tile >= 0 && r.y > 40) s.fluids.onBody(a->tile, r, {0, 0, 1}, 2, 8, {0.3f, 0.5f, 0, 0});     // wipes a tear away
     shown_ = a->e.id, shownT_ = 3;
     fx.play(Snd::Tap, t.hit, 0.3f, rng.range(0.9f, 1.2f)), fx.haptic(0.35f);

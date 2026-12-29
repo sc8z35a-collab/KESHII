@@ -1023,6 +1023,11 @@ TALEARGS = [f'T{i}_{j}' for i in range(len(TURNS)) for j in range(8)]
 for i, t in enumerate(TURNS):
     for j, line in enumerate(t): say('Tale', f'T{i}_{j}', N if j % 3 else ('Neutral', 3.0, 1.03), 1, '. ' + line, TALEARGS, both=True)
 
+import sys as _s; _s.modules.setdefault('talk', _s.modules[__name__])       # also when it is run by itself
+OLD = len(ORDER)
+import more
+LATEST = set(ORDER[OLD:])
+
 def jobs():
     for m, a, who, st, line, v in LINES:
         for k in ((0, 1) if v == 2 else (v,)): yield m, a, who, st, line, k, 'Talk_%08x_M%d.wav' % (zlib.crc32(f'{st}{line}'.encode()), k + 1)

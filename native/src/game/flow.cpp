@@ -4,7 +4,7 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 11;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 14;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
@@ -14,7 +14,12 @@ void Game::init(Renderer* r, uint64_t seed) {
     if (R) uiTex_ = R->texture("ui"), shopTex_ = R->texture("shop"), goodsTex_ = R->texture("goods"), chairTex_ = R->texture("chair"), roadTex_ = R->texture("road");
     rng = Rng(seed);
     Bytes pack;
-    if (!g_readAsset || !g_readAsset("sounds.pack", pack) || !bank.open(std::move(pack))) logf("no sounds");
+    for (int i = 0; g_readAsset && i < 9; i++) {                 // the pack comes in pieces of at most 90 MB
+        std::vector<uint8_t> more;
+        if (!g_readAsset(i ? ("sounds" + std::to_string(i) + ".pack").c_str() : "sounds.pack", more) || more.empty()) break;
+        if (i) pack.insert(pack.end(), more.begin(), more.end()); else pack = std::move(more);
+    }
+    if (pack.empty() || !bank.open(std::move(pack))) logf("no sounds");
     for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank;
     factory.build(FACTORY), pit.build(PIT), home.buildHome(0);
     for (size_t i = 0; i < factory.phys.statics.size(); i++)
@@ -694,8 +699,10 @@ void Game::mix(float dt) {
     // how frightened is whoever is in the hand, and how near is the worst?
     const Stage& s = stage();
     float fear = 0, near = 0;
+    bool pulse = false;                                    // a dead one in the hand has none
     for (auto& a : s.actors) {
         if (a->e.dead) continue;
+        pulse |= a->held;
         const Mind& m = a->e.mind;
         float f = sat(0.5f * m.emo[FEAR] + 0.8f * m.emo[PANIC] + 0.5f * m.painTotal() * 0.5f);
         if (a->held) near = f;
@@ -703,7 +710,7 @@ void Game::mix(float dt) {
     }
     float press = view == View::Pit && inPress_ ? sat(1.1f - ram_) : 0;
     dread_ = approach(dread_, sat(0.75f * near + 0.30f * fear * (view == View::Pit ? 1.f : 0.5f) + 0.6f * press), near > dread_ ? 3.5f : 1.2f, dt);
-    L(Loop::Heart) = held.kind == 1 ? sat(0.15f + near * 1.1f) : press * 0.8f;
+    L(Loop::Heart) = held.kind == 1 ? (pulse ? sat(0.15f + near * 1.1f) : 0.f) : press * 0.8f;
     L(Loop::Tension) = sat(dread_ * 1.25f - 0.28f);
     int flies = 0;
     for (const Fly& f : s.flies) flies += f.wing > 0;

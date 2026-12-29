@@ -183,10 +183,11 @@ static const std::pair<Topic, Topic> REPLY[] = {{Topic::Greet, Topic::GreetBack}
     {Topic::Comfort, Topic::HelpBack}, {Topic::Rent, Topic::RentBack}, {Topic::Bully, Topic::Bullied}, {Topic::Threaten, Topic::Disarm}, {Topic::Mine, Topic::InsultBack}, {Topic::Sorry, Topic::SorryBack},
     {Topic::Mediate, Topic::MediateBack}, {Topic::Command, Topic::CommandBack}, {Topic::StripRob, Topic::StripBack}, {Topic::CaughtThief, Topic::ThiefBack}, {Topic::LastWords, Topic::LastReply}};
 float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to) {
-    if (t == Topic::Count || !hasFloor(a, 1)) return 0;
+    if (t == Topic::Count || !hasFloor(a, 1) || !truth(a, t, to)) return 0;
+    const int c = fresh(a, audio::SPOKEN, int(t), to);
+    if (c < 0 && bank && bank->ready()) return 0;               // nothing it could honestly say about that
     a.rank = 1;
     a.said = t, a.sound = Voice::None, a.nextClip = -1, lately_[size_t(t)] = rng.range(14, 34), std::rotate(a.spoke.begin(), a.spoke.end() - 1, a.spoke.end()), a.spoke[0] = {t, lived_};
-    const int c = fresh(a, audio::SPOKEN, int(t));
     if (c >= 0) voice(a, c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
     else a.speaking = 1.2f;
     // whoever is spoken to may have something to say to that
@@ -196,21 +197,22 @@ float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to) {
 }
 // First the name of the one it is about, which is its number, then the rest of the sentence in the same breath.
 int Stage::nameClip(const Actor& a, int name) const {
-    if (!bank || !bank->ready() || name < 0) return -1;
+    if (!bank || !bank->ready() || name < 0 || (name != a.e.id && !a.e.mind.named(name))) return -1;       // one cannot call somebody whose number one has never heard
     Rng r(uint64_t(name) + 5);
     return bank->pick(audio::NAME, nameIndex(name), a.e.look.throat & 1, nullptr, r);
 }
 float Stage::call(Actor& a, int name, Topic rest, float force, Fx& fx, int to) {
-    if (!hasFloor(a, 1)) return 0;
+    if (!hasFloor(a, 1) || !truth(a, rest, name)) return 0;
     a.rank = 1;
     const int c = nameClip(a, name);
     if (c < 0) return say(a, rest, force, fx, to);
     const float g = 0.40f + 0.65f * std::min(force, 1.1f);
+    if (to >= 0 && to != name) if (Actor* q = find(to)) q->e.mind.relation(name).named = true;
     const float first = voice(a, c, g, fx);
     a.said = rest, a.sound = Voice::None, a.nextClip = -1, a.nextGain = g;
     if (rest == Topic::Count) return first;
     lately_[size_t(rest)] = rng.range(14, 34);
-    a.nextClip = fresh(a, audio::SPOKEN, int(rest));
+    a.nextClip = fresh(a, audio::SPOKEN, int(rest), name);
     const float all = first + (a.nextClip >= 0 ? (*bank)[a.nextClip].sec : 0.f);
     if (to >= 0) for (auto& [k, r] : REPLY) if (k == rest) answers_.push_back({all + rng.range(0.10f, 0.45f), to, a.e.id, r, clampf(force * rng.range(0.7f, 1.1f), 0.15f, 0.8f)});
     return all;

@@ -23,7 +23,8 @@ void main() {
     vec4 wi;                                                  // how raw, healed, grey, fresh
     if (which < 0) wi = vec4(0);
     else if (which < 4) wi = vec4(1.0, E.e[I].cutI[which].yzw);
-    else wi = E.e[I].biteI[which - 4];
+    else if (which < 10) wi = E.e[I].biteI[which - 4];
+    else wi = E.e[I].gashI[which - 10];
     float skinned = smoothstep(0.75, 1.0, wi.y);
     // moulding chips and old bites show rubber, not flesh
     float a = smoothstep(-0.05, 0.10, mis) * max(wi.x, skinned);
@@ -57,6 +58,7 @@ void main() {
     s.trans = vec3(0.17, 0.085, 0.065) * wi.y;
     s.eye = 0.0;
     s.cav = 1.0 - 0.35 * smoothstep(0.7, 0.0, mis) * (1.0 - wi.y);
+    if (which >= 10) s.cav *= mix(1.0, 0.28, smoothstep(0.05, 0.9, mis) * sat(E.e[I].gashT[which - 10].w * 0.25));      // it is dark down there
 
     // liquid on the cut face
     vec4 rect = E.e[I].filmRect;

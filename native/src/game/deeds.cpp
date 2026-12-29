@@ -53,6 +53,7 @@ void Stage::closer(Actor& a, Actor& o, float by) {
         r.bond = sat(r.bond + std::max(k, 0.1f * by) * (1 - 0.5f * r.bond)), r.like = clampf(r.like + 0.8f * k, -1, 1), r.known = sat(r.known + 0.5f * by), r.fear *= 1 - by;
     };
     one(a, o), one(o, a);
+    a.e.mind.relation(o.e.id).trust.gain(110 * by), o.e.mind.relation(a.e.id).trust.gain(110 * by);
     if (bond(a, o.e.id) > 0.8f && bond(o, a.e.id) > 0.8f && a.mate != o.e.id) {                 // from now on wherever the one goes, the other goes
         Actor* before = a.mate >= 0 ? find(a.mate) : nullptr;
         if (!before || before->e.dead || bond(a, a.mate) < bond(a, o.e.id)) a.mate = o.e.id, o.mate = a.e.id;
@@ -102,7 +103,7 @@ vec3 Stage::spot(const Actor& a, float near, float far) {
             if (o.get() == &a || o->hidden) continue;
             const float g = flat(foot(*o) - p);
             if (std::fabs(foot(*o).y - p.y) < 0.03f && g < 0.05f) s -= 0.6f;
-            if (o->turf.on && o->e.id != a.e.id && flat(o->turf.at - p) < 0.055f) s -= 0.5f - 0.4f * a.e.mind.trait[DOMINANT];
+            if (o->e.id != a.e.id && owns(*o, p) && !welcome(a, *o)) s -= sworn(a, o->e.id, Pact::Peace) ? 1.5f : 0.5f - 0.4f * a.e.mind.trait[DOMINANT];
             if (o->e.dead && g < 0.12f) s -= 0.5f;
             else if (g < 0.12f) { const Relation* r = m.knows(o->e.id); s += (1 - g / 0.12f) * (r ? 0.4f * r->bond + 0.25f * r->like - 0.9f * r->fear : 0.1f * (m.trait[SOCIAL] - 0.5f)); }
         }
@@ -169,12 +170,12 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         if (what) offer(D_EXPLORE, c, 0.036f, 0.4f * a.waitUp + (what >= 12 ? 0.3f : 0.f), -1, 300 + what);
         if (a.turf.on && way(f, a.turf.at) < 1) {
             bool stranger = false;
-            for (auto& o : actors) stranger |= o.get() != &a && !o->e.dead && !o->held && flat(foot(*o) - a.turf.at) < 0.06f && std::fabs(foot(*o).y - a.turf.at.y) < 0.03f && bond(a, o->e.id) < 0.3f;
+            for (auto& o : actors) stranger |= o.get() != &a && !o->e.dead && !o->held && owns(a, foot(*o), 0.06f) && !welcome(*o, a);
             offer(D_PATROL, a.turf.at, 0.05f, stranger ? 1.f : 0.15f);
             if (worth(a.purse, 3) > 0.25f || (a.relic && !a.loss.stage)) offer(D_STASH, a.turf.at, 0.035f, sat(0.35f * worth(a.purse, 3)));
         } else if (inside && !a.turf.on && !a.lying && hands) {
             bool free = true;
-            for (auto& o : actors) free &= !(o->turf.on && o.get() != &a && flat(o->turf.at - f) < 0.085f && std::fabs(o->turf.at.y - f.y) < 0.03f);
+            for (auto& o : actors) free &= o.get() == &a || !owns(*o, f, 0.085f);
             Pitfall pit[12];
             for (int k = 0, n = pitfalls(f, pit); k < n; k++) free &= flat(pit[k].at - f) > pit[k].r + 0.04f;
             if (free) offer(D_STAKE, f, 1, 0.3f);
@@ -498,7 +499,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
         case D_PATROL: {                                            // round its own ground, chest out
             if (!a.turf.on) { end(0); break; }
             Actor* who = nullptr;
-            for (auto& k : actors) if (k.get() != &a && !k->e.dead && !k->held && flat(foot(*k) - a.turf.at) < 0.062f && std::fabs(foot(*k).y - a.turf.at.y) < 0.03f && bond(a, k->e.id) < 0.3f) who = k.get();
+            for (auto& k : actors) if (k.get() != &a && !k->e.dead && !k->held && owns(a, foot(*k), 0.062f) && !welcome(*k, a)) who = k.get();
             if (who) {
                 look(face(*who));
                 if (!go(foot(*who), 0.055f, haste + 0.15f)) break;
@@ -512,7 +513,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 break;
             }
             const float phi = float(w.step) * 1.6f + float(e.id);
-            if (go(a.turf.at + vec3{std::cos(phi), 0, std::sin(phi)} * 0.042f, 0.020f, 0.16f)) { if (rng.chance(0.3f)) act(a, Act::HandsHips, s, 0.8f, 1); next(); }
+            if (go((a.turf.two && w.step > 2 ? a.turf.other : a.turf.at) + vec3{std::cos(phi), 0, std::sin(phi)} * 0.042f, 0.020f, 0.16f)) { if (rng.chance(0.3f)) act(a, Act::HandsHips, s, 0.8f, 1); next(); }
             // is it all still there?
             float left = 0;
             for (const Crumbs& k : crumbs) if (k.owner == e.id) left += k.ml * (k.black ? 1 : 3);
@@ -537,7 +538,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 const vec3 p = f + vec3{std::cos(phi), 0.05f, std::sin(phi)} * 0.028f;
                 look(p), act(a, w.t < 1.7f ? Act::Pat : Act::HandsHips, p, 1.15f, 0.3f), lean(w.t < 1.7f ? 0.32f : -0.08f);
                 if (rng.f() < dt * 2.5f) fx.play(Snd::Tap, p, 0.12f, 1.3f);
-                if (w.t > a.span) a.turf = {true, f, 0}, feel(a, S_ROOM_GOT, 0.35f), end(0.75f);
+                if (w.t > a.span) a.turf = {true, f, 0, false, {}, site}, feel(a, S_ROOM_GOT, 0.35f), end(0.75f);
             }
             break;
         case D_STASH: {
@@ -801,7 +802,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                     Relation &x = m.relation(o->e.id), &y = q.relation(e.id);
                     x.like = std::max(x.like, 0.02f), y.like = std::max(y.like, 0.02f), y.respect = sat(y.respect + 0.15f);
                     if (o->will.busy && o->will.now.who == e.id) o->will.finish(q, 0.1f);
-                    if (a.vow == o->e.id) a.vow = -1;
+                    truce(a, *o, 240);
                     if (worth(a.purse, 3) > 0.4f && rng.chance(0.4f)) pay(a, *o, 0.3f);
                     end(0.9f);
                 } else {
@@ -867,6 +868,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (taken) feel(*o, S_CALMED, 0.7f, e.id, s), r.like = clampf(r.like + 0.3f, -1, 1), r.fear *= 0.6f, act(*o, Act::Shrug, face(a), 0.9f, 1.2f);
                 else act(*o, Act::Crossed, face(a), 1, 1.6f);
                 a.guilt = 0, a.lastFoe = -1;
+                if (taken) truce(a, *o, 240);
                 if (taken && o->e.exposed() > 0.05f && e.hands()) queue(a, e.naked() ? D_LICKWOUND : D_DRESS, o->e.id, -1, true, foot(*o), 0.038f);
                 end(taken ? 0.8f : -0.2f);
             }

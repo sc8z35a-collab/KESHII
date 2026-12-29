@@ -443,79 +443,35 @@ void Game::pitWork(float dt, Fx& fx) {
     slides(dt, fx);
     carry(dt, fx);
     pit.dark = 0.62f;
-    // ---- the press
-    Actor* under = nullptr;
-    for (auto& a : pit.actors) {
-        if (a->held) continue;
-        vec3 f = pit.foot(*a), c = pit.boxOf(*a).c;
-        if (std::fabs(c.x - PRESS.x) < 0.062f && std::fabs(c.z - PRESS.z) < 0.055f && f.y > 0.03f && c.y < 0.16f) { under = a.get(); break; }
-    }
-    int id = under ? under->e.id : 0;
-    if (id != inPress_) {
-        if (inPress_) if (Actor* o = pit.find(inPress_)) o->squash = 0, o->place = AT_PIT;
-        inPress_ = id, crushed_ = false, scrape_ = 0;
-    }
-    float want = ramPull_ ? -0.125f : crushed_ ? 0.12f : 0.34f;
+    // ---- the press: whatever lies on the anvil, whoever it is, or as much of him as lies there
+    const float want = ramPull_ && !crushed_ ? -0.125f : crushed_ ? 0.12f : 0.34f;
     ramV_ = approach(ramV_, want, ramPull_ ? 5 : 3, dt);
-    float before = ram_;
-    ram_ = clampf(ram_ + ramV_ * dt / 0.326f, 0.012f, 1);
+    const float before = ram_;
+    ram_ = clampf(ram_ + ramV_ * dt / RAM_TRAVEL, 0.012f, 1);
     if (ramPull_ && before >= 1 && ram_ < 1) fx.play(Snd::Steam, PRESS + vec3{0, 0.25f, 0}, 0.5f, 0.8f);
-    if (under) {
-        under->place = AT_PRESS;
-        Eraser& e = under->e;
-        float gap = ram_ * 0.326f, tall = (e.hi.y - e.lo.y) * 0.001f;
-        if (ram_ < 0.62f && !crushed_) {
-            // the jaws hold it upright
-            phys::Body& b = pit.phys.bodies[size_t(under->body)];
-            b.held = true, b.grip = {}, b.targetQ = axisAngle({0, 1, 0}, yawTo(PRESS, cam.pos)), b.target = vec3{PRESS.x, PRESS.y - e.lo.y * 0.001f, PRESS.z} + rotate(b.targetQ, e.centre() * 0.001f), b.holdForce = 2.5f, b.holdTorque = 0.06f, b.wake();
-            under->order = {rng.chance(0.5f) || under->order.act != Act::Brace ? Act::Brace : under->order.act, PRESS + vec3{0, gap, 0}, 1.3f, 0.5f};
-            if (rng.f() < dt * 3) pit.feel(*under, S_PRESS_NEAR, sat(1.3f - ram_), -1, PRESS + vec3{0, gap, 0});
-            if (rng.f() < dt * 1.5f) pit.tell(S_SCREAM, PRESS, 0.9f, 0.6f, id, id);
-        }
-        if (gap < tall) {
-            float sq = sat(1 - gap / tall) / 0.93f;
-            float was = under->squash;
-            under->squash = std::max(was, std::min(sq, 1.f));
-            float d = under->squash - was;
-            if (d > 0) {
-                fx.haptic(0.5f + 0.5f * under->squash, 2);
-                if (!e.dead) pit.feel(*under, S_PRESSED, sat(0.3f + 1.2f * under->squash), -1, PRESS);
-                e.bruise = sat(e.bruise + d);
-                if (under->squash > 0.18f) {
-                    e.inner = 1, e.mouth = 1, e.eyes = std::max(e.eyes, sat(3 * under->squash - 0.4f)), under->a.gore = 1;
-                    // out of the mouth first, under pressure
-                    if (under->squash < 0.6f) for (int k = 0; k < 5; k++) pit.fluids.emit(pit.restToWorld(*under, {rng.range(-2, 2), 49, 9}), body::dirWorld(under->g, {rng.range(-0.35f, 0.35f), rng.range(-0.1f, 0.35f), 1}) * rng.range(0.7f, 1.5f), rng.range(0.0007f, 0.0016f), 0, id, -1, id * 31 + 991);
-                    int n = int(d * 1100) + (rng.chance(0.4f) ? 1 : 0);
-                    for (int k = 0; k < n && k < 34; k++) {
-                        float an = rng.range(0, 2 * PI);
-                        vec3 out{std::cos(an), 0.10f + 0.35f * rng.f(), std::sin(an)};
-                        pit.fluids.emit(PRESS + vec3{out.x * 0.018f, 0.006f + 0.02f * rng.f() * (1 - under->squash), out.z * 0.012f}, out * rng.range(0.3f, 1.35f) * (0.4f + under->squash), rng.range(0.0006f, 0.0017f), 0, id);
-                    }
-                    if (under->tile < 0) under->tile = tiles.take(id, fx);
-                    pit.fluids.onBody(under->tile, {rng.range(-15, 15), rng.range(5, 68), 8}, {0, 0, 1}, rng.range(2, 5), 2, {0.14f, 0, 0, 0}, rng.range(0, 6));
-                    if (rng.f() < dt * 9) fx.play(rng.chance(0.5f) ? Snd::Squish : Snd::Crunch, PRESS, 0.5f + 0.4f * under->squash, rng.range(0.75f, 1.05f));
-                }
-                if (under->squash > 0.52f && !e.dead) e.blood = 0, pit.kill(*under, fx), pit.tell(S_SEE_DEATH, PRESS, 1.2f, 1, id, id), pit.tell(S_SEE_CUT, PRESS, 1.2f, 0.8f, id, id);
-            }
-            if (under->squash >= 0.99f && !crushed_) {
-                crushed_ = true, tally.recycled++;
-                fx.play(Snd::Crush, PRESS, 1, 1), fx.haptic(1, 2);
-                vec2 uv;
-                for (int k = 0; k < 30; k++)
-                    if (pit.fluids.patches[0].at({PRESS.x + rng.range(-0.16f, 0.2f), 0, PRESS.z + rng.range(-0.02f, 0.2f)}, 0.02f, uv)) pit.fluids.stain(0, uv, rng.range(0.004f, 0.016f), k % 3 ? 0 : 5, {rng.range(0.08f, 0.22f), 0, 0, 0}, rng.range(0, 6));
-            }
-        }
-        if (crushed_ && ram_ > 0.35f) {
-            // what is left is rubber; the scraper takes it
-            scrape_ += dt * 1.4f;
-            phys::Body& b = pit.phys.bodies[size_t(under->body)];
+    const int flat = pit.press(PRESS, {0.070f, 0.060f}, ram_ * RAM_TRAVEL, dt, fx);
+    inPress_ = pit.pressed.empty() ? 0 : pit.pressed[0];
+    if (ramPull_ && !crushed_ && ram_ <= 0.013f) {
+        crushed_ = true, scrape_ = 0;
+        if (flat) {
+            tally.recycled += flat;
+            fx.play(Snd::Crush, PRESS, 1, 1), fx.haptic(1, 2), pit.stainAround(PRESS + vec3{0.02f, 0, 0.09f}, 0.16f, 26);
+        } else fx.play(Snd::Clank, PRESS, 0.9f, 0.7f), fx.haptic(0.6f, 1);
+    }
+    if (crushed_ && ram_ > 0.35f) {
+        // what is left is rubber; the scraper takes it
+        scrape_ += dt * 1.4f;
+        bool any = false;
+        for (size_t i = 0; i < pit.actors.size(); i++) {
+            Actor& a = *pit.actors[i];
+            if (a.squash <= 0.5f || !a.e.dead) continue;
+            any = true;
+            phys::Body& b = pit.phys.bodies[size_t(a.body)];
             b.held = true, b.target.x -= dt * 0.12f * smooth(0.2f, 0.9f, scrape_), b.wake();
-            if (scrape_ > 1.15f) {
-                fx.play(Snd::Squish, PRESS, 0.6f, 0.7f);
-                if (auto gone = pit.take(id)) tiles.drop(gone->tile);
-                inPress_ = 0, crushed_ = false;
-            }
-        } else if (ram_ > 0.62f && !crushed_ && !slides_.size()) pit.phys.bodies[size_t(under->body)].held = false;
+            if (scrape_ > 1.15f) { if (auto gone = pit.take(a.e.id)) tiles.drop(gone->tile); i--; }
+        }
+        if (any && scrape_ > 1.15f) fx.play(Snd::Squish, PRESS, 0.6f, 0.7f);
+        if (!any || scrape_ > 1.15f) crushed_ = false;
     }
     // ---- the lift back to the line
     green_ = std::max(0.f, green_ - dt * 0.7f), amber_ = std::max(0.f, amber_ - dt * 0.7f), red_ = std::max(0.f, red_ - dt * 0.9f);

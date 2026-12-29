@@ -14,8 +14,8 @@ struct Clip {
     float sec = 0;
     uint16_t id = 0;
     uint8_t kind = 0, family = 255, who = 0, head = 0;   // head: which of the shared stream headers comes before it
-    uint16_t level = 1000;         // thousandths
-    float gain() const { return float(level) * 0.001f; }
+    uint8_t need = 0, spare = 0;   // what must be so for this sentence to be true (Claim in topics.h)
+    float gain() const { return 1; }
 };
 static_assert(sizeof(Clip) == 20);
 struct Pcm {
@@ -31,6 +31,18 @@ class Bank {
     const Clip& operator[](int i) const { return clips_[size_t(i)]; }
     // Persona weights decide who would say it that way; -1 when there is nothing in this very voice.
     bool has(Kind k, int id, int family) const { for (int i : of(k, id)) if (clips_[size_t(i)].family == family || clips_[size_t(i)].family == 255) return true; return false; }
+    template <class Ok>
+    int choose(Kind k, int id, int family, const float persona[PERSONAS], Rng& rng, Ok&& ok) const {      // ok(i): how gladly this one is taken, 0: not at all
+        float sum = 0;
+        int got = -1;
+        for (int i : of(k, id)) {
+            const Clip& c = clips_[size_t(i)];
+            if (c.family != 255 && c.family != family) continue;
+            const float x = (persona && c.who < PERSONAS ? persona[c.who] : 1.f) * ok(i);
+            if (x > 0 && rng.f() * (sum += x) < x) got = i;
+        }
+        return got;
+    }
     int pick(Kind k, int id, int family, const float persona[PERSONAS], Rng& rng, int avoid = -1) const;
     int variations(Kind k, int id) const { return int(of(k, id).size()); }
     bool decode(int i, Pcm& out) const;

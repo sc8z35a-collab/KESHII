@@ -56,8 +56,10 @@ struct EraserGpu {
     vec4 hole[6];               // through the sleeve: centre mm, radius
     uint32_t boxIdx[4];
     vec3 heart; float beat;
+    vec4 dent[6], dentN[6];     // where it is pushed in: middle, radius; direction, depth mm
+    vec4 gash[6], gashT[6], gashN[6], gashI[6];      // slits: middle, half length; along, depth; outward, half width; rawness, healed, grey, freshness
 };
-static_assert(sizeof(EraserGpu) == 48 + 16 + 128 + 192 + 32 + 64 + 80 + 16 + 32 + 16 + 96 + 16 + 16);
+static_assert(sizeof(EraserGpu) == 48 + 16 + 128 + 192 + 32 + 64 + 80 + 16 + 32 + 16 + 96 + 16 + 16 + 576);
 
 struct FaceGpu {
     vec2 gaze[2];

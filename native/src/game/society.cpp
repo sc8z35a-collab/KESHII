@@ -190,7 +190,7 @@ float Stage::might(const Actor& a) const {
     s *= (a.grabT[0] > 0 ? 0.55f : 1.f) * (a.grabT[1] > 0 ? 0.55f : 1.f);
     vec3 f = foot(a);
     for (auto& o : actors)
-        if (o.get() != &a && !o->e.dead && ((a.gang >= 0 && o->gang == a.gang) || o->ward == e.id) && len2(foot(*o) - f) < 0.16f * 0.16f) s += 0.18f;
+        if (o.get() != &a && !o->e.dead && ((a.gang >= 0 && o->gang == a.gang) || o->ward == e.id || sworn(*o, e.id, Pact::Help) || sworn(*o, e.id, Pact::Stay)) && len2(foot(*o) - f) < 0.16f * 0.16f) s += 0.18f;
     return s;
 }
 float Stage::chance(const Actor& a, const Actor& o) const { return 1 / (1 + std::exp(-4.5f * (might(a) - might(o)))); }
@@ -500,6 +500,8 @@ bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float re
     if (who >= 0) if (const Relation* r = a.e.mind.knows(who)) o.like = std::min(1.f, r->like + 0.7f * r->bond), o.fear = r->fear;
     // one does not walk into a conversation with one's fists
     if (who >= 0 && stanceOf(d) == Stance::Hostile && o.like > -0.6f) if (const Actor* k = find(who); k && k->talking >= 0) return false;
+    // they have shaken hands on it, or belong together
+    if (who >= 0 && (stanceOf(d) == Stance::Hostile || d == D_ROB || d == D_TRAP || d == D_STRIPROB || d == D_SHOVE)) if (const Actor* k = find(who); k && bound(a, *k)) return false;
     // words come before blows
     if (who >= 0 && (d == D_FIGHT || d == D_BULLY || d == D_STAB))
         if (const Actor* k = find(who); k && !strikes(a, *k)) {
@@ -611,7 +613,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         }
         if (hands) {
             bool mine = room && cage.owner[room - 1] == e.id;                     // an intruder
-            bool rival = tank && ((mine && tp.room(p) == room) || (here.hoarder == e.id && length(p - dish.at) < 0.09f));
+            bool rival = tank && ((mine && tp.room(p) == room) || (here.hoarder == e.id && length(p - dish.at) < 0.09f)) && !welcome(o, a);
             if (!o.lying) offer(D_SHOVE, c, 0.040f, rival ? 0.7f : line ? 0.25f : 0.1f, o.e.id, -1, odds, 0.15f);
             offer(D_FIGHT, c, 0.034f, after ? 0.75f : rival ? 0.8f : 0, o.e.id, -1, odds, 0.4f);
             if (!line) {
@@ -919,7 +921,11 @@ void Stage::stab(Actor& a, Actor& v, Fx& fx) {
             v.e.pierce(q, n * -1.f, 0.7f), v.e.sleeve.pierce(q, 0.9f);
             fluids.spray(restToWorld(v, q), body::dirWorld(v.g, n * -1.f) + vec3{0, 0.1f, 0}, 1.1f, 0.35f, 40, 0.0010f, 0, v.e.id);
         }
-    } else if (v.e.gouge(r, blade ? rng.range(1.6f, 2.8f) : rng.range(1.0f, 1.5f), true)) {
+    } else if (rng.chance(0.7f)) {                            // drawn across it: the edge parts the rubber and takes nothing away
+        const vec3 along = std::fabs(n.x) > 0.5f ? vec3{0, rng.range(-1, 1), rng.range(0.2f, 1)} : vec3{1, rng.range(-1.2f, 1.2f), 0};
+        const float push = (0.5f + 0.5f * a.e.mind.trait[VIGOUR]) * (1 + 0.5f * a.e.mind.emo[RAGE]) / (0.7f + 0.6f * v.e.tough);
+        v.e.slash(r, n, along, rng.range(4, 9) * push, rng.range(1.2f, 5.5f) * push);
+    } else if (v.e.gouge(r, rng.range(1.6f, 2.8f), true)) {
         for (Nick& k : v.e.nick) if (k.r > 0 && len2(k.c - r) < 9) k.bleed = std::max(k.bleed, blade ? 0.95f : 0.75f), k.fresh = 1;
         refit(v);
     }
@@ -938,7 +944,6 @@ void Stage::stab(Actor& a, Actor& v, Fx& fx) {
     knock(v, -out * 0.0055f, at, 0.7f);
     tell(S_SEE_CUT, at, 0.45f, 0.8f, v.e.id, v.e.id);
     fx.play(Snd::Stab, at, 0.8f, blade ? 0.9f : 1.15f), fx.haptic(0.5f, 1);
-    if (v.e.blood < rules::BLOOD_FATAL && !v.e.dead && v.dying <= 0) v.dying = rng.range(5, 12);
 }
 // One of them has had enough.
 void Stage::yield(Actor& l, Actor& w, Fx& fx) {
@@ -1051,7 +1056,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         case D_GREET: case D_CHAT: case D_RUMOUR:
             if (w.step == 0) {
                 if (!go(at, now.reach, haste)) break;
-                if (!converse(a, *o, now.deed == D_RUMOUR ? AIM_NEWS : now.deed == D_GREET ? AIM_NAME : -1, fx)) { end(-0.02f); break; }
+                if (!converse(a, *o, now.deed == D_RUMOUR ? AIM_NEWS : now.deed == D_GREET ? AIM_NAME : now.thing >= 1000 ? now.thing - 1000 : -1, fx)) { end(-0.02f); break; }
                 next();
             } else if (a.talking < 0) end(0.2f);
             else w.t = 1;
@@ -1246,8 +1251,9 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.step == 0) { if (go(at, now.reach, haste)) { talk(a, Topic::Rent, 0.45f, fx, o->e.id), act(a, Act::Reach, restToWorld(*o, {0, 40, 8}), 1, 1.5f), next(); } break; }
             if (w.t < 1.3f) break;
             if (rng.f() < 0.35f + 0.65f * chance(a, *o) && worth(o->purse, 3) > 0.1f) {
-                float got = pay(*o, a, 0.6f);
-                m.relation(o->e.id).owes = std::max(0.f, m.relation(o->e.id).owes - got), end(0.7f);
+                if (m.relation(o->e.id).owes > 0.05f) repay(*o, a, fx);
+                else pay(*o, a, 0.6f), pledge(a, *o, Pact::Lease, 200);                 // it has paid its rent and may stay
+                end(0.7f);
             } else { m.add(ANGER, 0.25f), m.relation(o->e.id).like -= 0.12f; end(-0.4f); }
             break;
         case D_CLAIM: {
@@ -1286,7 +1292,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         case D_HIRE:
             if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, Topic::Guard, 0.35f, fx, o->e.id), next(); break; }
             if (w.t < 1.4f) break;
-            if (rng.f() < 0.3f + 0.6f * o->e.mind.trait[GREED] + 0.3f * o->e.mind.relation(e.id).like) pay(a, *o, 0.9f), o->ward = e.id, o->wardT = 240, end(0.8f);
+            if (rng.f() < 0.3f + 0.6f * o->e.mind.trait[GREED] + 0.3f * o->e.mind.relation(e.id).like) { const float wage = pay(a, *o, 0.9f); pledge(*o, a, Pact::Guard, 240, wage), o->ward = e.id, o->wardT = 240, end(0.8f); }
             else end(-0.4f);
             break;
         case D_BORROW:
@@ -1294,7 +1300,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.t < 1.4f) break;
             if (rng.f() < 0.25f + 0.5f * o->e.mind.relation(e.id).like + 0.35f * o->e.mind.trait[GREED]) {
                 float got = pay(*o, a, 0.9f);
-                o->e.mind.relation(e.id).owes += got * 1.4f;                      // nothing is lent for nothing
+                lend(*o, a, got * 1.4f);                                          // nothing is lent for nothing
                 end(0.7f);
             } else m.relation(o->e.id).like -= 0.10f, talk(*o, Topic::Mine, 0.35f, fx), end(-0.5f);
             break;
@@ -1690,6 +1696,8 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     a.foeT = std::max(0.f, a.foeT - dt), a.wearT = std::max(0.f, a.wearT - dt);
     if (rng.f() < dt / 45) a.talked &= ~(1ull << rng.below(40));
     remember(a, dt);
+    if (!e.dead) pacts(a, dt, fx), witness(a, dt);
+    lifelong(a, dt, fx);
     if (a.dying > 0 && !e.dead) {
         passing(a, dt, fx);
         if (!a.held) { letGo(a), a.will.drop(), a.will.chained = 0; return; }

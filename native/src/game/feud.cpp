@@ -25,8 +25,9 @@ bool Stage::inflamed(const Actor& a, const Actor& o) {
 }
 // It takes more than anger. A fight leaves everybody exhausted and shaken for a while; only who is attacked, or sees a friend attacked, hits back at once.
 bool Stage::strikes(const Actor& a, const Actor& o) {
-    if (!inflamed(a, o)) return false;
-    if (const Actor* v = victimOf(o); v == &a || (v && bond(a, v->e.id) > 0.4f)) return true;
+    if (const Actor* v = victimOf(o); v && (v == &a || protects(a, v->e.id))) return true;
+    if (bound(a, o) || !inflamed(a, o)) return false;
+    if (const Actor* v = victimOf(o); v && bond(a, v->e.id) > 0.4f) return true;
     for (auto& k : actors) if (k.get() != &a && victimOf(*k) == &o && a.gang >= 0 && k->gang == a.gang && k->will.now.deed != D_QUARREL) return true;
     return rested(a);
 }

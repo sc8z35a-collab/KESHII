@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/math.h"
+#include "sim/annals.h"
 
 namespace mind {
 
@@ -175,7 +176,24 @@ struct Ordeal {
     bool rules() const { return tier() >= 4 && t < 0.45f * span; }
 };
 struct Memory { Stim what = S_NONE; int8_t valence = 0; uint8_t weight = 0; int16_t who = -1; int32_t day = 0; };
-struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0; int shared = 0; bool kin = false; float heat = 0; };      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
+// How far one relies on somebody. It is earned slowly and lost quickly.
+enum class Tie : uint8_t { Stranger, Acquaintance, Mate, Friend, Best, Family, Lifelong };
+constexpr int TIES = 7;
+struct Trust {
+    enum Proof : uint8_t { Saved = 1, Nursed = 2, Word = 4, Secret = 8, Consoled = 16, Shared = 32, Stood = 64 };      // what has been done in need
+    float pts = 0, held = 0;       // points; days for which everything the next step asks for has been true
+    uint8_t proofs = 0;
+    Tie tie = Tie::Stranger;
+    int count() const { int n = 0; for (int k = 0; k < 7; k++) n += proofs >> k & 1; return n; }
+    void gain(float p);            // slower the higher it stands, and hardly at all beyond a friend without proof
+    void lose(float p);
+    void prove(Proof p, float bonus) { if (!(proofs & p)) proofs |= p, pts = std::min(pts + bonus, 2000.f); }
+    // `whole`: nothing stands between them on either side. Returns true at the moment a new step is reached.
+    bool settle(float days, bool whole);
+    // The way to the next step, 0..1.
+    float next() const;
+};
+struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0; int shared = 0; bool kin = false; float heat = 0; bool named = false; Trust trust; };      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
 
 enum Place : uint8_t { AT_BELT, AT_TABLE, AT_TRAY, AT_BOX, AT_HAND, AT_POCKET, AT_PIT, AT_PRESS, AT_GATE, AT_HOME, AT_LOOSE };
 
@@ -197,6 +215,8 @@ struct Context {                     // what the world tells the mind every tick
     float blood = 1, volume = 1;     // remaining fraction
     float openWounds = 0;            // bleeding strength 0..1
     bool asleep = false;             // has lain down to sleep
+    uint8_t spot = Trace::DARK;      // where it is, as Trace::place
+    uint32_t now = 0;                // thousandths of a day since the first one
     float privacy = 0;               // 0 seen from all sides .. 1 a place of its own with a wall around it
 };
 
@@ -215,9 +235,11 @@ class Mind {
     std::array<float, STIM_COUNT> habit{};        // long-term sensitisation (+) or habituation (-)
     std::array<Memory, 32> memory{};
     int memoryAt = 0;
+    Annals annals;                                // all of it, for life
     std::vector<Relation> relations;
     Traffic traffic;
     Rng rng;
+    int self = -1;                                // its own number
     bool quiet = false;                           // the rare outwardly gentle ones
     bool snapped = false;                         // ... until they are thrown away
     float suppressed = 0;                         // what a quiet one swallows instead of showing
@@ -232,6 +254,8 @@ class Mind {
     bool weeper = false;                          // the very rare one that never stops
     bool contrary = false;                        // born without the wish to be shipped
     float trust = 0;                              // in the inspector: earned by what he does for it, -1..1
+    Trust hand;                                   // the same, as the steps between strangers and companions for life
+    float handWas = 0;
     float shamed = 0;                             // days for which it will not get over it
     float grip = 0.45f;                           // what its body remembers of being held: 0 crushed and tossed about .. 1 carried like an egg
     float white = 0;                              // ml of white crumbs in the last minute or so
@@ -254,6 +278,10 @@ class Mind {
     float common() const;
     // Full of itself, spiteful, out for its own good: 0..1.
     float scum() const;
+    // How a scar makes it start at what others hardly notice, 0..1.
+    float scarred(Stim s) const { const int c = appraisal(s).cue; return c >= 0 ? annals.scar[size_t(c)] : 0.f; }
+    uint32_t now() const { return ctx_.now; }
+    uint8_t spot() const { return ctx_.spot; }
     bool out() const { return swoon > 0; }
     float arousal() const;
     float valence() const;                        // -1..1
@@ -265,6 +293,8 @@ class Mind {
     Emo dominant() const;
     Relation& relation(int id);
     const Relation* knows(int id) const;
+    Tie tie(int id) const { const Relation* r = knows(id); return r ? r->trust.tie : Tie::Stranger; }
+    bool named(int id) const { const Relation* r = knows(id); return r && r->named; }      // has been told its number, which is its name
     float stiff() const { return phys[STIFFNESS]; }
     // Whose lines suit it: anyone's, a cheeky one's, a weeper's, a tough one's, a polite one's.
     void persona(float w[5]) const;
@@ -273,8 +303,8 @@ class Mind {
 
     template <class A>
     void io(A& a) {
-        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(contrary)(trust)(shamed)(grip)(bent);
-        traffic.io(a);
+        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(contrary)(trust)(hand)(handWas)(shamed)(grip)(bent)(self);
+        traffic.io(a), annals.io(a);
     }
 
     void add(Emo e, float x) { emo[e] = sat(emo[e] + x * (1 - 0.55f * emo[e])); }

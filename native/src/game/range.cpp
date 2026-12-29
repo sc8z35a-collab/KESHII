@@ -63,6 +63,22 @@ static float rayLimb(vec3 o, vec3 d, vec3 a, vec3 b, float r) {
     const float s = clampf(den > 1e-9f ? (wu - wd * ud) / den : 0.f, 0, 1), t = dot(a + u * s - o, d);
     return t > 0 && length(o + d * t - (a + u * s)) < r ? t : -1.f;
 }
+// A wall of the world that is not there to be seen stops nothing: at home the edges of the desk are open, elsewhere the
+// one behind the inspector is.
+bool Game::unseen(const phys::Static& w) const {
+    if (!w.on) return true;
+    if (atHome()) return w.id == ST_WALL && !w.disc && w.h.y > 0.3f;
+    return w.h.x > 0.5f && w.c.z > 0.15f;
+}
+// How far it is to whatever lies under the finger, seen from its eye.
+float Game::range(vec3 o, vec3 d) const {
+    const Stage& s = stage();
+    float best = 3;
+    for (const phys::Static& w : s.phys.statics)
+        if (!unseen(w)) if (const float t = phys::rayBox(o, d, {w.c, w.r, w.disc ? vec3{w.h.x, w.h.y, w.h.x} : w.h}); t > 0.01f) best = std::min(best, t);
+    for (auto& a : s.actors) if (!a->hidden) if (const float t = phys::rayBox(o, d, s.boxOf(*a)); t > 0) best = std::min(best, t);
+    return best;
+}
 void Game::shoot(Fx& fx) {
     const vec3 muzzle = gunP_ + rotate(gunQ_, vec3{0, 0.0505f, -0.1265f} * bladeK_);
     shotWait_ = SHOT_WAIT;
@@ -78,7 +94,7 @@ void Game::shoot(Fx& fx) {
     vec3 n = -d;
     const phys::Static* wall = nullptr;
     for (const phys::Static& w : s.phys.statics) {
-        if (!w.on || (w.h.x > 0.5f && w.c.z > 0.15f)) continue;       // the edge of the world behind the inspector is not there
+        if (unseen(w)) continue;
         vec3 q;
         const float t = phys::rayBox(o, d, {w.c, w.r, w.disc ? vec3{w.h.x, w.h.y, w.h.x} : w.h}, &q);
         if (t > 0.01f && t < best) best = t, n = q, wall = &w;
@@ -206,7 +222,8 @@ void Game::range(float dt, Fx& fx) {
         ray(aim_, o, d);
         const float k = 1.45f * cam.tanX / aspect(), z = 0.30f, wide = cam.tanX * z, tall = wide / aspect();      // the same size on the screen through every lens
         const vec3 p = cam.pos + cam.fwd * z + cam.right * (wide * (0.56f + 0.10f * (aim_.x / aspect() - 0.5f))) - cam.up * (tall * (0.86f + 1.3f * (1 - gunShow_)) + 0.004f * std::sin(phaseT_ * 1.1f) * k);
-        const vec3 f = normalize(o + d * 0.75f - p);
+        reach_ = approach(reach_, clampf(range(o, d), 0.12f, 1.5f), 18, dt);
+        const vec3 f = normalize(o + d * reach_ - p);              // the barrel points at what will be hit, near or far
         const vec3 r = normalize(cross(f, vec3{0, 1, 0} + cam.up * 0.2f));
         const quat q = fromMat({{r, cross(r, f), -f}}) * axisAngle({1, 0, 0}, 0.16f * gunKick_);
         gunQ_ = gunShow_ < 0.05f ? q : slerp(gunQ_, q, 1 - std::exp(-20 * dt));
@@ -279,7 +296,7 @@ void Game::sweep(float dt, Fx& fx) {
     }
     if (w.t <= 0) pit.tell(S_SWEEP, {0, 0.1f, -0.24f}, 2, 0.8f), fx.play(Snd::Steam, {0, 0.6f, -0.24f}, 0.6f, 0.7f), fx.play(Snd::Clank, {0, 0.6f, -0.24f}, 0.6f, 0.8f), fx.haptic(0.7f, 2);
     w.t += dt;
-    auto spared = [&](const Actor& a) { return a.held || a.hidden || a.place == AT_GATE || a.e.id == inLift_ || (a.e.id == inPress_ && ram_ < 0.7f); };
+    auto spared = [&](const Actor& a) { return a.held || a.hidden || a.place == AT_GATE || a.e.id == inLift_ || (a.place == AT_PRESS && ram_ < 0.7f); };
     // ---- the nearest one is next
     vec3 goal = w.at;
     float near = 1e9f;
@@ -340,7 +357,6 @@ void Game::sweep(float dt, Fx& fx) {
         if (auto a = pit.take(id)) tiles.drop(a->tile);
         // the first one is an accident; after the second everybody has understood
         for (auto& a : pit.actors) if (!a->e.dead && ++a->spooked >= 2) pit.feel(*a, S_VACUUM, a->spooked == 2 ? 1.f : 0.5f, -1, w.at), a->e.mind.add(PANIC, 0.35f), a->think = 0;
-        if (inPress_ == id) inPress_ = 0, crushed_ = false;
         if (liftFor_ == id) liftFor_ = 0;
         if (shown_ == id) shown_ = 0;
     }

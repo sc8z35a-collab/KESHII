@@ -56,7 +56,7 @@ void Stage::baleGone(Thing& t, int thief, vec3 at, Fx& fx) {
     Actor* a = t.owner >= 0 ? find(t.owner) : nullptr;
     t.owner = -1;
     if (!a || a->e.dead) return;
-    if (a->turf.on && flat(a->turf.at - at) < 0.09f) a->turf.on = false;
+    if (a->turf.on && flat(a->turf.at - at) < 0.09f) { if (a->turf.two) a->turf.at = a->turf.other, a->turf.two = false; else a->turf.on = false; }
     if (thief == -1 || seen(*a, at)) {
         const Mind& m = a->e.mind;
         feel(*a, S_BALE_LOST, 1, thief, at), a->regard = thief < 0 ? eye : at, a->regardT = 3;
@@ -162,7 +162,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (!go(now.at, 0.030f, 0.32f) && w.t < 16) break;
             a.load = -1, t->holder = -1, t->owner = e.id;
             if (phys::Body& b = phys.bodies[size_t(t->body)]; true) b.held = false, b.mask = 1, b.wake();
-            a.strawT = rng.range(150, 420), a.turf.on = true, a.turf.at = f, a.turf.had = 0;
+            a.strawT = rng.range(150, 420), a.turf.on = true, a.turf.at = f, a.turf.had = 0, a.turf.site = site;
             feel(a, S_BALE_GOT, 1, -1, p), talk(a, Topic::BaleJoy, 0.45f, fx), a.wear = Mien::Beam, a.wearT = 2.5f, act(a, Act::Hug, p, 1.1f, 2);
             end(1), queue(a, D_NEST, -1, t->id, true, p, 0.034f);
             break;
@@ -287,6 +287,7 @@ void Stage::cosy(Actor& a, float dt, Fx& fx) {
         a.load = -1;
     }
     if (e.dead) return;
+    ties(a, dt, fx);
     if (a.spill > 0) spew(a, a.spill, fx), a.spill = 0;
     if (a.wants_ > 0) {                                               // it was so near
         const Thing* t = hand_.there && hand_.holding ? thing(hand_.holding) : nullptr;
@@ -307,16 +308,6 @@ void Stage::cosy(Actor& a, float dt, Fx& fx) {
         if (rng.f() < dt / 40) talk(a, Topic::PodJoy, 0.3f, fx);
         for (auto& o : actors) if (o.get() != &a && !o->e.dead && inPod(foot(*o)) && rng.f() < dt / 8) closer(a, *o, 0.02f);
     }
-    // more than friends
-    if (rng.f() < dt / 3)
-        for (Relation& r : m.relations)
-            if (!r.kin && r.bond > 0.92f && r.like > 0.75f)
-                if (Actor* o = find(r.id); o && !o->e.dead && bond(*o, e.id) > 0.85f && length(foot(*o) - foot(a)) < 0.15f) {
-                    r.kin = true, o->e.mind.relation(e.id).kin = true;
-                    call(a, o->e.id, Topic::Family, 0.45f, fx, o->e.id), feel(a, S_FAMILY, 1, o->e.id), feel(*o, S_FAMILY, 1, e.id), a.kinT = o->kinT = 5;
-                    if (e.hands()) queue(a, D_HUG, o->e.id, -1, true, foot(*o), 0.034f);
-                    break;
-                }
     a.kinT = std::max(0.f, a.kinT - dt);
     a.burn = std::max(0.f, a.burn - dt / 900);
 }
@@ -365,4 +356,56 @@ void Stage::scorch(Actor& a, float heat, float dt, Fx& fx) {
     }
     if (rng.f() < dt * 2.5f * heat) fluids.emit(restToWorld(a, {rng.range(-14, 14), rng.range(10, 60), 9}), {0, -0.05f, 0.05f}, 0.0006f, 1, e.id);
     if (rng.f() < dt * 0.5f * heat) fx.play(Snd::Steam, shoulder(a), 0.14f, rng.range(1.5f, 1.9f));
+}
+
+// ---------------------------------------------------------------------------------------------------- the seven steps
+// Whether two of them, looking at both sides, have nothing between them that a family could not bear.
+bool Stage::whole(const Actor& a, const Actor& o) const {
+    const Relation *r = a.e.mind.knows(o.e.id), *q = o.e.mind.knows(a.e.id);
+    if (!r || !q || !r->named || !q->named) return false;
+    return r->like > 0.5f && q->like > 0.5f && r->fear < 0.25f && q->fear < 0.25f && r->owes <= 0.05f && q->owes <= 0.05f && a.vow != o.e.id && o.vow != a.e.id;
+}
+void Stage::rise(Actor& a, Actor& o, Fx& fx) {
+    const Tie t = a.e.mind.tie(o.e.id);
+    a.kinT = o.kinT = 5;
+    if (t < Tie::Family) return;
+    a.e.mind.relation(o.e.id).kin = o.e.mind.relation(a.e.id).kin = true;
+    a.mate = o.e.id, o.mate = a.e.id;
+    call(a, o.e.id, Topic::Family, 0.45f, fx, o.e.id), feel(a, S_FAMILY, 1, o.e.id), feel(o, S_FAMILY, 1, a.e.id);
+    if (a.e.hands()) queue(a, D_HUG, o.e.id, -1, true, foot(o), 0.034f);
+}
+void Stage::ties(Actor& a, float dt, Fx& fx) {
+    Mind& m = a.e.mind;
+    if ((a.tieT -= dt) > 0) return;
+    a.tieT += 2;
+    const float days = 2 / rules::TRUST_DAY;
+    for (size_t i = 0; i < m.relations.size(); i++) {
+        Actor* o = find(m.relations[i].id);
+        if (!o || o->e.dead) continue;
+        Relation& r = m.relations[i];
+        Relation& q = o->e.mind.relation(a.e.id);
+        if (way(foot(a), foot(*o)) < 0.25f && r.like > 0 && r.trust.pts < rules::TRUST_AT[3]) r.trust.gain(0.02f);       // simply being around each other
+        // the higher steps are taken together or not at all
+        const bool ok = whole(a, *o) && q.trust.pts >= 0.75f * rules::TRUST_AT[5];
+        const Tie was = r.trust.tie;
+        if (r.trust.settle(days, ok) && r.trust.tie >= Tie::Family) {
+            q.trust.tie = std::max(q.trust.tie, r.trust.tie), q.trust.held = 0;
+            rise(a, *o, fx);
+        } else if (was >= Tie::Family && r.trust.tie < Tie::Family) r.kin = q.kin = false, q.trust.tie = std::min(q.trust.tie, Tie::Best);
+        else if (r.trust.tie > was && r.trust.tie >= Tie::Friend) a.kinT = 3;
+    }
+    m.hand.settle(days, m.trust > 0.55f && m.belief[B_HAND_CRUEL] < 0.35f);
+}
+void Stage::tiesNight() {
+    for (auto& a : actors) {
+        if (a->e.dead) continue;
+        for (Relation& r : a->e.mind.relations)
+            if (Actor* o = find(r.id); o && !o->e.dead) {
+                if (r.like > 0.1f && r.trust.pts < rules::TRUST_AT[3]) r.trust.gain(4);
+                const bool ok = whole(*a, *o) && o->e.mind.relation(a->e.id).trust.pts >= 0.75f * rules::TRUST_AT[5];
+                if (ok && r.trust.pts >= rules::TRUST_AT[5]) r.trust.held += 0.9f;                        // the step itself is taken awake
+            }
+        Mind& m = a->e.mind;
+        if (m.trust > 0.55f && m.hand.pts >= rules::TRUST_AT[5]) m.hand.held += 0.9f;
+    }
 }

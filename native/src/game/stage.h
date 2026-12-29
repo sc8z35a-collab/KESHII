@@ -41,6 +41,16 @@ struct Gait {
     int roll = 1;
     bool moved = false, limp = false;
 };
+// One thing it knows. Deed: `what` is one of says::News, `id` whoever it is about.
+struct Ken {
+    enum Kind : uint8_t { Who, Food, Toy, Blade, Sleeve, Deed } kind = Who;
+    bool saw = false;              // with its own eyes; otherwise it was told, by `from`
+    int id = -1, what = 0, from = -1;
+    uint16_t n = 0;                // how often
+    int day = 0;
+    double when = -1e3;
+    vec3 at;
+};
 struct Tale { mind::Stim what = mind::S_NONE; int about = -1; float charge = 0; int hops = 0; };      // hearsay; about -1: the inspector
 
 // Somebody it loved is dead. How it takes that decides what becomes of it.
@@ -58,7 +68,23 @@ struct Loss {
 };
 // What they find out for themselves and hand on, one bit each.
 enum Lore : uint32_t { L_DRESS = 1, L_HAND = 2, L_LATCH = 4, L_TUNNEL = 8, L_ORDER = 16, L_LADDER = 32, L_GUN = 64, L_FLYCURE = 128 };      // the last one is wrong
-struct Turf { bool on = false; vec3 at; float had = 0; template <class A> void io(A& a) { a(on)(at)(had); } };      // its own patch of ground; ml it left there
+struct Turf {                      // its own patch of ground; ml it left there. A second one it may have bought.
+    bool on = false; vec3 at; float had = 0; bool two = false; vec3 other; int site = -1;
+    template <class A> void io(A& a) { a(on)(at)(had)(two)(other)(site); }
+};
+// A word given, kept with whoever gave it; see pact.cpp.
+struct Pact {
+    enum Kind : uint8_t { Pay, Guard, Stay, Help, Secret, Peace, Lease, Join, KINDS } kind = Pay;
+    int to = -1;                   // to whom
+    float ml = 0;                  // what is owed, or the wages it has had
+    int about = -1, what = 0;      // the secret: about whom, and which; what they were going to do
+    float left = 0;                // seconds until it is due or has run out
+    float asked = 0;               // until it is brought up again
+    int strikes = 0;               // how often it has put the other one off; -1: it has stood by it
+    int thing = -1;
+    vec3 at;
+    float reach = 1;
+};
 
 // One sentence: what it does, about what, about whom. Or, in anger, one of the older topics.
 struct Line { Move move = Move::Count; int arg = 0, about = -1; Topic topic = Topic::Count; };
@@ -77,13 +103,15 @@ struct Convo {
     vec3 spot;                     // the place that was named
     int named = 0, view = 0;       // bit per side: has said its name, its opinion
     bool lied = false, told = false, going = false, urged = false, agreed = false, struck = false, sour = false, rob = false, blamed = false;
+    mind::Trace telling;           // the memory that is being handed on
+    int teller = -1, facts = 0, asked = 0;      // whose it is; what has been said of it: place, end, feeling, who
     bool carry = false;            // keeps the word after a small sound
     bool bye = false, over = false;
     void put(const Line& l) { if (n < 4) line[n++] = l; }
     int side(int id) const { return who[1] == id; }
 };
 
-enum Aim { AIM_NAME, AIM_STATE, AIM_PAST, AIM_NEWS, AIM_PLAN, AIM_ITEM, AIM_WHERE, AIM_WARN, AIM_ACCUSE, AIM_REMIND, AIM_TEASE, AIM_PRAISE, AIM_VIEW, AIM_TALE, AIM_DOING, AIM_GO, AIM_PROMISE, AIMS };
+enum Aim { AIM_NAME, AIM_STATE, AIM_PAST, AIM_NEWS, AIM_PLAN, AIM_ITEM, AIM_WHERE, AIM_WARN, AIM_ACCUSE, AIM_REMIND, AIM_TEASE, AIM_PRAISE, AIM_VIEW, AIM_TALE, AIM_DOING, AIM_GO, AIM_PROMISE, AIM_PAY, AIM_RECALL, AIMS };
 
 struct Moment {                    // something it will never forget: a second of its life, as it looked
     enum Kind : uint8_t { First, Glad, Afraid, Sad, Furious, Ashamed, Hurt, KINDS };
@@ -105,6 +133,10 @@ struct Actor {
     Eraser e;
     Anim a;
     mind::Place place = mind::AT_BELT;
+    float spotT = 0, museT = 3;    // until it looks round where it is; until something may remind it of something
+    uint8_t spotNow = 255;         // Trace::place
+    std::array<uint32_t, 24> recounted{};      // what it has told lately
+    int recountedAt = 0;
     int body = -1;
     int slot = -1;                 // tray or carton position
     int tile = -1;                 // liquid film on its skin
@@ -116,7 +148,7 @@ struct Actor {
     float busy = 0;
     float dripT = 0, tearT = 0, peckT = 0;
     float hop = 0;
-    float squash = 0;              // under the press, 0..1
+    float squash = 0, tall = 0.07f;              // under the press, 0..1; how high it was before
     float tug = 0;                 // someone is pulling at its sleeve
     float stretch = 0, neckY = 42, neck = 0;
     float thrown = 0;              // seconds since it left the hand at speed
@@ -134,7 +166,7 @@ struct Actor {
     std::array<uint16_t, 10> gossip{};               // what it has told or been told
     int gossipAt = 0;
     uint32_t settled = 0;          // wrongs it has already brought up
-    struct Told { int from = -1, what = 0, who = -1; vec3 at; float left = 0; } told;      // where somebody sent it
+    struct Told { int from = -1, what = 0, who = -1; vec3 at; float left = 0; bool lied = false; } told;      // where somebody sent it
     Mien wear = Mien::Calm;        // the face that goes with its words
     float wearT = 0;
     // ---- among the others
@@ -153,6 +185,9 @@ struct Actor {
     int mate = -1;                 // goes through life with this one
     int vow = -1;                  // whom it has sworn to make pay; -2: the inspector
     Turf turf;
+    float tieT = 0, kenT = 0;
+    std::vector<Ken> ken;          // what it has seen and been told
+    std::vector<Pact> pacts;       // what it has given its word on
     struct Blow { Swing kind = Swing::Jab; float t = 0, span = 0.4f; bool on = false, done = false; int arm = 1; } blow;      // the one it is dealing right now
     int putty = 0;                 // lumps of kneaded eraser hidden behind its sleeve
     int rag = -1;                  // a strip of cloth in its hands: the pattern
@@ -167,6 +202,7 @@ struct Actor {
     float memT = 1.5f;             // until it looks again
     int shoot = -1;                // the moment that is still going on
     float dying = 0;               // seconds left once the blood has run out
+    double fading = -1e3;          // when that was last seen to (Stage::passing)
     bool farewell = false;         // has said what it had to say
     int lastFoe = -1;              // whom it was fighting a moment ago
     float foeT = 0;
@@ -232,7 +268,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind); if constexpr (A::reading) { s(past); std::erase_if(past, [](const Moment& m) { return m.frames.empty() || m.frames[0].empty(); }); } else { std::vector<Moment> few; for (Moment& m : past) if (few.size() < 5) few.push_back(m); s(few); } }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken); if constexpr (A::reading) { s(past); std::erase_if(past, [](const Moment& m) { return m.frames.empty() || m.frames[0].empty(); }); } else { std::vector<Moment> few; for (Moment& m : past) if (few.size() < 5) few.push_back(m); s(few); } }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -375,6 +411,29 @@ class Stage {
     void build(int site);
     // The tank changes size with its level.
     void buildHome(int level, bool twin = false);
+    // ---- recall.cpp: a whole life, and what it does
+    static int pastOf(const mind::Memory& k);
+    static int theirsOf(const mind::Trace& t);
+    static int feltOf(const mind::Trace& t);
+    static int lessonOf(const mind::Trace& t);
+    int endOf(const Actor& a, const mind::Trace& t) const;
+    float dearestBond(const Actor& a) const;
+    bool opening(const Actor& me, const mind::Trace& t, Line& l) const;
+    int story(const Actor& me, const Actor& you, Line& l);
+    void handOn(Convo& c, Actor& by, Actor& to);
+    void beware(Actor& a, int of, float faith);
+    void recount(Convo& c, Actor& me, Actor& you, const Line& l, float warm);
+    bool saying(Actor& a, Move k, int arg, float force, Fx& fx, int to = -1);      // a sentence by itself, outside a conversation
+    void flashback(Actor& a, int i, Fx& fx);
+    void lifelong(Actor& a, float dt, Fx& fx);
+    int whereIs(const Actor& a) const;
+    int placeName(vec3 p, int but) const;
+    uint32_t now() const { return uint32_t(std::max(day, 0)) * 1000u + uint32_t(std::min(dayT_, 999.f)); }
+    int handed = 0, lessons = 0, musings[3] = {}, uttered[int(Move::Count)] = {};      // for the tests
+    float dayT_ = 0;                          // seconds since this day began
+    int dayWas_ = -1;
+    bool handSeen_ = false;
+    vec3 handAt_;
     Actor* find(int id);
     const Actor* find(int id) const { return const_cast<Stage*>(this)->find(id); }
     Actor& spawn(std::unique_ptr<Actor> a, vec3 foot, float yaw, vec3 vel = {});
@@ -393,6 +452,9 @@ class Stage {
     bool sever(Actor& a, vec3 n, float d, int kind, Fx& fx);
     bool severArm(Actor& a, int side, float at, int kind, Fx& fx);
     void hurt(Actor& a, vec3 rest, float force, Fx& fx);      // a blow
+    int press(vec3 at, vec2 half, float gap, float dt, Fx& fx);         // game/press.cpp
+    std::vector<int> pressed;                                 // who is under it at the moment
+    void stainAround(vec3 at, float r, int n);
     // ---- speech.cpp
     // Words and wordless sounds. `to`: whom it speaks to, who may answer. Returns the length in seconds.
     float say(Actor& a, Topic t, float force, Fx& fx, int to = -1);
@@ -400,6 +462,43 @@ class Stage {
     float call(Actor& a, int name, Topic rest, float force, Fx& fx, int to = -1);      // begins with somebody's number, which is their name
     void hush(Actor& a, Fx& fx);
     void calm() { truce_ = 0; }
+    // ---- pact.cpp: what has been agreed on
+    Pact& pledge(Actor& by, Actor& to, Pact::Kind k, float secs, float ml = 0, int about = -1, int what = 0);
+    Pact* pact(Actor& by, int to, Pact::Kind k);
+    bool sworn(const Actor& by, int to, Pact::Kind k) const;
+    void truce(Actor& a, Actor& b, float secs);
+    void lend(Actor& from, Actor& to, float ml);              // from now on that much is owed
+    float repay(Actor& by, Actor& to, Fx& fx);
+    void settled(Actor& by, Actor& to, const Pact& p, bool well, Fx& fx);
+    float honest(const Actor& a, int to) const;
+    bool bound(const Actor& a, const Actor& o) const;
+    bool protects(const Actor& a, int id) const;
+    bool owns(const Actor& a, vec3 p, float r = 0.055f) const;
+    Actor* landlord(const Actor& a, vec3 p, float r = 0.055f);
+    bool welcome(const Actor& guest, const Actor& owner) const;
+    void cede(Actor& from, Actor& to, Fx& fx);
+    void join(Actor& a, Actor& o);
+    void pacts(Actor& a, float dt, Fx& fx);
+    // what it knows, and what may therefore be said
+    Convo* convoOf(int id);
+    bool findFor(const Actor& me, int what, int who, vec3& at) const;
+    Ken* ken(Actor& a, Ken::Kind k, int id, int what = 0);
+    void learnt(Actor& a, Ken::Kind k, int id, int what, vec3 at, bool saw, int from);
+    int knowing(const Actor& a, int news, int who) const;
+    static int newsOf(mind::Stim s);
+    void witness(Actor& a, float dt);
+    bool exists(const Ken& e);
+    int sourceOf(const Convo& c, const Actor& me) const;
+    bool truth(const Actor& a, Topic t, int to = -1) const;
+    bool holds(const Actor& a, Claim n, int to = -1) const;
+    // trust
+    void ties(Actor& a, float dt, Fx& fx);
+    void tiesNight();
+    void rise(Actor& a, Actor& o, Fx& fx);
+    bool whole(const Actor& a, const Actor& o) const;
+    int agreed[Pact::KINDS] = {}, kept[Pact::KINDS] = {}, broken[Pact::KINDS] = {}, woken = 0;      // (for the tests)
+    // One conversation, line by line, without waiting for the voices (for the tests)
+    Convo said(Actor& by, Actor& to, std::initializer_list<Line> lines, Fx& fx);
     Moment::Pose likeness(Actor& a) const;
     void remember(Actor& a, float dt);
     will::Stance stance(const Actor& a) const;            // what it is up to and how it feels: nothing it says may contradict that
@@ -501,7 +600,6 @@ class Stage {
     // ---- dialogue.cpp
     std::vector<Convo> convos_;
     float peace_ = 0;                         // seconds before anybody starts another conversation
-    Convo* convoOf(int id);
     bool converse(Actor& a, Actor& o, int aim, Fx& fx);
     void part(Convo& c, float outcome);
     void dialogue(float dt, Fx& fx);
@@ -514,7 +612,6 @@ class Stage {
     void heard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx);
     void finale(Convo& c, Actor& a, Actor& b, Fx& fx);
     int placeOf(vec3 p, const Actor& me) const;
-    bool findFor(const Actor& me, int what, int who, vec3& at) const;
     bool feasible(Actor& a, Actor& o, int plan, int& who);
     float keen(const Actor& a, const Actor& with, int plan, int who, int& why) const;
     void together(Actor& a, Actor& o, int plan, int who, Fx& fx);
@@ -534,7 +631,7 @@ class Stage {
     Act fitting(const Actor& a, std::initializer_list<Act> l);      // which of these would this one do, here and now?
     Act fitting(const Actor& a, const std::vector<std::pair<Act, float>>& l);
     bool attention(Actor& a, vec3& at);
-    int fresh(const Actor& a, int kind, int id);
+    int fresh(const Actor& a, int kind, int id, int to = -1);
     std::vector<int> heard_;
     double lived_ = 1, truce_ = 0;                            // until then nobody begins another fight
     bool rested(const Actor& a) const;

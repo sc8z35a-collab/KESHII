@@ -25,6 +25,30 @@ struct Hole {                  // a pellet or a needle went in: next to nothing 
     vec3 at, n{0, 0, 1};
     float bleed = 0, healed = 0;
 };
+struct Dent {                  // where it was hit: rubber gives, springs back a little at once and the rest over days
+    vec3 c, n{0, 0, -1};       // where, and which way it was driven in
+    float r = 0, depth = 0;    // mm; r 0: unused
+    float set = 0;             // the part of the depth that only healing takes back
+};
+struct Gash {                  // laid open by an edge without losing anything: the deeper, the wider it gapes
+    vec3 c, t{0, 1, 0}, n{0, 0, 1};       // middle, along, outward
+    float half = 0, depth = 0;            // half its length, how deep, mm; half 0: unused
+    float healed = 0, fresh = 1, bleed = 0;
+    float gape() const { return std::min(0.22f + 0.17f * depth, 1.9f) * (1 - 0.85f * healed); }      // half the width, mm
+};
+// What it dies of, one bit each. Usually there is more than one.
+enum Cause : uint16_t { C_BLOOD = 1, C_LOSS = 2, C_AGE = 4, C_SPENT = 8, C_GRIEF = 16, C_DAZE = 32, C_BRAIN = 64, C_FOLLY = 128, C_SEPSIS = 256, C_WORN = 512, C_CRUSH = 1024 };
+struct Toll {                  // what adds up, see fate.cpp
+    float brain = 0;           // lasting harm to the head; 1 is the end
+    float daze = 0;            // concussion: wears off within minutes, unless there is another blow
+    float late = 0;            // harm done inside that has not shown yet
+    float worn = 0;            // and what has shown
+    float strain = 0;          // weeks of dread, past what a trauma is; the body falls ill with it
+    float vigor = 1;           // strength left; only the sick and the wounded can run out of it
+    float folly = 0;           // how much of all this it has only itself to thank for
+    float untended = 0;        // days an infection has been left alone
+    uint16_t cause = 0;        // of its death, or of what is killing it
+};
 struct Limb {
     float cut = 1;             // severed at this fraction; 1 whole
     float stump = 1;           // where it was severed; it regrows from there
@@ -76,6 +100,9 @@ struct Eraser {
     std::array<Limb, 2> arm;   // 0: x>0 (its left), 1: x<0
     std::array<Eye, 2> eye;    // 0: x>0
     std::array<Band, 3> band;
+    std::array<Dent, 6> dent;
+    std::array<Gash, 6> gash;
+    Toll toll;
     float germs = 0;           // what has got into its wounds, 0..1; past 1 the blood is full of it
     float virus = 0;           // brought by a fly, 0..1
     float sealed = 0;          // kneaded eraser in its wounds: they close, and heal in days instead of months
@@ -124,6 +151,14 @@ struct Eraser {
     bool severArm(int side, float at, struct Severed& piece);
     bool gouge(vec3 at, float r, bool raw);          // a bite or a shaving
     bool pierce(vec3 at, vec3 n, float bleed);       // a hole too small to change its shape
+    void slash(vec3 at, vec3 n, vec3 along, float half, float depth);
+    // A blow with so much energy (joules) by something of that radius (mm): returns how deep it went in, mm.
+    float batter(vec3 at, vec3 in, float joule, float radius);
+    // ---- fate.cpp
+    void shock(vec3 at, float force, bool own);      // what a blow does inside
+    void toil(float dt, float stress, float effort); // once per tick
+    void toilNight(float calm, bool nursed);
+    float doom(uint16_t* why = nullptr, float bloodThen = -1) const;       // 1: this is the end. All of it together, not only the worst
     float abrade(float mm);                          // the base wears away on paper; returns ml of solid rubber
     float share(vec3 n, float d) const;              // how much lies beyond a plane, 0..1 of the whole body
     void shave(vec3 n, float d);                     // a slice so thin that only skin is lost
@@ -149,7 +184,7 @@ struct Eraser {
 
     template <class A>
     void io(A& a) {
-        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(eye)(band)(germs)(virus)(sealed)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
+        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(eye)(band)(dent)(gash)(toll)(germs)(virus)(sealed)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
         a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi);
     }
 };

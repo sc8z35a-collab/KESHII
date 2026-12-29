@@ -6,7 +6,7 @@ import numpy as np
 from scipy import signal as sg
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..', 'native', 'src')
 sys.path.insert(0, HERE)
-from lines import T, NUMBERS
+from lines import T, NUMBERS, NEED, need
 import talk
 
 VSR = 32000
@@ -86,7 +86,7 @@ def topics():
     with open(os.path.join(ROOT, 'audio', 'topics.h'), 'w') as f:
         k = list(T); f.write('// Written by tools/voice/pack.py: everything they have words for, in the order of tools/voice/lines.py.\n#pragma once\n#include <cstdint>\n\nenum class Topic : uint16_t {\n')
         for i in range(0, len(k), 10): f.write('    ' + ', '.join(k[i:i + 10]) + ',\n')
-        f.write('    Count\n};\n')
+        f.write('    Count\n};\n// What must be so for a sentence to be true (Stage::holds).\nenum class Claim : uint8_t { None, ' + ', '.join(NEED) + ' };\n')
     with open(os.path.join(ROOT, 'audio', 'moves.h'), 'w') as f:
         f.write('// Written by tools/voice/pack.py from tools/voice/talk.py: what an eraser can say in a conversation. A sentence is a move and an\n// argument; its recordings are filed under BASE[move] + argument.\n#pragma once\n#include <cstdint>\n\nenum class Move : uint8_t {\n')
         k = talk.ORDER
@@ -113,7 +113,7 @@ if __name__ == '__main__':
     raw, sfx, corpus, out = sys.argv[1:5]; jobs = []
     for i, k in enumerate(names('Snd')):
         if k == 'Count': continue
-        f = [p for p in (f'{sfx}/{k}_{v}.wav' for v in range(9)) if os.path.exists(p)]
+        f = [p for p in (f'{sfx}/{k}_{v}.wav' for v in range(12)) if os.path.exists(p)]
         if not f: print('no sound for', k)
         jobs += [(0, i, 255, 0, p, None, 1, 5) for p in f]
     for i, k in enumerate(names('Loop')):
@@ -124,7 +124,7 @@ if __name__ == '__main__':
         for j, (who, text) in enumerate(lines):
             for f, m in enumerate(('M1', 'M2')):
                 p = f'{raw}/{k}_{j:02d}_{m}.wav'
-                if os.path.exists(p): jobs.append((2, i, f, '.cwtp'.index(who), p, None, 0.15 if k in SHOUT else 0.055 if k in HUSH else 0.09, 2))
+                if os.path.exists(p): jobs.append((2, i, f, '.cwtp'.index(who), p, None, 0.15 if k in SHOUT else 0.055 if k in HUSH else 0.09, 0.5))
                 else: lost += 1
     if lost: print(lost, 'lines have no recording yet')
     for i, n in enumerate(NUMBERS):                                    # what they call each other
@@ -134,7 +134,7 @@ if __name__ == '__main__':
     at = dict(zip(talk.ORDER, np.cumsum([0] + [len(talk.ARGS[m]) for m in talk.ORDER]))); text = {}; lost = 0
     for m, a, who, st, line, v, w in talk.jobs():
         p = f'{raw}/{w}'
-        if os.path.exists(p): jobs.append((4, int(at[m]) + a, v, '.cwtp'.index(who), p, None, 0.13 if m in ('BreakOff', 'NoForgive') else 0.09, 1)); text[p] = line
+        if os.path.exists(p): jobs.append((4, int(at[m]) + a, v, '.cwtp'.index(who), p, None, 0.13 if m in ('BreakOff', 'NoForgive') else 0.09, 0)); text[p] = line
         else: lost += 1
     if lost: print(lost, 'lines of conversation have no recording yet')
     said = {r[0]: r[1] for r in csv.reader(open(f'{corpus}/transcription.csv', encoding='utf-8'), delimiter='|')}
@@ -151,16 +151,21 @@ if __name__ == '__main__':
                     if len(c) >= 2 and 0.12 < float(c[1]) - float(c[0]) < 4: jobs.append((3, i, f, 0, b, (float(c[0]), float(c[1])), LEVEL.get(k, 0.09), 3))
     with ProcessPoolExecutor(4) as p: got = list(p.map(one, jobs, chunksize=8))
     clips = [c for c in got if c]
+    needs = [need(list(T.values())[j[1]][3][int(os.path.basename(j[4]).split('_')[1])][1]) if j[0] == 2 else 0 for j, c in zip(jobs, got) if c]
     if len(sys.argv) > 5:                                              # what every clip says, to read a conversation
         spoken_ = lambda j: text.get(j[4]) or (T[list(T)[j[1]]][3][int(os.path.basename(j[4]).split('_')[1])][1] if j[0] == 2 else f'<{NUMBERS[j[1]]}>' if j[0] == 5 else f'({names("Voice")[j[1]]})' if j[0] == 3 else '')
         open(sys.argv[5], 'w').write('\n'.join(spoken_(j) for j, c in zip(jobs, got) if c))
-    head = struct.pack('<4sI', b'KSN3', len(clips)); idx = b''; parts = []; heads = {}
+    head = struct.pack('<4sI', b'KSN4', len(clips)); idx = b''; parts = []; heads = {}
     cut = [split(c[5]) for c in clips]
     for h, _ in cut: heads.setdefault(h, len(heads))
     assert len(heads) < 256
     shared = struct.pack('<I', len(heads)) + b''.join(struct.pack('<I', len(h)) + h for h in heads); pos = 8 + 20 * len(clips) + len(shared)
-    for (kind, id_, fam, who, sec, _), (h, data) in zip(clips, cut):
-        idx += struct.pack('<IIfHBBBBH', pos, len(data), sec, id_, kind, fam, who, heads[h], 1000); parts.append(data); pos += len(data)
-    os.makedirs(out, exist_ok=True); open(f'{out}/sounds.pack', 'wb').write(head + idx + shared + b''.join(parts))
+    for (kind, id_, fam, who, sec, _), (h, data), nd in zip(clips, cut, needs):
+        idx += struct.pack('<IIfHBBBBBB', pos, len(data), sec, id_, kind, fam, who, heads[h], nd, 0); parts.append(data); pos += len(data)
+    os.makedirs(out, exist_ok=True); data = head + idx + shared + b''.join(parts); size = 90 << 20
+    for i in range(9):                                                 # a repository takes no file above 100 MB: sounds.pack, sounds1.pack, ...
+        p = f'{out}/sounds{i or ""}.pack'
+        if i * size < len(data) or not i: open(p, 'wb').write(data[i * size:(i + 1) * size])
+        elif os.path.exists(p): os.remove(p)
     cnt = lambda q: sum(c[0] == q for c in clips)
     print(f'{cnt(0)} effects, {cnt(1)} layers, {cnt(2)} spoken, {cnt(3)} cries, {cnt(4)} lines of conversation, {cnt(5)} names, {sum(c[4] for c in clips):.0f} s, {pos / 1e6:.1f} MB')

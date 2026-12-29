@@ -108,8 +108,9 @@ struct Held {
     int id = 0, finger = -1, second = -1;
     int zone = 0, pattern = -1;
     float dist = 0.3f, reach = 0.6f, t = 0, ml = 0;      // reach: how far away it may be held
-    vec3 at, vel, grip;
+    vec3 at, vel, grip, aside;
     quat q;
+    float stuck = 0;               // how long it has hung on something while the finger went on
     float close = 0;               // 0 carried .. 1 examined with both hands
     float hope = 0;                // how sure it was of being shipped: held over the carton, or taken out of it
     float raise = 0;               // held above the heads of those below
@@ -142,6 +143,7 @@ inline int priceOf(int item, int house) {
 
 class Game {
   public:
+    vec3 struckAt() const { return streakB_; }      // where the last shot went
     // ---- platform side
     void init(Renderer* r, uint64_t seed);
     void resize(float w, float h) { pw = w, ph = h; }
@@ -374,6 +376,10 @@ class Game {
     void pin(Actor& a, Fx& fx);
     void unpin(Actor& a, Fx& fx);
     void shoot(Fx& fx);
+    bool unseen(const phys::Static& w) const;
+    vec3 clearDesk(vec3 foot) const;
+    float range(vec3 o, vec3 d) const;
+    float reach_ = 0.75f;
     void range(float dt, Fx& fx);
     void drawRange(SceneView& v);
     void sweep(float dt, Fx& fx);
@@ -484,6 +490,7 @@ constexpr float CRUMB_BULK = 8;                            // loose crumbs take 
 const mat3 STAND{{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}};
 const vec3 STAND_AT{0.49085f, 0.05759f, -0.00059f};        // floor of the carton
 const vec3 BELT_END{-0.098f, 0.0402f, -0.074f}, BELT_DIR{0.8f, 0, 0.6f}, CHUTE{-0.232f, 0, -0.004f}, TRAY{0.222f, 0.007f, -0.082f};
+constexpr float RAM_TRAVEL = 0.326f;
 const vec3 PRESS{-0.455f, 0.046f, -0.235f}, LIFT{0.470f, 0.009f, -0.300f};
 constexpr float DESK_Y = -0.125f;
 const vec3 HEATER_AT{-0.225f, DESK_Y, 0.165f};

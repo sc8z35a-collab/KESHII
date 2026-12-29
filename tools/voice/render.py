@@ -22,6 +22,18 @@ for m in ('M1', 'M2'):
     d = f'{models}/jvnv-{m}-jp'
     V[m] = TTSModel(model_path=__import__('pathlib').Path(d + '/model.safetensors'), config_path=__import__('pathlib').Path(d + '/config.json'),
                     style_vec_path=__import__('pathlib').Path(d + '/style_vectors.npy'), device='cpu')
+# Weights are folded in once and for all, and the reader of the text works in eight bits: the same voice in two thirds of the time.
+from torch.nn.utils import remove_weight_norm
+from torch.nn.utils.parametrize import is_parametrized, remove_parametrizations
+def fold(net):
+    for x in net.modules():
+        try: remove_weight_norm(x)
+        except ValueError: pass
+        for p in ('weight',):
+            if is_parametrized(x, p): remove_parametrizations(x, p)
+reader = bert_models.load_model(Languages.JP, bert)
+torch.quantization.quantize_dynamic(reader, {torch.nn.Linear}, dtype=torch.qint8, inplace=True)
+for v in V.values(): v.load(); fold(v._TTSModel__net_g)
 os.makedirs(out, exist_ok=True)
 import talk
 jobs = [(f'{t}_{i:02d}_{m}.wav', m, *T[t][:3], T[t][3][i][1]) for t in T for i in range(len(T[t][3])) for m in V]
@@ -30,7 +42,7 @@ jobs += [(f'Name_{n:02d}_{m}.wav', m, 'Neutral', 1.0, 1.05, spoken(n) + '、') f
 rank, count = [], {}
 for m, a, who, st, line, k, f in sorted(talk.jobs(), key=lambda j: j[2] != '.'):
     c = count[m, a, k] = count.get((m, a, k), 0) + 1
-    rank.append((c if m != 'Tale' else 1, len(rank), (f, f'M{k + 1}', *st, line)))
+    rank.append((c if m in talk.LATEST or m == 'Tale' else c + 6, len(rank), (f, f'M{k + 1}', *st, line)))      # what is new comes first
 jobs += [j for _, _, j in sorted(rank)]
 # The first voices (0.2) are the measure: nobody speaks higher than those did in the same mood. A take that comes out too high is spoken again, never bent afterwards.
 CEILING = dict(Neutral=(218, 232), Sad=(228, 212), Disgust=(200, 222), Angry=(205, 262), Happy=(262, 255), Surprise=(245, 235), Fear=(330, 310))

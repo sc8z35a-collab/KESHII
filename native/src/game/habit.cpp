@@ -125,15 +125,19 @@ void Stage::fidget(Actor& a, Fx& fx) {
     act(a, k, restToWorld(a, {-side * (7 + 7 * ways(e, k)), 24 + 24 * ways(e, k), 9}), 0.62f, (0.9f + 1.6f * m.trait[PATIENT] + 0.8f * bored) * rng.range(0.75f, 1.3f));
 }
 // The next recording of a sentence, never one that has just been heard.
-int Stage::fresh(const Actor& a, int kind, int id) {
+// Out of those that are true; whatever was heard not long ago stays away for hours of talk, not minutes.
+int Stage::fresh(const Actor& a, int kind, int id, int to) {
+    if (!bank || !bank->ready()) return -1;
     float w[audio::PERSONAS];
     a.e.mind.persona(w);
-    if (!bank || !bank->ready()) return -1;
-    int c = -1;
-    for (int k = 0; k < 6; k++) {
-        c = bank->pick(audio::Kind(kind), id, a.e.look.throat & 1, w, rng, c < 0 ? a.clip : c);
-        if (c < 0 || std::find(heard_.begin(), heard_.end(), c) == heard_.end()) break;
-    }
-    if (c >= 0) { heard_.push_back(c); if (heard_.size() > 90) heard_.erase(heard_.begin()); }
+    const int c = bank->choose(audio::Kind(kind), id, a.e.look.throat & 1, w, rng, [&](int i) {
+        if (const uint8_t n = (*bank)[i].need; n && !holds(a, Claim(n), to)) return 0.f;
+        for (size_t k = heard_.size(); k-- > 0;) if (heard_[k] == i) {
+            const size_t ago = heard_.size() - k;
+            return ago < 60 ? 0.0005f : ago < 200 ? 0.02f : 0.2f;
+        }
+        return 1.f;
+    });
+    if (c >= 0) { heard_.push_back(c); if (heard_.size() > 600) heard_.erase(heard_.begin()); }
     return c;
 }

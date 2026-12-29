@@ -12,7 +12,7 @@ bool Bank::open(std::vector<uint8_t> file) {
     uint32_t head[2];
     if (file_.size() < 8) return false;
     std::memcpy(head, file_.data(), 8);
-    if (std::memcmp(head, "KSN3", 4) || file_.size() < 8 + size_t(head[1]) * sizeof(Clip)) return false;
+    if (std::memcmp(head, "KSN4", 4) || file_.size() < 8 + size_t(head[1]) * sizeof(Clip)) return false;
     clips_.resize(head[1]);
     std::memcpy(clips_.data(), file_.data() + 8, clips_.size() * sizeof(Clip));
     // every recording made with the same settings starts with the same 4 kB; they are kept once

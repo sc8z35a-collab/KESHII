@@ -388,7 +388,7 @@ Relation& Mind::relation(int id) {
     if (relations.size() >= 40) {      // forget the least familiar, never a friend
         size_t lo = 0;
         for (size_t i = 1; i < relations.size(); i++)
-            if (relations[i].known + 3 * relations[i].bond < relations[lo].known + 3 * relations[lo].bond) lo = i;
+            if (relations[i].known + 3 * relations[i].bond + float(relations[i].trust.tie) < relations[lo].known + 3 * relations[lo].bond + float(relations[lo].trust.tie)) lo = i;
         relations[lo] = Relation{};
         relations[lo].id = id;
         return relations[lo];
@@ -417,6 +417,13 @@ void Mind::learn(int outcome, float amount) {
 }
 
 void Mind::remember(const Event& e, float valence, float weight) {
+    if (weight < 0.07f) return;
+    if (e.type != S_NOTHING && e.type != S_ALONE && e.type != S_DARK) {      // for life
+        const bool saw = (e.type >= S_SEE_THROWN && e.type <= S_SEE_CLEANING) || e.type == S_SEE_CORPSE || e.type == S_SEE_FIGHT || e.type == S_SEE_BLOOD || e.type == S_FRIEND_DEAD || e.type == S_FRIEND_DYING || e.type == S_SEE_PROMISE;
+        Trace t;
+        t.at = ctx_.now, t.who = saw ? -1 : e.source, t.whom = saw ? e.source : self, t.what = e.type, t.valence = int8_t(clampf(valence, -1, 1) * 100), t.weight = uint8_t(sat(weight) * 255), t.place = ctx_.spot, t.src = saw ? Trace::Saw : Trace::Own;
+        annals.note(t, appraisal(e.type).cue);
+    }
     if (weight < 0.25f) return;
     // Weak memories are overwritten first when the ring is full.
     size_t at = size_t(memoryAt) % memory.size();
@@ -436,6 +443,7 @@ void Mind::feel(const Event& in) {
     float rel = 1 + habit[e.type];
     rel += 0.5f * (trait[COWARD] - 0.5f) * a.threat + 0.6f * (trait[SHAMEFUL] - 0.5f) * a.shame + 0.6f * (trait[CLEAN] - 0.5f) * std::max(a.disgust, 0.f) + 0.4f * trait[GREED] * std::max(a.ship, 0.f);
     if (a.cue >= 0) rel += 0.5f * std::max(assoc[size_t(a.cue)][O_PAIN], assoc[size_t(a.cue)][O_PIT]);
+    if (a.cue >= 0 && a.threat + a.hurt > 0.15f) rel += 0.9f * annals.scar[size_t(a.cue)];      // once burned
     rel *= 0.45f + 0.55f * phys[AWAKE];
     traffic.push(e, std::max(rel, 0.1f));
     if (a.cue >= 0) cueTrace[size_t(a.cue)] = std::max(cueTrace[size_t(a.cue)], e.strength);
@@ -470,7 +478,7 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
 
     float control = 0.25f * trait[DOMINANT] + 0.2f * trait[RESILIENT] + 0.15f * belief[B_WORTH];
     float despair = emo[DESPAIR];
-    float threat = a.threat * (0.70f + 0.75f * trait[COWARD]) * (1.25f - control) + a.threat * 0.8f * (cuePain + 0.6f * cuePit);
+    float threat = a.threat * (0.70f + 0.75f * trait[COWARD]) * (1 + 0.7f * (a.cue >= 0 ? annals.scar[size_t(a.cue)] : 0.f)) * (1.25f - control) + a.threat * 0.8f * (cuePain + 0.6f * cuePit);
     // A hand means whatever this one has learned that hands mean.
     if (a.cue == C_HAND || a.cue == C_LIFTED) threat *= std::max(0.05f, 0.45f + 0.9f * belief[B_HAND_CRUEL] - 0.35f * cueCare) * (1.50f - 1.10f * grip) * (1 - 0.75f * std::max(trust, 0.f));      // and the flesh remembers as well
     if (e.type == S_SQUEEZE || e.type == S_THROWN || e.type == S_TEAR || e.type == S_CUT || e.type == S_SHAKE || e.type == S_RUBBED || e.type == S_PINNED || e.type == S_KNIFE_CUT) grip = std::max(0.f, grip - 0.11f * s);
@@ -514,6 +522,17 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
         if (e.type == S_HUMILIATED || e.type == S_BURGLED || e.type == S_EYE_LOST)
             r.like = clampf(r.like - (e.type == S_BURGLED ? 0.45f : 0.95f) * s * (0.5f + trait[GRUDGE]), -1, 1), r.fear = sat(r.fear + (e.type == S_BURGLED ? 0.f : 0.5f) * s * (0.4f + trait[COWARD])), r.bond *= 1 - 0.7f * s;
         if (e.type == S_PUNCHED || e.type == S_STABBED || e.type == S_ROBBED || e.type == S_BETRAYED || e.type == S_TRAPPED) r.bond = std::max(0.f, r.bond - 0.14f * s);
+        // trust is a ledger of its own: liking somebody is not relying on him
+        Trust& t = r.trust;
+        const float bad = e.type == S_BETRAYED ? 160.f : e.type == S_STABBED || e.type == S_SHOT || e.type == S_EYE_LOST || e.type == S_HUMILIATED ? 260.f : e.type == S_ROBBED || e.type == S_BURGLED || e.type == S_TRAPPED || e.type == S_GIFT_TAKEN ? 90.f
+                        : e.type == S_PUNCHED || e.type == S_SLEEVE_OFF || e.type == S_ACCUSED ? 26.f : e.type == S_MOCKED || e.type == S_PUSHED ? 4.f : 0.f;
+        if (bad > 0) t.lose(bad * s * (0.7f + 0.6f * trait[GRUDGE]));
+        const float good = e.type == S_RESCUED ? 60.f : e.type == S_DRESSED_WOUND ? 30.f : e.type == S_NURSED ? 14.f : e.type == S_CONSOLED ? 14.f : e.type == S_HUGGED ? 8.f : e.type == S_HELPED || e.type == S_COMFORTED ? 7.f : e.type == S_GANG ? 6.f
+                         : e.type == S_PAID || e.type == S_WARNED ? 5.f : e.type == S_PLAYED || e.type == S_FORGIVEN ? 3.f : e.type == S_TALKED ? 1.2f : 0.f;
+        if (good > 0) t.gain(good * s * (0.6f + 0.8f * trait[TRUSTING]) * (r.like < -0.3f ? 0.3f : 1.f));
+        if (e.type == S_RESCUED) t.prove(Trust::Saved, 25);
+        if (e.type == S_DRESSED_WOUND || e.type == S_NURSED) t.prove(Trust::Nursed, 15);
+        if (e.type == S_CONSOLED) t.prove(Trust::Consoled, 12);
         const float warm = e.type == S_RESCUED ? 0.22f : e.type == S_DRESSED_WOUND ? 0.14f : e.type == S_HUGGED ? 0.07f : e.type == S_CONSOLED ? 0.08f : e.type == S_NURSED || e.type == S_HELPED ? 0.035f
                          : e.type == S_COMFORTED || e.type == S_GANG ? 0.03f : e.type == S_PLAYED ? 0.012f : e.type == S_TALKED ? 0.008f : 0.f;
         if (warm > 0 && r.like > -0.2f) {
@@ -629,7 +648,7 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     // Repetition: pain and terror sensitise, trifles wear off.
     float& h = habit[e.type];
     if (w > 0.5f) h = clampf(h + (a.hurt + a.threat > 0.8f ? 0.04f * trait[MEMORY] : -0.05f * (1 - 0.5f * trait[OBSESSIVE])), -0.7f, 0.8f);
-    if (w > 0.5f) remember(e, gain + ship - threat - hurt - loss, (std::fabs(gain + ship) + threat + hurt + loss + shame) * 0.4f * e.strength);
+    if (w > 0.35f) remember(e, gain + ship - threat - hurt - loss, (std::fabs(gain + ship) + threat + hurt + loss + shame) * 0.4f * e.strength);
     // Quiet ones swallow it.
     if (quiet && !snapped) suppressed = sat(suppressed + 0.10f * s * (anger + insult + shame));
 }
@@ -643,6 +662,14 @@ void Mind::hold(float dt, float speed, float jerk) {
 
 // ---------------------------------------------------------------------------------------------------------- tick
 void Mind::tick(const Context& c) {
+    // what the inspector has done for it, or to it, moves the same seven steps
+    if (const float d = trust - handWas; std::fabs(d) > 1e-6f) {
+        d > 0 ? hand.gain(d * 420) : hand.lose(-d * 500);
+        if (d > 0.02f) hand.prove(Trust::Shared, 10);
+        if (d > 0 && painTotal() > 0.25f) hand.prove(Trust::Nursed, 15);
+        if (d > 0 && emo[FEAR] + emo[GRIEF] > 0.5f) hand.prove(Trust::Consoled, 12);
+        handWas = trust;
+    }
     ctx_ = c;
     float dt = clampf(c.dt, 0, 0.1f);
     clock += dt;
@@ -784,6 +811,7 @@ void Mind::night(const Context& c) {
     phys[FATIGUE] *= 0.35f, phys[SLEEPDEBT] = sat(phys[SLEEPDEBT] + 0.2f * mood[FEAR] - 0.15f), phys[ADRENALINE] = 0.1f, phys[CORTISOL] *= 0.8f, phys[TREMOR] *= 0.3f, phys[TEARS] = 0;
     ordeal = {}, torment = 0, swoon = 0, wept = dry = 0, white = high = 0;
     traffic.clear();
+    annals.night(trait[RESILIENT]);
     belief[B_FED] = std::max(0.f, belief[B_FED] - 0.12f);
     belief[B_WATCHED] *= 0.7f;
     if (c.naked) nakedDays += 0.6f + 0.8f * trait[BRAVADO];
@@ -796,7 +824,7 @@ void Mind::night(const Context& c) {
         mood[ANGER] = sat(mood[ANGER] + 0.01f * trait[TEMPER]);
         belief[B_CLEANING_SHIPS] = sat(belief[B_CLEANING_SHIPS] + 0.01f * trait[DUTIFUL] + 0.004f * trait[CLEAN]);
     }
-    misdeed = std::max(0.f, misdeed - 0.15f), shamed = std::max(0.f, shamed - 1), trust *= trust < 0 ? 0.985f : 0.998f;
+    misdeed = std::max(0.f, misdeed - 0.15f), shamed = std::max(0.f, shamed - 1), trust *= trust < 0 ? 0.985f : 0.998f, handWas = trust;
     for (auto& r : relations) r.like = clampf(r.like + 0.01f * social + 0.02f * r.bond, -1, 1), r.fear *= 0.97f, r.bond *= 0.997f;
 }
 

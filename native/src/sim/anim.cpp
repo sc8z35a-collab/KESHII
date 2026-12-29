@@ -417,6 +417,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     beat += dt * hr;
     float bp = beat - std::floor(beat);
     pulse = e.dead ? 0 : std::exp(-sq((bp - 0.08f) / 0.05f)) + 0.6f * std::exp(-sq((bp - 0.27f) / 0.06f));
+    if (e.dead) breath = 0.75f;                                 // the last breath is out
     float bw = std::sin(breath * 2 * PI);
     float sob = m.phys[TEARS] > 0.35f ? std::pow(std::max(0.f, std::sin(t * 9.f)), 3.f) * smooth(-0.2f, 0.5f, noise1(t * 0.6f, uint32_t(e.id) + 40)) * m.phys[TEARS] : 0;
 
