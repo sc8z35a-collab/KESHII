@@ -188,6 +188,7 @@ struct Context {                     // what the world tells the mind every tick
     bool watched = false;
     float handDistance = 10;         // metres to the inspector's hand
     vec3 handPos;
+    bool handThreat = true;         // it is doing something, or is about to
     int day = 0;
     float ageYears = 0, lifeYears = 4, healthyYears = 4;
     float months = 0;                // time spent living in a group

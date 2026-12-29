@@ -344,6 +344,7 @@ void Stage::repaint(Actor& a, Fx& fx) {
 // ----------------------------------------------------------------------------------------------- feelings
 void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part part) {
     if (a.e.dead) return;
+    if (source == -1 && (s == S_SQUEEZE || s == S_SHAKE || s == S_THROWN || s == S_STRETCH || s == S_TEAR || s == S_CUT || s == S_KNIFE_CUT || s == S_SLEEVE_TUG || s == S_SLEEVE_OFF || s == S_POKE || s == S_SHOT || s == S_PINNED || s == S_PRESSED)) harm_ = 1;
     // it saw that coming
     if (a.braced > 0.1f && (s == S_THROWN || s == S_STRETCH || s == S_SLEEVE_TUG || s == S_SLEEVE_OFF || s == S_IMPACT || s == S_GRAB || s == S_LIFT || s == S_PINNED)) strength *= 1 - 0.40f * a.braced;
     Event ev{s, strength, source, where, part};
@@ -393,8 +394,9 @@ void Stage::dress(Actor& a, const Sleeve& s, Fx& fx) {
 void Stage::kill(Actor& a, Fx& fx) {
     if (a.e.dead) return;
     a.e.dead = true, deaths++;
-    a.order = {};
+    a.order = {}, a.dying = 0, a.talking = -1, a.blow.on = false;
     cry(a, Voice::Death, 0.8f, fx);
+    bereave(a, culprit_ >= 0 ? culprit_ : a.struckT > 0 && a.struckBy >= 0 ? a.struckBy : harm_ > 0.35f ? -2 : -1);
     tell(S_SEE_DEATH, foot(a), 0.7f, 1, a.e.id, a.e.id);
 }
 static Part partAt(vec3 r) {
@@ -592,6 +594,7 @@ void Stage::mood(Actor& a, Anim::In& in) {
     using namespace will;
     const Mind& m = a.e.mind;
     in.pinned = a.pinned, in.gloat = a.gloat, in.guilt = a.guilt, in.poker = a.sly;
+    if (a.wearT > 0 && !m.ordeal.rules()) { in.wish = a.wear; return; }           // the face that belongs to its words
     const Relation* r = nullptr;
     if (a.foe >= 0) r = m.knows(a.foe);
     if (!a.will.busy) { if (r) in.hate = std::max(-r->like, 0.f); return; }
@@ -625,6 +628,34 @@ void Stage::mood(Actor& a, Anim::In& in) {
         case D_SWAT: in.wish = Mien::Annoyed; break;
         case D_BEG: in.wish = Mien::Begging; break;
         case D_RUMOUR: in.wish = one({Mien::Scheming, Mien::Smug, Mien::Curious}); break;
+        case D_STRUT: in.wish = one({Mien::Proud, Mien::Smug, Mien::Gloat}); break;
+        case D_PANT: in.wish = Mien::Winded; break;
+        case D_CHECKUP: case D_LICKWOUND: in.wish = one({Mien::Wince, Mien::Grimace}); break;
+        case D_DRESS: case D_PUTTY: in.wish = now.who >= 0 ? Mien::Tender : Mien::Teeth; break;
+        case D_SOB: in.wish = Mien::Weeping; break;
+        case D_TELLON: in.wish = one({Mien::Indignant, Mien::Weeping, Mien::Sad}); break;
+        case D_MEDIATE: in.wish = one({Mien::Uneasy, Mien::Indignant}); break;
+        case D_COMMAND: in.wish = one({Mien::Proud, Mien::Glare, Mien::Roar}); break;
+        case D_NEGOTIATE: in.wish = one({Mien::Thinking, Mien::Calm}); break;
+        case D_RETREAT: in.wish = one({Mien::Wary, Mien::Teeth}); break;
+        case D_WATCH: in.wish = scum > 0.45f ? Mien::Gloat : one({Mien::Dread, Mien::Curious, Mien::Shocked}); break;
+        case D_SORRY: in.wish = one({Mien::Mortified, Mien::Sad}); break;
+        case D_BURGLE: case D_STASH: in.wish = one({Mien::Scheming, Mien::Greedy, Mien::Wary}); break;
+        case D_STRIPROB: case D_LOOT: in.wish = one({Mien::Greedy, Mien::Smug}); break;
+        case D_GOUGE: case D_HUMILIATE: in.wish = one({Mien::Gloat, Mien::Sneer, Mien::Laugh}); break;
+        case D_FREE: case D_ATTEND: in.wish = one({Mien::Teeth, Mien::Dread, Mien::Tender}); break;
+        case D_APPEAL: case D_ASKLEAD: case D_SEEKHAND: in.wish = one({Mien::Begging, Mien::Hopeful}); break;
+        case D_BOARD: in.wish = one({Mien::Hopeful, Mien::Teeth}); break;
+        case D_HUG: in.wish = one({Mien::Tender, Mien::Relieved}); break;
+        case D_ADVENTURE: case D_STROLL: in.wish = one({Mien::Smile, Mien::Curious, Mien::Calm}); break;
+        case D_EXPLORE: case D_PATROL: in.wish = one({Mien::Curious, Mien::Wary, Mien::Thinking}); break;
+        case D_CHECK: in.wish = one({Mien::Horror, Mien::Shocked}); break;
+        case D_HAUL: in.wish = one({Mien::Grief, Mien::Hollow}); break;
+        case D_VOW: in.wish = one({Mien::Grudge, Mien::Furious}); break;
+        case D_CONSOLE: in.wish = Mien::Tender; break;
+        case D_SHOOT: in.wish = one({Mien::Glare, Mien::Scheming, Mien::Gloat}); break;
+        case D_CRAFT: case D_INVENT: case D_TEACH: in.wish = one({Mien::Thinking, Mien::Proud}); break;
+        case D_WARN: in.wish = one({Mien::Panic, Mien::Dread}); break;
         default: break;
     }
 }
@@ -638,7 +669,12 @@ void Stage::perceive(Actor& a, float dt, const Hand& hand, Fx& fx) {
     if (a.held) hd = 0;
     if (hand.there && !a.held && a.place != AT_BOX) {
         float toward = hd > 1e-3f ? dot(hand.v, c - hand.p) / hd : 0;
-        if (hd < 0.17f && toward > 0.05f && every(0.35f)) feel(a, S_HAND_NEAR, sat(1.2f - hd / 0.17f) * sat(0.4f + toward), -1, hand.p);
+        // only a hand that means something frightens; one that is merely there is looked at, and whoever has been through a lot braces itself
+        if (threat_) { if (hd < 0.17f && toward > 0.05f && every(0.35f)) feel(a, S_HAND_NEAR, sat(1.2f - hd / 0.17f) * sat(0.4f + toward), -1, hand.p); }
+        else if (hd < 0.12f && m.belief[B_HAND_CRUEL] > 0.62f && a.talking < 0 && a.order.left <= 0 && every(1.4f)) {
+            a.regard = hand.p, a.regardT = 1.2f;
+            if (e.hands() && !a.will.busy) act(a, Act::HugSelf, hand.p, 0.8f, rng.range(0.8f, 1.5f)), a.order.lean = {-0.12f, 0, 0};
+        }
         if (hand.tool == 1) {
             if (hd < 0.15f && every(0.3f)) feel(a, S_SCISSORS_NEAR, sat(1.3f - hd / 0.15f), -1, hand.p);
             else if (hd < 0.6f && every(1.5f)) feel(a, S_SCISSORS_SEEN, 1 - hd, -1, hand.p);
@@ -687,7 +723,12 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
     Mind& m = e.mind;
     bool was = e.dead;
     e.bleed(dt);
-    if (e.dead && !was) e.dead = false, kill(a, fx);
+    if (e.dead && !was) {
+        e.dead = false;
+        // too much of it is gone: at once. Run dry: that takes a while, and it knows
+        if (e.damage() > e.fatalLoss + 0.12f) kill(a, fx);
+        else if (a.dying <= 0) a.dying = rng.range(5, 12), a.farewell = false;
+    }
     float all = e.bleeding();
     float press = (0.35f + 0.65f * m.phys[HEART]) * smooth(rules::BLOOD_FATAL * 0.7f, 0.75f, e.blood);
     if (all > 0.02f && a.tile < 0) a.tile = tiles->take(e.id, fx);
@@ -838,6 +879,15 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
         } else if (f.t < -45) f.t = 1e9f;
         return;
     }
+    // his hand is solid for them too: a quick one crushes, a slow one drives them off
+    if (hand.there && length(hand.p - f.p) < 0.015f) {
+        if (length(hand.v) > 0.55f) {
+            f.state = Fly::Dead, f.t = 0, f.hp = 0, f.prey = -1, f.v = hand.v * 0.25f;
+            fluids.spray(f.p, {0, 0.6f, 0}, 0.35f, 0.9f, 14, 0.0006f, 0, -1), fx.play(Snd::Squish, f.p, 0.22f, 1.9f), fx.haptic(0.12f, 0);
+            return;
+        }
+        f.state = Fly::Flee, f.t = rng.range(1.5f, 3), f.prey = -1, f.v = normalize(f.p - hand.p + vec3{0, 0.004f, 0}) * 0.9f;
+    }
     if (hand.there && length(hand.p - f.p) < 0.05f && length(hand.v) > 0.25f && f.state != Fly::Flee) f.state = Fly::Flee, f.t = rng.range(1, 2.5f), f.prey = -1;
     if (f.state == Fly::Roam || f.state == Fly::Flee) {
         f.wing = 1;
@@ -845,21 +895,53 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
         if (f.prey >= 0) {
             Actor* a = find(f.prey);
             if (!a || a->held) f.prey = -1;
-            else f.goal = restToWorld(*a, f.perch);
+            else if (f.detour <= 0) f.goal = restToWorld(*a, f.perch);
         }
+        f.detour = std::max(0.f, f.detour - dt);
         vec3 want = normalize(f.goal - f.p) * (f.state == Fly::Flee ? 1.1f : 0.55f);
         want += vec3{noise1(time * 5, uint32_t(uintptr_t(&f) >> 4)), noise1(time * 6, uint32_t(uintptr_t(&f) >> 4) + 1), noise1(time * 5, uint32_t(uintptr_t(&f) >> 4) + 2)} * 0.45f;
         f.v = approach(f.v, want, 7, dt);
+        const vec3 from = f.p;
         f.p += f.v * dt;
+        // glass, walls and lids stop it
+        for (const phys::Static& w : phys.statics) {
+            if (!w.on) continue;
+            const vec3 h = w.h + vec3{0.0022f, 0.0022f, 0.0022f};
+            auto in = [&](vec3 p) { const vec3 q = p - w.c; return vec3{dot(q, w.r.c[0]), dot(q, w.r.c[1]), dot(q, w.r.c[2])}; };
+            const vec3 p = in(from), q = in(f.p), d = q - p;
+            float t0 = 0, t1 = 1;
+            int axis = -1;
+            bool miss = false;
+            for (int k = 0; k < 3 && !miss; k++) {
+                const float pk = k == 0 ? p.x : k == 1 ? p.y : p.z, dk = k == 0 ? d.x : k == 1 ? d.y : d.z, hk = k == 0 ? h.x : k == 1 ? h.y : h.z;
+                if (std::fabs(dk) < 1e-9f) { miss = std::fabs(pk) > hk; continue; }
+                const float a0 = (-sgn(dk) * hk - pk) / dk, a1 = (sgn(dk) * hk - pk) / dk;
+                if (a0 > t0) t0 = a0, axis = k;
+                t1 = std::min(t1, a1), miss = t0 > t1;
+            }
+            if (miss || (axis < 0 && t0 <= 0 && t1 <= 0)) continue;
+            if (axis < 0) { f.p = from + normalize(from - w.c + vec3{0, 1e-4f, 0}) * 0.002f; continue; }              // already inside: out again
+            const vec3 n = w.r.c[size_t(axis)] * -sgn(axis == 0 ? d.x : axis == 1 ? d.y : d.z);
+            f.p = from + (f.p - from) * std::max(t0 - 0.02f, 0.f), f.v -= n * (1.4f * dot(f.v, n));
+            // along the pane and up, looking for a way round
+            f.detour = rng.range(0.5f, 1.4f), f.goal = f.p + n * 0.05f + vec3{rng.range(-0.15f, 0.15f), rng.range(0.0f, 0.16f), rng.range(-0.10f, 0.10f)};
+            break;
+        }
         f.p = vmin(vmax(f.p, lo), hi);
         if (len2(f.v) > 1e-4f) f.q = slerp(f.q, fromTo({0, 0, 1}, normalize(vec3{f.v.x, f.v.y * 0.4f, f.v.z})), 1 - std::exp(-12 * dt));
-        if (f.state == Fly::Flee) { if (f.t <= 0) f.state = Fly::Roam, f.t = rng.range(0.5f, 2.5f); return; }
+        if (f.state == Fly::Flee) {
+            if (f.t > 0) return;
+            if (f.full && (site != HOME || houseOf(f.p) < 0)) { f.t = 1e9f; return; }                      // has had enough and goes home
+            f.state = Fly::Roam, f.t = f.full ? rng.range(40, 90) : rng.range(0.5f, 2.5f), f.full = false, f.sips = 0;
+            return;
+        }
         if (f.prey >= 0 && length(f.goal - f.p) < 0.006f) f.state = Fly::Peck, f.t = rng.range(3, 10), f.wing = 0;
         if (f.t <= 0 && f.prey < 0 && !actors.empty()) {
             // open wounds and the helpless draw them
             float best = 0;
             for (auto& a : actors) {
                 if (a->held || a->place == AT_BOX) continue;
+                if (site == HOME && houseOf(foot(*a)) != houseOf(f.p)) { const Cage& c = cageAt(houseOf(f.p) >= 0 ? f.p : foot(*a)); if (!c.door && !c.window) continue; }     // shut is shut
                 float s = rng.f() + 2.2f * sat(a->e.bleeding() * 3) + (a->lying ? 0.6f : 0.f) + 0.8f * a->e.rot + (a->e.dead ? 0.8f : 0.f) + 0.5f * a->e.damage() * 4 - 1.2f * length(foot(*a) - f.p);
                 if (s > best) best = s, f.prey = a->e.id;
             }
@@ -891,6 +973,8 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
                 r.y = std::min(r.y, 70.f), r.z = clampf(r.z, -8, 8), r.x = clampf(r.x, -15, 15);
                 if (a->e.gouge(r, rng.range(0.55f, 0.95f), true)) { if (a->tile < 0) a->tile = tiles->take(a->e.id, fx); refit(*a); }
                 fx.play(Snd::Squish, f.p, 0.14f, 1.9f);
+                if (f.ill && !a->e.dead && a->e.virus <= 0 && rng.chance(0.30f * (1.2f - a->e.mind.phys[IMMUNITY]))) a->e.virus = 0.10f, feel(*a, S_VIRUS, 0.4f);
+                if (++f.sips >= 2) { f.full = true, f.state = Fly::Flee, f.t = 2.5f, f.prey = -1, f.goal = f.p + vec3{rng.range(-0.3f, 0.3f), 0.3f, rng.range(-0.3f, 0.1f)}; return; }
             }
             if (a->e.hands() && !a->e.dead && a->guide.kind == Guide::None && rng.f() < 0.55f + a->e.mind.emo[ANGER] && !(a->will.busy && a->will.now.deed == will::D_FIGHT)) a->think = std::min(a->think, 0.15f);
         }
@@ -901,6 +985,24 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
 void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(int)>& level) {
     boltT = std::max(0.f, boltT - dt);
     time += dt;
+    harm_ = std::max(0.f, harm_ - dt / 9);
+    threat_ = hand.there && (hand.tool == 1 || hand.tool == 3 || length(hand.v) > 0.75f || harm_ > 0.3f);
+    quiet_ = std::max(0.f, quiet_ - dt);
+    {
+        // whom is he looking at? It is heard; the others murmur
+        const vec3 ax = normalize(lens - eye);
+        float best = 0.55f * 6 + 2;
+        int id = -1, crowd = 0;
+        for (auto& a : actors) {
+            if (a->hidden || a->e.dead) continue;
+            crowd++;
+            const vec3 v = shoulder(*a) - eye;
+            const float d = length(v), s = a->held ? -1 : std::acos(clampf(dot(v, ax) / std::max(d, 1e-4f), -1, 1)) * 6 + 0.8f * d - (a->e.id == focus ? 0.22f : 0.f);
+            if (s < best) best = s, id = a->e.id;
+        }
+        focus = id;
+        chatter_ = std::min(2.f, chatter_ + dt / (crowd > 6 ? 2.6f : 5.f));
+    }
     for (size_t i = 0; i < later_.size();) {
         later_[i].t -= dt;
         if (later_[i].t <= 0) {
@@ -973,7 +1075,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         // a room with a door of one's own, or at least a cloth between oneself and the giant
         bool own = site == HOME && ((cage.owner[0] == e.id && plan().room(foot(a)) == 1) || (cage.owner[1] == e.id && plan().room(foot(a)) == 2));
         c.privacy = site != HOME ? 0.f : (own ? 0.75f : 0.f) + (cageAt(foot(a)).cloth ? (own ? 0.25f : 0.5f) : 0.f);
-        c.handDistance = a.held ? 0 : hand.there ? length(hand.p - (foot(a) + a.upAxis * 0.045f)) : 10, c.handPos = hand.p;
+        c.handDistance = a.held ? 0 : hand.there ? length(hand.p - (foot(a) + a.upAxis * 0.045f)) : 10, c.handPos = hand.p, c.handThreat = threat_;
         if (!e.dead) e.mind.tick(c);
         society(a, dt, fx);
         if (a.body < 0) continue;
@@ -995,7 +1097,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         in.dt = dt, in.eye = eye, in.held = a.held, in.lying = a.lying, in.airborne = a.air && !a.held && a.gait.kind != Gait::Air, in.boxed = a.place == AT_BOX;
         in.hand = hand.there ? hand.p : eye;
         float hd = c.handDistance;
-        in.handNear = a.held ? 1.f : hand.there ? sat(1.25f - hd / 0.16f) : 0;
+        in.handNear = a.held ? 1.f : threat_ ? sat(1.25f - hd / 0.16f) : 0;
         in.vel = b.v;
         in.stretch = a.stretch + a.gait.spring, in.stride = a.gait.swing, in.neckY = a.neckY, in.neck = a.neck;
         in.sleeveTug = a.tug;
@@ -1015,16 +1117,16 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         if (a.regardT > 0) in.look = a.regard, in.lookPull = 0.75f;
         if (a.order.left > 0 && a.order.act != Act::Punch && a.order.act != Act::Climb && a.order.act != Act::Crawl && a.regardT <= 0) in.look = a.order.target, in.lookPull = std::max(in.lookPull, 0.6f);
         // what stands about it: neither hand nor head may enter
-        phys::Box around[8];
+        phys::Box around[13];
         if (a.place != AT_BOX && !a.hidden) {
             const vec3 mid = b.p;
             for (auto& o : actors) {
-                if (o.get() == &a || o->hidden || in.nears >= 6) continue;
+                if (o.get() == &a || o->hidden || in.nears >= 9) continue;
                 const phys::Box x = boxOf(*o);
                 if (len2(x.c - mid) < 0.092f * 0.092f) around[in.nears++] = x;
             }
             for (const phys::Static& w : phys.statics) {
-                if (in.nears >= 8) break;
+                if (in.nears >= 13) break;
                 if (!w.on || w.h.y < 0.004f) continue;
                 const vec3 q = mid - w.c, l{dot(q, w.r.c[0]), dot(q, w.r.c[1]), dot(q, w.r.c[2])}, d = vmax(vabs(l) - w.h, vec3{});
                 if (len2(d) < 0.034f * 0.034f) around[in.nears++] = {w.c, w.r, w.h};
@@ -1036,7 +1138,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         a.a.update(e, a.g, in);
         if (a.squash > 0) a.a.pose0.x = -0.93f * a.squash, a.a.pose0.y *= 1 - a.squash, a.a.pose0.z *= 1 - a.squash;
         a.a.finish(e, a.g, a.arms);
-        if (a.a.say != Voice::None && !e.dead) {
+        if (a.a.say != Voice::None && !e.dead && (a.talking < 0 || a.a.sayForce > 0.62f)) {
             // a sentence is only broken off by something that hurts
             float f = a.a.sayForce;
             bool words = a.a.about != Topic::Count && rng.f() < a.a.words;
@@ -1046,10 +1148,12 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
                 if (a.a.say == Voice::Scream && f > 0.6f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * f, e.id, e.id);
             }
         }
+        speech(a, dt, fx);
         a.speaking = std::max(0.f, a.speaking - dt);
         a.a.say = Voice::None, a.a.sayForce = 0;
         a.tug = std::max(0.f, a.tug - dt * 3);
     }
+    dialogue(dt, fx);
     for (Bit& b : bits) b.wet = std::max(0.f, b.wet - dt * 0.02f);
     for (Fly& f : flies) flyTick(f, dt, hand, fx);
     std::erase_if(flies, [](const Fly& f) { return f.t > 1e8f; });
@@ -1057,16 +1161,16 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     // flies come where things are filthy
     nextFly_ -= dt;
     if (nextFly_ <= 0) {
-        nextFly_ = rng.range(5, 16);
+        nextFly_ = rng.range(2, 6.5f);
         float filth = age;
         for (const Patch& p : fluids.patches) filth += 0.8f * p.bloody() + 0.3f * p.dirty();
         for (auto& a : actors) filth += a->e.dead ? 0.1f : 0.02f * a->e.rot;
-        int cap = site == PIT ? 2 + int(7 * sat(filth)) : site == FACTORY ? int(5.5f * sat(filth - 0.12f)) : int(4 * sat(filth - 0.3f));
+        int cap = site == PIT ? 5 + int(17 * sat(filth)) : site == FACTORY ? int(13 * sat(filth - 0.10f)) : int(11 * sat(filth - 0.25f));
         if (int(flies.size()) < cap) {
             Fly f;
             f.p = {rng.chance(0.5f) ? lo.x : hi.x, 0.25f, rng.range(lo.z, 0)};
             f.t = rng.range(0.5f, 3), f.size = rng.range(0.85f, 1.15f), f.hp = rng.range(0.7f, 1.1f);
-            f.goal = {0, 0.1f, -0.2f};
+            f.goal = {0, 0.1f, -0.2f}, f.ill = rng.chance(site == PIT ? 0.09f : 0.05f);
             flies.push_back(f);
         }
     }
@@ -1100,7 +1204,7 @@ void Stage::night(float white, float black) {
         if (auto it = eatenWhite.find(a->e.id); it != eatenWhite.end()) w += it->second;
         if (auto it = eatenBlack.find(a->e.id); it != eatenBlack.end()) b += it->second;
         for (int k = 0; k < rules::LIFE_SPEED && !(k && a->e.dead); k++) a->e.night(a->place, filth, w, b, int(actors.size()) - 1);      // their week is his day
-        a->order = {}, a->foe = -1;
+        a->order = {}, a->foe = -1, a->talked = 0, a->gossip = {}, a->marks = 0;
         refit(*a);
     }
     eatenWhite.clear(), eatenBlack.clear();

@@ -123,6 +123,25 @@ void Anim::jolt(const Eraser& e, const Event& ev) {
         case S_SHAKE: if (voiceWait < 0.8f) utter(s > 0.6f ? Voice::Scream : Voice::Yelp, 0.35f + 0.4f * s, Topic::Shake, 0.6f); break;
         case S_FALL: utter(Voice::Yelp, 0.5f, Topic::Fallen, 0.3f); break;
         case S_MEMENTO: utter(Voice::Sob, 0.3f, Topic::Memento, 0.8f); break;
+        case S_EYE_LOST: reel = 1, utter(Voice::Scream, 1.25f, Topic::EyeLost, 0.5f); break;
+        case S_HUMILIATED: utter(m.trait[TEMPER] > 0.5f ? Voice::Angry : Voice::Shy, 0.9f, Topic::StripBack, 0.9f); break;
+        case S_DRESSED_WOUND: if (voiceWait < 1) utter(Voice::Sigh, 0.3f, Topic::BandageBack, 0.8f); break;
+        case S_HUGGED: utter(m.phys[TEARS] > 0.3f ? Voice::Sob : Voice::Sigh, 0.3f, Topic::Hug, 0.5f); break;
+        case S_FRIEND_DYING: utter(Voice::Scream, 0.65f, Topic::DontDie, 0.9f); break;
+        case S_FRIEND_DEAD: utter(Voice::Sob, 0.8f, Topic::GriefNo, 0.9f); break;
+        case S_RESCUED: utter(Voice::Sigh, 0.4f, Topic::HelpBack, 0.9f); break;
+        case S_BURGLED: utter(m.trait[TEMPER] > 0.5f ? Voice::Angry : Voice::Sob, 0.6f, Topic::Stolen, 0.95f); break;
+        case S_GIFT: utter(Voice::Happy, 0.5f, Topic::GiftJoy, 0.95f); break;
+        case S_GIFT_TAKEN: utter(m.trait[TEMPER] > 0.5f ? Voice::Angry : Voice::Sob, 0.7f, Topic::GiftTaken, 0.95f); break;
+        case S_VACUUM: utter(Voice::Scream, 0.9f, Topic::Vacuum, 0.6f); break;
+        case S_VIRUS: if (voiceWait < 1) utter(Voice::Moan, 0.3f, Topic::Virus, 0.7f); break;
+        case S_SEE_FIGHT: if (voiceWait < 0.8f && s > 0.4f) utter(Voice::Gasp, 0.25f, Topic::WatchFight, 0.4f); break;
+        case S_SEE_BLOOD: if (voiceWait < 0.8f) utter(m.trait[COWARD] > 0.6f ? Voice::Scream : Voice::Gasp, 0.25f + 0.3f * s, Topic::BloodSee, 0.7f); break;
+        case S_CALMED: if (voiceWait < 1) utter(Voice::Sigh, 0.25f); break;
+        case S_GUN_DRAWN: utter(Voice::Gasp, 0.5f, Topic::WarnGun, 0.7f); break;
+        case S_CONSOLED: if (voiceWait < 1) utter(Voice::Sob, 0.3f, Topic::ConsoleBack, 0.7f); break;
+        case S_KEEPSAKE: utter(Voice::Sob, 0.3f, Topic::Keepsake, 0.9f); break;
+        case S_WANTS_BOX: if (voiceWait < 0.8f) utter(Voice::Plead, 0.4f, Topic::BoxWish, 0.9f); break;
         default: break;
     }
     if (a.arousal > 0.5f) blinkWait = std::min(blinkWait, 0.05f), blink = std::min(blink, 0.6f);

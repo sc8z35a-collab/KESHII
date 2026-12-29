@@ -4,7 +4,7 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 8;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 9;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
@@ -585,7 +585,7 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     directCamera(dt);
     if (!paused && (phase == Phase::Work || phase == Phase::Home)) handState(dt, fx), pocketLife(dt, fx);
     if (!paused) blade(dt, fx);
-    for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos;
+    for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos, s->lens = cam.pos + cam.fwd() * 0.4f;
     if (!paused) {
         switch (phase) {
             case Phase::Work: shift(dt, fx); break;
@@ -656,6 +656,7 @@ audio::Scene Game::hearing() const {
     audio::Scene s;
     for (int i = 0; i < int(Loop::Count); i++) s.loops[i] = loops[i];
     s.ear = ear, s.right = earRight, s.muffle = muffle, s.gain = soundOn ? 1.f : 0.f;
+    s.focus = stage().focus, s.zoom = clampf(0.6745f / std::max(cam.tanX, 0.05f), 1.f, 4.f);
     s.site = phase == Phase::Work ? (view == View::Pit ? PIT : view == View::Watch ? HOME : FACTORY) : phase == Phase::Home ? HOME : 3;
     return s;
 }

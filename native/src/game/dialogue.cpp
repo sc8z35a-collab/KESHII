@@ -14,7 +14,6 @@ namespace P = says::Propose;
 namespace N_ = says::News;
 namespace S_ = says::State;
 namespace G = says::AskItem;
-enum Aim { AIM_NAME, AIM_STATE, AIM_PAST, AIM_NEWS, AIM_PLAN, AIM_ITEM, AIM_WHERE, AIM_WARN, AIM_ACCUSE, AIM_REMIND, AIM_TEASE, AIM_PRAISE, AIM_VIEW, AIM_TALE, AIM_DOING, AIM_GO, AIM_PROMISE, AIMS };
 enum Spot { HERE, THERE, UP, DOWN, LADDER, ROOM, DOOR, CORNER, DISH, GLASS, TURF, DRAIN, LIFT, PRESS, WALL, HOLE, BELT, TABLE, BOX, DESK, BLOOD, DEAD };
 
 // ------------------------------------------------------------------------------------------------- what is known
@@ -271,7 +270,7 @@ void Stage::together(Actor& a, Actor& o, int plan, int who, Fx& fx) {
             }
             break;
         case P::Nap: both(D_SLEEP, -1, -1, f, g, 1); break;
-        case P::Hide: both(D_HIDE, -1, -1, refuge(a, hand_.there ? hand_.p : eye), refuge(o, hand_.there ? hand_.p : eye), 0.03f); break;
+        case P::Hide: both(D_HIDE, -1, -1, refuge(a, threat_ ? hand_.p : eye), refuge(o, threat_ ? hand_.p : eye), 0.03f); break;
         case P::Escape: {
             for (Actor* x : {&a, &o}) x->e.mind.belief[B_ESCAPE] = sat(x->e.mind.belief[B_ESCAPE] + 0.12f);
             if (site == HOME && cageAt(f).door) { const float z = planAt(f).d / 2 + 0.05f; both(D_ESCAPE, -1, -1, {f.x, f.y, z}, {g.x, g.y, z}, 0.012f); }
@@ -405,7 +404,7 @@ bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
     if (q.emo[PANIC] > 0.6f || (o.will.busy && (stanceOf(o.will.now.deed) == Stance::Hostile || stanceOf(o.will.now.deed) == Stance::Scared) && o.will.now.deed != D_GLARE)) return false;
     // one conversation at a time, or two where there is a crowd; after it, peace for a while
     const bool mine = a.e.id == focus || o.e.id == focus;
-    if ((int(convos_.size()) >= (actors.size() > 8 ? 2 : 1) || peace_ > 0) && !mine) return false;
+    if ((int(convos_.size()) >= (actors.size() > 5 ? 2 : 1) || peace_ > 0) && !mine) return false;
     Convo c;
     c.who[0] = a.e.id, c.who[1] = o.e.id;
     c.budget = 5 + int(7 * m.trait[TALKATIVE] + 4 * std::max(m.relation(o.e.id).like, 0.f) + 4 * q.trait[TALKATIVE] + (mine ? 3.f : 0.f)) + rng.below(4);
@@ -422,7 +421,9 @@ bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
 }
 void Stage::part(Convo& c, float outcome) {
     if (c.over) return;
-    c.over = true, peace_ = std::max(peace_, rng.range(2.0f, 6.5f));
+    // whoever has talked is no stranger any more
+    if (c.turns >= 2) if (Actor *x = find(c.who[0]), *y = find(c.who[1]); x && y) for (int k = 0; k < 2; k++, std::swap(x, y)) { Relation& r = x->e.mind.relation(y->e.id); r.known = std::max(r.known, 0.16f); }
+    c.over = true, peace_ = std::max(peace_, rng.range(1.0f, 4.0f));
     for (int k : c.who)
         if (Actor* a = find(k)) {
             a->talking = -1, a->mute = std::max(a->mute, 4.f);
@@ -475,7 +476,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
     for (int k = 0; k < int(says::ARGS[int(Move::Propose)]); k++) {
         int who = -1, why = 0;
         if (hate > 0.25f || !feasible(me, you, k, who)) continue;
-        want(0.55f * keen(me, you, k, who, why) + (k == P::Dress ? 0.25f : k == P::Rescue ? 0.35f : 0.f) - 0.02f, AIM_PLAN, {Move::Propose, k, who}, k, who);
+        want(0.80f * keen(me, you, k, who, why) + (k == P::Dress ? 0.25f : k == P::Rescue ? 0.35f : 0.f) - 0.02f, AIM_PLAN, {Move::Propose, k, who}, k, who);
     }
     // ---- about the others
     auto gossip = [&](int kind, int about, float w) {
@@ -588,7 +589,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             if (E(GRIEF) > 0.65f || E(DESPAIR) > 0.65f) { put(Move::NoTalk, says::NoTalk::Sad); break; }
             if (std::max(E(ANGER), E(RAGE)) > 0.65f && warm < 0.4f) { put(Move::NoTalk, says::NoTalk::Angry); break; }
             if (std::max(E(FEAR), E(PANIC)) > 0.65f) { put(Move::NoTalk, says::NoTalk::Scared); break; }
-            put(Move::HailBack, relation(me, you));
+            put(Move::HailBack, l.arg == says::Hail::Stranger ? int(says::Hail::Stranger) : relation(me, you));
             if (r.known < 0.12f && rng.chance(0.45f)) put(Move::AskName), c.done |= 1u << AIM_NAME;
             break;
         }
@@ -684,7 +685,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             c.news = l.arg, c.person = l.about;
             int how = SHOCK;
             if (l.about == me.e.id) how = sort == 0 ? DOUBT : COLD;
-            else if (faith < 0.30f && sort != 1) how = DOUBT;
+            else if (faith < 0.24f && sort != 1) how = DOUBT;
             else if (sort == 0) how = like > 0.30f ? SIDE : like < -0.15f || T(TEMPER) > 0.6f ? AGAINST : rng.chance(0.55f) ? SHOCK : AGAINST;
             else if (sort == 1) how = like > 0.25f ? SIDE : like < -0.15f || T(JEALOUS) > 0.6f ? AGAINST : rng.chance(0.5f) ? SHOCK : COLD;
             else how = like > 0.20f || T(EMPATHY) > 0.6f ? SIDE : like < -0.25f || T(CRUEL) > 0.7f ? AGAINST : rng.chance(0.5f) ? SHOCK : COLD;
@@ -779,7 +780,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         case Move::Trade: {
             if (!has(me, l.arg)) { put(Move::Lack, l.arg); break; }
             // crumbs for something that keeps one alive is cheap
-            const float ok = 0.55f + 0.4f * m.need[N_FOOD] - 0.5f * T(GREED) + 0.3f * std::max(r.like, 0.f) - (l.arg == G::Place ? 0.3f : 0.f) + 0.12f * rng.normal();
+            const float ok = 0.74f + 0.4f * m.need[N_FOOD] - 0.5f * T(GREED) + 0.3f * std::max(r.like, 0.f) - (l.arg == G::Place ? 0.3f : 0.f) + 0.12f * rng.normal();
             put(ok > 0.42f ? Move::Deal : Move::NoDeal);
             break;
         }
@@ -1082,15 +1083,15 @@ void Stage::dialogue(float dt, Fx& fx) {
         for (Actor* k : {a, b}) {
             const Mind& m = k->e.mind;
             namespace B = says::BreakOff;
-            if (k->held || k->e.dead || k->hidden || m.out() || m.ordeal.rules() || k->dying > 0 || k->air || k->place == AT_GATE || k->place == AT_PRESS) broken = k, why = k->held || k->air ? int(B::Hand) : -2;
+            if (k->held || k->e.dead || k->hidden || m.out() || m.ordeal.rules() || k->dying > 0 || k->air || k->place == AT_GATE || k->place == AT_PRESS) broken = k, why = k->held ? int(B::Hand) : -2;
             else if (k->struckT > 0 && k->struckBy >= 0 && k->struckBy != a->e.id && k->struckBy != b->e.id) broken = k, why = -2;
             else if (m.emo[PANIC] > 0.55f) broken = k, why = B::Panic;
-            else if (hand_.there && hand_.tool != 2 && length(hand_.p - shoulder(*k)) < 0.10f && length(hand_.v) > 0.35f && m.belief[B_HAND_CRUEL] > 0.3f) broken = k, why = B::Hand;
+            else if (threat_ && length(hand_.p - shoulder(*k)) < 0.12f) broken = k, why = B::Hand;
             else if (m.ordeal.tier() >= 2) broken = k, why = B::Hurt;
         }
         if (!broken && length(shoulder(*a) - shoulder(*b)) > 0.19f) broken = a, why = -2;
-        if (!broken && rng.f() < dt * 0.5f)
-            for (auto& x : actors) if (Actor* v = victimOf(*x); v && v != a && v != b && x.get() != a && x.get() != b && x->will.step > 0 && length(shoulder(*x) - shoulder(*a)) < 0.3f) { broken = rng.chance(0.5f) ? a : b, why = says::BreakOff::Fight; break; }
+        if (!broken && rng.f() < dt * 0.10f)
+            for (auto& x : actors) if (Actor* v = victimOf(*x); v && v != a && v != b && x.get() != a && x.get() != b && x->will.step > 0 && length(shoulder(*x) - shoulder(*a)) < 0.22f) { broken = rng.chance(0.5f) ? a : b, why = says::BreakOff::Fight; break; }
         if (broken) {
             Actor* other = broken == a ? b : a;
             for (Actor* k : {a, b}) if (k->speaking > 0 && (k == broken || why != says::BreakOff::Fight)) hush(*k, fx);

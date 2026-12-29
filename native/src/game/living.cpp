@@ -45,7 +45,7 @@ void Game::rebuildTank() {
 void Game::toys(int level) {
     const int BALLS[4] = {1, 1, 2, 2}, BLOCKS[4] = {1, 2, 2, 3};
     int have[2] = {};
-    for (const Thing& t : home.things) if (!t.sharp()) have[t.kind == Thing::Block]++;
+    for (const Thing& t : home.things) if (t.kind == Thing::Ball || t.kind == Thing::Block) have[t.kind == Thing::Block]++;
     for (int k = 0; k < 2; k++)
         for (int n = have[k]; n < (k ? BLOCKS : BALLS)[std::clamp(level, 0, 3)]; n++) {
             vec3 at = freeSpot(rng.below(home.plan().floors)) + vec3{0, 0.012f, 0};

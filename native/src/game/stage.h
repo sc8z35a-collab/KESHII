@@ -83,6 +83,8 @@ struct Convo {
     int side(int id) const { return who[1] == id; }
 };
 
+enum Aim { AIM_NAME, AIM_STATE, AIM_PAST, AIM_NEWS, AIM_PLAN, AIM_ITEM, AIM_WHERE, AIM_WARN, AIM_ACCUSE, AIM_REMIND, AIM_TEASE, AIM_PRAISE, AIM_VIEW, AIM_TALE, AIM_DOING, AIM_GO, AIM_PROMISE, AIMS };
+
 struct Actor {
     Eraser e;
     Anim a;
@@ -167,6 +169,8 @@ struct Actor {
     float pinT = 99;               // since when
     float gloat = 0, guilt = 0;    // what it has just done to another still shows
     float corpseT = 0, wriggle = 0;
+    float lodged = 0;              // its blade is stuck in somebody: seconds of pulling
+    vec3 lodgedAt;
     Tale tale;
     int item = -1;                 // what it holds in its hand (Thing::id)
     int gang = -1;                 // whom it follows; itself: the leader
@@ -247,6 +251,7 @@ struct Fly {
     float t = 0, hp = 1, wing = 0, size = 1;
     bool held = false;
     int sips = 0;                  // after two it has had enough and leaves
+    float detour = 0;              // seconds it follows the pane before it tries again
     bool full = false, ill = false;                // ill: carries something
 };
 struct Crumbs { vec3 p; float ml = 0; bool black = false; int food = 0, owner = -1; };      // food 0 crumbs, 1 noodles, 2 drink; owner: somebody's store
@@ -507,6 +512,8 @@ class Stage {
     void belongings(float dt);                // things and relics follow the hands that hold them
     int doorStatic_[2] = {-1, -1}, roofStatic_[2] = {-1, -1};
     std::vector<will::Offer> menu_;
+    bool threat_ = false;                     // the hand means something: armed, lashing out, or it has just done harm
+    float harm_ = 0;                          // how fresh its last cruelty is
     int culprit_ = -1;                        // which of them is wielding the blade; -1: the inspector
     Hand hand_;
     void perceive(Actor& a, float dt, const Hand& hand, Fx& fx);

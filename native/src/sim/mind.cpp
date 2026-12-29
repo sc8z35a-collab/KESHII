@@ -660,7 +660,8 @@ void Mind::tick(const Context& c) {
     if (c.handDistance < 0.16f && !c.held) {
         float near = 1 - c.handDistance / 0.16f;
         float exp = expects(C_HAND, O_PAIN) + 0.5f * belief[B_HAND_CRUEL] - 0.6f * expects(C_HAND, O_CARE) - 0.4f * belief[B_HAND_KIND];
-        if (exp > 0) add(FEAR, dt * near * exp * 1.3f * (0.5f + trait[COWARD]) * (1 - 0.7f * emo[DESPAIR]));
+        if (exp > 0 && !c.handThreat) {}                            // a hand that only rests there is just a hand
+        else if (exp > 0) add(FEAR, dt * near * exp * 1.3f * (0.5f + trait[COWARD]) * (1 - 0.7f * emo[DESPAIR]));
         else add(HOPE, -dt * near * exp * 0.7f);
     }
     if (c.naked) {

@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
             Tally t;
             for (int k = 0; k < 6; k++) {
                 Hand h;
-                h.there = k % 2 == 1, h.p = {-0.25f + 0.1f * float(k), 0.10f, -0.20f}, h.v = {0, -0.1f, 0};
+                h.there = k % 2 == 1, h.p = {-0.25f + 0.1f * float(k), 0.10f, -0.20f}, h.v = {0, k == 5 ? -0.9f : -0.1f, 0};      // reaches in, holds scissors, snatches
                 if (k == 3) h.tool = 1;
                 run(s, 7, t, h);
                 for (auto& a : s.actors) if (!a->e.dead && a->e.mind.emo[mind::FEAR] > 0.2f) kinds[int(a->e.mind.nerve())]++;

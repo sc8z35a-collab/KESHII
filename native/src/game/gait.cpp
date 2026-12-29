@@ -429,7 +429,7 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
         const Deed deed = a.will.busy ? a.will.now.deed : D_REST;
         const bool nap = a.will.nap > 0 || deed == D_SLEEP;
         const bool given = m.emo[DESPAIR] > 0.80f || m.traffic.flow() == Flow::Dissociated || (m.nerve() == Mind::Nerve::GiveUp && m.emo[FEAR] + m.emo[DESPAIR] > 0.6f);
-        const bool urgent = a.foe >= 0 || m.emo[FEAR] > 0.5f || m.emo[RAGE] > 0.5f || deed == D_FLEE || deed == D_FIGHT || deed == D_BOLT || deed == D_BULLY || deed == D_ESCAPE;
+        const bool urgent = a.foe >= 0 || m.emo[FEAR] > 0.5f || m.emo[RAGE] > 0.5f || deed == D_FLEE || deed == D_FIGHT || deed == D_BOLT || deed == D_BULLY || deed == D_ESCAPE || deed == D_RETREAT || deed == D_ATTEND || deed == D_WARN || deed == D_MEDIATE || deed == D_FREE || deed == D_CHECK || deed == D_COMMAND;
         const float wait = urgent ? 0.25f : 0.8f + 3 * m.trait[LAZY] * (1 - m.arousal()) + 3 * m.phys[FATIGUE] + 2 * m.painTotal() + 5 * sq(m.emo[DESPAIR]) + 2 * m.stiff();
         if (!nap && !given && g.daze <= 0 && g.rest <= 0 && g.down > wait && able(a)) rise(a, fx);
         return;
