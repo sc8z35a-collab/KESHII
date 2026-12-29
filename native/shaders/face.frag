@@ -204,20 +204,24 @@ void main() {
         sc = mix(sc, vec3(0.62, 0.07, 0.05), sat(veins * 0.85));
         sc = mix(sc, vec3(0.70, 0.30, 0.26), sat(red * 0.55 * smoothstep(0.35, 1.0, edge)) + 0.12 * smoothstep(0.7, 1.05, edge));
         vec3 ec = mix(sc, ic, smoothstep(1.03, 0.93, r));
+        // nothing left but the socket: x = -1 raw .. -2 closed over
+        float hollow = step(R.f[idx].eye[s].x, -0.5), knit = sat(-1.0 - R.f[idx].eye[s].x);
         ec = mix(ec, vec3(0.66, 0.27, 0.25), smoothstep(-eyeW * 0.80, -eyeW * 0.95, q.x));      // caruncle
         // blood gathers along the lower lid and films the white
         float eb = s == 0 ? f.gore.y : f.gore.z;
         ec = mix(ec, vec3(0.27, 0.007, 0.008), sat(eb * (smoothstep(1.5, -0.2, q.y - yL) + 0.75 * smoothstep(0.45, 1.0, edge) * vnoise(q * 1.9 + sd * 5.0))));
+        float pulp = vnoise(q * 1.7 + sd * 23.0);
+        ec = mix(ec, mix(mix(vec3(0.030, 0.0012, 0.0012), vec3(0.20, 0.010, 0.009), pulp * smoothstep(0.1, 1.0, edge) + 0.25 * pulp), vec3(0.42, 0.24, 0.22) * (0.7 + 0.5 * pulp), knit), hollow);
         // the upper lid shades the ball
         float ao = mix(0.30, 1.0, smoothstep(0.0, 1.55, yU - q.y)) * mix(0.68, 1.0, smoothstep(0.0, 0.7, q.y - yL)) * mix(0.55, 1.0, smoothstep(0.0, 0.9, (1.0 - at) * eyeW));
         float cornea = 0.34 * smoothstep(1.12, 0.35, length(loc) / ir);
         float men = groove(q.y - yL - 0.12, 0.20) * (0.35 + 1.1 * R.f[idx].eye[s].z);
-        float eh = ball + cornea + men * 0.32;
+        float eh = mix(ball + cornea + men * 0.32, -2.9 * smoothstep(1.05, 0.25, edge) * (1.0 - 0.75 * knit) + 0.6 * pulp, hollow);
 
         h = mix(hs, eh, inside);
         skin = mix(sk, ec, inside);
         cav = mix(cav * cv, ao, inside);
-        rough = mix(mix(rough, 0.28, rim), 0.035, inside);
+        rough = mix(mix(rough, 0.28, rim), mix(0.035, 0.12 + 0.4 * knit, hollow), inside);
         wet = max(wet, max(inside, rim * 0.7));
         kind = mix(kind, 1.0, inside);
         if (inside < 0.5 && open < 0.4) h += groove(d - 0.1, 0.25) * 0.10;

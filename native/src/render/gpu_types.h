@@ -52,10 +52,12 @@ struct EraserGpu {
     vec4 skinA, skinB, tint, faceRect, filmRect;
     float seed; float faceTexel; uint32_t flags; uint32_t nBox;
     vec4 sleeve, sleeveB;
+    vec4 rim;                   // mm lost from the upper edge, holes in use, a strip: how soaked, unused
+    vec4 hole[6];               // through the sleeve: centre mm, radius
     uint32_t boxIdx[4];
     vec3 heart; float beat;
 };
-static_assert(sizeof(EraserGpu) == 48 + 16 + 128 + 192 + 32 + 64 + 80 + 16 + 32 + 16 + 16);
+static_assert(sizeof(EraserGpu) == 48 + 16 + 128 + 192 + 32 + 64 + 80 + 16 + 32 + 16 + 96 + 16 + 16);
 
 struct FaceGpu {
     vec2 gaze[2];

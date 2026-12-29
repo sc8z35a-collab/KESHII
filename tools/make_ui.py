@@ -314,6 +314,14 @@ def Board(p):           # pinned for the durability test
     p.disc(18, 30, 6); p.disc(82, 30, 6); p.disc(18, 62, 6); p.disc(82, 62, 6); p.line([(30, 88), (22, 98)], 8); p.line([(70, 88), (78, 98)], 8)
 
 
+@icon
+def Lead(p): p.line([(14, 90), (80, 22)], 9); p.poly([(76, 14), (90, 28), (97, 5)], 255, 1); p.line([(40, 96), (58, 78)], 5); p.line([(4, 62), (22, 44)], 5)
+
+
+@icon
+def Putty(p): p.poly([(10, 66), (16, 40), (36, 26), (54, 30), (72, 22), (90, 40), (94, 66), (78, 86), (50, 82), (26, 88)], 255, 9); p.line([(34, 48), (48, 56), (44, 68)], 6, 0); p.line([(64, 40), (74, 52)], 6, 0)
+
+
 def sdf(im):
     a = np.asarray(im, np.float32) / 255 > 0.5
     d = distance_transform_edt(a) - distance_transform_edt(~a)

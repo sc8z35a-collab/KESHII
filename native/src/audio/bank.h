@@ -13,7 +13,7 @@ struct Clip {
     uint32_t at = 0, bytes = 0;
     float sec = 0;
     uint16_t id = 0;
-    uint8_t kind = 0, family = 255, who = 0, spare = 0;
+    uint8_t kind = 0, family = 255, who = 0, head = 0;   // head: which of the shared stream headers comes before it
     uint16_t level = 1000;         // thousandths
     float gain() const { return float(level) * 0.001f; }
 };
@@ -38,6 +38,7 @@ class Bank {
     const std::vector<int>& of(Kind k, int id) const;
     std::vector<uint8_t> file_;
     std::vector<Clip> clips_;
+    std::vector<std::vector<uint8_t>> heads_;
     std::vector<std::vector<int>> by_[KINDS];
 };
 }  // namespace audio

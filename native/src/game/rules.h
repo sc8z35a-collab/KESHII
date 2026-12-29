@@ -67,6 +67,12 @@ constexpr float SHOT_WAIT = 0.5f;       // two shots a second
 constexpr float PELLET_MM = 0.1f;       // across
 constexpr float SHOT_BLEED = 0.42f;     // how strongly one hole bleeds at first
 
+// ---- for them: kneaded eraser, pencil leads
+constexpr int PUTTY_PRICE = 100, PUTTY_PACK = 10, LEAD_PRICE = 400, LEAD_PACK = 50;
+
+// ---- people who come and clean while nobody is in: the room, the factory, the pit, the glass houses
+constexpr int CLEAN_PRICE[4] = {300, 500, 600, 400};
+
 // ---- the sweeper of the pit
 constexpr int SWEEP_PRICE = 200;
 

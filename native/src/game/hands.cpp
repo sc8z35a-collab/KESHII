@@ -1,6 +1,8 @@
 // What fingers can do: lift, throw, pull, strip, tear, cut, wipe, rub.
 #include "game/game.h"
 
+#include <cstring>
+
 using namespace mind;
 using namespace rules;
 
@@ -207,11 +209,57 @@ void Game::grab(Touch& t, Fx& fx) {
     } else if (t.kind == 10) {
         Thing* k = s.thing(t.target);
         if (!k || k->body < 0) return;
+        if (Actor* w = k->holder >= 0 ? s.find(k->holder) : nullptr; w && w->gifted == k->id && !w->e.dead && w->e.hands() && !wrest(t, *w, fx)) { t.lifted = false; return; }
         if (Actor* w = k->holder >= 0 ? s.find(k->holder) : nullptr) w->item = -1, s.feel(*w, S_ROBBED, 0.9f, -1, t.hit), w->regard = t.hit, w->regardT = 2;
         k->holder = -1, k->held = true, h.q = s.phys.bodies[size_t(k->body)].q;
         fx.play(k->sharp() ? Snd::Needle : Snd::Tap, t.hit, 0.3f, 1.2f), fx.haptic(0.2f);
     } else return;
     held = h;
+}
+// What he gave it, it will not give back. Pull, and it pulls; pull on, and the hand comes away with it.
+bool Game::wrest(Touch& t, Actor& w, Fx& fx) {
+    Stage& s = stage();
+    Thing* k = s.thing(t.target);
+    if (!k) return true;
+    const float pull = length(t.p - t.p0);
+    const vec3 hand = w.arms[k->side].w;
+    w.regard = cam.pos, w.regardT = 0.6f, w.think = std::max(w.think, 0.6f), k->away = 0;
+    w.order = {Act::Grip, hand + (cam.pos - hand) * 0.10f, 1.4f, 0.3f};
+    if (pull < 0.03f) { wrestT_ = 0, wrestCry_ = 0; return false; }
+    w.order.lean = {-0.5f * sat(pull * 4), 0, 0};
+    wrestT_ += std::min(pull, 0.35f) * 0.055f;
+    if (wrestCry_ <= 0) wrestCry_ = 0.9f, s.feel(w, S_STRETCH, 0.55f, -1, hand, k->side ? P_ARM_R : P_ARM_L), s.say(w, Topic::Mine, 0.7f, fx), fx.play(Snd::Creak, hand, 0.4f, 1.3f), fx.haptic(0.5f, 1);
+    wrestCry_ -= 1.f / 60;
+    if (wrestT_ < 1.1f + 0.9f * w.e.mind.trait[VIGOUR]) return false;
+    wrestT_ = 0, w.gifted = -1;
+    s.severArm(w, k->side, 0.90f, 1, fx), fx.play(Snd::Rip, hand, 0.9f, 1.1f), fx.haptic(1, 2);
+    w.e.mind.trust = clampf(w.e.mind.trust - 0.6f, -1, 1), w.e.mind.belief[B_HAND_CRUEL] = sat(w.e.mind.belief[B_HAND_CRUEL] + 0.3f);
+    return true;
+}
+// They came while nobody was in. Blood, dirt, the dead, whatever lay about: all of it is gone; only the living are left.
+void Game::cleanUp(int where) {
+    Stage& s = where == 1 ? factory : where == 2 ? pit : home;
+    const bool house = s.site == HOME, tank = where == 3;
+    auto here = [&](vec3 p) { return !house || (home.storeyOf(p) >= 0) == tank; };
+    for (size_t i = 0; i < s.fluids.patches.size(); i++) {
+        Patch& p = s.fluids.patches[i];
+        if (house && (i == 4) == tank) continue;
+        std::memset(p.wet, 0, sizeof p.wet), std::memset(p.dried, 0, sizeof p.dried), std::memset(p.grime, 0, sizeof p.grime);
+        std::erase_if(owed_[s.site], [&](const Splat& q) { return q.patch == int(i); });
+        Splat w;
+        w.patch = int(i), w.uv = {0.5f, 0.5f}, w.size = {1.6f, 1.6f}, w.kind = 8, w.amount = {1, 1, 1, 1};
+        for (int k = 0; k < 3; k++) owed_[s.site].push_back(w);
+    }
+    s.fluids.drops.clear(), s.flies.clear();
+    std::vector<int> dead;
+    for (auto& a : s.actors) if (a->e.dead && !a->held && here(s.foot(*a))) dead.push_back(a->e.id);
+    for (int id : dead) if (auto a = s.take(id)) tiles.drop(a->tile);
+    std::erase_if(s.bits, [&](Bit& b) { if (b.held || b.body < 0 || !here(s.phys.bodies[size_t(b.body)].p)) return false; s.removeBody(b.body), tiles.drop(b.tile); return true; });
+    std::erase_if(s.loose, [&](Loose& l) { if (l.held || l.keeper >= 0 || l.body < 0 || !here(s.phys.bodies[size_t(l.body)].p)) return false; s.removeBody(l.body); return true; });
+    std::erase_if(s.things, [&](Thing& t) { if (t.kind != Thing::Eyeball || t.held || t.holder >= 0 || t.body < 0 || !here(s.phys.bodies[size_t(t.body)].p)) return false; s.removeBody(t.body); return true; });
+    std::erase_if(s.crumbs, [&](const Crumbs& c) { return c.food != 0 && here(c.p); });
+    if (!tank) s.age *= house ? 0.15f : 0.35f;
+    for (auto& a : s.actors) if (!a->e.dead && here(s.foot(*a))) a->sole = 0, s.feel(*a, S_CLEANED_PLACE, 0.8f);
 }
 // Something handed out by an icon: crumbs, food, a new sleeve.
 void Game::takeOut(Touch& t, int kind, Fx& fx) {
@@ -224,17 +272,17 @@ void Game::takeOut(Touch& t, int kind, Fx& fx) {
     } else if (kind == 7) { if (noodles <= 0) return; noodles--, h.ml = 3; }
     else if (kind == 8) { if (drinks <= 0) return; drinks--, h.ml = 3; }
     else if (kind == 9) { if (coats.empty()) return; h.pattern = coats.back(), coats.pop_back(); }
-    else if (kind == 11 ? needles <= 0 : kind == 12 && blades <= 0) return;
+    else if ((kind == 11 ? needles : kind == 12 ? blades : kind == 13 ? putties : leads) <= 0) return;
     t.role = Touch::Grab, t.lifted = true;
     vec3 o, d;
     ray(t.p, o, d);
     h.dist = h.reach = atHome() ? clampf(dist_ * 0.85f, 0.14f, 0.7f) : 0.36f;
     h.at = o + d * h.dist;
     if (kind >= 11) {                                      // from now on it is a thing like any other
-        (kind == 11 ? needles : blades)--;
-        Thing& k = home.put(kind == 11 ? Thing::Needle : Thing::Blade, h.at);
+        (kind == 11 ? needles : kind == 12 ? blades : kind == 13 ? putties : leads)--;
+        Thing& k = home.put(kind == 11 ? Thing::Needle : kind == 12 ? Thing::Blade : kind == 13 ? Thing::Putty : Thing::Lead, h.at);
         k.held = true, h.kind = 10, h.id = k.id, h.q = axisAngle({0, 0, 1}, -0.5f), held = h;
-        fx.play(Snd::Needle, h.at, 0.5f, kind == 11 ? 1.1f : 0.8f), fx.haptic(0.3f);
+        fx.play(kind == 13 ? Snd::Squish : Snd::Needle, h.at, 0.5f, kind == 11 ? 1.1f : kind == 14 ? 1.5f : 0.8f), fx.haptic(0.3f);
         return;
     }
     held = h;
@@ -613,6 +661,18 @@ void Game::give(int thing, Actor& w, Fx& fx) {
     Stage& s = stage();
     Thing* k = s.thing(thing);
     if (!k) return;
+    Mind& m = w.e.mind;
+    auto thank = [&](int kind, float first) {              // the first of its kind means the most
+        m.trust = clampf(m.trust + (w.gifts & (1u << kind) ? first * 0.15f : first) * (1 - std::max(m.trust, 0.f)), -1, 1), w.gifts |= 1u << kind;
+        m.belief[B_HAND_KIND] = sat(m.belief[B_HAND_KIND] + 0.5f * first), w.regard = cam.pos, w.regardT = 2.5f, w.think = 0.6f;
+    };
+    if (k->kind == Thing::Putty || (k->kind == Thing::Lead && (w.wants > 0 || w.item >= 0 || (w.lore & 1u)))) {
+        if (k->kind == Thing::Putty) w.putty++, thank(1, 0.12f); else w.leads++, w.wants = std::max(0, w.wants - 1), thank(2, 0.16f);
+        s.removeBody(k->body), std::erase_if(s.things, [&](const Thing& q) { return q.id == thing; });
+        s.feel(w, S_GIFT, 0.8f), s.say(w, Topic::GiftJoy, 0.45f, fx), fx.haptic(0.3f, 1);
+        return;
+    }
+    thank(0, 0.25f), w.gifted = k->id;
     k->holder = w.e.id, k->held = false, k->side = w.e.arm[0].usable() ? 0 : 1, w.item = k->id;
     fx.play(Snd::Needle, s.shoulder(w), 0.6f, 1), fx.haptic(0.4f, 1);
     s.feel(w, S_GOT_BLADE, 1), w.e.mind.add(SWAGGER, 0.3f), w.think = 0.6f;
@@ -682,16 +742,19 @@ void Game::release(vec2 v, Fx& fx) {
             phys::Box x = s.boxOf(*q);
             x.h += vec3{0.012f, 0.006f, 0.012f};
             float l = phys::rayBox(o, d, x);
-            if (l > 0 && l < best && !q->e.dead && !q->held && q->item < 0 && q->e.hands() && reachable(x.c)) best = l, w = q.get();
+            if (l > 0 && l < best && !q->e.dead && !q->held && (q->item < 0 || (k && (k->kind == Thing::Putty || k->kind == Thing::Lead))) && q->e.hands() && reachable(x.c)) best = l, w = q.get();
         }
-        if (k && k->sharp() && w) { drop({}, fx), give(h.id, *w, fx); return; }
+        if (k && (k->sharp() || k->kind == Thing::Gun || k->kind == Thing::Putty) && w) { drop({}, fx), give(h.id, *w, fx); return; }
         if (k && zone == Z_TANK) { drop({}, fx), s.phys.bodies[size_t(k->body)].p = foot + vec3{0, 0.030f, 0}; return; }
         if (zone == Z_GLASS) fx.play(Snd::GlassTap, h.at, 0.5f, 1.3f), doorHint_ = 1.6f;
         if (k && zone == Z_SCRAP) {
             const bool needle = k->kind == Thing::Needle, blade = k->kind == Thing::Blade;
             if (needle) needles++;                      // back into the packet rather than thrown away
             if (blade) blades++;
-            if (needle || blade) {
+            const bool putty = k->kind == Thing::Putty, lead = k->kind == Thing::Lead;
+            if (putty) putties++;
+            if (lead) leads++;
+            if (needle || blade || putty || lead || k->kind == Thing::Eyeball || k->kind == Thing::Gun) {
                 s.removeBody(k->body), std::erase_if(s.things, [&](const Thing& q) { return q.id == h.id; });
                 held = {}, fx.play(Snd::Needle, h.at, 0.4f, 1);
                 return;

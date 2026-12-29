@@ -16,9 +16,11 @@ struct Eraser {
     vec4 tint;        // skin colour multiplier, greyness
     vec4 faceRect;    // atlas uv offset, scale (scale 0: no face tile this frame)
     vec4 filmRect;    // body film atlas uv offset, scale
-    float seed; float faceTexel; uint flags; uint nBox;        // flags: 1 has face, 2 piece (no organs glow), 4 dead, 16 has cuts or bites
+    float seed; float faceTexel; uint flags; uint nBox;        // flags: 1 has face, 2 piece (no organs glow), 4 dead, 16 has cuts or bites, 32 a strip of sleeve tied round it (def0: lower edge, height, climb)
     vec4 sleeve;      // y offset mm, looseness mm, crumple, pattern
     vec4 sleeveB;     // wear, dirt, wet, torn
+    vec4 rim;         // mm lost from the upper edge, holes in use, a strip: how soaked
+    vec4 hole[6];     // through the sleeve: centre mm, radius
     uint boxIdx[4];
     vec3 heart; float beat;
 };

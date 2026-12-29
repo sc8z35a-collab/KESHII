@@ -477,6 +477,8 @@ void Eraser::toGpu(EraserGpu& g) const {
     bool s = sleeve.pattern >= 0;
     g.sleeve = {sleeve.shift, sleeve.loose, sleeve.crumple, s ? float(sleeve.pattern) : -1.f};
     g.sleeveB = {sleeve.wear, sleeve.dirt, sleeve.wet, sleeve.torn};
+    g.rim = {sleeve.lost, float(std::min(sleeve.holes, 6)), 0, 0};
+    for (size_t i = 0; i < 6; i++) g.hole[i] = sleeve.hole[i];
 }
 void severedToGpu(const Severed& p, EraserGpu& g) {
     g.def0 = p.mouldDef;
@@ -488,4 +490,6 @@ void severedToGpu(const Severed& p, EraserGpu& g) {
     g.flags = 2u | 4u;
     g.sleeve = {p.sleeve.shift, p.sleeve.loose, p.sleeve.crumple, float(p.pattern)};
     g.sleeveB = {p.sleeve.wear, p.sleeve.dirt, p.sleeve.wet, p.sleeve.torn};
+    g.rim = {p.sleeve.lost, float(std::min(p.sleeve.holes, 6)), 0, 0};
+    for (size_t i = 0; i < 6; i++) g.hole[i] = p.sleeve.hole[i];
 }

@@ -218,6 +218,7 @@ struct Thing {                     // toys and weapons
     int rounds = 0;                // what is in the gun
     bool held = false;             // the inspector's
     float seed = 0, blood = 0;
+    float away = 0;                // 1: stowed behind the sleeve
     vec3 restP; quat restQ;
     bool sharp() const { return kind >= Needle; }
     template <class A>
@@ -290,11 +291,12 @@ class Stage {
   public:
     int site = FACTORY;
     std::vector<std::unique_ptr<Actor>> actors;
-    std::vector<Bit> bits;
-    std::vector<Loose> loose;
-    std::vector<Fly> flies;
-    std::vector<Crumbs> crumbs;
-    std::vector<Thing> things;
+    // deques, so that a reference to one of them survives when another is added
+    std::deque<Bit> bits;
+    std::deque<Loose> loose;
+    std::deque<Fly> flies;
+    std::deque<Crumbs> crumbs;
+    std::deque<Thing> things;
     Cage cages[2];
     Cage& cage = cages[0];         // the big house
     Feeder feeders[2];

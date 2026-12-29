@@ -47,6 +47,7 @@ void main() {
     S.p = P; S.v = v; S.metal = metal; S.f0 = 0.04; S.wet = 0.0; S.eye = 0.0;
     S.wrap = vec3(0.05); S.trans = vec3(0.0);
     float ao = C.a;
+    if (q.par.w > 0.5 && q.par.z > 0.5 && m == 7u) ao = max(ao, 0.86);        // only the corners of that sheet carry a value, and they are in the frame
     if (m == 6u) { S.wrap = vec3(0.45); alb = mix(alb, alb * vec3(0.55, 0.50, 0.46), q.par.y); rough = 0.95; }
     if (m == 7u || m == 10u) S.wrap = vec3(0.2);
     if (m == 11u) { alb = mix(alb, vec3(0.085, 0.086, 0.092), q.par.z); S.wrap = vec3(0.3); }
@@ -67,6 +68,42 @@ void main() {
         S.wet = max(S.wet, wet * 0.8 * sat(q.par.x * 3.0));
         float dt = smoothstep(0.95 - 0.7 * q.par.y, 1.15 - 0.6 * q.par.y, fbm(L * 60.0 + 7.0 + q.seed) + 0.35 * (1.0 - ao) + 0.1);
         if (m != 6u) { alb = mix(alb, vec3(0.085, 0.066, 0.046), dt * 0.7); rough = mix(rough, 0.85, dt); S.metal *= 1.0 - 0.7 * dt; }
+    }
+    // paper and card that something has been spilt on: it creeps along the fibres and dries brown at the rim
+    if (q.par.w > 0.5 && (m == 7u || m == 10u)) {
+        int fi = int(q.par.w) - 1;
+        vec3 fr = P - F.film[fi].o, fn = cross(F.film[fi].u, F.film[fi].v);
+        vec2 fq = vec2(dot(fr, F.film[fi].u) / F.film[fi].w, dot(fr, F.film[fi].v) / F.film[fi].h);
+        if (abs(dot(fr, fn)) < 0.008 && abs(dot(normalize(N), fn)) > 0.7 && all(greaterThan(fq, vec2(0.0))) && all(lessThan(fq, vec2(1.0)))) {
+            vec2 mm = fq * vec2(F.film[fi].w, F.film[fi].h) * 1000.0;
+            float fine = vnoise(mm * vec2(7.0, 5.0)), fib = vnoise(mm * vec2(0.9, 3.3)) - 0.5;
+            if (q.par.z > 0.5) {                          // the printed target, pinned to the cork
+                vec2 c = mm - vec2(53.0, 60.0);
+                float edge = max(abs(c.x) - 47.0, abs(c.y) - 54.0) + 0.5 * fib, r = length(c + 0.12 * fib);
+                float sheet = smoothstep(0.25, -0.05, edge);
+                vec3 pap = vec3(0.80, 0.775, 0.70) * (0.93 + 0.10 * fine);
+                float black = smoothstep(18.2, 18.0, r), ring = smoothstep(0.30, 0.12, (0.5 - abs(fract(r / 6.0) - 0.5)) * 6.0);
+                ring *= step(r, 45.4) * step(3.2, r);
+                pap = mix(pap, vec3(0.030, 0.030, 0.032), black * (0.92 + 0.08 * fine));
+                pap = mix(pap, mix(vec3(0.05), vec3(0.62), black), ring * 0.85);
+                pap = mix(pap, vec3(0.62), smoothstep(0.3, 0.1, min(abs(c.x), abs(c.y))) * step(r, 1.6));
+                alb = mix(alb, pap, sheet);
+                rough = mix(rough, 0.80, sheet);
+            }
+            vec2 off = vec2(fib, vnoise(mm * vec2(3.1, 0.8)) - 0.5) * 1.6 / vec2(F.film[fi].w, F.film[fi].h) * 0.001, at = F.film[fi].rect.xy + (fq + off) * F.film[fi].rect.zw;
+            vec2 sp = vec2(1.5e-3) / vec2(F.film[fi].w, F.film[fi].h) * F.film[fi].rect.zw * (0.6 + 0.8 * fine);
+            vec4 c0 = texCL(F.filmTex, at, 0.0);
+            vec4 hl = 0.25 * (texCL(F.filmTex, at + sp, 0.0) + texCL(F.filmTex, at - sp, 0.0) + texCL(F.filmTex, at + vec2(sp.x, -sp.y), 0.0) + texCL(F.filmTex, at + vec2(-sp.x, sp.y), 0.0));
+            float wetB = max(c0.r, hl.r), dry = max(c0.b, hl.b * 0.9), rim = sat((hl.r - c0.r) * 6.0);
+            alb = driedOver(alb, sat(dry * 1.3 + 0.5 * rim) * (0.75 + 0.4 * fine));
+            alb = mix(alb, alb * vec3(0.62, 0.055, 0.045), sat(wetB * 7.0) * (0.80 + 0.2 * fine));             // soaked in, not lying on top
+            alb = bloodOver(alb, max(c0.r - 0.10, 0.0));
+            alb *= mix(1.0, 0.72, sat(hl.g * 5.0));
+            float hole = smoothstep(F.age + 0.45, F.age + 0.80, c0.a);
+            alb = mix(alb, vec3(0.012, 0.010, 0.009), hole);
+            S.wet = max(S.wet, sat((c0.r - 0.06) * 9.0) * 0.8);
+            rough = mix(rough, 0.5, sat(wetB * 6.0));
+        }
     }
     S.n = n; S.alb = min(alb, vec3(0.95)); S.rough = rough; S.ao = ao; S.cav = mix(1.0, ao, 0.35);
     float shadow = 1.0;

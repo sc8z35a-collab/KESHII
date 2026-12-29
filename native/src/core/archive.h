@@ -4,6 +4,7 @@
 #include <cstring>
 #include <memory>
 #include <type_traits>
+#include <deque>
 #include <vector>
 
 #include "core/util.h"
@@ -13,6 +14,7 @@ template <class T, class A>
 concept HasIo = requires(T& v, A& a) { v.io(a); };
 template <class T> struct IsVec : std::false_type {};
 template <class T> struct IsVec<std::vector<T>> : std::true_type {};
+template <class T> struct IsVec<std::deque<T>> : std::true_type {};
 template <class T> struct IsPtr : std::false_type {};
 template <class T> struct IsPtr<std::unique_ptr<T>> : std::true_type {};
 template <class T> struct IsArr : std::false_type {};

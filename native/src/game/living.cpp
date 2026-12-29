@@ -260,7 +260,7 @@ void Game::drawHome(SceneView& v) {
     drawTank(v, 0);
     if (annex) drawTank(v, 1);
     // ---- the desk
-    prop(v, M_SHEET, trs(SHEET, axisAngle(Y, -0.03f)));
+    prop(v, M_SHEET, trs(SHEET, axisAngle(Y, -0.03f))).par.w = 5;              // soaks up what lands on the desk
     for (int k = 0; k < 2; k++) {
         vec3 at = k ? JAR_BLACK : JAR_WHITE;
         float ml = k ? jarBlack : jarWhite, fill = sat(1 - std::exp(-ml / 160));

@@ -383,6 +383,7 @@ struct Player {
         for (float x : heardL) u16(uint16_t(int16_t(x * 32767)));
     }
     void draw(bool full) {
+        if (!full && getenv("KESHII_BLIND")) return;           // long runs
         const float rot[4] = {1, 0, 0, 1};
         v.filmOnly = !full;
         dev.begin();
@@ -400,6 +401,7 @@ struct Player {
         for (const SoundReq& s : fx.sounds) {
             if (s.id == Snd::Count) {
                 said++;
+                if (s.clip < 0 || size_t(s.clip) >= size_t(G.bank.size())) continue;
                 const audio::Clip& c = G.bank[s.clip];
                 if (getenv("KESHII_TALK")) logf("  %6.1f s  %3d %s %d gain %.2f pitch %.2f %.1f s", simulated, s.who, c.kind == audio::CRY ? "cries" : "says", c.id, s.gain, s.pitch, c.sec);
             } else noises++, heard[int(s.id)]++;
@@ -621,6 +623,19 @@ struct Player {
             else if (c == "up") { int f; s >> f; put(f, 2, fingers[f]), wait(0.05f); }
             else if (c == "flick") { int f; vec2 d; s >> f >> d.x >> d.y; for (int i = 0; i < 6; i++) put(f, 1, fingers[f] + d * (1.f / 60)), step(); put(f, 2, fingers[f]), step(); }
             else if (c == "kill") { int id = 0; s >> id; auto& q = G.stage(); if (id < int(q.actors.size())) { Fx fx; q.kill(*q.actors[size_t(id)], fx); } }
+            else if (c == "maim") {                        // maim <index> eye|holes|band|rob|arm <kind>|act <n>
+                int id = 0, k = 0; s >> id >> x >> k;
+                auto& q = G.stage();
+                if (id >= int(q.actors.size())) continue;
+                Actor& a = *q.actors[size_t(id)];
+                if (x == "eye") a.e.blind(k);
+                if (x == "holes") for (vec3 p : {vec3{6, 30, 8}, vec3{-7, 20, 8}, vec3{2, 12, 8}}) a.e.gouge(p, 1.6f, true), a.e.sleeve.pierce(p, 1.5f), q.refit(a);
+                if (x == "band") a.e.bind({0, 52, 8}, 3, 9), a.e.bind({4, 26, 8}, 7, 8), a.e.band[0].soak = 0.7f, a.e.band[1].soak = 0.3f;
+                if (x == "rob") a.e.sleeve.lost = 14;
+                if (x == "arm") { Thing& t = q.put(Thing::Kind(k), q.foot(a) + vec3{0, 0.05f, 0}, {}); a.item = t.id, t.holder = a.e.id; }
+                if (x == "thing") q.put(Thing::Kind(k), q.foot(a) + vec3{0.03f, 0.02f, 0.02f}, {});
+                if (x == "act") a.order = {Act(k), q.foot(a) + vec3{0, 0.04f, 0.08f}, 1, 9}, a.think = 9;
+            }
             else if (c == "cut") {                         // the one on the table, at this height (mm); the smaller part goes
                 float y = 20;
                 s >> y;

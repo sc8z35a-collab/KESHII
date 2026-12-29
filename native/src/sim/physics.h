@@ -1,6 +1,7 @@
 // Rigid bodies: boxes against boxes and against the fixed parts of a scene.
 // Fixed 240 Hz steps, sequential impulses with warm starting, Coulomb friction, sleeping.
 #pragma once
+#include <deque>
 #include <vector>
 
 #include "core/math.h"
@@ -72,7 +73,7 @@ struct Hit {
 
 class World {
   public:
-    std::vector<Body> bodies;
+    std::deque<Body> bodies;       // not a vector: whoever works on one of them may well add another
     std::vector<Static> statics;
     std::vector<Hit> hits;  // of the last advance()
     vec3 gravity{0, -9.81f, 0};

@@ -180,6 +180,20 @@ void Game::turntable(float dt, Fx& fx) {
 // ------------------------------------------------------------------------------------------------ packing
 void Game::packing(float dt, Fx& fx) {
     int n = packed();
+    // the open carton draws them; whoever gets over the edge by its own strength is in
+    const bool open = !carton.shut && carton.arrive >= 1 && carton.lid < 0.3f && n < BOX_SIZE;
+    factory.boxAt = STAND_AT, factory.boxR = open ? 0.075f : 0;
+    if (Actor* a = factory.boarding >= 0 ? factory.find(factory.boarding) : nullptr; a && open && !a->held && !a->e.dead) {
+        uint32_t used = 0;
+        for (auto& w : factory.actors) if (w->place == AT_BOX && w->slot >= 0) used |= 1u << w->slot;
+        for (int i = 0; i < BOX_SIZE; i++) if (!(used >> i & 1)) {
+            a->place = AT_BOX, a->slot = i, a->escapee = false, a->bolted = false, a->will.drop(), factory.stopGait(*a);
+            putDown(*a, {}, 0, 0.45f, Z_CARTON);
+            factory.tell(S_SEE_CHOSEN, STAND_AT, 0.6f, 0.6f, a->e.id, a->e.id);
+            break;
+        }
+    }
+    factory.boarding = -1;
     if (carton.arrive < 1) {
         carton.arrive = std::min(1.f, carton.arrive + dt * 1.6f);
         if (carton.arrive >= 1) fx.play(Snd::Card, STAND_AT, 0.4f, 1);

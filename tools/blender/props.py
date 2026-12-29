@@ -423,6 +423,22 @@ def build():
     poly([(-0.0024, -0.0215), (0.0024, -0.0215), (0.0028, -0.016), (0.0024, -0.0015), (-0.0024, -0.0015), (-0.0028, -0.016)], 0.0026, dark, 0.0007, seg=3)
     for z in (-0.0165, -0.0065):
         C(0.0007, 0.0029, (0, 0, z), steel2, (90, 0, 0), 14, 0.0001)
+    group('eyeball')
+    ell((0.0036, 0.0036, 0.0036), (0, 0, 0), mat('plastic', (0.72, 0.66, 0.62)), u=28, v=18)
+    C(0.0019, 0.0004, (0, -0.00345, 0), mat('plastic', (0.10, 0.055, 0.03)), (90, 0, 0), 24, 0.0001)
+    C(0.0009, 0.0003, (0, -0.00362, 0), mat('plastic', (0.004, 0.004, 0.004)), (90, 0, 0), 18, 0)
+    T([(0, 0.0032, 0), (0.0004, 0.0052, -0.0005), (-0.0005, 0.0070, -0.0016), (0.0002, 0.0084, -0.0030)], 0.00055, mat('plastic', (0.34, 0.012, 0.012)), 8)
+    group('putty')          # kneaded: a soft lump with the marks of fingers
+    ell((0.0080, 0.0065, 0.0055), (0, 0, 0), mat('plastic', (0.30, 0.31, 0.34)), u=36, v=24, f=lambda p: 1 + 0.10 * math.sin(p[0] * 5 + 1) * math.cos(p[1] * 4) + 0.07 * math.sin(p[2] * 7 + p[0] * 3))
+    group('leadgun')        # splinters of wood, a spring of wire, a barrel of rolled board: the muzzle is up
+    C(0.0013, 0.0150, (0, -0.0040, 0.0035), mat('card', (0.62, 0.50, 0.36)), seg=20, bevel=0.0001)
+    C(0.0008, 0.0010, (0, -0.0040, 0.0108), mat('plastic', (0.01, 0.01, 0.01)), seg=16, bevel=0)
+    B((0.0036, 0.0036, 0.0130), (0, -0.0012, -0.0010), mat('card', (0.50, 0.33, 0.17)), 0.0005, 2)
+    B((0.0034, 0.0085, 0.0036), (0, 0.0030, -0.0072), mat('card', (0.44, 0.28, 0.14)), 0.0006, 2, rot=(-14, 0, 0))
+    T([(0.0004 + 0.0017 * math.cos(a * 1.0), -0.0040 + 0.0017 * math.sin(a * 1.0), -0.0010 + a * 0.00022) for a in np.linspace(0, 25, 60)], 0.00022, steel, 6, bez=False)
+    B((0.0020, 0.0046, 0.0062), (0, 0.0028, 0.0006), dark, 0.0003, 2)
+    group('lead')           # 0.3 mm in the shops; here as thick as it has to be to be seen
+    C(0.00042, 0.0400, (0, 0, 0), mat('plastic', (0.045, 0.045, 0.052)), seg=10, bevel=0)
     group('clasp')          # on the edge of the left door; the lever turns about its own pin
     B((0.0100, 0.0022, 0.0150), (-0.0062, -0.0012, 0), steel2, 0.0007, 3)
     C(0.0032, 0.0030, (-0.0062, -0.0032, 0), steel, (90, 0, 0), 28, 0.0005)
@@ -537,14 +553,6 @@ def build():
             C(0.0020, 0.0014, (s * 0.0565, y, z), steel, (84, 0, 0), 18, 0.0003)
     y, z = up(0.1235, 0.0045)
     B((0.1205, 0.0150, 0.0075), (0, y, z), gr, 0.0012, 3, rot=(-6, 0, 0))
-    for r_ in (0.0235, 0.0365):
-        y0, z0 = up(0.047, -0.0002)
-        T([(r_ * math.cos(a), y0 + r_ * math.sin(a) * math.sin(lean), z0 + r_ * math.sin(a) * math.cos(lean)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], 0.0007, mat('plastic', (0.55, 0.035, 0.025)), 6, True)
-    for i in range(46):
-        x, h = rnd.gauss(0, 0.024), 0.050 + rnd.gauss(0, 0.026)
-        if abs(x) < 0.050 and 0.006 < h < 0.116:
-            y, z = up(h, -0.0001)
-            C(rnd.uniform(0.0003, 0.0007), 0.0004, (x, y, z), mat('dark', (0.25, 0.2, 0.16)), (84, 0, 0), 8, 0)
 
     # ---- the pit is cleared by suction: a mouth on a ribbed hose that comes down from above
     def lathe(prof, m, seg=64, uv=(6, 1)):
@@ -626,7 +634,7 @@ def export(path):
         # occlusion by the prop itself
         ext = float(np.linalg.norm(P.max(0) - P.min(0)))
         ao = np.ones(len(P), np.float32)
-        if name not in ('tape', 'slab', 'wing', 'rod', 'block', 'hopper', 'jar', 'sheet', 'camera_led', 'watchcam_led', 'needle'):
+        if name not in ('tape', 'slab', 'wing', 'rod', 'block', 'hopper', 'jar', 'sheet', 'camera_led', 'watchcam_led', 'needle', 'lead'):
             tree = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(int(x) for x in t) for t in I.reshape(-1, 3)])
             reach, eps = ext * 0.45, ext * 2e-4
             key = {}

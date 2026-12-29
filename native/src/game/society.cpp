@@ -99,6 +99,10 @@ static Body thingBody(const Thing& t) {
     if (t.kind == Thing::Ball) b.ball = true, b.h = {0.0085f, 0.0085f, 0.0085f}, b.mass(0.006f), b.restitution = 0.72f, b.friction = 0.8f, b.angDamp = 1.1f, b.linDamp = 0.25f;
     else if (t.kind == Thing::Block) b.h = {0.0075f, 0.0075f, 0.0075f}, b.mass(0.005f), b.restitution = 0.25f, b.friction = 0.6f, b.mat = phys::M_WOOD;
     else if (t.kind == Thing::Needle) b.h = {0.0012f, 0.0175f, 0.0012f}, b.mass(0.003f), b.restitution = 0.3f, b.friction = 0.35f, b.mat = phys::M_METAL, b.angDamp = 2;
+    else if (t.kind == Thing::Eyeball) b.ball = true, b.h = {0.0036f, 0.0036f, 0.0036f}, b.mass(0.0012f), b.restitution = 0.30f, b.friction = 0.7f, b.angDamp = 2.2f, b.linDamp = 0.5f;
+    else if (t.kind == Thing::Putty) b.h = {0.0080f, 0.0055f, 0.0065f}, b.mass(0.004f), b.restitution = 0.08f, b.friction = 0.95f, b.angDamp = 3;
+    else if (t.kind == Thing::Gun) b.h = {0.0026f, 0.0110f, 0.0060f}, b.mass(0.004f), b.restitution = 0.2f, b.friction = 0.5f, b.mat = phys::M_WOOD, b.angDamp = 2;
+    else if (t.kind == Thing::Lead) b.h = {0.0007f, 0.0200f, 0.0007f}, b.mass(0.0012f), b.restitution = 0.35f, b.friction = 0.35f, b.angDamp = 2;
     else b.h = {0.0024f, 0.0215f, 0.0013f}, b.mass(0.004f), b.restitution = 0.25f, b.friction = 0.35f, b.mat = phys::M_METAL, b.angDamp = 2;
     return b;
 }
@@ -131,11 +135,22 @@ void Stage::belongings(float dt) {
         if (!a || a->item != t.id) { t.holder = -1, b.held = false, b.mask = 1; continue; }
         if (!a->e.arm[size_t(t.side)].usable()) t.side ^= 1;
         if (!a->e.arm[size_t(t.side)].usable() || a->e.dead || a->e.mind.phys[AWAKE] < 0.15f) { dropItem(*a); continue; }
-        // it lies across the palm, the point beyond the thumb
+        // it lies across the palm, the point beyond the thumb; out of use it is slipped between sleeve and back, point down
         const ArmGpu& k = a->arms[t.side];
+        const will::Deed d = a->will.busy ? a->will.now.deed : D_REST;
+        const bool drawn = a->foe >= 0 || a->e.naked() || a->lying || a->e.sleeve.lost > 16 || (a->order.left > 0 && (a->order.act == Act::Stab || a->order.act == Act::Aim || a->order.act == Act::Reload || a->order.act == Act::Grip))
+            || d == D_STAB || d == D_THREAT || d == D_SHOOT || d == D_PATROL || d == D_COMMAND || d == D_SWAT || d == D_TOLL || d == D_HOLD || d == D_CRAFT || d == D_PICK || d == D_STAKE || a->e.mind.emo[RAGE] > 0.55f;
+        t.away = clampf(t.away + dt * (drawn ? -6.f : a->order.left <= 0 ? 1.1f : 0.f), 0, 1);
+        if (t.away > 0.6f) {
+            b.mask = 0, b.held = true, b.gravity = 1, b.grip = {};
+            b.target = restToWorld(*a, {t.side ? 7.f : -7.f, 42.f - a->e.sleeve.lost + b.h.y * 330, -9.6f}), b.targetQ = phys.bodies[size_t(a->body)].q * axisAngle({0, 0, 1}, PI + (t.side ? 0.16f : -0.16f)), b.holdForce = 6, b.holdTorque = 0.2f, b.holdRate = 60, b.holdRateQ = 34, b.wake();
+            continue;
+        }
         b.mask = 0, b.held = true, b.gravity = 1, b.grip = {0, -b.h.y * 0.62f, 0};
-        vec3 up = normalize(k.hy * 0.35f + k.hx * (t.side ? 0.9f : -0.9f) * 0.2f + k.hz * -0.75f + vec3{0, 0.35f, 0});
-        if (a->order.left > 0 && a->order.act == Act::Stab) up = normalize(k.hy + normalize(a->order.target - k.w) * 0.9f);
+        const vec3 thumb = k.hx * k.side;
+        vec3 up = normalize(thumb * 0.85f + k.hy * 0.45f + vec3{0, 0.25f, 0});
+        if (a->order.left > 0 && a->order.act == Act::Stab) up = normalize(normalize(a->order.target - k.w) + thumb * 0.30f + k.hy * 0.2f);
+        if (t.kind == Thing::Gun) up = normalize(k.hy + (a->order.left > 0 && a->order.act == Act::Aim ? normalize(a->order.target - k.w) * 2.f : vec3{}));
         b.target = body::palmCentre(k), b.targetQ = fromTo({0, 1, 0}, up), b.holdForce = 6, b.holdTorque = 0.2f, b.holdRate = 60, b.holdRateQ = 34, b.wake();
     }
     for (Loose& l : loose) {

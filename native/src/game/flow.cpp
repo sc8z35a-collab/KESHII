@@ -4,11 +4,11 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 9;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 10;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
-                                        "camera_led", "camera_arm", "rod", "slab", "block", "ladder", "ball", "toyblock", "needle", "blade", "clasp", "catch", "lever", "knob", "drape", "pistol", "gunslide", "board", "nozzle", "hose"};
+                                        "camera_led", "camera_arm", "rod", "slab", "block", "ladder", "ball", "toyblock", "needle", "blade", "clasp", "catch", "lever", "knob", "drape", "pistol", "gunslide", "board", "nozzle", "hose", "eyeball", "putty", "leadgun", "lead"};
     R = r;
     for (int i = 0; i < MESHES; i++) mesh_[i] = R ? R->mesh(NAMES[i]) : -1;
     if (R) uiTex_ = R->texture("ui"), shopTex_ = R->texture("shop"), goodsTex_ = R->texture("goods"), chairTex_ = R->texture("chair"), roadTex_ = R->texture("road");
@@ -341,7 +341,10 @@ void Game::press(int id, Fx& fx) {
             if (!sum || sum > money) { fx.play(Snd::Deny, ear, 0.4f, 1); break; }
             money -= sum, coin_ = -sum, coinT_ = 2;
             noodles += cart_[I_NOODLE], drinks += cart_[I_DRINK];
-            needles += cart_[I_NEEDLES] * NEEDLE_PACK, blades += cart_[I_BLADE], pellets += cart_[I_PELLETS] * PELLET_PACK, drape = drape || cart_[I_COVER];
+            needles += cart_[I_NEEDLES] * NEEDLE_PACK, blades += cart_[I_BLADE], pellets += cart_[I_PELLETS] * PELLET_PACK, drape = drape || cart_[I_COVER], camera = camera || cart_[I_CAMERA];
+            putties += cart_[I_PUTTY] * PUTTY_PACK, leads += cart_[I_LEADS] * LEAD_PACK;
+            if (cart_[I_ANNEX] && !annex) annex = true, rebuildTank();
+            for (int k = 0; k < 4; k++) if (cart_[I_CLEAN + k]) cleanUp(k), fx.play(Snd::Wipe, ear, 0.5f, 1), fx.play(Snd::Bag, ear, 0.4f, 1);
             if (cart_[I_HOUSE]) house = std::min(3, house + 1), rebuildTank();
             if (cart_[I_FEEDER] && !feeder) feeder = true, rebuildTank();
             buyShelf();
@@ -450,7 +453,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
             // some icons hand something out when pulled
             if (t.button == B_POCKET && length(t.p - t.p0) > 0.045f && !held.kind && !paused) { outOfPocket(t, fx); break; }
             if (length(t.p - t.p0) > 0.045f && !held.kind && phase == Phase::Home && !paused) {
-                int kind = t.button == B_JAR_WHITE ? 5 : t.button == B_JAR_BLACK ? 6 : t.button == B_EAT ? 7 : t.button == B_SIP ? 8 : t.button == B_COATS ? 9 : t.button == B_NEEDLE ? 11 : t.button == B_BLADE ? 12 : 0;
+                int kind = t.button == B_JAR_WHITE ? 5 : t.button == B_JAR_BLACK ? 6 : t.button == B_EAT ? 7 : t.button == B_SIP ? 8 : t.button == B_COATS ? 9 : t.button == B_NEEDLE ? 11 : t.button == B_BLADE ? 12 : t.button == B_PUTTY ? 13 : t.button == B_LEAD ? 14 : 0;
                 if (kind) takeOut(t, kind, fx);
             }
             break;

@@ -34,9 +34,11 @@ void main() {
     uint k = first + gl_InstanceIndex;
     V v = M.v[gl_VertexIndex];
     vec3 p = v.p;
+    bool strip = (E.e[k].flags & 32u) != 0u;
+    if (strip) { vec4 d = E.e[k].def0; p.y = d.x + p.y / 42.0 * d.y + p.x * d.z + 0.35 * sin(p.x * 0.7 + p.z + d.x); }
     // torn upper edge
     float torn = E.e[k].sleeveB.w;
-    if (torn > 0.0 && p.y > 20.0) p.y -= torn * 13.0 * max(0.0, vnoise(vec2(atan(p.x, p.z) * 3.1, E.e[k].seed * 40.0)) - 0.35) * smoothstep(20.0, 42.0, p.y);
+    if (!strip && torn > 0.0 && p.y > 20.0) p.y -= torn * 13.0 * max(0.0, vnoise(vec2(atan(p.x, p.z) * 3.1, E.e[k].seed * 40.0)) - 0.35) * smoothstep(20.0, 42.0, p.y);
     vec3 up = abs(v.n.y) > 0.9 ? vec3(0, 0, 1) : vec3(0, 1, 0);
     vec3 tx = normalize(cross(up, v.n)), ty = cross(v.n, tx);
     vec3 a = vec3(0), b = vec3(0), c = vec3(0);
@@ -53,7 +55,7 @@ void main() {
     vec3 w = toWorld(E, k, a);
     oP = w;
     oN = dirWorld(E, k, n);
-    oRest = v.p;
+    oRest = strip ? p : v.p;
     oRestN = v.n;
     oPart = v.part;
     oI = k;

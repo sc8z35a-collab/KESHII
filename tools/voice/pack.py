@@ -9,7 +9,7 @@ sys.path.insert(0, HERE)
 from lines import T, NUMBERS
 import talk
 
-VSR = 32000
+VSR = 24000
 SHOUT = {'BloodSee', 'PanicBig', 'WarnHand', 'WarnGun', 'Shot', 'CaughtThief', 'EyeGouge', 'EyeLost', 'DontDie', 'GriefNo', 'BoxWar', 'Retreat', 'Vacuum', 'Vow', 'Found', 'Rescue', 'Revenge', 'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
 HUSH = {'Faint', 'Nap', 'Study', 'GriefNumb', 'GriefTalk', 'LastWords', 'AllAlone', 'ShameLong', 'LeadAsk', 'Signal', 'NightCall', 'Lore', 'WrongLore', 'Swindle', 'Inform', 'Rumour', 'RumourBack', 'Plot', 'Pocket', 'Mutter', 'Hum', 'GaveUp', 'Alone', 'Sleepy', 'Dark', 'Calm', 'Boss', 'Old', 'Muddled', 'Lick', 'Queue', 'Memento'}
 # what the corpus says -> what an eraser means by it
@@ -45,7 +45,27 @@ def voice(x, sr, level):
     k = 160; x[:k] *= np.linspace(0, 1, k); x[-k * 3:] *= np.linspace(1, 0, k * 3); return x
 
 
+CACHE = os.environ.get('KESHII_OGG')
+
+
 def ogg(a):
+    if CACHE:                                                          # encoding thousands of clips takes minutes
+        import hashlib; k = f'{CACHE}/{hashlib.sha1(np.asarray(a[0], "<f4").tobytes() + repr((a[1:], np.shape(a[0]))).encode()).hexdigest()}'
+        if not os.path.exists(k):
+            d = ogg_(a); open(k + str(os.getpid()), 'wb').write(d); os.replace(k + str(os.getpid()), k)
+        return open(k, 'rb').read()
+    return ogg_(a)
+
+
+def split(d):
+    """The three header packets (the same for all clips made alike) and the sound itself."""
+    at = done = 0
+    while done < 3:
+        n = d[at + 26]; lace = d[at + 27:at + 27 + n]; done += sum(v < 255 for v in lace); at += 27 + n + sum(lace)
+    return d[:at], d[at:]
+
+
+def ogg_(a):
     x, sr, q = a; ch = 1 if x.ndim == 1 else x.shape[1]
     p = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', str(ch), '-i', '-', '-c:a', 'libvorbis', '-q:a', str(q), '-map_metadata', '-1', '-fflags', '+bitexact', '-f', 'ogg', '-'],
                        input=np.clip(x, -0.99, 0.99).astype('<f4').tobytes(), stdout=subprocess.PIPE, check=True); return p.stdout
@@ -104,7 +124,7 @@ if __name__ == '__main__':
         for j, (who, text) in enumerate(lines):
             for f, m in enumerate(('M1', 'M2')):
                 p = f'{raw}/{k}_{j:02d}_{m}.wav'
-                if os.path.exists(p): jobs.append((2, i, f, '.cwtp'.index(who), p, None, 0.15 if k in SHOUT else 0.055 if k in HUSH else 0.09, 2))
+                if os.path.exists(p): jobs.append((2, i, f, '.cwtp'.index(who), p, None, 0.15 if k in SHOUT else 0.055 if k in HUSH else 0.09, 1))
                 else: lost += 1
     if lost: print(lost, 'lines have no recording yet')
     for i, n in enumerate(NUMBERS):                                    # what they call each other
@@ -114,7 +134,7 @@ if __name__ == '__main__':
     at = dict(zip(talk.ORDER, np.cumsum([0] + [len(talk.ARGS[m]) for m in talk.ORDER]))); text = {}; lost = 0
     for m, a, who, st, line, v, w in talk.jobs():
         p = f'{raw}/{w}'
-        if os.path.exists(p): jobs.append((4, int(at[m]) + a, v, '.cwtp'.index(who), p, None, 0.13 if m in ('BreakOff', 'NoForgive') else 0.09, -1)); text[p] = line
+        if os.path.exists(p): jobs.append((4, int(at[m]) + a, v, '.cwtp'.index(who), p, None, 0.13 if m in ('BreakOff', 'NoForgive') else 0.09, 0)); text[p] = line
         else: lost += 1
     if lost: print(lost, 'lines of conversation have no recording yet')
     said = {r[0]: r[1] for r in csv.reader(open(f'{corpus}/transcription.csv', encoding='utf-8'), delimiter='|')}
@@ -134,9 +154,13 @@ if __name__ == '__main__':
     if len(sys.argv) > 5:                                              # what every clip says, to read a conversation
         spoken_ = lambda j: text.get(j[4]) or (T[list(T)[j[1]]][3][int(os.path.basename(j[4]).split('_')[1])][1] if j[0] == 2 else f'<{NUMBERS[j[1]]}>' if j[0] == 5 else f'({names("Voice")[j[1]]})' if j[0] == 3 else '')
         open(sys.argv[5], 'w').write('\n'.join(spoken_(j) for j, c in zip(jobs, got) if c))
-    head = struct.pack('<4sI', b'KSN2', len(clips)); pos = 8 + 20 * len(clips); idx = blob = b''; parts = []
-    for kind, id_, fam, who, sec, data in clips:
-        idx += struct.pack('<IIfHBBBxH', pos, len(data), sec, id_, kind, fam, who, 1000); parts.append(data); pos += len(data)
-    os.makedirs(out, exist_ok=True); open(f'{out}/sounds.pack', 'wb').write(head + idx + b''.join(parts))
+    head = struct.pack('<4sI', b'KSN3', len(clips)); idx = b''; parts = []; heads = {}
+    cut = [split(c[5]) for c in clips]
+    for h, _ in cut: heads.setdefault(h, len(heads))
+    assert len(heads) < 256
+    shared = struct.pack('<I', len(heads)) + b''.join(struct.pack('<I', len(h)) + h for h in heads); pos = 8 + 20 * len(clips) + len(shared)
+    for (kind, id_, fam, who, sec, _), (h, data) in zip(clips, cut):
+        idx += struct.pack('<IIfHBBBBH', pos, len(data), sec, id_, kind, fam, who, heads[h], 1000); parts.append(data); pos += len(data)
+    os.makedirs(out, exist_ok=True); open(f'{out}/sounds.pack', 'wb').write(head + idx + shared + b''.join(parts))
     cnt = lambda q: sum(c[0] == q for c in clips)
     print(f'{cnt(0)} effects, {cnt(1)} layers, {cnt(2)} spoken, {cnt(3)} cries, {cnt(4)} lines of conversation, {cnt(5)} names, {sum(c[4] for c in clips):.0f} s, {pos / 1e6:.1f} MB')

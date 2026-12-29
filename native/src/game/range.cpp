@@ -116,7 +116,7 @@ void Game::shoot(Fx& fx) {
         else fx.play(Snd::Ricochet, at, 0.55f, rng.range(0.9f, 1.15f));
         vec2 uv;
         for (size_t k = 0; k < s.fluids.patches.size(); k++)
-            if (std::fabs(dot(s.fluids.patches[k].n, n)) > 0.7f && s.fluids.patches[k].at(at, 0.006f, uv)) { s.fluids.stain(int(k), uv, 0.0014f, 0, {0, 0, 0, 0.8f}); break; }
+            if (std::fabs(dot(s.fluids.patches[k].n, n)) > 0.7f && s.fluids.patches[k].at(at, 0.006f, uv)) { s.fluids.stain(int(k), uv, 0.0014f, 0, {0, 0, 0, 1.6f}); break; }
         return;
     }
     // ---- into the flesh: next to nothing is torn away, but it goes deep
@@ -135,10 +135,16 @@ void Game::shoot(Fx& fx) {
         const bool front = nl.z > 0.6f, face = front && q.y > 44;
         where = face ? P_FACE : q.y > 60 ? P_HEAD : nl.z < -0.6f ? P_BACK : nl.x > 0.6f ? P_LEFT : nl.x < -0.6f ? P_RIGHT : q.y < 14 ? P_BASE : q.y < 30 ? P_BELLY : P_CHEST;
         e.pierce(q, nl, SHOT_BLEED * rng.range(0.85f, 1.25f));
+        if (!e.naked() && q.y < 42 + e.sleeve.shift - e.sleeve.lost) e.sleeve.pierce(q - vec3{0, e.sleeve.shift, 0}, 0.75f), fx.play(Snd::Card, at, 0.25f, 1.7f);
         e.bruise = sat(e.bruise + 0.02f), e.crack = sat(e.crack + 0.012f * (1.3f - e.tough));
         s.fluids.onBody(a.tile, q, nl, 0.85f, 0, {0.05f, 0, 1, 0});
         s.fluids.onBody(a.tile, q + vec3{rng.range(-1, 1), rng.range(-2, 0), 0}, nl, rng.range(1.8f, 3.2f), 2, {0.10f, 0, 0.05f, 0}, rng.range(0, 6));
         s.fluids.spray(at + n * 0.001f, n * 0.8f + vec3{0, 0.22f, 0}, 1.05f, 0.65f, 26, 0.0009f, 0, id);
+        if (a.pinned) {                                    // and out at the back, into the paper
+            const int k = int(s.fluids.patches.size()) - 1;
+            vec2 uv;
+            if (s.fluids.patches[size_t(k)].at(at + d * 0.018f, 0.03f, uv)) s.fluids.stain(k, uv, 0.0014f, 0, {0, 0, 0, 1.6f}), s.fluids.stain(k, uv, rng.range(0.005f, 0.009f), 2, {0.55f, 0, 0.1f, 0}, rng.range(0, 6));
+        }
         if (face && std::fabs(std::fabs(q.x) - e.look.spacing) < 3.0f && std::fabs(q.y - 55 - e.look.faceY) < 3.2f) e.eyes = 1, e.mind.add(PANIC, 0.4f);
         if (face && std::fabs(q.x) < 5 && std::fabs(q.y - 47.6f - e.look.faceY) < 3) e.mouth = 1;
         else if (front) e.inner = sat(e.inner + 0.06f);
@@ -185,6 +191,7 @@ void Game::range(float dt, Fx& fx) {
             if (!a->e.dead && a->pinT > 1 && a->tile >= 0 && rng.f() < dt * (0.6f + 2.2f * a->e.mind.resistance())) {
                 const vec3 k = PINS[rng.below(4)];
                 s.fluids.onBody(a->tile, {k.x, k.y - 1, 8}, {0, 0, 1}, 1.3f, 5, {0.05f, 0, 0, 0});
+                if (vec2 uv; s.fluids.patches.back().at(s.restToWorld(*a, {k.x, k.y - 3, -8.5f}), 0.03f, uv)) s.fluids.stain(int(s.fluids.patches.size()) - 1, uv, rng.range(0.002f, 0.004f), 2, {0.30f, 0, 0.05f, 0}, rng.range(0, 6));
             }
         }
     }
@@ -229,7 +236,7 @@ void Game::drawRange(SceneView& v) {
         BoxGpu g;
         g.c = at + vec3{0, 0.0045f, 0} + rotate(l, {0, 0.060f, -0.0075f}), g.ax = r.c[0], g.ay = r.c[1], g.az = r.c[2], g.hx = 0.053f, g.hy = 0.060f, g.hz = 0.0060f;
         PropDraw& p = prop(v, M_BOARD, trs(at, q));
-        p.skipBox = int(v.extraBoxes.size());
+        p.skipBox = int(v.extraBoxes.size()), p.par.w = s.site == HOME ? 8 : 5, p.par.z = 1;
         v.extraBoxes.push_back(g);
         if (const Actor* a = onBoard(s))
             for (int i = 0; i < 4; i++) {
@@ -329,6 +336,8 @@ void Game::sweep(float dt, Fx& fx) {
     for (int id : eaten) {
         gulp(w.at, 1);
         if (auto a = pit.take(id)) tiles.drop(a->tile);
+        // the first one is an accident; after the second everybody has understood
+        for (auto& a : pit.actors) if (!a->e.dead && ++a->spooked >= 2) pit.feel(*a, S_VACUUM, a->spooked == 2 ? 1.f : 0.5f, -1, w.at), a->e.mind.add(PANIC, 0.35f), a->think = 0;
         if (inPress_ == id) inPress_ = 0, crushed_ = false;
         if (liftFor_ == id) liftFor_ = 0;
         if (shown_ == id) shown_ = 0;

@@ -455,6 +455,8 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         vec4 l = f.lid[s];
         ease(face.lid[s], l, quick), ease(face.brow[s], f.brow[s], quick * 0.8f), ease(face.eye[s], f.eye[s], quick * 0.4f);
         face.gaze[s] = {gaze.x + jx, gaze.y + jy};
+        if (const Eye& y = e.eye[size_t(1 - s)]; y.gone) face.eye[s].x = -1 - y.healed, face.lid[s] = {0.72f - 0.50f * y.healed + 0.06f * noise1(t * 9, 71), 0.12f, -0.12f, 0.25f * (1 - y.healed)};
+        else if (face.eye[s].x < 0) face.eye[s].x = 0.4f;
         // a lazy eye in the demented, convergence on what is near
         if (dem > 0.2f) face.gaze[s].x += (s ? 0.25f : -0.1f) * dem;
         if (glance == 1 && in.lookPull > 0.4f) face.gaze[s].x += (s == 0 ? 0.07f : -0.07f);
@@ -533,7 +535,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         }
         // the whole body wears the expression: doubled over, thrown back, rocking, jerking, or stock-still
         const bool glad = look.mood == Mood::Joy || look.mood == Mood::Cheek;
-        const float amp = in.held ? 0.7f : 1.f, w0 = glad ? 7.6f : look.mood == Mood::Pain && mien != Mien::Swooning && mien != Mien::Delirious ? 3.6f : 1.9f;
+        const float amp = in.held ? 0.8f : look.mood == Mood::Pain ? 1.45f : look.mood == Mood::Fear ? 1.25f : 1.f, w0 = glad ? 7.6f : look.mood == Mood::Pain && mien != Mien::Swooning && mien != Mien::Delirious ? 3.6f : 1.9f;
         want.x = amp * look.body[0] + 0.34f * away.y + 0.18f * m.phys[STIFFNESS] + 0.10f * sob;
         want.y = 0.34f * away.x + 0.05f * noise1(t * 0.21f, uint32_t(e.id) + 17) * still;
         if (look.body[2] > 0) (glad ? want.y : want.x) += amp * look.body[2] * std::sin(t * w0 + float(e.id)), want.y += 0.5f * amp * look.body[2] * std::sin(t * w0 * 0.63f);
@@ -560,7 +562,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     float K = 520 * (e.dead ? 0.8f : 1.f), D = 21;
     vec3 push{-al.z * 5.5f, -al.x * 5.5f, 0};
     spring(sway, swayV, want + push * (1 / K), K, D, dt);
-    sway = {clampf(sway.x, -1, 1), clampf(sway.y, -1, 1), clampf(sway.z, -1, 1)};
+    sway = {clampf(sway.x, -1.35f, 1.6f), clampf(sway.y, -1.35f, 1.35f), clampf(sway.z, -1.2f, 1.2f)};
     if (in.pinned) sway = sway * std::exp(-14 * dt);
     float shake = tr * 0.020f * (mien == Mien::Frozen ? 0.5f : 1.f) + reel * 0.10f + (mien == Mien::Shivering ? 0.022f : 0.f);
     float shx = shake * noise1(t * 23, uint32_t(e.id) + 60), shy = shake * noise1(t * 21, uint32_t(e.id) + 61), shz = shake * 1.6f * noise1(t * 19, uint32_t(e.id) + 62);

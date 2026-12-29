@@ -29,6 +29,13 @@ static Patch patch(vec3 o, vec3 u, float w, vec3 v, float h, vec3 n) {
     return p;
 }
 
+// The face of the mounting board: paper drinks what runs down it.
+static Patch targetPatch(vec3 at, float yaw) {
+    const quat q = axisAngle({0, 1, 0}, yaw), l = q * axisAngle({1, 0, 0}, -6 * PI / 180);
+    Patch p;
+    p.u = rotate(q, {1, 0, 0}), p.v = rotate(l, {0, 1, 0}), p.n = rotate(l, {0, 0, 1}), p.o = at + vec3{0, 0.0045f, 0} - p.u * 0.053f, p.w = 0.106f, p.h = 0.120f;
+    return p;
+}
 void Stage::build(int s) {
     using namespace phys;
     site = s;
@@ -84,6 +91,7 @@ void Stage::build(int s) {
         exitDir = {1, 0.1f, -0.2f};
         fluids.patches = {patch({-0.90f, 0, -0.17f}, {1, 0, 0}, 1.62f, {0, 0, 1}, 0.555f, {0, 1, 0}), patch({-0.075f, 0.036f, -0.075f}, {1, 0, 0}, 0.15f, {0, 0, 1}, 0.15f, {0, 1, 0}),
                           patch({-0.25f, 0.006f, -0.515f}, {1, 0, 0}, 0.60f, {0, 0, 1}, 0.34f, {0, 1, 0}), patch({-0.28f, 0.40f, -0.52f}, {1, 0, 0}, 0.66f, {0, -1, 0}, 0.40f, {0, 0, 1})};
+        fluids.patches.push_back(targetPatch({0.435f, 0, -0.300f}, -0.514f));
     } else if (s == PIT) {
         lo = {-0.60f, -0.02f, -0.60f}, hi = {0.60f, 0.42f, 0.15f};
         // the basin is dished toward the drain: four gently tilted slabs and flat margins
@@ -150,8 +158,9 @@ void Stage::buildHome(int level, bool twin) {
     std::vector<Patch> old = std::move(fluids.patches);
     fluids.patches.clear();
     for (int k = 0; k < 4; k++) fluids.patches.push_back(patch({-0.29f, k < plan().floors ? plan().level(k) : -50.f, -0.09f}, {1, 0, 0}, 0.58f, {0, 0, 1}, 0.18f, {0, 1, 0}));
-    fluids.patches.push_back(patch({-0.45f, -0.125f, 0.10f}, {1, 0, 0}, 0.90f, {0, 0, 1}, 0.34f, {0, 1, 0}));
+    fluids.patches.push_back(patch({-0.75f, -0.125f, -0.46f}, {1, 0, 0}, 1.50f, {0, 0, 1}, 0.93f, {0, 1, 0}));
     for (int k = 0; k < 2; k++) fluids.patches.push_back(patch({(twin ? second.x0 : -0.4f) - 0.155f, twin ? second.level(k) : -50.f, -0.09f}, {1, 0, 0}, 0.31f, {0, 0, 1}, 0.18f, {0, 1, 0}));
+    fluids.patches.push_back(targetPatch({0.015f, -0.125f, 0.136f}, -0.05f));
     if (old.size() == fluids.patches.size())
         for (size_t i = 0; i < old.size(); i++) memcpy(fluids.patches[i].wet, old[i].wet, sizeof old[i].wet), memcpy(fluids.patches[i].dried, old[i].dried, sizeof old[i].dried), memcpy(fluids.patches[i].grime, old[i].grime, sizeof old[i].grime);
 }
@@ -1235,6 +1244,13 @@ void Stage::draw(SceneView& v) {
         v.erasers.push_back(d);
         for (int s = 0; s < 2; s++) if (a.e.arm[size_t(s)].cut > 0.02f) v.arms.push_back({a.arms[s], idx}), v.arms.back().g.s += sway, v.arms.back().g.e += sway, v.arms.back().g.w += sway;
         if (a.tile >= 0) v.tileFlow.push_back({a.tile, body::dirLocal(a.g, down), a.g.seed});
+        for (const Band& k : a.e.band) if (k.on()) {               // strips of sleeve tied round it
+            EraserDraw q = d;
+            q.showBody = q.showFace = false, q.showSleeve = true, q.filmTile = -1, q.g.flags |= 32u, q.g.seed += 0.13f + k.y * 0.01f;
+            q.g.def0 = {k.y - 0.5f * k.h, k.h, k.tilt, 0}, q.g.rim = {0, 0, k.soak, 0};
+            q.g.sleeve = {0, k.y - 0.5f * k.h < 42 + a.e.sleeve.shift && !a.e.naked() ? a.e.sleeve.loose + 1.1f : 0.35f, 0.12f, float(k.pattern)}, q.g.sleeveB = {0.35f, 0.10f + 0.03f * k.days, 0.2f * k.soak, 0};
+            v.erasers.push_back(q);
+        }
     }
     for (Bit& b : bits) {
         const Body k = phys.seen(phys.bodies[size_t(b.body)]);
