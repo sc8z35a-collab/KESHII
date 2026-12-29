@@ -1120,7 +1120,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             }
             if (!e.hands() || beaten(a)) { if (o->will.busy && o->will.now.who == e.id) yield(a, *o, fx); end(-0.8f); break; }
             if (w.t > 5 && w.step == 1) { w.step = 2; if ((o->lying || rng.chance(0.4f)) && savage(a, *o)) { grapple(); break; } }
-            if (w.t > 11) end(0.1f);
+            if (w.t > 6 + 3 * m.trait[CRUEL]) { end(0.1f), part(a, *o, fx); break; }
             break;
         }
         case D_SKIN:
@@ -1741,6 +1741,11 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         return;
     }
     // one thing leads to the next
+    while (!a.will.busy && a.will.chained > 0 && a.will.chain[0].who >= 0 && (a.will.chain[0].deed == D_FIGHT || a.will.chain[0].deed == D_BULLY || a.will.chain[0].deed == D_STAB)) {
+        const Actor* k = find(a.will.chain[0].who);                 // what it meant to do a while ago: does it still want to?
+        if (k && strikes(a, *k)) break;
+        a.will.pop();
+    }
     if (!a.will.busy && a.will.chained > 0) a.will.begin(a.will.pop()), counts[a.will.now.deed]++, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1, a.think = std::max(a.think, 1.2f);
     // nobody stands like a post
     if (!asleep) {

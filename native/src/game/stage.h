@@ -532,6 +532,8 @@ class Stage {
     int fresh(const Actor& a, int kind, int id);
     std::vector<int> heard_;
     double lived_ = 1, truce_ = 0;                            // until then nobody begins another fight
+    bool rested(const Actor& a) const;
+    void part(Actor& a, Actor& o, Fx& fx);
     bool strikes(const Actor& a, const Actor& o);             // would it come to blows between these two, now?
     void fidget(Actor& a, Fx& fx);                            // nobody stands like a post
     vec3 spot(const Actor& a, float near, float far);         // somewhere it could go

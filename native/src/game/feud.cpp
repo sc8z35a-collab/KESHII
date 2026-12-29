@@ -28,7 +28,22 @@ bool Stage::strikes(const Actor& a, const Actor& o) {
     if (!inflamed(a, o)) return false;
     if (const Actor* v = victimOf(o); v == &a || (v && bond(a, v->e.id) > 0.4f)) return true;
     for (auto& k : actors) if (k.get() != &a && victimOf(*k) == &o && a.gang >= 0 && k->gang == a.gang && k->will.now.deed != D_QUARREL) return true;
-    return lived_ > truce_ && lived_ - a.fought > 40;
+    return rested(a);
+}
+bool Stage::rested(const Actor& a) const { return lived_ > truce_ && lived_ - a.fought > 40; }
+// Neither has won, and neither can go on: they let go of each other, panting, and look for some distance.
+void Stage::part(Actor& a, Actor& o, Fx& fx) {
+    for (Actor* x : {&a, &o}) {
+        Actor& y = x == &a ? o : a;
+        Mind& m = x->e.mind;
+        if (x == &o && x->will.busy && (x->will.now.deed == D_FIGHT || x->will.now.deed == D_BULLY) && x->will.now.who == a.e.id) x->will.finish(m, 0), x->foe = -1;
+        else if (x == &o && x->will.busy) continue;                       // it has other things to do
+        x->struckT = 0, m.relation(y.e.id).heat *= 0.3f, m.emo[RAGE] *= 0.45f, m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.15f);
+        if (x->e.dead || x->lying || m.out()) continue;
+        if (x->e.hands()) act(*x, fitting(*x, {Act::WipeMouth, Act::HandsHips, Act::HandOnChest, Act::Clutch, Act::Crossed}), restToWorld(y, {0, 45, 0}), 1.0f, 2.2f);
+        if (rng.f() < 0.5f * m.trait[PRIDE] + 0.2f) talk(*x, Topic::Provoke, 0.5f, fx);
+        queue(*x, D_WANDER, -1, -1, true, spot(*x, 0.08f, 0.22f), 0.02f);
+    }
 }
 // Will it stop when the other one has had enough?
 bool Stage::savage(Actor& a, const Actor& o) {
@@ -107,7 +122,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
             return 0.50f * hot + 0.30f * k.trait[TEMPER] + 0.45f * k.emo[RAGE] + 0.22f * k.trait[CRUEL] + 0.35f * (chance(u, v) - 0.5f) - 0.40f * k.trait[COWARD] - 0.25f * k.trait[PATIENT] - 0.25f * k.trait[EMPATHY] - 0.2f * k.phys[FATIGUE] + rng.range(-0.08f, 0.08f);
         };
         const float wa = will(a, *o), wo = will(*o, a);
-        if (std::max(wa, wo) > 0.56f) {
+        if (std::max(wa, wo) > 0.56f && rested(a) && rested(*o)) {
             Actor &u = wa >= wo ? a : *o, &v = wa >= wo ? *o : a;
             warm(a, *o, 1), u.e.mind.add(ANGER, 0.25f);
             talk(u, Topic::Provoke, 0.6f, fx);

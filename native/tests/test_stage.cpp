@@ -16,7 +16,8 @@ static std::unique_ptr<Actor> make(int id, uint64_t seed, float months = 0) {
     a->e.mind.social = months > 30 ? 0.4f : 0;
     return a;
 }
-struct Tally { int sounds[int(Snd::Count) + 1] = {}, voices = 0, acts[int(Act::Count) + 1] = {}, lying = 0, frames = 0, drops = 0; };
+struct Tally { int sounds[int(Snd::Count) + 1] = {}, voices = 0, acts[int(Act::Count) + 1] = {}, lying = 0, frames = 0, drops = 0, war = 0, rows = 0, engaged = 0, still = 9999; };
+    int war = 0, rows = 0, engaged = 0, still = 9999;
 static void run(Stage& s, float secs, Tally& t, Hand h = {}) {
     for (int i = 0; i < int(secs * 60); i++) {
         Fx fx;
@@ -26,6 +27,10 @@ static void run(Stage& s, float secs, Tally& t, Hand h = {}) {
         s.draw(v);
         for (auto& q : fx.sounds) t.sounds[int(q.id)]++;
         t.frames++;
+        bool blows = false;
+        for (auto& a : s.actors) if (!a->e.dead && a->will.busy && (a->will.now.deed == will::D_FIGHT || a->will.now.deed == will::D_GRAPPLE || a->will.now.deed == will::D_BULLY || a->will.now.deed == will::D_STAB)) blows = true, t.engaged += 1;
+        if (blows) t.war++, t.rows += t.still > 60 * 6, t.still = 0;       // apart by more than six seconds of peace: another fight
+        else t.still++;
         t.drops = std::max(t.drops, int(s.fluids.drops.size()));
         for (auto& a : s.actors) {
             t.lying += a->lying;
@@ -39,7 +44,8 @@ static void run(Stage& s, float secs, Tally& t, Hand h = {}) {
 static void print(const char* n, const Tally& t) {
     printf("%-10s voices %4d thud %3d slap %3d crunch %3d squish %3d drops %3d | ", n, t.sounds[int(Snd::Count)], t.sounds[int(Snd::Thud)], t.sounds[int(Snd::Slap)], t.sounds[int(Snd::Crunch)], t.sounds[int(Snd::Squish)], t.drops);
     for (int i = 0; i < int(Act::Count); i++) if (t.acts[i]) printf("a%d %d  ", i, t.acts[i]);
-    printf("| lying %.1f\n", double(t.lying) / t.frames);
+    printf("| lying %.1f\n  blows: %d fights in %.0f s, %.0f%% of the time, %.1f in them at once\n", double(t.lying) / t.frames, t.rows, double(t.frames) / 60, 100.0 * t.war / t.frames, t.war ? double(t.engaged) / t.war : 0);
+    CHECK(t.war < 0.30f * float(t.frames), "%s: they do nothing but fight", n);
 }
 // How deep a point lies inside a box, in millimetres; 0 outside.
 static float within(const phys::Box& b, vec3 p) {
