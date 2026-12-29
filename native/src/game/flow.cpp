@@ -331,6 +331,7 @@ void Game::press(int id, Fx& fx) {
         case B_SHELF: shelfOpen_ = !shelfOpen_, fx.play(Snd::Swish, ear, 0.3f, 1.3f); break;
         case B_WORK: career.off = false, career.extra = true, beginShift(), go(Phase::Work); break;      // on a free day: more pay
         case B_SHOP: go(Phase::Phone); break;
+        case B_LIFE: startReel(fx); break;
         case B_SPECTATE: ghost_ = !ghost_, tool = T_HAND, fx.play(Snd::Click, ear, 0.4f, ghost_ ? 0.8f : 1.1f); break;
         case B_HOUSE: turnTo(1 - here_, fx); break;
         case B_DESK: go(view == View::Desk ? View::Tank : View::Desk), pan_ = {}, distTo_ = restDist(), glide_ = 1; break;
@@ -398,6 +399,7 @@ vec2 Game::buttonPos(int id) const {
     return {-1, -1};
 }
 void Game::touchDown(Touch& t, Fx& fx) {
+    if (reel_.on) { t.role = Touch::Idle; if (reel_.t > 0.4f || reel_.k > 0) reel_.on = false, reel_.after = 1; return; }
     if (int b = buttonAt(t.p)) {
         t.role = Touch::Button, t.button = b;
         if (b == B_DOOR) latching_ = home.cages[here_].door || !home.cages[here_].latched;
@@ -592,10 +594,11 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     std::erase_if(touches, [](const Touch& t) { return t.up; });
     findHand(dt);
     directCamera(dt);
-    if (!paused && (phase == Phase::Work || phase == Phase::Home)) handState(dt, fx), pocketLife(dt, fx);
-    if (!paused) blade(dt, fx);
+    if (!paused && !reel_.on && (phase == Phase::Work || phase == Phase::Home)) handState(dt, fx), pocketLife(dt, fx);
+    reel(dt, fx), reel_.after = std::max(0.f, reel_.after - dt * 1.1f);
+    if (!paused && !reel_.on) blade(dt, fx);
     for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos, s->lens = cam.pos + cam.fwd * 0.4f;
-    if (!paused) {
+    if (!paused && !reel_.on) {                             // while its life passes, everything else stands still
         switch (phase) {
             case Phase::Work: shift(dt, fx); break;
             case Phase::Home: living(dt, fx); break;
@@ -658,7 +661,13 @@ void Game::compose(SceneView& v, float dt, Fx& fx) {
     v.handBox = -1;                                        // A-11 no. 29: there is no hand, so it casts no shadow
     v.focusPoint = cam.pos + cam.fwd * focus_;
     v.fade = {0, 0, 0, fade_};
+    if (reel_.on) { project(v); return; }
+    if (reel_.after > 0 && fade_ <= 0) v.fade = {1.5f, 1.25f, 0.92f, reel_.after * reel_.after};
     hud(v, dt);
+    if (vec2 at; !paused && !held.kind && phaseT_ > 0.5f && lantern(&at)) {
+        const float pulse = 1 + 0.06f * std::sin(v.time * 3.1f);
+        button(v, B_LIFE, Icon::Lantern, clampf(at.x + 0.13f, 0.2f, aspect() - 0.25f) * 1080, clampf(at.y - 0.13f, 0.14f, 0.8f) * 1080, 96 * pulse, true, 0.95f);
+    }
 }
 
 audio::Scene Game::hearing() const {
@@ -701,5 +710,6 @@ void Game::mix(float dt) {
     L(Loop::Rub) = held.rub > 0 ? 0.9f : wipeT_ > 0 && tool == T_CLOTH ? 0.45f : 0;
     muffle = 0;
     if (paused) for (float& x : to) x *= 0.25f;
-    for (int i = 0; i < int(Loop::Count); i++) loops[i] = approach(loops[i], to[i] * (1 - fade_ * 0.8f), 5, dt);
+    if (reel_.on) { for (float& x : to) x *= 0.12f; L(Loop::Heart) = 0.55f, L(Loop::Home) = std::max(L(Loop::Home), 0.12f), muffle = 0.55f; }
+    for (int i = 0; i < int(Loop::Count); i++) loops[i] = approach(loops[i], 0.78f * to[i] * (1 - fade_ * 0.8f), 5, dt);
 }

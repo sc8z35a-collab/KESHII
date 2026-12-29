@@ -116,7 +116,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 3; i++) who[size_t(i)]->gang = 7, who[size_t(i)]->e.mind.trait[mind::CRUEL] = 0.95f, who[size_t(i)]->e.mind.trait[mind::EMPATHY] = 0.05f;
             will::Offer f;
             f.deed = will::D_FIGHT, f.who = who[4]->e.id, f.value = 1, f.at = s.foot(*who[4]), f.reach = 0.034f;
-            who[0]->e.mind.relation(who[4]->e.id).heat = 1, who[0]->e.mind.emo[mind::RAGE] = 0.96f;
+            who[0]->fought = -1e3, s.calm(), who[0]->e.mind.relation(who[4]->e.id).heat = 1, who[0]->e.mind.emo[mind::RAGE] = 0.96f;
             who[0]->will.begin(f);
             for (int k = 0; k < 150; k++) { run(s, 0.1f, t); const Actor& v = *who[4]; held += v.grabT[0] > 0 || v.grabT[1] > 0, both += v.grabT[0] > 0 && v.grabT[1] > 0; if (v.e.dead) break; }
         }

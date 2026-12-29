@@ -703,6 +703,7 @@ struct Player {
                         a.will.begin(o), a.think = 3;
                     }
                 }
+                else if (x == "dying") { if (G.stage().actors.size() > size_t(t)) { Actor& a = *G.stage().actors[size_t(t)]; a.dying = 12, a.e.blood = rules::BLOOD_FATAL; Fx fx; G.stage().sever(a, normalize(vec3{0.2f, 1, 0.1f}), 58, 1, fx); logf("moments %zu", a.past.size()); } }
                 else if (x == "belly") { for (auto& a : G.home.actors) a->belly = t; }
                 else if (x == "steal") { for (int i = 0; i < int(t); i++) { auto a = G.make(0.6f, 300); if (a) G.pocket.push_back(std::move(a)); } }
                 else if (x == "phase") G.jump(Phase(int(t)));

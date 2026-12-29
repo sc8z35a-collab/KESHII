@@ -23,7 +23,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
     auto lean = [&](float fwd, float side = 0, float twist = 0) { a.order.lean = {fwd, side, twist}; };
     auto look = [&](vec3 p, float secs = 0.3f) { a.regard = p, a.regardT = secs; };
     auto face = [&](const Actor& x) { return restToWorld(x, {0, 55, 8}); };
-    auto one = [&](std::initializer_list<Act> l) { return *(l.begin() + rng.below(int(l.size()))); };
+    auto one = [&](std::initializer_list<Act> l) { return fitting(a, l); };
     const bool fresh = w.t < dt * 1.5f;
 
     switch (now.deed) {
@@ -580,54 +580,24 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
     (void)fx;
 }
 
-// Nobody stands like a post: between two deeds there is always something a body does by itself.
-void Stage::fidget(Actor& a, Fx& fx) {
-    Eraser& e = a.e;
-    Mind& m = e.mind;
-    const vec3 s = shoulder(a);
-    if (m.emo[DESPAIR] > 0.6f || m.traffic.flow() == Flow::Dissociated) { if (rng.chance(0.3f)) cry(a, Voice::Sigh, 0.15f, fx); return; }
-    const float fear = std::max(m.show(FEAR), m.show(PANIC)), hot = std::max(m.show(ANGER), m.show(RAGE)), sad = std::max(m.emo[SADNESS], m.emo[GRIEF]);
-    auto one = [&](std::initializer_list<Act> l) { return *(l.begin() + rng.below(int(l.size()))); };
-    const int pick = rng.below(6);
-    if (pick <= 1 || a.regardT <= 0) {                            // looks round: at a neighbour, behind itself, up
-        vec3 p = s + rng.dir() * 0.2f;
-        p.y = s.y + rng.range(-0.02f, 0.05f);
-        if (rng.chance(0.55f)) for (int i = 0; i < 4; i++) { const Actor& o = *actors[size_t(rng.below(int(actors.size())))]; if (&o != &a && !o.hidden && length(foot(o) - foot(a)) < 0.35f) { p = restToWorld(o, {0, 55, 8}); break; } }
-        a.regard = p, a.regardT = rng.range(0.5f, 1.6f);
-    }
-    const bool stands = !a.lying && !a.air && !a.held && a.gait.kind == Gait::None && a.guide.kind == Guide::None && a.place != AT_BOX && a.place != AT_TRAY;
-    if (stands && pick == 2) a.gait.press = rng.range(0.02f, 0.06f);                 // sinks into itself for a moment
-    if (stands && pick == 3 && site != FACTORY && corners(a) == 2 && able(a)) {       // a step to the side
-        const vec3 d = rng.dir(), to = foot(a) + normalize(vec3{d.x, 0, d.z} + vec3{1e-4f, 0, 0}) * rng.range(0.012f, 0.026f);
-        Pitfall pit[12];
-        bool safe = open(a, normalize(to - foot(a)), 0.03f);
-        for (int k = 0, n = pitfalls(to, pit); k < n; k++) safe &= flat(pit[k].at - to) > pit[k].r + 0.02f;
-        if (safe && !a.will.busy) { Offer o; o.deed = D_WANDER, o.at = to, o.reach = 0.010f; a.will.begin(o), a.will.was = foot(a); return; }
-    }
-    if (e.hands() && a.order.left <= 0) {
-        Act k;
-        if (fear > 0.4f) k = one({Act::HugSelf, Act::NibbleNails, Act::WringHands, Act::BiteFingers, Act::TugCollar, Act::PeekFingers, Act::RubArm});
-        else if (hot > 0.4f) k = one({Act::Crossed, Act::DrumFingers, Act::CrackFists, Act::HandsHips, Act::Fists});
-        else if (sad > 0.4f) k = one({Act::HugLow, Act::WipeTears, Act::RubArm, Act::HandsLap, Act::SmearEyes});
-        else if (m.scum() > 0.5f && rng.chance(0.4f)) k = one({Act::HandsHips, Act::ChestThump, Act::MoneyRub, Act::Dust, Act::Shrug});
-        else k = one({Act::Scratch, Act::RubArm, Act::HandsBehind, Act::ChinRub, Act::Stretch, Act::Dust, Act::DrumFingers, Act::WipeBrow, Act::Hang, Act::Crossed, Act::HandsHips});
-        const float side = rng.chance(0.5f) ? 1.f : -1.f;
-        act(a, k, restToWorld(a, {side * rng.range(6, 15), rng.range(20, 50), 9}), 0.62f, rng.range(0.9f, 2.2f));
-        a.order.lean = {rng.range(-0.05f, 0.08f), rng.range(-0.07f, 0.07f), rng.range(-0.12f, 0.12f)};
-    }
-}
-
 // ------------------------------------------------------------------------------------------------ dying, and after
 // The blood has run out. A minute is left, less if nobody comes.
 void Stage::passing(Actor& a, float dt, Fx& fx) {
     Eraser& e = a.e;
     Mind& m = e.mind;
     const float bl = e.bleeding();
+    // its life passes before its eyes: that takes its time, and it looks at nothing here any more
+    if (!a.past.empty()) {
+        if (a.lantern <= 0) a.dying = std::max(a.dying, a.past.size() > 1 ? 13.f : 9.f), a.lantern = 0.001f;
+        a.lantern += dt;
+        const bool looks = a.lantern > 1 && std::fmod(a.lantern, 7.f) < 4.5f;
+        if (looks && !a.held) a.regard = restToWorld(a, {6, 95, 60}), a.regardT = 0.3f, m.emo[PANIC] *= std::exp(-0.9f * dt), m.emo[FEAR] *= std::exp(-0.6f * dt), m.emo[RELIEF] = std::max(m.emo[RELIEF], 0.45f);
+    }
     a.dying -= dt * (0.55f + 1.2f * sat(bl * 2));
     m.phys[ADRENALINE] *= std::exp(-0.4f * dt), m.phys[HEART] = std::max(m.phys[HEART] - 0.05f * dt, 0.05f), m.phys[SHOCK] = sat(m.phys[SHOCK] + 0.05f * dt);
     e.blood = std::max(e.blood, rules::BLOOD_FATAL + 0.002f);
     if (bl < 0.035f && a.dying > 1.5f) {                          // somebody has stopped it in time
-        a.dying = 0, a.farewell = false, e.blood = rules::BLOOD_FATAL + 0.05f;
+        a.dying = 0, a.lantern = 0, a.farewell = false, e.blood = rules::BLOOD_FATAL + 0.05f;
         feel(a, S_RESCUED, 0.9f, a.struckBy), talk(a, Topic::HelpBack, 0.3f, fx);
         return;
     }

@@ -59,7 +59,7 @@ void Stage::closer(Actor& a, Actor& o, float by) {
     }
 }
 void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float reach) {
-    if (d == D_FIGHT && who >= 0) if (const Actor* k = find(who); k && !inflamed(a, *k)) d = D_QUARREL, reach = 0.055f, thg = -1;
+    if (d == D_FIGHT && who >= 0) if (const Actor* k = find(who); k && !strikes(a, *k)) d = lived_ - a.argued < 25 ? D_GLARE : D_QUARREL, reach = 0.055f, thg = -1;
     Offer o;
     o.deed = d, o.who = who, o.thing = thg, o.at = len2(at) > 0 ? at : foot(a), o.reach = reach, o.value = 0.7f;
     if (who >= 0) if (const Relation* r = a.e.mind.knows(who)) o.like = r->like, o.fear = r->fear;
@@ -69,10 +69,12 @@ void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float
 // Somewhere it could go: on its own floor, not in anybody's way, now and then to another storey.
 vec3 Stage::spot(const Actor& a, float near, float far) {
     const vec3 f = foot(a);
+    const Mind& m = a.e.mind;
     vec3 best = f;
     float top = -1e9f;
     const int my = storeyOf(f);
-    for (int i = 0; i < 9; i++) {
+    const float dread = std::max(m.emo[FEAR], m.emo[PANIC]);
+    for (int i = 0; i < 14; i++) {
         vec3 p = f;
         if (site == HOME && my >= 0) {
             const TankPlan& tp = planAt(f);
@@ -88,13 +90,21 @@ vec3 Stage::spot(const Actor& a, float near, float far) {
         }
         const float d = way(f, p);
         if (d > 2 || flat(p - f) < 0.5f * near) continue;
-        float s = rng.f() * 0.4f + std::min(d, far);
+        // a place has something for it: company, distance, a wall at its back, a view, or simply that it has not been there
+        float s = rng.f() * 0.08f + 0.5f * std::min(d, far);
+        for (const Actor::Been& k : a.been) if (k.at > 0 && flat(k.p - p) < 0.07f && std::fabs(k.p.y - p.y) < 0.03f) s -= 0.45f * std::exp(-float(lived_ - k.at) / 60);
+        if (site == HOME && my >= 0) {
+            const TankPlan& tp = planAt(f);
+            const float edge = std::min(std::min(p.x - tp.x0 + tp.w / 2, tp.x0 + tp.w / 2 - p.x), std::min(p.z + tp.d / 2, tp.d / 2 - p.z));
+            s += (0.35f * dread + 0.2f * m.need[N_PRIVACY]) * (1 - sat(edge / 0.08f)) + 0.15f * m.trait[CURIOUS] * sat(p.z / (0.5f * tp.d)) + 0.12f * m.trait[DOMINANT] * float(storeyOf(p) > my);
+        }
         for (auto& o : actors) {
             if (o.get() == &a || o->hidden) continue;
             const float g = flat(foot(*o) - p);
             if (std::fabs(foot(*o).y - p.y) < 0.03f && g < 0.05f) s -= 0.6f;
             if (o->turf.on && o->e.id != a.e.id && flat(o->turf.at - p) < 0.055f) s -= 0.5f - 0.4f * a.e.mind.trait[DOMINANT];
             if (o->e.dead && g < 0.12f) s -= 0.5f;
+            else if (g < 0.12f) { const Relation* r = m.knows(o->e.id); s += (1 - g / 0.12f) * (r ? 0.4f * r->bond + 0.25f * r->like - 0.9f * r->fear : 0.1f * (m.trait[SOCIAL] - 0.5f)); }
         }
         Pitfall pit[12];
         for (int k = 0, n = pitfalls(p, pit); k < n; k++) if (flat(pit[k].at - p) < pit[k].r + 0.022f) s -= 1;
@@ -423,7 +433,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
     auto lean = [&](float fwd, float side = 0, float twist = 0) { a.order.lean = {fwd, side, twist}; };
     auto look = [&](vec3 p, float secs = 0.3f) { a.regard = p, a.regardT = secs; };
     auto face = [&](const Actor& x) { return restToWorld(x, {0, 55, 8}); };
-    auto one = [&](std::initializer_list<Act> l) { return *(l.begin() + rng.below(int(l.size()))); };
+    auto one = [&](std::initializer_list<Act> l) { return fitting(a, l); };
     const bool fresh = w.t < dt * 1.5f;                              // the first moment of this step
 
     switch (now.deed) {

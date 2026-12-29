@@ -440,6 +440,7 @@ bool Stage::sever(Actor& a, vec3 n, float d, int kind, Fx& fx) {
     k.p = t + rotate(old.q, (s.lo + s.hi) * 0.0005f);
     vec3 out = rotate(old.q, normalize((s.lo + s.hi) * 0.5f - a.e.centre()));
     k.v = old.v + out * 0.35f + vec3{0, 0.25f, 0};
+    if (site == HOME) k.v.y = std::min(k.v.y, 0.28f);      // there is a glass floor just above
     k.w = old.w + rng.dir() * 4;
     b.body = phys.add(k);
     bits.push_back(b);
@@ -612,7 +613,7 @@ void Stage::mood(Actor& a, Anim::In& in) {
     const Offer& now = a.will.now;
     if (!r && now.who >= 0) r = m.knows(now.who);
     if (r) in.hate = std::max(-r->like, 0.f), in.fond = std::max(r->like, 0.f);
-    const uint32_t k = uint32_t(a.e.id * 7 + a.will.done);
+    const uint32_t k = uint32_t(Rng(a.e.seed * 31 + uint64_t(now.deed) * 977 + uint64_t(a.will.done / 3) * 7).below(1 << 20));      // its own way of looking at such a thing, which changes slowly
     auto one = [&](std::initializer_list<Mien> l) { return *(l.begin() + k % l.size()); };
     const float scum = m.scum();
     switch (now.deed) {
@@ -1026,6 +1027,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     float up = 0;
     for (auto& a : actors) up += a->speaking > 0 && !a->hidden;
     voicesUp_ = approach(voicesUp_, up, 5, dt);
+    lived_ += dt;
     for (float& t : lately_) t = std::max(0.f, t - dt);
     for (size_t i = 0; i < answers_.size();) {
         answers_[i].t -= dt;
@@ -1249,6 +1251,17 @@ void Stage::draw(SceneView& v) {
         d.inHand = a.held;
         d.g = a.g, d.g.tx += sway.x, d.g.ty += sway.y, d.g.tz += sway.z, d.face = a.a.face, d.showFace = true, d.showSleeve = !a.e.naked(), d.filmTile = a.tile;
         phys::Box b = boxOf(a);
+        if (a.lantern > 0 && a.dying > 0) {                        // light wanders over it, and sparks rise from it
+            d.g.flags |= 64u;
+            const vec3 mid = b.c + sway;
+            const float on = sat(a.lantern * 0.8f) * sat(a.dying);
+            for (int i = 0; i < 16; i++) {
+                const float ph = float(i) * 0.618f + a.g.seed * 7, life = std::fmod(v.time * 0.16f + ph, 1.f), w = ph * 6.283f + v.time * (0.5f + 0.2f * float(i % 3)), rr = 0.020f + 0.012f * float(i % 4) * 0.5f + 0.010f * life;
+                const vec3 q = mid + vec3{std::cos(w) * rr, -0.030f + 0.105f * life, std::sin(w) * rr};
+                const float r = on * std::sin(life * PI) * (0.00028f + 0.00022f * float(i % 3));
+                if (r > 0.00004f) v.strands.push_back({q, r, q + vec3{0, r * 2.5f, 0}, r * 0.4f, 4, float(i)});
+            }
+        }
         if (a.squash > 0) b.c -= b.r.c[1] * (b.h.y * a.squash), b.h.y *= 1 - 0.93f * a.squash;
         b.c += sway, d.box = boxGpu(b);
         int idx = int(v.erasers.size());

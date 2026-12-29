@@ -45,6 +45,36 @@ def voice(x, sr, level):
     k = 160; x[:k] *= np.linspace(0, 1, k); x[-k * 3:] *= np.linspace(1, 0, k * 3); return x
 
 
+def pitch(x, sr):
+    """The middle of the voice in Hz, 0 when there is none."""
+    k = max(1, round(sr / 11025)); a = x[:len(x) // k * k].reshape(-1, k).mean(1); sr = sr / k; n, h, out = int(sr * .05), int(sr * .02), []
+    if len(a) < n: return 0
+    top = np.sqrt((a ** 2).mean()); lo, hi = int(sr / 500), int(sr / 60); win = np.hanning(n); w = np.fft.irfft(abs(np.fft.rfft(win, 2 * n)) ** 2)[:n]; w = w / w[0] + .05
+    for i in range(0, len(a) - n, h):
+        y = a[i:i + n]; y = y - y.mean()
+        if np.sqrt((y ** 2).mean()) < top * .5: continue
+        r = np.fft.irfft(abs(np.fft.rfft(y * win, 2 * n)) ** 2)[:n]; r = r / (r[0] + 1e-9) / w; q = r[lo:min(hi, n - 1)]; m = q.max()
+        if m < .45: continue
+        j = int(np.argmax(q > m * .88))
+        while j + 1 < len(q) and q[j + 1] > q[j]: j += 1
+        out.append(sr / (lo + j))
+    return float(np.median(out)) if len(out) > 2 else 0
+
+
+HOME = (138.0, 150.0)                                                  # the two men, at rest
+
+
+def lower(x, sr, fam, loud):
+    """The same man in every recording: brought down to his own register, the more excited ones a little above it. The size of his throat stays."""
+    f = pitch(x[:, 0], sr)
+    if not f: return x
+    k = HOME[fam] * (f / HOME[fam]) ** (0.52 if loud else 0.30) / f
+    if abs(k - 1) < 0.02: return x
+    p = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', '-af', f'apad=pad_dur=0.15,rubberband=pitch={k:.4f}:formant=preserved:pitchq=quality:transients=smooth', '-f', 'f32le', '-'],
+                       input=x[:, 0].astype('<f4').tobytes(), stdout=subprocess.PIPE, check=True)
+    y = np.frombuffer(p.stdout, '<f4'); return y.reshape(-1, 1) if len(y) > 400 else x
+
+
 CACHE = os.environ.get('KESHII_OGG')
 
 
@@ -75,6 +105,7 @@ def one(j):
     kind, id_, fam, who, path, cut, level, q = j
     x, sr = read(path)
     if cut: x = x[int(cut[0] * sr):int(cut[1] * sr)]
+    if kind in (2, 4, 5): x = lower(x, sr, fam, level > 0.1)
     if kind >= 2:
         x = voice(x, sr, level); sr = VSR
         if x is None: return None

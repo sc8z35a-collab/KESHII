@@ -38,6 +38,7 @@ struct Anim {
     float pairT = 0;
     Act act[2] = {Act::Hang, Act::Hang};
     float actT[2] = {0, 0}, dwell[2] = {0, 0};
+    float tempo[2] = {1, 1}, reach[2] = {1, 1}, spell[2] = {1, 1}, pause[2] = {};      // how fast, how wide, and when a hand rests in the middle of it
     float gore = 0;                // blood in its mouth, seconds
     float crouch = 0, floorY = -1e9f;
     int leadNow_ = 1;

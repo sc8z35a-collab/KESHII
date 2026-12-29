@@ -10,7 +10,7 @@ enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
-    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90
+    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
@@ -414,6 +414,11 @@ class Game {
     vec3 look_, pan_;
     // ---- comfort.cpp
     float heatA_ = 0;              // how far it glows
+    struct Reel { bool on = false; int who = -1, k = 0; float t = 0, after = 0; std::vector<Moment> scenes; } reel_;      // its life, as the player sees it
+    Actor* lantern(vec2* at);
+    void startReel(Fx& fx);
+    void reel(float dt, Fx& fx);
+    void project(SceneView& v);
     bool ghost_ = false;           // at home only to look on: nobody and nothing can be touched
     Actor* onHeater() const;
     bool overHeater(vec3 o, vec3 d, float* t = nullptr) const;

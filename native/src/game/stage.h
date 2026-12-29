@@ -85,6 +85,22 @@ struct Convo {
 
 enum Aim { AIM_NAME, AIM_STATE, AIM_PAST, AIM_NEWS, AIM_PLAN, AIM_ITEM, AIM_WHERE, AIM_WARN, AIM_ACCUSE, AIM_REMIND, AIM_TEASE, AIM_PRAISE, AIM_VIEW, AIM_TALE, AIM_DOING, AIM_GO, AIM_PROMISE, AIMS };
 
+struct Moment {                    // something it will never forget: a second of its life, as it looked
+    enum Kind : uint8_t { First, Glad, Afraid, Sad, Furious, Ashamed, Hurt, KINDS };
+    struct Pose { int id = 0; bool naked = false, has[2] = {}; EraserGpu g{}; FaceGpu face{}; ArmGpu arm[2]; BoxGpu box; };
+    static constexpr float STEP = 0.35f;      // seconds between two pictures of it
+    using Frame = std::vector<Pose>;
+    uint8_t kind = 0, site = 0;
+    float weight = 0, pitch = 1;
+    int clip = -1;                 // what it was saying
+    std::vector<Frame> frames;
+    template <class A>
+    void io(A& s) {
+        s(kind)(site)(weight)(pitch);
+        if constexpr (A::reading) s(frames);
+        else { std::vector<Frame> one(frames.begin(), frames.begin() + std::min<long>(1, long(frames.size()))); if (!one.empty() && one[0].size() > 2) one[0].resize(2); s(one); }
+    }
+};
 struct Actor {
     Eraser e;
     Anim a;
@@ -145,6 +161,11 @@ struct Actor {
     int wants = 0;                 // leads it is asking the inspector for
     uint32_t gifts = 0;            // kinds of things the inspector has given it, one bit each
     int gifted = -1;               // the thing it will not let go of
+    std::vector<Moment> past;      // the lantern
+    float lantern = 0;             // seconds since its life began to pass before its eyes
+    float since = 0;               // seconds without anything to remember
+    float memT = 1.5f;             // until it looks again
+    int shoot = -1;                // the moment that is still going on
     float dying = 0;               // seconds left once the blood has run out
     bool farewell = false;         // has said what it had to say
     int lastFoe = -1;              // whom it was fighting a moment ago
@@ -153,6 +174,16 @@ struct Actor {
     float span = 0;                // how long this step is meant to take
     float wayT = 0;                // seconds the way it has found still holds
     vec3 wayTo, wayAt;             // where it wants to be; the next corner on the way there
+    struct Did { Act act = Act::Count; double at = -1e3; };
+    struct Sight { int id = -1; double at = -1e3; };
+    struct Been { vec3 p; double at = 0; };
+    struct Spoke { Topic t = Topic::Count; double at = 0; };
+    std::array<Did, 10> did;       // its last gestures, what it has looked at, where it has been, what it has said
+    std::array<Sight, 6> sights;
+    std::array<Been, 5> been;
+    std::array<Spoke, 8> spoke;
+    double fought = -1e3, argued = -1e3;
+    double shifted = 0;            // when it last moved its weight
     float idle = 1;                // seconds to the next small movement
     int rank = 0;                  // of what it is saying now
     float cutT = 0;                // seconds before a scream may break off its own words again
@@ -201,7 +232,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind); if constexpr (A::reading) { s(past); std::erase_if(past, [](const Moment& m) { return m.frames.empty() || m.frames[0].empty(); }); } else { std::vector<Moment> few; for (Moment& m : past) if (few.size() < 5) few.push_back(m); s(few); } }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -368,6 +399,9 @@ class Stage {
     float cry(Actor& a, Voice v, float force, Fx& fx);
     float call(Actor& a, int name, Topic rest, float force, Fx& fx, int to = -1);      // begins with somebody's number, which is their name
     void hush(Actor& a, Fx& fx);
+    void calm() { truce_ = 0; }
+    Moment::Pose likeness(Actor& a) const;
+    void remember(Actor& a, float dt);
     will::Stance stance(const Actor& a) const;            // what it is up to and how it feels: nothing it says may contradict that
     static bool fits(Topic t, will::Stance s);
     static Voice wordless(will::Stance s);
@@ -466,7 +500,7 @@ class Stage {
     bool converse(Actor& a, Actor& o, int aim, Fx& fx);
     void part(Convo& c, float outcome);
     void dialogue(float dt, Fx& fx);
-    bool sayable(const Line& l) const;
+    bool sayable(const Actor& by, const Line& l) const;
     int tale(const Actor& me, const Actor& you);
     std::vector<int> told_;                           // what they have gone over lately
     bool purpose(Convo& c, Actor& me, Actor& you);
@@ -492,6 +526,13 @@ class Stage {
     void prospects(Actor& a, std::vector<will::Offer>& out);
     void errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx);
     void comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx);         // bonds.cpp
+    Act fitting(const Actor& a, std::initializer_list<Act> l);      // which of these would this one do, here and now?
+    Act fitting(const Actor& a, const std::vector<std::pair<Act, float>>& l);
+    bool attention(Actor& a, vec3& at);
+    int fresh(const Actor& a, int kind, int id);
+    std::vector<int> heard_;
+    double lived_ = 1, truce_ = 0;                            // until then nobody begins another fight
+    bool strikes(const Actor& a, const Actor& o);             // would it come to blows between these two, now?
     void fidget(Actor& a, Fx& fx);                            // nobody stands like a post
     vec3 spot(const Actor& a, float near, float far);         // somewhere it could go
     vec3 curio(const Actor& a, int& what);                    // something worth a closer look

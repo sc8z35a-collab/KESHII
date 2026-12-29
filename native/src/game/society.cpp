@@ -196,10 +196,10 @@ float Stage::might(const Actor& a) const {
 float Stage::chance(const Actor& a, const Actor& o) const { return 1 / (1 + std::exp(-4.5f * (might(a) - might(o)))); }
 bool Stage::talk(Actor& a, Topic t, float force, Fx& fx, int to) {
     if (a.speaking > 0.05f || a.e.dead || !hasFloor(a, 1) || !mayTalk(a, t, force)) return false;
+    for (const Actor::Spoke& k : a.spoke) if (k.t == t && k.at > 0 && force < 0.8f && lived_ - k.at < 75) return false;      // it has said so already
     say(a, t, force, fx, to);
     return true;
 }
-void Stage::act(Actor& a, Act k, vec3 at, float urge, float secs) { a.order = {k, at, urge, secs, {}, false}; }
 
 // ----------------------------------------------------------------------------------------------- locomotion
 // Drags itself head first; steers by pulling harder on one side.
@@ -502,8 +502,8 @@ bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float re
     if (who >= 0 && stanceOf(d) == Stance::Hostile && o.like > -0.6f) if (const Actor* k = find(who); k && k->talking >= 0) return false;
     // words come before blows
     if (who >= 0 && (d == D_FIGHT || d == D_BULLY || d == D_STAB))
-        if (const Actor* k = find(who); k && !inflamed(a, *k)) {
-            if (d != D_FIGHT) return false;
+        if (const Actor* k = find(who); k && !strikes(a, *k)) {
+            if (d != D_FIGHT || lived_ - a.argued < 25) return false;
             o.deed = D_QUARREL, o.reach = std::max(reach, 0.055f), o.value *= 0.6f, o.risk = 0.1f, o.thing = -1;
         }
     out.push_back(o);
@@ -535,14 +535,14 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         vec3 p = f;
         float lure = 0;
         if (tank && my >= 0) {
-            int k = rng.chance(0.40f) ? my : rng.below(tp.floors);
+            p = spot(a, 0.05f, 0.35f);
+            const int k = std::max(storeyOf(p), 0);
             // upstairs one has a view and fewer neighbours, and a crowded floor drives them away
             int here = 0, there = 0;
             for (auto& o : actors) if (int l = storeyOf(foot(*o)); l == my) here++; else if (l == k) there++;
             if (k != my) lure = sat(0.16f * float(k > my) + 0.045f * float(here - there) + 0.30f * a.waitUp);
-            p = {tp.x0 + rng.range(-tp.w / 2 + 0.03f, tp.w / 2 - 0.03f), tp.level(k), rng.range(-tp.d / 2 + 0.045f, tp.d / 2 - 0.02f)};
             if (int r = tp.room(p); r && cage.owner[r - 1] != e.id) p.x *= 0.45f;
-        } else p = vmin(vmax(f + rng.dir() * 0.22f, lo + vec3{0.04f, 0, 0.04f}), hi - vec3{0.04f, 0, 0.04f}), p.y = f.y;
+        } else p = spot(a, 0.04f, 0.22f);
         offer(D_WANDER, p, 0.03f, lure);
         offer(D_HIDE, refuge(a, eye), 0.03f, e.naked() ? 1.f : 0.25f);
         offer(D_PLOT, f, 1, 0);
@@ -1677,6 +1677,10 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     a.waitUp = sat(a.waitUp + dt / 90.f);              // the longer in one place, the more it wants a change
     a.think -= dt, a.regardT = std::max(0.f, a.regardT - dt), a.wardT = std::max(0.f, a.wardT - dt);
     if (a.wardT <= 0) a.ward = -1;
+    if (const vec3 p = foot(a); a.been[0].at <= 0 || flat(a.been[0].p - p) > 0.05f || std::fabs(a.been[0].p.y - p.y) > 0.03f) std::rotate(a.been.begin(), a.been.end() - 1, a.been.end()), a.been[0] = {p, lived_};
+    else a.been[0].at = lived_;
+    if (a.will.busy && (a.will.now.deed == D_FIGHT || a.will.now.deed == D_GRAPPLE || a.will.now.deed == D_BULLY)) a.fought = lived_, truce_ = lived_ + (site == PIT ? 18 : 45);
+    if (a.will.busy && a.will.now.deed == D_QUARREL) a.argued = lived_;
     for (Relation& r : m.relations) r.heat = std::max(0.f, r.heat - dt / 45);          // it cools down again
     if (a.order.left > 0) a.order.left -= dt;
     if (a.waitT < 0) a.waitT = std::min(0.f, a.waitT + dt);
@@ -1685,6 +1689,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     a.will.tick(dt);
     a.foeT = std::max(0.f, a.foeT - dt), a.wearT = std::max(0.f, a.wearT - dt);
     if (rng.f() < dt / 45) a.talked &= ~(1ull << rng.below(40));
+    remember(a, dt);
     if (a.dying > 0 && !e.dead) {
         passing(a, dt, fx);
         if (!a.held) { letGo(a), a.will.drop(), a.will.chained = 0; return; }
@@ -1740,7 +1745,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     // nobody stands like a post
     if (!asleep) {
         const Deed k = a.will.busy ? a.will.now.deed : D_REST;
-        if ((k == D_REST || k == D_LOOK || k == D_SULK || k == D_GLARE || k == D_HOLD) && (a.idle -= dt) <= 0) a.idle = rng.range(1.0f, 2.6f), fidget(a, fx);
+        if ((k == D_REST || k == D_LOOK || k == D_SULK || k == D_GLARE || k == D_HOLD) && (a.idle -= dt) <= 0) fidget(a, fx);
     }
     if (a.think <= 0) {
         float gap = rng.range(0.20f, 0.42f) * (1 + 0.8f * m.stiff());

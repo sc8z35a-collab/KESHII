@@ -23,6 +23,13 @@ bool Stage::inflamed(const Actor& a, const Actor& o) {
     for (auto& k : actors) if (k.get() != &a && k.get() != &o && victimOf(*k) == &o && ((a.gang >= 0 && k->gang == a.gang) || bond(a, k->e.id) > 0.3f)) return true;
     return false;
 }
+// It takes more than anger. A fight leaves everybody exhausted and shaken for a while; only who is attacked, or sees a friend attacked, hits back at once.
+bool Stage::strikes(const Actor& a, const Actor& o) {
+    if (!inflamed(a, o)) return false;
+    if (const Actor* v = victimOf(o); v == &a || (v && bond(a, v->e.id) > 0.4f)) return true;
+    for (auto& k : actors) if (k.get() != &a && victimOf(*k) == &o && a.gang >= 0 && k->gang == a.gang && k->will.now.deed != D_QUARREL) return true;
+    return lived_ > truce_ && lived_ - a.fought > 40;
+}
 // Will it stop when the other one has had enough?
 bool Stage::savage(Actor& a, const Actor& o) {
     const Mind& m = a.e.mind;
@@ -42,7 +49,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
     Mind& q = o->e.mind;
     const vec3 f = foot(a), s = shoulder(a);
     auto next = [&] { w.step++, w.t = 0, w.clock = 1; };
-    auto one = [&](std::initializer_list<Act> l) { return *(l.begin() + rng.below(int(l.size()))); };
+    auto one = [&](std::initializer_list<Act> l) { return fitting(a, l); };
     auto stare = [&](Actor& x, Actor& y) { x.regard = restToWorld(y, {0, 55, 8}), x.regardT = 1.2f; };
 
     if (now.deed == D_QUARREL) {

@@ -121,8 +121,8 @@ float Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
     const Look& l = a.e.look;
     SoundReq r;
     r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain * (a.held ? 1.1f : 0.85f), r.who = a.e.id, r.rasp = l.rasp * 0.5f;
-    // small throats: a little higher than people, the old ones deeper and rougher again
-    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f));
+    // every one of them a man with a voice of his own, the old ones deeper and rougher again
+    r.pitch = (0.99f + 0.42f * (l.voice - 1) + 0.03f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f));
     r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
     a.breath = a.speaking + (a.held || a.place == AT_PRESS ? rng.range(0.5f, 1.5f) : rng.range(0.15f, 0.6f));
@@ -185,10 +185,8 @@ static const std::pair<Topic, Topic> REPLY[] = {{Topic::Greet, Topic::GreetBack}
 float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to) {
     if (t == Topic::Count || !hasFloor(a, 1)) return 0;
     a.rank = 1;
-    a.said = t, a.sound = Voice::None, a.nextClip = -1, lately_[size_t(t)] = rng.range(3.5f, 9);
-    float w[audio::PERSONAS];
-    a.e.mind.persona(w);
-    int c = bank && bank->ready() ? bank->pick(audio::SPOKEN, int(t), a.e.look.throat & 1, w, rng, a.clip) : -1;
+    a.said = t, a.sound = Voice::None, a.nextClip = -1, lately_[size_t(t)] = rng.range(14, 34), std::rotate(a.spoke.begin(), a.spoke.end() - 1, a.spoke.end()), a.spoke[0] = {t, lived_};
+    const int c = fresh(a, audio::SPOKEN, int(t));
     if (c >= 0) voice(a, c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
     else a.speaking = 1.2f;
     // whoever is spoken to may have something to say to that
@@ -211,10 +209,8 @@ float Stage::call(Actor& a, int name, Topic rest, float force, Fx& fx, int to) {
     const float first = voice(a, c, g, fx);
     a.said = rest, a.sound = Voice::None, a.nextClip = -1, a.nextGain = g;
     if (rest == Topic::Count) return first;
-    lately_[size_t(rest)] = rng.range(3.5f, 9);
-    float w[audio::PERSONAS];
-    a.e.mind.persona(w);
-    a.nextClip = bank->pick(audio::SPOKEN, int(rest), a.e.look.throat & 1, w, rng);
+    lately_[size_t(rest)] = rng.range(14, 34);
+    a.nextClip = fresh(a, audio::SPOKEN, int(rest));
     const float all = first + (a.nextClip >= 0 ? (*bank)[a.nextClip].sec : 0.f);
     if (to >= 0) for (auto& [k, r] : REPLY) if (k == rest) answers_.push_back({all + rng.range(0.10f, 0.45f), to, a.e.id, r, clampf(force * rng.range(0.7f, 1.1f), 0.15f, 0.8f)});
     return all;

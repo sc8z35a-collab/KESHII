@@ -434,7 +434,7 @@ void Stage::part(Convo& c, float outcome) {
 
 // What I want of you: the strongest reason to go on talking that has not been spent yet.
 // Nobody begins what it has no words for.
-bool Stage::sayable(const Line& l) const { return !bank || !bank->ready() || bank->has(audio::TALK, says::BASE[int(l.move)] + l.arg); }
+bool Stage::sayable(const Actor& by, const Line& l) const { return !bank || !bank->ready() || bank->has(audio::TALK, says::BASE[int(l.move)] + l.arg, by.e.look.throat & 1); }
 // Something to talk about for a while that suits the place, the two of them and the state they are in.
 int Stage::tale(const Actor& me, const Actor& you) {
     const int here = site == HOME ? 1 : site == PIT ? 2 : site == FACTORY ? 4 : 0;
@@ -446,7 +446,7 @@ int Stage::tale(const Actor& me, const Actor& you) {
         if (std::find(told_.begin(), told_.end(), i) != told_.end()) continue;
         if (k == 8 ? !friends : k == 16 ? !hurt : k && !(k & here)) continue;
         bool all = true;
-        for (int j = 0; j < int(says::TALE_LINES[i]); j++) all &= sayable({Move::Tale, i * 8 + j});
+        for (int j = 0; j < int(says::TALE_LINES[i]); j++) all &= sayable(j % 2 ? you : me, {Move::Tale, i * 8 + j});
         if (!all) continue;
         if (const float w = rng.f() + (k == 16 ? 1.2f : k ? 0.45f : 0.f); w > top) top = w, best = i;
     }
@@ -461,7 +461,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
     Want best{0.22f, -1, {}};
     auto want = [&](float w, int aim, Line l, int plan = -1, int who = -1, int thg = -1) {
         if (c.done >> aim & 1) return;
-        if (l.topic == Topic::Count && l.move != Move::Tale && !sayable(l)) return;
+        if (l.topic == Topic::Count && l.move != Move::Tale && !sayable(me, l)) return;
         if (me.talked >> aim & 1) w *= 0.62f;                     // they have been over that already today
         w += 0.32f * rng.f() + (c.aim == aim ? 1.f : 0.f);
         if (w > best.w) best = {w, aim, l, plan, who, thg};
@@ -1002,9 +1002,7 @@ void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
     const float force = l.move == Move::BreakOff ? 0.75f : l.move == Move::NoForgive || l.move == Move::Accuse ? 0.55f : hush_ ? 0.22f : 0.36f, g = 0.40f + 0.65f * force;
     if (l.topic != Topic::Count) say(a, l.topic, force + 0.15f, fx);
     else {
-        float w[audio::PERSONAS];
-        a.e.mind.persona(w);
-        const int rest = bank && bank->ready() ? bank->pick(audio::TALK, says::BASE[int(l.move)] + l.arg, a.e.look.throat & 1, w, rng, a.clip) : -1;
+        const int rest = fresh(a, audio::TALK, says::BASE[int(l.move)] + l.arg);
         const int name = l.about >= 0 ? nameClip(a, l.about) : -1;
         if (name >= 0) voice(a, name, g, fx), a.nextClip = rest, a.nextGain = g;
         else if (rest >= 0) voice(a, rest, g, fx);

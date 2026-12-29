@@ -216,12 +216,12 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng
                            T(LAZY) + 0.4f * T(PATIENT), T(VAIN) + 0.4f * T(LOUD), T(CLEVER) + 0.4f * T(FOCUS), 1.2f * (1 - T(SOCIAL)) + 0.3f * T(TOUCHY), T(HUMOUR) + 0.4f * T(DECEIT), T(SOCIAL) + 0.4f * T(TALKATIVE), T(GRUDGE) + 0.5f * m.mood[ANGER] - 0.3f, T(CLEAN) + 0.3f * T(OBSESSIVE)};
         float top = -1e9f;
         const Aim was = aim;
-        for (int i = 1; i < int(Aim::Count); i++) if (const float k = v[i] + 0.7f * rng.f() - (Aim(i) == was ? 0.6f : 0.f); k > top) top = k, aim = Aim(i);
+        for (int i = 1; i < int(Aim::Count); i++) if (const float k = v[i] + 0.25f * rng.f() - (Aim(i) == was ? 0.6f : 0.f); k > top) top = k, aim = Aim(i);
         aimT = rng.range(60, 200) * (0.7f + 0.8f * m.trait[FOCUS]);
     }
     for (size_t i = 0; i < offers.size(); i++) {
         size_t d = size_t(offers[i].deed);
-        float s = pull(m, offers[i]) + noise * rng.normal() * 0.6f;
+        float s = pull(m, offers[i]) + noise * rng.normal() * 0.3f;
         if (which[d] < 0 || s > top[d]) top[d] = s, which[d] = int(i);
     }
     // Wishes gather force and leak away again.
@@ -235,7 +235,7 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng
     if (urge[best] < ripe) return false;
     if (busy) {
         // It does not drop what it is doing for a trifle; the longer it takes, the easier it is distracted.
-        float hold = pull(m, now) + 0.22f + 0.16f * m.trait[FOCUS] - 0.012f * t + (now.deed == D_NEST ? 0.25f : 0.f);
+        float hold = pull(m, now) + 0.22f + 0.16f * m.trait[FOCUS] - 0.012f * t + (now.deed == D_NEST ? 0.25f : 0.f) + (0.55f - 0.35f * m.arousal()) * std::max(0.f, 1 - t / 5);      // what has just been begun is not dropped again at once
         if (size_t(now.deed) == best || urge[best] < hold) return false;
     }
     begin(offers[size_t(which[best])]);

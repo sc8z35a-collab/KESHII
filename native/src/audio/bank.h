@@ -29,8 +29,8 @@ class Bank {
     bool ready() const { return !clips_.empty(); }
     int size() const { return int(clips_.size()); }
     const Clip& operator[](int i) const { return clips_[size_t(i)]; }
-    // Persona weights decide who would say it that way; -1 when there is nothing.
-    bool has(Kind k, int id) const { return !of(k, id).empty(); }
+    // Persona weights decide who would say it that way; -1 when there is nothing in this very voice.
+    bool has(Kind k, int id, int family) const { for (int i : of(k, id)) if (clips_[size_t(i)].family == family || clips_[size_t(i)].family == 255) return true; return false; }
     int pick(Kind k, int id, int family, const float persona[PERSONAS], Rng& rng, int avoid = -1) const;
     int variations(Kind k, int id) const { return int(of(k, id).size()); }
     bool decode(int i, Pcm& out) const;

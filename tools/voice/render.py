@@ -25,12 +25,11 @@ os.makedirs(out, exist_ok=True)
 import talk
 jobs = [(f'{t}_{i:02d}_{m}.wav', m, *T[t][:3], T[t][3][i][1]) for t in T for i in range(len(T[t][3])) for m in V]
 jobs += [(f'Name_{n:02d}_{m}.wav', m, 'Neutral', 1.0, 1.05, spoken(n) + '、') for n in NUMBERS for m in V]
-# the conversations: first one sentence for every meaning in either voice, then the next one, so that a half-finished set already says everything
+# the conversations: first one sentence for every meaning in each of the two voices, then the next one, so that a half-finished set already lets everybody say everything in his own voice
 rank, count = [], {}
 for m, a, who, st, line, k, f in sorted(talk.jobs(), key=lambda j: j[2] != '.'):
     c = count[m, a, k] = count.get((m, a, k), 0) + 1
-    any_ = count[m, a] = count.get((m, a), 0) + 1
-    rank.append((0 if any_ == 1 or m == 'Tale' else c, len(rank), (f, f'M{k + 1}', *st, line)))
+    rank.append((c if m != 'Tale' else 1, len(rank), (f, f'M{k + 1}', *st, line)))
 jobs += [j for _, _, j in sorted(rank)]
 for n, (f, m, style, weight, pace, text) in enumerate(jobs):
     f = f'{out}/{f}'

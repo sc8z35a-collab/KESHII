@@ -46,7 +46,7 @@ int Bank::pick(Kind k, int id, int family, const float persona[PERSONAS], Rng& r
         return i == avoid ? x * 0.02f : x;
     };
     for (int i : all) sum += w(i);
-    if (sum <= 0) return all.empty() ? -1 : all[size_t(rng.below(int(all.size())))];
+    if (sum <= 0) return -1;                               // nobody ever speaks with somebody else's voice
     float r = rng.f() * sum;
     for (int i : all)
         if ((r -= w(i)) <= 0) return i;

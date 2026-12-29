@@ -357,6 +357,12 @@ def Ghost(p):           # only looking on
     p.poly([(2, 50), (24, 28), (50, 20), (76, 28), (98, 50), (76, 72), (50, 80), (24, 72)], 255, 4); p.disc(50, 50, 21, 0); p.disc(50, 50, 12); p.line([(14, 92), (86, 8)], 7) if False else None
 
 
+@icon
+def Lantern(p):         # its life passes before its eyes
+    p.line([(50, 4), (50, 16)], 6); p.poly([(30, 16), (70, 16), (78, 28), (22, 28)]); p.poly([(24, 34), (76, 34), (76, 78), (24, 78)], 255, 6)
+    p.disc(50, 53, 9); p.poly([(36, 74), (40, 62), (60, 62), (64, 74)]); p.poly([(22, 84), (78, 84), (70, 95), (30, 95)])
+
+
 def sdf(im):
     a = np.asarray(im, np.float32) / 255 > 0.5
     d = distance_transform_edt(a) - distance_transform_edt(~a)

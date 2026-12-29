@@ -265,6 +265,15 @@ void Anim::chooseMien(const Eraser& e, const In& in) {
 }
 
 // ------------------------------------------------------------------------------------------------- the arms
+// Gestures that belong to nobody but the one who makes them: they have no goal to meet, so they may be large or small, quick or slow.
+static bool roams(Act a) {
+    switch (a) {
+        case Act::RubHands: case Act::Scratch: case Act::RubArm: case Act::WringHands: case Act::DrumFingers: case Act::NibbleNails: case Act::TugCollar: case Act::Wave: case Act::Shrug: case Act::Beckon: case Act::FingerWag:
+        case Act::MoneyRub: case Act::ChestThump: case Act::Dance: case Act::ShakeFist: case Act::ChinRub: case Act::Supplicate: case Act::Beg: case Act::Cheer: case Act::SlowClap: case Act::Clap: case Act::ArmsWide: case Act::FistPump:
+        case Act::TalkHands: case Act::TalkSelf: case Act::TapHead: case Act::Sway: case Act::Flex: case Act::ShooAway: case Act::CountFingers: case Act::Dust: case Act::ArmsToHeaven: case Act::PoundGround: case Act::PalmsOut: case Act::RubSpot: return true;
+        default: return false;
+    }
+}
 void Anim::chooseActs(const Eraser& e, const EraserGpu& g, const In& in) {
     const Mind& m = e.mind;
     const MienDef& d = mienDef(mien);
@@ -320,9 +329,19 @@ void Anim::chooseActs(const Eraser& e, const EraserGpu& g, const In& in) {
     }
     leadNow_ = ld;
     for (int s = 0; s < 2; s++) {
-        actT[s] += in.dt, dwell[s] -= in.dt;
+        // no hand runs like a clock: it hurries, tires, stops, and goes on
+        if (roams(act[s])) {
+            if ((spell[s] -= in.dt) <= 0) pause[s] = pause[s] > 0 ? 0.f : 1.f, spell[s] = pause[s] > 0 ? rng.range(0.25f, 1.3f) * (1.2f - 0.6f * m.arousal()) : rng.range(0.9f, 3.2f) * (0.7f + 0.8f * m.arousal());
+        } else pause[s] = 0;
+        actT[s] += in.dt * tempo[s] * (1 + 0.18f * noise1(t * 0.7f, uint32_t(e.id) * 5 + uint32_t(s))) * (pause[s] > 0 ? 0.10f : 1.f), dwell[s] -= in.dt;
         const Act w = want[(s ? -1 : 1) * ld > 0 ? 0 : 1];
-        if (w != act[s] && (now || dwell[s] <= 0)) act[s] = w, actT[s] = rng.range(0, 0.12f), dwell[s] = rng.range(0.22f, 0.5f) * (1 + m.stiff());
+        if (w != act[s] && (now || dwell[s] <= 0)) {
+            act[s] = w, actT[s] = rng.range(0, 0.12f), dwell[s] = rng.range(0.22f, 0.5f) * (1 + m.stiff());
+            const bool own = roams(w);
+            tempo[s] = own ? clampf((0.70f + 0.28f * m.trait[VIGOUR] + 0.55f * m.arousal() - 0.30f * m.stiff() - 0.22f * m.phys[FATIGUE]) * rng.range(0.85f, 1.18f), 0.45f, 1.7f) : 1.f;
+            reach[s] = own ? clampf((0.74f + 0.22f * m.trait[LOUD] + 0.18f * m.trait[BRAVADO] + 0.25f * m.arousal() - 0.25f * m.trait[COWARD] * m.emo[FEAR]) * rng.range(0.9f, 1.12f), 0.6f, 1.25f) : 1.f;
+            spell[s] = rng.range(0.9f, 2.6f), pause[s] = 0;
+        }
     }
 }
 
@@ -503,6 +522,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         HandPose h = gesture(a, role, a == Act::Blow ? in.order.ph : a == Act::Stretch ? actT[s] : actT[s] + 0.4f * float(e.id % 7), a == Act::SwingArms ? in.stride * float(leadNow_) : a == Act::LeapArms ? in.stride : vig, mt, md, uint32_t(e.seed), int(in.order.style));
         // nerves
         h.wrist += vec3{noise1(t * 11, uint32_t(e.id) * 9 + uint32_t(s)), noise1(t * 12, uint32_t(e.id) * 9 + 3 + uint32_t(s)), noise1(t * 10, uint32_t(e.id) * 9 + 6 + uint32_t(s))} * (1.5f * tr);
+        if (const vec3 rest{15, 32, 9}; reach[s] != 1 && act[s] != Act::RubSpot && act[s] != Act::ChinRub && act[s] != Act::TapHead && act[s] != Act::Dust) h.wrist = rest + (h.wrist - rest) * reach[s];
         if (in.armed == s) for (float& c : h.curl) c = std::max(c, 0.9f);
         if (side < 0) h = h.mirrored();
         if (in.boxed) {
