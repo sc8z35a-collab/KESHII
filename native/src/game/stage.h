@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "audio/bank.h"
+#include "audio/moves.h"
 #include "audio/sounds.h"
 #include "game/tank.h"
 #include "sim/anim.h"
@@ -59,6 +60,29 @@ struct Loss {
 enum Lore : uint32_t { L_DRESS = 1, L_HAND = 2, L_LATCH = 4, L_TUNNEL = 8, L_ORDER = 16, L_LADDER = 32, L_GUN = 64, L_FLYCURE = 128 };      // the last one is wrong
 struct Turf { bool on = false; vec3 at; float had = 0; template <class A> void io(A& a) { a(on)(at)(had); } };      // its own patch of ground; ml it left there
 
+// One sentence: what it does, about what, about whom. Or, in anger, one of the older topics.
+struct Line { Move move = Move::Count; int arg = 0, about = -1; Topic topic = Topic::Count; };
+// Two of them talking; see dialogue.cpp.
+struct Convo {
+    int who[2] = {-1, -1};
+    int turn = 0;                  // who has the word: 0 the one who began
+    Line line[4];                  // what it is going to say in this turn
+    int n = 0, at = 0;
+    bool open = false;             // a line is being spoken
+    float wait = 0.1f, t = 0;
+    int turns = 0, budget = 8;
+    uint32_t done = 0;             // purposes that have been spent
+    int aim = -1, last = -1;
+    int plan = -1, person = -1, thing = -1, price = -1, crime = -1, news = -1, seek = 0;
+    vec3 spot;                     // the place that was named
+    int named = 0, view = 0;       // bit per side: has said its name, its opinion
+    bool lied = false, told = false, going = false, urged = false, agreed = false, struck = false, sour = false, rob = false, blamed = false;
+    bool carry = false;            // keeps the word after a small sound
+    bool bye = false, over = false;
+    void put(const Line& l) { if (n < 4) line[n++] = l; }
+    int side(int id) const { return who[1] == id; }
+};
+
 struct Actor {
     Eraser e;
     Anim a;
@@ -85,6 +109,16 @@ struct Actor {
     float speaking = 0;            // seconds until its sentence is over
     int clip = -1;                 // the last recording it used
     Topic said = Topic::Count;
+    Voice sound = Voice::None;     // or the cry it is uttering
+    int talking = -1;              // the other one in a conversation
+    uint64_t talked = 0;           // what has been spoken about today, one bit for each kind of purpose
+    int lastTalk = -1;
+    std::array<uint16_t, 10> gossip{};               // what it has told or been told
+    int gossipAt = 0;
+    uint32_t settled = 0;          // wrongs it has already brought up
+    struct Told { int from = -1, what = 0, who = -1; vec3 at; float left = 0; } told;      // where somebody sent it
+    Mien wear = Mien::Calm;        // the face that goes with its words
+    float wearT = 0;
     // ---- among the others
     will::Will will;
     Guide guide;
@@ -285,6 +319,7 @@ class Stage {
     // The tank changes size with its level.
     void buildHome(int level, bool twin = false);
     Actor* find(int id);
+    const Actor* find(int id) const { return const_cast<Stage*>(this)->find(id); }
     Actor& spawn(std::unique_ptr<Actor> a, vec3 foot, float yaw, vec3 vel = {});
     std::unique_ptr<Actor> take(int id);        // removes it from this place
     void removeBody(int& body);
@@ -310,7 +345,9 @@ class Stage {
     will::Stance stance(const Actor& a) const;            // what it is up to and how it feels: nothing it says may contradict that
     static bool fits(Topic t, will::Stance s);
     static Voice wordless(will::Stance s);
+    static int nameIndex(int id) { return (id * 97 + 13) % 320; }      // which of the recorded numbers is its own
     static Topic aboutWhat(mind::Stim what);              // "…he hits people", "…he takes things"
+    std::function<void(const Actor&, const Actor&, const Line&)> onLine;      // to read along
     int focus = -1;                                       // the one the player is looking at: it is heard, the others murmur
     void kill(Actor& a, Fx& fx);
     void putAt(Actor& a, vec3 foot, float yaw);               // stands it down
@@ -334,6 +371,7 @@ class Stage {
     Cage& cageAt(vec3 p) { return cages[houseOf(p) == 1]; }
     const Cage& cageAt(vec3 p) const { return cages[houseOf(p) == 1]; }
     Feeder& feederAt(vec3 p) { return feeders[houseOf(p) == 1]; }
+    const Feeder& feederAt(vec3 p) const { return feeders[houseOf(p) == 1]; }
     int storeyOf(vec3 p) const;               // -1: outside, on the desk
     float way(vec3 a, vec3 b) const;          // metres to crawl and climb; 9: no way there
     void openDoor(bool open, Fx& fx, int h = 0);
@@ -379,12 +417,34 @@ class Stage {
     float voicesUp_ = 0;                              // how many are speaking, smoothed
     float chatter_ = 1;                               // small talk the room can bear at the moment: one line, then a while of nothing
     float quiet_ = 0;                                 // seconds until somebody may bring up something new
-    bool mayTalk(const Actor& a, Topic t, float force);
+    bool mayTalk(Actor& a, Topic t, float force);
     void speech(Actor& a, float dt, Fx& fx);          // what it says keeps to what it does
-    void voice(Actor& a, int clip, float gain, Fx& fx);
+    float voice(Actor& a, int clip, float gain, Fx& fx);
+    int nameClip(const Actor& a, int name) const;
     std::vector<Target> targets_;
     void impacts(Fx& fx);
     // ---- society.cpp
+    // ---- dialogue.cpp
+    std::vector<Convo> convos_;
+    float peace_ = 0;                         // seconds before anybody starts another conversation
+    Convo* convoOf(int id);
+    bool converse(Actor& a, Actor& o, int aim, Fx& fx);
+    void part(Convo& c, float outcome);
+    void dialogue(float dt, Fx& fx);
+    bool purpose(Convo& c, Actor& me, Actor& you);
+    void reply(Convo& c, Actor& me, Actor& you, const Line& l);
+    void utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx);
+    void heard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx);
+    void finale(Convo& c, Actor& a, Actor& b, Fx& fx);
+    int placeOf(vec3 p, const Actor& me) const;
+    bool findFor(const Actor& me, int what, int who, vec3& at) const;
+    bool feasible(Actor& a, Actor& o, int plan, int& who);
+    float keen(const Actor& a, const Actor& with, int plan, int who, int& why) const;
+    void together(Actor& a, Actor& o, int plan, int who, Fx& fx);
+    bool has(const Actor& a, int good);
+    int covets(const Actor& a, const Actor& o);
+    void handOver(Actor& from, Actor& to, int good, Fx& fx);
+    float opinion(const Actor& a, int view) const;
     void society(Actor& a, float dt, Fx& fx);
     void offers(Actor& a, std::vector<will::Offer>& out);
     bool propose(Actor& a, std::vector<will::Offer>& out, will::Deed d, vec3 at, float reach, float value, int who = -1, int thg = -1, float odds = 1, float risk = 0);

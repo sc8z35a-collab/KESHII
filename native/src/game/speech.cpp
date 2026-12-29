@@ -1,0 +1,216 @@
+// What they say, when they say it and how loud: a sentence always belongs to what its speaker is doing and feeling, it breaks
+// off the moment that changes, and a room full of them is quiet most of the time.
+#include "game/stage.h"
+
+using namespace mind;
+using will::Stance;
+
+static constexpr uint16_t one(Stance s) { return uint16_t(1u << int(s)); }
+template <class... S>
+static constexpr uint16_t bits(S... s) { return uint16_t((one(s) | ...)); }
+static constexpr uint16_t ANY = 0xffff;
+
+// Which attitudes a line can come out of.
+static uint16_t tone(Topic t) {
+    using enum Stance;
+    constexpr uint16_t EASY = bits(Calm, Joyful, Proud, Warm, Busy, Count), SOFT = bits(Calm, Warm, Sad, Busy, Joyful, Count), HARD = bits(Hostile, Proud, Busy, Count, Calm), LOW = bits(Sad, Numb, Hurt, Ashamed, Scared, Pleading, Count),
+                       ALARM = bits(Scared, Hurt, Pleading, Sad, Hostile, Warm, Count, Ashamed), KIND = bits(Warm, Calm, Sad, Busy, Scared, Count);
+    switch (t) {
+        case Topic::Greet: case Topic::GreetBack: case Topic::Chat: case Topic::ChatBack: case Topic::Rumour: case Topic::RumourBack: case Topic::Play: case Topic::Bored: case Topic::Lick: case Topic::Sleepy: case Topic::Hum: case Topic::Stroll:
+        case Topic::Nap: case Topic::Woken: case Topic::Explore: case Topic::Look: case Topic::Queue: case Topic::Lore: case Topic::WrongLore: case Topic::Craft: case Topic::Invent: case Topic::Spider: case Topic::Boss: case Topic::Meet: case Topic::Climb:
+            return EASY;
+        case Topic::Insult: case Topic::InsultBack: case Topic::Fight: case Topic::Bully: case Topic::Threaten: case Topic::Rent: case Topic::RentBack: case Topic::RoomTake: case Topic::Mine: case Topic::Guard: case Topic::StripRob: case Topic::EyeGouge:
+        case Topic::Humiliate: case Topic::Cruel: case Topic::CaughtThief: case Topic::Revenge: case Topic::Vow: case Topic::TurfWarn: case Topic::Thief: case Topic::ThiefBack: case Topic::Rebel: case Topic::BoxWar: case Topic::FlySwat: case Topic::GunOut: case Topic::Hate:
+            return HARD | bits(Sad);
+        case Topic::Win: case Topic::Boast: case Topic::Gang: case Topic::Command: case Topic::Turf: case Topic::Armed: case Topic::Loot: case Topic::Demand: case Topic::GiftArmed: case Topic::Feeder: case Topic::Price: case Topic::Reload:
+            return bits(Proud, Hostile, Joyful, Calm, Busy, Count);
+        case Topic::Plead: case Topic::Bullied: case Topic::StripBack: case Topic::GaveUp: case Topic::LeadAsk: case Topic::Contrary: case Topic::BoxWish: case Topic::Faint: case Topic::Lose:
+            return LOW | bits(Calm, Joyful);
+        case Topic::BoxJoy: case Topic::Passed: case Topic::GiftJoy: case Topic::Freed: case Topic::Appeal: case Topic::BoxClimb: case Topic::BoxIn: case Topic::KnowKind: case Topic::Trust: case Topic::Together: case Topic::Coat: case Topic::Dressed: case Topic::CellEat:
+            return bits(Joyful, Proud, Warm, Calm, Pleading, Busy, Count);
+        case Topic::Help: case Topic::HelpBack: case Topic::Comfort: case Topic::Console: case Topic::ConsoleBack: case Topic::Friend: case Topic::Hug: case Topic::Bandage: case Topic::BandageBack: case Topic::Teach: case Topic::TeachBack: case Topic::Sorry: case Topic::SorryBack:
+        case Topic::Mediate: case Topic::MediateBack: case Topic::Forgive: case Topic::Rescue: case Topic::PullFree: case Topic::Treated: case Topic::Calm: case Topic::Loan:
+            return KIND | bits(Hurt, Pleading, Joyful, Proud, Ashamed);
+        case Topic::Panic: case Topic::PanicBig: case Topic::Run: case Topic::Flee: case Topic::WarnHand: case Topic::WarnGun: case Topic::HandNear: case Topic::KnowCruel: case Topic::VirusFear: case Topic::Vacuum: case Topic::Retreat: case Topic::Dark:
+            return ALARM;
+        case Topic::GriefNo: case Topic::GriefCry: case Topic::GriefNumb: case Topic::GriefTalk: case Topic::CheckAlive: case Topic::DragBody: case Topic::Keepsake: case Topic::AllAlone: case Topic::Alone: case Topic::Memento: case Topic::LastWords: case Topic::LastReply:
+            return bits(Sad, Numb, Hurt, Warm, Scared, Hostile, Count, Pleading, Ashamed);
+        case Topic::Naked: case Topic::Shy: case Topic::ShameLong:
+            return bits(Ashamed, Scared, Pleading, Hostile, Hurt, Sad, Count, Calm);
+        case Topic::Hurt: case Topic::Torn: case Topic::Stabbed: case Topic::Shot: case Topic::EyeLost: case Topic::Pinned: case Topic::Thrown: case Topic::Fallen: case Topic::PartLost: case Topic::Fever: case Topic::Infected: case Topic::Blind: case Topic::CheckWound: case Topic::LickWound: case Topic::Panting:
+            return bits(Hurt, Scared, Sad, Pleading, Hostile, Numb, Ashamed, Calm, Warm, Busy, Count);
+        case Topic::Stroked: case Topic::Wiped:
+            return SOFT | bits(Ashamed, Hurt, Proud);
+        case Topic::Mutter: case Topic::Filth: case Topic::Cleaning: case Topic::Plot: case Topic::Eat: case Topic::BadFood: case Topic::Fly:
+            return SOFT | bits(Proud, Hurt, Ashamed, Hostile);
+        default: return ANY;
+    }
+}
+bool Stage::fits(Topic t, Stance s) { return t == Topic::Count || (tone(t) & one(s)); }
+static bool fits(Voice v, Stance s) {
+    using enum Stance;
+    switch (v) {
+        case Voice::Laugh: case Voice::Happy: case Voice::Boast: return bits(Calm, Joyful, Proud, Warm, Hostile, Busy, Count) & one(s);
+        case Voice::Taunt: return bits(Hostile, Proud, Joyful, Calm, Count) & one(s);
+        case Voice::Hum: return bits(Calm, Joyful, Proud, Warm, Busy, Count) & one(s);
+        case Voice::Angry: return bits(Hostile, Proud, Hurt, Calm, Busy, Warm, Sad, Count) & one(s);
+        case Voice::Sob: case Voice::Whimper: case Voice::Plead: case Voice::Beg: return bits(Scared, Hurt, Sad, Numb, Ashamed, Pleading, Warm, Count, Calm) & one(s);
+        case Voice::Sigh: return bits(Calm, Sad, Numb, Hurt, Busy, Warm, Ashamed, Count) & one(s);
+        case Voice::Shy: return bits(Ashamed, Warm, Calm, Joyful, Pleading, Scared, Count) & one(s);
+        default: return true;
+    }
+}
+Voice Stage::wordless(Stance s) {
+    switch (s) {
+        case Stance::Hostile: return Voice::Angry;
+        case Stance::Scared: return Voice::Whimper;
+        case Stance::Hurt: return Voice::Moan;
+        case Stance::Sad: return Voice::Sob;
+        case Stance::Joyful: case Stance::Warm: return Voice::Happy;
+        case Stance::Proud: return Voice::Laugh;
+        case Stance::Numb: case Stance::Calm: return Voice::Sigh;
+        case Stance::Ashamed: return Voice::Shy;
+        case Stance::Pleading: return Voice::Beg;
+        case Stance::Busy: return Voice::Effort;
+        default: return Voice::None;
+    }
+}
+// What is going on in it, seen from outside.
+Stance Stage::stance(const Actor& a) const {
+    const Mind& m = a.e.mind;
+    if (a.e.dead || m.phys[AWAKE] < 0.25f) return Stance::Numb;
+    if (a.dying > 0 || m.ordeal.rules() || m.ordeal.tier() >= 3) return Stance::Hurt;
+    const Stance d = a.will.busy ? will::stanceOf(a.will.now.deed) : Stance::Count;
+    if (m.emo[PANIC] > 0.6f && d != Stance::Hostile) return Stance::Scared;
+    if (d != Stance::Count) return d;
+    struct K { float v; Stance s; };
+    const K k[] = {{std::max(m.emo[FEAR], m.emo[PANIC]), Stance::Scared}, {std::max(m.emo[RAGE], m.emo[ANGER]), Stance::Hostile}, {m.painTotal(), Stance::Hurt}, {std::max(m.emo[GRIEF], m.emo[SADNESS]), Stance::Sad},
+                   {m.emo[JOY], Stance::Joyful}, {m.emo[SWAGGER], Stance::Proud}, {m.emo[SHAME], Stance::Ashamed}, {m.emo[DESPAIR], Stance::Numb}};
+    float top = 0.30f;
+    Stance s = Stance::Count;
+    for (const K& x : k) if (x.v > top) top = x.v, s = x.s;
+    return s;
+}
+// "…he hits people", "…he takes things": what one says about somebody after his number.
+Topic Stage::aboutWhat(Stim s) {
+    switch (s) {
+        case S_ROBBED: case S_BURGLED: case S_GIFT_TAKEN: return Topic::AboutThief;
+        case S_PUNCHED: case S_PUSHED: case S_MOCKED: case S_SEE_FIGHT: return Topic::AboutBrute;
+        case S_STABBED: case S_SHOT: case S_EYE_LOST: case S_HUMILIATED: case S_SLEEVE_OFF: return Topic::AboutCruel;
+        case S_SEE_DEATH: case S_FRIEND_DEAD: return Topic::AboutKiller;
+        case S_HELPED: case S_NURSED: case S_RESCUED: case S_HUGGED: case S_COMFORTED: case S_CONSOLED: case S_DRESSED_WOUND: case S_FORGIVEN: return Topic::AboutKind;
+        case S_GANG: return Topic::AboutLeader;
+        case S_NAKED: case S_SEE_NAKED: return Topic::AboutShame;
+        case S_BOXED: case S_PASSED: case S_SEE_CHOSEN: case S_LIFT_ACCEPT: return Topic::AboutBoxer;
+        case S_BETRAYED: case S_ACCUSED: return Topic::AboutTraitor;
+        case S_PAID: return Topic::AboutRich;
+        case S_ARMED: case S_GOT_BLADE: case S_GUN_DRAWN: case S_AIMED: return Topic::AboutArmed;
+        case S_SICK: case S_VIRUS: case S_SEE_BLOOD: case S_SEE_CUT: case S_SEE_TORN: return Topic::AboutHurt;
+        case S_SEALED: case S_ESCAPED: return Topic::AboutGone;
+        case S_ATE_SELF: return Topic::AboutMad;
+        default: return Topic::Count;
+    }
+}
+
+// ----------------------------------------------------------------------------------------------- a voice
+float Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
+    const Look& l = a.e.look;
+    SoundReq r;
+    r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain * (a.held ? 1.1f : 0.85f), r.who = a.e.id, r.rasp = l.rasp * 0.5f;
+    // small throats: a little higher than people, the old ones deeper and rougher again
+    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f));
+    r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
+    a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
+    voicesUp_ += 1;
+    fx.sounds.push_back(r);
+    return a.speaking;
+}
+// The room carries only so much talk. Whoever is hurt or shouts is heard; small talk waits its turn, and then there is
+// silence again for a while.
+bool Stage::mayTalk(Actor& a, Topic t, float force) {
+    const bool mine = a.held || a.e.id == focus;
+    if (force > 0.8f) return true;
+    if (voicesUp_ > (mine ? 3.2f : 2.4f)) return false;
+    if (t != Topic::Count && lately_[size_t(t)] > 0 && !mine && force < 0.65f) return false;
+    if (a.held) return true;
+    const bool small = force < 0.42f;
+    if (small) {
+        if (a.mute > 0 || quiet_ > 0 || chatter_ < (mine ? 0.5f : 1.f) || voicesUp_ > 1.4f) return false;
+        chatter_ -= mine ? 0.5f : 1.f, quiet_ = rng.range(1.2f, 3.5f), a.mute = mine ? rng.range(4, 8) : rng.range(8, 20);
+    } else if (a.mute > 0 && force < 0.6f && !mine) return false;
+    else a.mute = std::max(a.mute, mine ? 1.2f : 3.f);
+    return true;
+}
+float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
+    if (v == Voice::None) return 0;
+    if (v == Voice::Chew) { fx.play(Snd::Crunch, restToWorld(a, {0, 50, 8}), 0.12f + 0.2f * force, 1.5f); return 0; }
+    a.nextClip = -1;
+    int c = bank && bank->ready() ? bank->pick(audio::CRY, int(v), a.e.look.throat & 1, nullptr, rng, a.clip) : -1;
+    a.said = Topic::Count, a.sound = v;
+    if (c >= 0) return voice(a, c, 0.30f + 0.75f * std::min(force, 1.1f), fx);
+    // no wordless recording: it finds words after all
+    static const std::pair<Voice, Topic> WORDS[] = {{Voice::Plead, Topic::Plead}, {Voice::Beg, Topic::Plead}, {Voice::Shy, Topic::Shy}, {Voice::Mutter, Topic::Mutter}, {Voice::Hum, Topic::Hum}, {Voice::Boast, Topic::Boast}, {Voice::Effort, Topic::Effort}};
+    for (auto& [k, t] : WORDS) if (k == v) return say(a, t, force, fx);
+    return a.speaking = 0.6f;
+}
+static const std::pair<Topic, Topic> REPLY[] = {{Topic::Greet, Topic::GreetBack}, {Topic::Chat, Topic::ChatBack}, {Topic::Rumour, Topic::RumourBack}, {Topic::Insult, Topic::InsultBack}, {Topic::Help, Topic::HelpBack},
+    {Topic::Comfort, Topic::HelpBack}, {Topic::Rent, Topic::RentBack}, {Topic::Bully, Topic::Bullied}, {Topic::Threaten, Topic::Disarm}, {Topic::Mine, Topic::InsultBack}, {Topic::Sorry, Topic::SorryBack},
+    {Topic::Mediate, Topic::MediateBack}, {Topic::Command, Topic::CommandBack}, {Topic::StripRob, Topic::StripBack}, {Topic::CaughtThief, Topic::ThiefBack}, {Topic::LastWords, Topic::LastReply}};
+float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to) {
+    if (t == Topic::Count) return 0;
+    a.said = t, a.sound = Voice::None, a.nextClip = -1, lately_[size_t(t)] = rng.range(3.5f, 9);
+    float w[audio::PERSONAS];
+    a.e.mind.persona(w);
+    int c = bank && bank->ready() ? bank->pick(audio::SPOKEN, int(t), a.e.look.throat & 1, w, rng, a.clip) : -1;
+    if (c >= 0) voice(a, c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
+    else a.speaking = 1.2f;
+    // whoever is spoken to may have something to say to that
+    if (to >= 0)
+        for (auto& [k, r] : REPLY) if (k == t) answers_.push_back({a.speaking + rng.range(0.10f, 0.45f), to, a.e.id, r, clampf(force * rng.range(0.7f, 1.1f), 0.15f, 0.8f)});
+    return a.speaking;
+}
+// First the name of the one it is about, which is its number, then the rest of the sentence in the same breath.
+int Stage::nameClip(const Actor& a, int name) const {
+    if (!bank || !bank->ready() || name < 0) return -1;
+    Rng r(uint64_t(name) + 5);
+    return bank->pick(audio::NAME, nameIndex(name), a.e.look.throat & 1, nullptr, r);
+}
+float Stage::call(Actor& a, int name, Topic rest, float force, Fx& fx, int to) {
+    const int c = nameClip(a, name);
+    if (c < 0) return say(a, rest, force, fx, to);
+    const float g = 0.40f + 0.65f * std::min(force, 1.1f);
+    const float first = voice(a, c, g, fx);
+    a.said = rest, a.sound = Voice::None, a.nextClip = -1, a.nextGain = g;
+    if (rest == Topic::Count) return first;
+    lately_[size_t(rest)] = rng.range(3.5f, 9);
+    float w[audio::PERSONAS];
+    a.e.mind.persona(w);
+    a.nextClip = bank->pick(audio::SPOKEN, int(rest), a.e.look.throat & 1, w, rng);
+    const float all = first + (a.nextClip >= 0 ? (*bank)[a.nextClip].sec : 0.f);
+    if (to >= 0) for (auto& [k, r] : REPLY) if (k == rest) answers_.push_back({all + rng.range(0.10f, 0.45f), to, a.e.id, r, clampf(force * rng.range(0.7f, 1.1f), 0.15f, 0.8f)});
+    return all;
+}
+void Stage::hush(Actor& a, Fx& fx) {
+    if (a.speaking > 0 || a.nextClip >= 0) fx.hush(a.e.id);
+    a.speaking = 0, a.nextClip = -1, a.said = Topic::Count, a.sound = Voice::None;
+}
+// Word and deed: the rest of a sentence follows its beginning, and a sentence that no longer belongs here is not finished.
+void Stage::speech(Actor& a, float dt, Fx& fx) {
+    a.mute = std::max(0.f, a.mute - dt);
+    if (a.nextClip >= 0 && a.speaking <= 0.02f) {
+        const int c = a.nextClip;
+        a.nextClip = -2;                                          // same throat, same pitch
+        const Topic t = a.said;
+        voice(a, c, a.nextGain, fx), a.nextClip = -1, a.said = t;
+    }
+    if (a.speaking <= 0.15f || a.e.dead) { a.turnT = 0; return; }
+    if (a.said == Topic::Count && a.sound == Voice::None) return;  // part of a conversation, which looks after itself
+    const Stance s = stance(a);
+    const bool wrong = a.said != Topic::Count ? !fits(a.said, s) : !::fits(a.sound, s);
+    if (!wrong) { a.turnT = 0; return; }
+    if ((a.turnT += dt) < 0.12f) return;
+    a.turnT = 0;
+    const bool words = a.said != Topic::Count;
+    hush(a, fx);
+    if (words && s != Stance::Count && s != Stance::Calm && s != Stance::Busy) cry(a, wordless(s), 0.45f, fx);
+}

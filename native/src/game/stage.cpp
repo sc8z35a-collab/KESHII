@@ -397,51 +397,6 @@ void Stage::kill(Actor& a, Fx& fx) {
     cry(a, Voice::Death, 0.8f, fx);
     tell(S_SEE_DEATH, foot(a), 0.7f, 1, a.e.id, a.e.id);
 }
-// ------------------------------------------------------------------------------------------------ voices
-void Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
-    const Look& l = a.e.look;
-    SoundReq r;
-    r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain, r.who = a.e.id, r.rasp = l.rasp * 0.5f;
-    // small throats: a little higher than people, the old ones deeper and rougher again
-    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * rng.range(0.98f, 1.02f);
-    r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
-    r.gain *= a.held ? 1.1f : 0.72f;
-    a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch;
-    voicesUp_ += 1;
-    fx.sounds.push_back(r);
-}
-// A crowd takes turns, more or less: whoever hurts or shouts is heard, small talk waits for a gap.
-bool Stage::mayTalk(const Actor& a, Topic t, float force) {
-    float need = 0.22f * std::max(voicesUp_ - 1.2f, 0.f) + (t != Topic::Count && lately_[size_t(t)] > 0 ? 0.45f : 0.f);
-    return force + (a.held ? 0.4f : 0.f) + 0.12f * rng.f() > need;
-}
-float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
-    if (v == Voice::None) return 0;
-    if (v == Voice::Chew) { fx.play(Snd::Crunch, restToWorld(a, {0, 50, 8}), 0.12f + 0.2f * force, 1.5f); return 0; }
-    int c = bank && bank->ready() ? bank->pick(audio::CRY, int(v), a.e.look.throat & 1, nullptr, rng, a.clip) : -1;
-    if (c >= 0) { voice(a, c, 0.30f + 0.75f * std::min(force, 1.1f), fx); return a.speaking; }
-    // no wordless recording: it finds words after all
-    static const std::pair<Voice, Topic> WORDS[] = {{Voice::Plead, Topic::Plead}, {Voice::Beg, Topic::Plead}, {Voice::Shy, Topic::Shy}, {Voice::Mutter, Topic::Mutter}, {Voice::Hum, Topic::Hum}, {Voice::Boast, Topic::Boast}, {Voice::Effort, Topic::Effort}};
-    for (auto& [k, t] : WORDS) if (k == v) return say(a, t, force, fx);
-    a.speaking = 0.6f;
-    return a.speaking;
-}
-float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to) {
-    if (t == Topic::Count) return 0;
-    a.said = t, lately_[size_t(t)] = rng.range(3.5f, 9);
-    float w[audio::PERSONAS];
-    a.e.mind.persona(w);
-    int c = bank && bank->ready() ? bank->pick(audio::SPOKEN, int(t), a.e.look.throat & 1, w, rng, a.clip) : -1;
-    if (c >= 0) voice(a, c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
-    else a.speaking = 1.2f;
-    // whoever is spoken to may have something to say to that
-    static const std::pair<Topic, Topic> REPLY[] = {{Topic::Greet, Topic::GreetBack}, {Topic::Chat, Topic::ChatBack}, {Topic::Rumour, Topic::RumourBack}, {Topic::Insult, Topic::InsultBack}, {Topic::Help, Topic::HelpBack},
-                                                    {Topic::Comfort, Topic::HelpBack}, {Topic::Rent, Topic::RentBack}, {Topic::Bully, Topic::Bullied}, {Topic::Threaten, Topic::Disarm}, {Topic::Mine, Topic::InsultBack}};
-    if (to >= 0)
-        for (auto& [k, r] : REPLY) if (k == t) answers_.push_back({a.speaking + rng.range(0.10f, 0.55f), to, a.e.id, r, clampf(force * rng.range(0.7f, 1.1f), 0.15f, 0.8f)});
-    return a.speaking;
-}
-
 static Part partAt(vec3 r) {
     if (r.y > 62) return P_HEAD;
     if (r.y > 44) return r.z > 4 ? P_FACE : P_HEAD;
