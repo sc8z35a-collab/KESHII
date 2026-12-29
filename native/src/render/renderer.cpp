@@ -604,6 +604,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     F->faceA = faceA_.id, F->faceB = faceB_.id;
     F->bodyFilm = bodyFilm_[0].id;
     F->nFilm = int32_t(std::min<size_t>(sc.film.size(), sc.around && s.beside == 0 ? 5 : 7));
+    if (s.unstained) F->nFilm = 0;
     for (int i = 0; i < int(std::min<size_t>(sc.film.size(), 8)); i++) {
         F->film[i] = sc.film[size_t(i)];
         vec4& r = F->film[i].rect;

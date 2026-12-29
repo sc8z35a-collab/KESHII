@@ -90,6 +90,7 @@ struct SceneView {
     std::vector<int> clearTiles;    // body tiles to blank before anything else
     struct TileFlow { int tile; vec3 down; float seed; };
     std::vector<TileFlow> tileFlow;  // body tiles with wet liquid: direction of gravity in the eraser's axes
+    bool unstained = false;          // as it was before anything was spilt
     bool sceneFlow = false;          // scene patches hold wet liquid
     float filmDt = 0;                // seconds of drying and flow to apply this frame
     float dryRate = 1;

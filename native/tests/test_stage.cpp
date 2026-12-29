@@ -146,6 +146,30 @@ int main(int argc, char** argv) {
         CHECK(!hot->e.dead && out < 30, "it fainted or died");
         CHECK(faces > 15, "always the same face");
     }
+    if (on(8)) {   // a row of others stands between it and where it wants to go: it goes round them
+        int there = 0;
+        float worst = 0;
+        for (int round = 0; round < 6; round++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(300 + uint64_t(round)), s.eye = {0, 0.34f, 0.46f};
+            s.buildHome(1);
+            auto a = make(next++, 4000 + uint64_t(round) * 19, 24);
+            a->place = mind::AT_HOME;
+            Actor& w = s.spawn(std::move(a), {-0.11f, 0.001f, 0.0f}, 0.4f);
+            for (int i = 0; i < 3; i++) { auto o = make(next++, 4500 + uint64_t(round * 7 + i), 24); o->place = mind::AT_HOME; Actor& k = s.spawn(std::move(o), {-0.02f + 0.004f * float(i), 0.001f, -0.045f + 0.040f * float(i)}, 0.2f); k.pinned = true; }
+            const vec3 goal{0.10f, 0.001f, 0.0f};
+            Tally t;
+            float took = 40;
+            for (int k = 0; k < 400; k++) {
+                if (!w.will.busy || w.will.now.deed != will::D_STROLL) { will::Offer f; f.deed = will::D_STROLL, f.at = goal, f.reach = 0.03f, f.value = 1; w.will.begin(f), w.think = 5; }
+                run(s, 0.1f, t);
+                if (length(s.foot(w) - goal) < 0.045f) { took = 0.1f * float(k); break; }
+            }
+            there += took < 40, worst = std::max(worst, took);
+        }
+        printf("  round the others: %d of 6 got there, the slowest after %.1f s\n", there, double(worst));
+        CHECK(there >= 5, "stuck behind the others");
+    }
     if (on(7)) {   // lifted over the press for a minute: one sentence after the other, never two at once
         audio::Bank bank;
         const char* pack = std::getenv("PACK");

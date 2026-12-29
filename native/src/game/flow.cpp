@@ -617,7 +617,7 @@ void Game::compose(SceneView& v, float dt, Fx& fx) {
     v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.splats.clear(), v.strands.clear(), v.clearTiles.clear(), v.tileFlow.clear(), v.ui.clear();
     v.filmDt = paused ? 0 : dt, v.filmOnly = false, v.exposure = 1, v.dryRate = 1;
     Stage& s = stage();
-    v.scene = s.site, v.age = s.age;
+    v.scene = s.site, v.age = s.age, v.unstained = false;
     v.gain = {1, 1, 1}, v.haze = {0, 0, 0, 0}, v.vignette = 0.55f, v.grain = 0.035f, v.bloom = 0.06f;
     for (int i = 0; i < 3; i++)
         if (i != s.site) {

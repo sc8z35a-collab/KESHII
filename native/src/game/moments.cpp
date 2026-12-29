@@ -47,7 +47,7 @@ void Stage::remember(Actor& a, float dt) {
     Moment m;
     if (a.past.empty()) m.kind = Moment::First, m.weight = 9;
     else for (int k = 1; k < Moment::KINDS; k++) if (feel[k] > m.weight) m.kind = uint8_t(k), m.weight = feel[k];
-    if (m.weight < std::max(0.55f - 0.004f * a.since, 0.30f)) return;      // in a quiet life small things are remembered
+    if (m.weight < std::max(0.45f - 0.006f * a.since, 0.24f)) return;      // in a quiet life small things are remembered
     // of each sort only a few, and no weaker one takes the place of a stronger one
     int same = 0, weak = -1;
     for (size_t i = 0; i < a.past.size(); i++) same += a.past[i].kind == m.kind;

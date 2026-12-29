@@ -50,11 +50,10 @@ def pitch(x, sr):
     k = max(1, round(sr / 11025)); a = x[:len(x) // k * k].reshape(-1, k).mean(1); sr = sr / k; n, h, out = int(sr * .05), int(sr * .02), []
     if len(a) < n: return 0
     top = np.sqrt((a ** 2).mean()); lo, hi = int(sr / 500), int(sr / 60); win = np.hanning(n); w = np.fft.irfft(abs(np.fft.rfft(win, 2 * n)) ** 2)[:n]; w = w / w[0] + .05
-    for i in range(0, len(a) - n, h):
-        y = a[i:i + n]; y = y - y.mean()
-        if np.sqrt((y ** 2).mean()) < top * .5: continue
-        r = np.fft.irfft(abs(np.fft.rfft(y * win, 2 * n)) ** 2)[:n]; r = r / (r[0] + 1e-9) / w; q = r[lo:min(hi, n - 1)]; m = q.max()
-        if m < .45: continue
+    y = np.lib.stride_tricks.sliding_window_view(a, n)[::h]; y = y - y.mean(1, keepdims=True); y = y[np.sqrt((y ** 2).mean(1)) >= top * .5]
+    if not len(y): return 0
+    r = np.fft.irfft(abs(np.fft.rfft(y * win, 2 * n)) ** 2)[:, :n]; r = r / (r[:, :1] + 1e-9) / w; q = r[:, lo:min(hi, n - 1)]; m = q.max(1)
+    for q, m in zip(q[m >= .45], m[m >= .45]):
         j = int(np.argmax(q > m * .88))
         while j + 1 < len(q) and q[j + 1] > q[j]: j += 1
         out.append(sr / (lo + j))
@@ -70,9 +69,15 @@ def lower(x, sr, fam, loud):
     if not f: return x
     k = HOME[fam] * (f / HOME[fam]) ** (0.52 if loud else 0.30) / f
     if abs(k - 1) < 0.02: return x
+    keep = None
+    if CACHE:
+        import hashlib; keep = f'{CACHE}/{hashlib.sha1(x.astype("<f4").tobytes() + f"{sr} {k:.4f}".encode()).hexdigest()}.npy'
+        if os.path.exists(keep): return np.load(keep)
     p = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', '-af', f'apad=pad_dur=0.15,rubberband=pitch={k:.4f}:formant=preserved:pitchq=quality:transients=smooth', '-f', 'f32le', '-'],
                        input=x[:, 0].astype('<f4').tobytes(), stdout=subprocess.PIPE, check=True)
-    y = np.frombuffer(p.stdout, '<f4'); return y.reshape(-1, 1) if len(y) > 400 else x
+    y = np.frombuffer(p.stdout, '<f4').reshape(-1, 1); y = y if len(y) > 400 else x
+    if keep: np.save(f'{keep[:-4]}.{os.getpid()}.npy', y.astype('<f4')); os.replace(f'{keep[:-4]}.{os.getpid()}.npy', keep)
+    return y
 
 
 CACHE = os.environ.get('KESHII_OGG')

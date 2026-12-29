@@ -43,7 +43,7 @@ void Game::project(SceneView& v) {
     }
     const Stage& then = m.site == FACTORY ? factory : m.site == PIT ? pit : home;
     v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.strands.clear(), v.tileFlow.clear();
-    v.scene = m.site, v.age = then.age, v.handBox = -1, v.lamp = {0, 0, 0, 0};
+    v.scene = m.site, v.age = then.age, v.unstained = true, v.handBox = -1, v.lamp = {0, 0, 0, 0};
     const float t = reel_.t, n = float(m.frames.size() - 1);
     float u = n > 0 ? std::fmod(t * 0.55f / STEP, 2 * n) : 0;
     if (u > n) u = 2 * n - u;
@@ -81,7 +81,7 @@ void Game::project(SceneView& v) {
     // ---- seen from close by, drifting
     const Moment::Pose& me = m.frames[i][0];
     const vec3 to = v.erasers[0].box.c + vec3{0, 0.010f, 0};
-    const vec3 eyes = m.site == FACTORY ? vec3{0, 0.16f, 0.47f} : m.site == PIT ? vec3{0, 0.30f, 0.46f} : to + normalize(vec3{me.g.r0.z, 0.25f, std::fabs(me.g.r2.z) + 0.35f});
+    const vec3 eyes = m.site == FACTORY ? vec3{0, 0.16f, 0.47f} : m.site == PIT ? vec3{0, 0.30f, 0.46f} : to + normalize(vec3{me.g.r2.x + 0.25f, 0.30f, me.g.r2.z});
     vec3 back = normalize(eyes - to);
     const float side = reel_.k % 2 ? 1.f : -1.f, drift = (t / SHOW - 0.5f) * side;
     back = normalize(back + normalize(cross(vec3{0, 1, 0}, back)) * (0.35f * drift + 0.12f * side));
