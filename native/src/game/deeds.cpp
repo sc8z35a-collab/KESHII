@@ -216,7 +216,7 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         if (hands && d < 0.75f) offer(D_APPEAL, f, 1, sat(1.2f - d) * (a.passed ? 1.f : 0.6f));
         if (walks && (a.place == AT_LOOSE || a.place == AT_TRAY || a.place == AT_TABLE)) {
             Offer o;                                                 // that is one way off the line nobody has to be frightened into
-            o.deed = D_BOARD, o.at = boxAt, o.reach = boxR, o.value = sat(1.1f - d), o.odds = 0.15f + 0.8f * m.trait[AGILE], o.risk = 0.3f, o.far = a.place == AT_LOOSE ? d : 0.5f * d;
+            o.deed = D_BOARD, o.at = boxFront, o.reach = 0.026f, o.value = sat(1.1f - d), o.odds = 0.15f + 0.8f * m.trait[AGILE], o.risk = 0.3f, o.far = a.place == AT_LOOSE ? d : 0.5f * d;
             out.push_back(o);
         }
     }

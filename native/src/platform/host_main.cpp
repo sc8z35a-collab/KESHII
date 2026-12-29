@@ -479,6 +479,11 @@ struct Player {
         else if (what == "chute") G.project(CHUTE + vec3{0, 0.04f, 0}, p);
         else if (what == "scrap") G.project({-0.135f, 0.12f, -0.345f}, p);
         else if (what == "carton") G.project(STAND_AT + STAND * vec3{0, 0.04f, 0}, p);
+        else if (what.rfind("cartonat", 0) == 0) {             // cartonat<x>/<y>/<z>: millimetres from its middle, z towards its lid
+            vec3 q;
+            sscanf(what.c_str() + 8, "%f/%f/%f", &q.x, &q.y, &q.z);
+            G.project(STAND_AT + STAND * (q * 0.001f), p);
+        }
         else if (what == "press") G.project(PRESS + vec3{0, 0.04f, 0}, p);
         else if (what == "ram") G.project(PRESS + vec3{0.02f, 0.20f, 0}, p);
         else if (what == "lift") G.project(LIFT + vec3{0, 0.04f, 0}, p);
@@ -609,6 +614,20 @@ struct Player {
                 s >> t;
                 if (!(s >> fps)) fps = 120;
                 jitter(t, fps);
+            }
+            else if (c == "packed") {                      // everybody who counts as packed lies on the open side, in its place
+                int n = 0, want = 0, wrong = 0;
+                s >> want;
+                for (auto& a : G.factory.actors) {
+                    if (a->place != mind::AT_BOX || a->held) continue;
+                    vec3 f; quat q;
+                    G.boxSlot(a->slot, f, q);
+                    const vec3 b = G.factory.phys.bodies[size_t(a->body)].p;
+                    const float up = dot(b - STAND_AT, STAND.c[1]), off = length(b - f - rotate(q, a->e.centre() * 0.001f));
+                    n++, wrong += up < 0.002f || off > 0.03f;
+                    logf("  packed %d in %d: %.1f mm on the open side, %.1f mm from its place", a->e.id, a->slot, up * 1000, off * 1000);
+                }
+                if (n < want || wrong) logf("CARTON WRONG: %d packed, %d wanted, %d not in their place", n, want, wrong), ok = false;
             }
             else if (c == "who") who();
             else if (c == "tap") s >> x, tap(at(x));

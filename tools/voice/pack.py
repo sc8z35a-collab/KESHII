@@ -9,7 +9,7 @@ sys.path.insert(0, HERE)
 from lines import T, NUMBERS
 import talk
 
-VSR = 24000
+VSR = 32000
 SHOUT = {'Halved', 'TearYou', 'Pinned2', 'Hot', 'HotHelp', 'BaleLost', 'BloodSee', 'PanicBig', 'WarnHand', 'WarnGun', 'Shot', 'CaughtThief', 'EyeGouge', 'EyeLost', 'DontDie', 'GriefNo', 'BoxWar', 'Retreat', 'Vacuum', 'Vow', 'Found', 'Rescue', 'Revenge', 'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
 HUSH = {'BoxWorry', 'BoxCalm', 'Faint', 'Nap', 'Study', 'GriefNumb', 'GriefTalk', 'LastWords', 'AllAlone', 'ShameLong', 'LeadAsk', 'Signal', 'NightCall', 'Lore', 'WrongLore', 'Swindle', 'Inform', 'Rumour', 'RumourBack', 'Plot', 'Pocket', 'Mutter', 'Hum', 'GaveUp', 'Alone', 'Sleepy', 'Dark', 'Calm', 'Boss', 'Old', 'Muddled', 'Lick', 'Queue', 'Memento'}
 # what the corpus says -> what an eraser means by it
@@ -45,41 +45,6 @@ def voice(x, sr, level):
     k = 160; x[:k] *= np.linspace(0, 1, k); x[-k * 3:] *= np.linspace(1, 0, k * 3); return x
 
 
-def pitch(x, sr):
-    """The middle of the voice in Hz, 0 when there is none."""
-    k = max(1, round(sr / 11025)); a = x[:len(x) // k * k].reshape(-1, k).mean(1); sr = sr / k; n, h, out = int(sr * .05), int(sr * .02), []
-    if len(a) < n: return 0
-    top = np.sqrt((a ** 2).mean()); lo, hi = int(sr / 500), int(sr / 60); win = np.hanning(n); w = np.fft.irfft(abs(np.fft.rfft(win, 2 * n)) ** 2)[:n]; w = w / w[0] + .05
-    y = np.lib.stride_tricks.sliding_window_view(a, n)[::h]; y = y - y.mean(1, keepdims=True); y = y[np.sqrt((y ** 2).mean(1)) >= top * .5]
-    if not len(y): return 0
-    r = np.fft.irfft(abs(np.fft.rfft(y * win, 2 * n)) ** 2)[:, :n]; r = r / (r[:, :1] + 1e-9) / w; q = r[:, lo:min(hi, n - 1)]; m = q.max(1)
-    for q, m in zip(q[m >= .45], m[m >= .45]):
-        j = int(np.argmax(q > m * .88))
-        while j + 1 < len(q) and q[j + 1] > q[j]: j += 1
-        out.append(sr / (lo + j))
-    return float(np.median(out)) if len(out) > 2 else 0
-
-
-HOME = (138.0, 150.0)                                                  # the two men, at rest
-
-
-def lower(x, sr, fam, loud):
-    """The same man in every recording: brought down to his own register, the more excited ones a little above it. The size of his throat stays."""
-    f = pitch(x[:, 0], sr)
-    if not f: return x
-    k = HOME[fam] * (f / HOME[fam]) ** (0.52 if loud else 0.30) / f
-    if abs(k - 1) < 0.02: return x
-    keep = None
-    if CACHE:
-        import hashlib; keep = f'{CACHE}/{hashlib.sha1(x.astype("<f4").tobytes() + f"{sr} {k:.4f}".encode()).hexdigest()}.npy'
-        if os.path.exists(keep): return np.load(keep)
-    p = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', '-af', f'apad=pad_dur=0.15,rubberband=pitch={k:.4f}:formant=preserved:pitchq=quality:transients=smooth', '-f', 'f32le', '-'],
-                       input=x[:, 0].astype('<f4').tobytes(), stdout=subprocess.PIPE, check=True)
-    y = np.frombuffer(p.stdout, '<f4').reshape(-1, 1); y = y if len(y) > 400 else x
-    if keep: np.save(f'{keep[:-4]}.{os.getpid()}.npy', y.astype('<f4')); os.replace(f'{keep[:-4]}.{os.getpid()}.npy', keep)
-    return y
-
-
 CACHE = os.environ.get('KESHII_OGG')
 
 
@@ -110,11 +75,9 @@ def one(j):
     kind, id_, fam, who, path, cut, level, q = j
     x, sr = read(path)
     if cut: x = x[int(cut[0] * sr):int(cut[1] * sr)]
-    if kind in (2, 4, 5): x = lower(x, sr, fam, level > 0.1)
     if kind >= 2:
         x = voice(x, sr, level); sr = VSR
         if x is None: return None
-        if kind >= 4: x = sg.resample_poly(x, 3, 4); sr = 24000            # there are thousands of these
     elif x.shape[1] == 1: x = x[:, 0]
     return (kind, id_, fam, who, len(x) / sr, ogg((x, sr, q)))
 
@@ -161,17 +124,17 @@ if __name__ == '__main__':
         for j, (who, text) in enumerate(lines):
             for f, m in enumerate(('M1', 'M2')):
                 p = f'{raw}/{k}_{j:02d}_{m}.wav'
-                if os.path.exists(p): jobs.append((2, i, f, '.cwtp'.index(who), p, None, 0.15 if k in SHOUT else 0.055 if k in HUSH else 0.09, 1))
+                if os.path.exists(p): jobs.append((2, i, f, '.cwtp'.index(who), p, None, 0.15 if k in SHOUT else 0.055 if k in HUSH else 0.09, 2))
                 else: lost += 1
     if lost: print(lost, 'lines have no recording yet')
     for i, n in enumerate(NUMBERS):                                    # what they call each other
         for f, m in enumerate(('M1', 'M2')):
             p = f'{raw}/Name_{i:02d}_{m}.wav'
-            if os.path.exists(p): jobs.append((5, i, f, 0, p, None, 0.09, 1))
+            if os.path.exists(p): jobs.append((5, i, f, 0, p, None, 0.09, 2))
     at = dict(zip(talk.ORDER, np.cumsum([0] + [len(talk.ARGS[m]) for m in talk.ORDER]))); text = {}; lost = 0
     for m, a, who, st, line, v, w in talk.jobs():
         p = f'{raw}/{w}'
-        if os.path.exists(p): jobs.append((4, int(at[m]) + a, v, '.cwtp'.index(who), p, None, 0.13 if m in ('BreakOff', 'NoForgive') else 0.09, 0)); text[p] = line
+        if os.path.exists(p): jobs.append((4, int(at[m]) + a, v, '.cwtp'.index(who), p, None, 0.13 if m in ('BreakOff', 'NoForgive') else 0.09, 1)); text[p] = line
         else: lost += 1
     if lost: print(lost, 'lines of conversation have no recording yet')
     said = {r[0]: r[1] for r in csv.reader(open(f'{corpus}/transcription.csv', encoding='utf-8'), delimiter='|')}

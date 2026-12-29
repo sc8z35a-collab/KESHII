@@ -95,6 +95,50 @@ int main(int argc, char** argv) {
     TilePool pool;
     int next = 1;
     auto t0 = std::chrono::steady_clock::now();
+    if (on(10)) {  // one touch is one blow: walking and fighting do not rattle
+        auto noise = [&](const char* what, bool fight) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(77), s.eye = {0, 0.34f, 0.46f};
+            s.build(PIT);
+            std::vector<Actor*> who;
+            for (int i = 0; i < 6; i++) { auto a = make(next++, 7300 + uint64_t(i) * 31, 24); a->place = mind::AT_PIT; who.push_back(&s.spawn(std::move(a), {-0.10f + 0.045f * float(i), 0.001f, i % 2 ? -0.03f : 0.03f}, 0.4f)); }
+            Tally t;
+            run(s, 2, t);
+            int knocks = 0, crowd = 0, worst = 0, pain = 0;
+            std::vector<int> recent;
+            for (int f = 0; f < 60 * 25; f++) {
+                if (f % 240 == 0) for (size_t i = 0; i + 1 < who.size(); i += 2) {
+                    Actor &a = *who[i], &b = *who[i + 1];
+                    if (a.e.dead || b.e.dead) continue;
+                    will::Offer k;
+                    k.deed = fight ? will::D_FIGHT : will::D_WANDER, k.who = fight ? b.e.id : -1, k.value = 1, k.at = fight ? s.foot(b) : s.foot(a) + vec3{f % 480 ? -0.12f : 0.12f, 0, 0}, k.reach = 0.03f;
+                    if (fight) a.fought = -1e3, s.calm(), a.e.mind.relation(b.e.id).heat = 1;
+                    a.will.begin(k);
+                }
+                Fx fx;
+                s.fluids.clearFrame(), s.tick(1.f / 60, {}, fx, nullptr);
+                int n = 0;
+                for (auto& q : fx.sounds) n += q.id == Snd::Thud || q.id == Snd::Slap || q.id == Snd::Clank || q.id == Snd::Punch || q.id == Snd::Fall;
+                recent.push_back(n), knocks += n, worst = std::max(worst, n);
+                int sum = 0;
+                for (size_t i = recent.size() > 15 ? recent.size() - 15 : 0; i < recent.size(); i++) sum += recent[i];
+                crowd = std::max(crowd, sum);
+            }
+            printf("  %s: %d knocks in 25 s, at most %d in one frame, %d in a quarter of a second\n", what, knocks, worst, crowd);
+            CHECK(worst <= 5 && crowd <= 12, "%s rattles: %d in a frame, %d in a quarter of a second", what, worst, crowd);
+            (void)pain;
+        };
+        noise("walking", false), noise("fighting", true);
+        // the gate: forty at once become a handful, and the loudest of them stays
+        SoundGate g;
+        std::vector<SoundReq> q;
+        for (int i = 0; i < 40; i++) { SoundReq r; r.id = i % 2 ? Snd::Thud : Snd::Punch, r.gain = 0.01f * float(i); q.push_back(r); }
+        SoundReq v;
+        q.push_back(v), g.pass(q, 1.f / 60);
+        CHECK(q.size() == 3 && q[0].gain > 0.37f, "the gate lets %zu through", q.size());
+        // the carton: whoever goes aboard does it by the open side
+        if (part == 10) { printf("stage: %s\n", bad ? "FAILED" : "ok"); return bad != 0; }
+    }
     if (on(6)) {   // straw, fruit, a full bladder, the little room, three against one, the heater
         Stage s;
         s.tiles = &pool, s.nextId = &next, s.rng = Rng(61), s.eye = {0, 0.34f, 0.46f}, s.podThere = true;

@@ -121,8 +121,8 @@ float Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
     const Look& l = a.e.look;
     SoundReq r;
     r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain * (a.held ? 1.1f : 0.85f), r.who = a.e.id, r.rasp = l.rasp * 0.5f;
-    // every one of them a man with a voice of his own, the old ones deeper and rougher again
-    r.pitch = (0.99f + 0.42f * (l.voice - 1) + 0.03f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f));
+    // small throats: a little higher than people, the old ones deeper and rougher again
+    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f));
     r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
     a.breath = a.speaking + (a.held || a.place == AT_PRESS ? rng.range(0.5f, 1.5f) : rng.range(0.15f, 0.6f));

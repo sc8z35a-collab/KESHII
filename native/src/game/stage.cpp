@@ -79,7 +79,7 @@ void Stage::build(int s) {
         addStatic({0.222f, 0.0035f, -0.082f}, {0.098f, 0.0035f, 0.070f}, M_PLASTIC, ST_TRAY);
         for (int k = -1; k <= 1; k += 2) addStatic({0.222f + float(k) * 0.098f, 0.009f, -0.082f}, {0.002f, 0.009f, 0.072f}, M_PLASTIC, ST_TRAY), addStatic({0.222f, 0.009f, -0.082f + float(k) * 0.070f}, {0.100f, 0.009f, 0.002f}, M_PLASTIC, ST_TRAY);
         Static st;
-        st.c = {0.4922f, 0.055f, -0.0019f}, st.r = {{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}}, st.h = {0.1225f, 0.003f, 0.075f};
+        st.c = {0.4922f, 0.055f, -0.0019f}, st.r = {{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}}, st.h = {0.1225f, 0.003f, 0.075f}, st.open = true;
         phys.statics.push_back(st);
         addStatic({0.6575f, 0.047f, 0.148f}, {0.050f, 0.047f, 0.050f}, M_CARD, ST_WALL);
         addStatic({0.86f, 0.018f, 0.10f}, {0.15f, 0.018f, 0.10f}, M_CARD, ST_FLOOR, -0.37f);
@@ -534,9 +534,32 @@ void Stage::hurt(Actor& a, vec3 rest, float force, Fx& fx) {
 
 // --------------------------------------------------------------------------------------------- collisions
 void Stage::impacts(Fx& fx) {
-    int voices = 0;
+    // ---- every pair once, with the hardest of its contacts
+    std::vector<phys::Hit> blows;
     for (const phys::Hit& h : phys.hits) {
         if (h.speed < 0.35f) continue;
+        auto same = std::find_if(blows.begin(), blows.end(), [&](const phys::Hit& q) { return (q.a == h.a && q.b == h.b) || (q.a == h.b && q.b == h.a); });
+        if (same == blows.end()) blows.push_back(h);
+        else if (h.speed > same->speed) *same = h;
+    }
+    // ---- a touch that goes on is no new blow; the feet of somebody walking make their own noise (gait)
+    std::erase_if(brushes_, [&](const Brush& k) { return lived_ - k.at > 0.22; });
+    std::erase_if(blows, [&](const phys::Hit& h) {
+        if (h.b < 0 && h.speed < 1.15f && std::fabs(h.n.y) > 0.6f)
+            if (const Actor* a = find(phys.bodies[size_t(h.a)].user); a && !a->e.dead && a->gait.kind != Gait::None && a->gait.kind != Gait::Air) return true;
+        if (h.b >= 0 && h.speed < 2.4f) {                          // a blow already counts as one: their bodies meeting in the scuffle do not
+            const Actor *x = find(phys.bodies[size_t(h.a)].user), *y = find(phys.bodies[size_t(h.b)].user);
+            if (x && y && ((x->struckT > 0 && x->struckBy == y->e.id) || (y->struckT > 0 && y->struckBy == x->e.id) || x->blow.on || y->blow.on)) return true;
+        }
+        const int a = std::max(h.a, h.b), b = std::min(h.a, h.b);
+        auto k = std::find_if(brushes_.begin(), brushes_.end(), [&](const Brush& q) { return q.a == a && q.b == b; });
+        if (k == brushes_.end()) { brushes_.push_back({a, b, lived_, h.speed}); return false; }
+        const bool harder = h.speed > 1.6f * k->speed + 0.2f;
+        k->at = lived_, k->speed = std::max(k->speed, h.speed);
+        return !harder;
+    });
+    int voices = 0;
+    for (const phys::Hit& h : blows) {
         for (int side = 0; side < 2; side++) {
             int bi = side ? h.b : h.a, other = side ? h.a : h.b;
             if (bi < 0) continue;
@@ -569,7 +592,7 @@ void Stage::impacts(Fx& fx) {
                 continue;
             }
             if (a->held && h.speed < 1.2f) continue;
-            if (voices++ < 5) fx.play(st && (st->mat == phys::M_METAL) && h.speed > 1.5f ? Snd::Clank : Snd::Thud, h.p, sat(h.speed * 0.20f), rng.range(0.88f, 1.12f));
+            if ((side == 0 || h.a < 0 || !find(phys.bodies[size_t(h.a)].user)) && voices++ < 3) fx.play(st && (st->mat == phys::M_METAL) && h.speed > 1.5f ? Snd::Clank : Snd::Thud, h.p, sat(h.speed * 0.20f), rng.range(0.88f, 1.12f));
             if (h.speed > 1.4f) fx.haptic(sat(h.speed / 6), 1);
             float force = h.speed / 3.9f;
             if (h.speed > 0.8f) {

@@ -504,11 +504,12 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                         break;
                     }
                 a.peckT = std::max(0.f, a.peckT - dt);
-                if (go(vec3{boxAt.x, f.y, boxAt.z}, boxR + 0.012f, 0.9f)) next(0.9f);
+                if (go(vec3{boxFront.x, f.y, boxFront.z}, 0.026f, 0.9f)) next(0.9f);
                 break;
             }
             // hands on the edge, one swing, and over; that is a gift, or it is not
-            const vec3 rim = boxAt + vec3{(f.x - boxAt.x) * 0.6f, 0.030f, (f.z - boxAt.z) * 0.6f};
+            if (!boxOpenSide(s) || flat(boxFront - f) > 0.05f) { w.step = 0, w.t = 0; if (++a.marks > 4) end(-0.3f); break; }
+            const vec3 rim = lerp(boxFront, boxAt, 0.6f) + vec3{0, 0.012f, 0};
             look(rim), act(a, Act::Climb, rim, 1.4f, 0.25f), lean(0.12f);
             if (w.t < a.span) break;
             Body& b = phys.bodies[size_t(a.body)];

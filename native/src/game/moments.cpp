@@ -37,7 +37,7 @@ void Stage::remember(Actor& a, float dt) {
         if (a.memT > 0) return;
         if (site != m.site || int(m.frames.size()) >= FRAMES) { a.shoot = -1, a.memT = 5; return; }
         shoot(m), a.memT = STEP;
-        if (a.speaking > 0.3f && m.clip < 0) m.clip = a.clip, m.pitch = 0.99f + 0.42f * (a.e.look.voice - 1) + 0.03f * float(a.e.look.throat >> 1);
+        if (a.speaking > 0.3f && m.clip < 0) m.clip = a.clip, m.pitch = 1.05f + 0.5f * (a.e.look.voice - 1) + 0.06f * float(a.e.look.throat >> 1);
         return;
     }
     if (a.memT > 0) return;
@@ -58,7 +58,7 @@ void Stage::remember(Actor& a, float dt) {
         a.past.erase(a.past.begin() + weak);
     }
     m.site = uint8_t(site);
-    if (a.speaking > 0.3f) m.clip = a.clip, m.pitch = 0.99f + 0.42f * (a.e.look.voice - 1) + 0.03f * float(a.e.look.throat >> 1);
+    if (a.speaking > 0.3f) m.clip = a.clip, m.pitch = 1.05f + 0.5f * (a.e.look.voice - 1) + 0.06f * float(a.e.look.throat >> 1);
     shoot(m), a.past.push_back(std::move(m)), a.shoot = int(a.past.size()) - 1, a.memT = STEP, a.since = 0;
 }
 

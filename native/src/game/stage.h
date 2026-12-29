@@ -459,6 +459,8 @@ class Stage {
     float boxLid = 0;                         // 0 open .. 1 shut
     vec3 boxAt;                               // where the open carton stands; boxR 0: none
     float boxR = 0;
+    vec3 boxFront, boxUp{0, 1, 0};            // the ground before its open side; which way the opening looks
+    bool boxOpenSide(vec3 p) const { return dot(p - boxAt, boxUp) > 0; }      // from behind there is only cardboard
     int boarding = -1;                        // has just climbed in by itself
     vec3 lens;                                // what the player looks at
     int deaths = 0;                           // since somebody last counted
@@ -492,6 +494,9 @@ class Stage {
     int nameClip(const Actor& a, int name) const;
     std::vector<Target> targets_;
     void impacts(Fx& fx);
+    // One touch is one blow, however many corners and substeps it takes: who has been touching whom, how hard, and since when.
+    struct Brush { int a, b; double at; float speed; };
+    std::vector<Brush> brushes_;
     // ---- society.cpp
     // ---- dialogue.cpp
     std::vector<Convo> convos_;

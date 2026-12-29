@@ -64,7 +64,7 @@ bool Game::load() {
             phys::Body& k = factory.phys.bodies[size_t(a->body)];
             vec3 f;
             boxSlot(a->slot, f, k.targetQ);
-            k.held = true, k.grip = {}, k.target = f + rotate(k.targetQ, a->e.centre() * 0.001f), k.holdForce = 0.9f, k.holdTorque = 0.012f, k.mask = 0;
+            k.held = true, k.grip = {}, k.target = f + rotate(k.targetQ, a->e.centre() * 0.001f), k.holdForce = 0.9f, k.holdTorque = 0.012f, k.mask = 0, k.through = false, k.p = k.p0 = k.target, k.q = k.q0 = k.targetQ;
         }
     for (int i = 0; i < 3; i++) films_[i].clear(), readFile(g_dataDir + "/film" + char('0' + i) + ".bin", films_[i]);
     if (R) for (int i = 0; i < 3; i++) if (!films_[i].empty()) R->restoreFilm(i, films_[i]);
@@ -610,6 +610,7 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     }
     compose(v, dt, fx);
     mix(dt);
+    gate_.pass(fx.sounds, dt);
 }
 
 void Game::compose(SceneView& v, float dt, Fx& fx) {

@@ -240,7 +240,7 @@ class Game {
 
   private:
     struct Region { int id; float x, y, w, h; };           // points: the screen is 1080 high
-    struct Slide { int id; vec3 from, to; quat q0, q1; float t, dur; int then; };
+    struct Slide { int id; vec3 from, to; quat q0, q1; float t, dur; int then; vec3 via[2]; int vias = 0; };      // via: over the edge of the carton
     struct Next { bool on = false, phase = false; Phase p{}; View v{}; };
 
     // ---- flow.cpp
@@ -317,6 +317,7 @@ class Game {
     bool wrest(Touch& t, Actor& w, Fx& fx);                // true once it has come out of that hand
     void cleanUp(int where);
     float floorAt(vec3 p) const;
+    float overCarton(vec3 o, vec3 d) const;
     // ---- living.cpp
     void living(float dt, Fx& fx);
     void drawHome(SceneView& v);
@@ -400,6 +401,7 @@ class Game {
     Hand hand_;
     std::vector<Region> regions_;
     std::vector<Slide> slides_;
+    SoundGate gate_;
     std::vector<Splat> owed_[3];                           // stains made while a place was out of sight
     std::vector<int> owedClear_;
     Bytes films_[3];

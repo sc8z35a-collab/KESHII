@@ -182,7 +182,7 @@ void Game::packing(float dt, Fx& fx) {
     int n = packed();
     // the open carton draws them; whoever gets over the edge by its own strength is in
     const bool open = !carton.shut && carton.arrive >= 1 && carton.lid < 0.3f && n < BOX_SIZE;
-    factory.boxAt = STAND_AT, factory.boxR = open ? 0.075f : 0, factory.boxLid = carton.lid;
+    factory.boxFront = {0.4276f, 0, 0.0607f}, factory.boxUp = STAND.c[1], factory.boxAt = STAND_AT, factory.boxR = open ? 0.075f : 0, factory.boxLid = carton.lid;
     if (Actor* a = factory.boarding >= 0 ? factory.find(factory.boarding) : nullptr; a && open && !a->held && !a->e.dead) {
         uint32_t used = 0;
         for (auto& w : factory.actors) if (w->place == AT_BOX && w->slot >= 0) used |= 1u << w->slot;
@@ -194,6 +194,15 @@ void Game::packing(float dt, Fx& fx) {
         }
     }
     factory.boarding = -1;
+    // everybody who counts as packed lies in the carton, on the side one can see
+    for (auto& w : factory.actors) {
+        if (w->place != AT_BOX || w->slot < 0 || w->held || w->body < 0 || std::any_of(slides_.begin(), slides_.end(), [&](const Slide& q) { return q.id == w->e.id; })) continue;
+        vec3 f;
+        quat q;
+        boxSlot(w->slot, f, q);
+        const vec3 p = factory.phys.bodies[size_t(w->body)].p;
+        if (dot(p - STAND_AT, STAND.c[1]) < 0.002f || length(p - f - rotate(q, w->e.centre() * 0.001f)) > 0.045f) putDown(*w, {}, 0, 0.35f, Z_CARTON);
+    }
     if (carton.arrive < 1) {
         carton.arrive = std::min(1.f, carton.arrive + dt * 1.6f);
         if (carton.arrive >= 1) fx.play(Snd::Card, STAND_AT, 0.4f, 1);

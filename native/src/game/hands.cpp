@@ -59,6 +59,11 @@ bool Game::reachable(vec3 p) const {
 Stage::Pick Game::pickAt(vec3 o, vec3 d, float slack) const {
     return stage().pick(o, d, slack, [this](vec3 p) { return reachable(p); });
 }
+// Where the finger's ray meets the carton on its stand, looked at from its open side; -1: not at all.
+float Game::overCarton(vec3 o, vec3 d) const {
+    if (view == View::Pit || atHome() || carton.arrive < 1 || dot(o - STAND_AT, STAND.c[1]) <= 0) return -1;
+    return phys::rayBox(o, d, {STAND_AT + STAND.c[1] * 0.012f, STAND, {0.095f, 0.014f, 0.082f}});
+}
 int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     const float lift = 0.034f;                             // the finger holds it this far above the foot
     auto on = [&](vec3 c, vec3 n, float hover, float rx, float rz, vec3& at, float& k) {
@@ -91,7 +96,15 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     }
     if (on(STAND_AT, STAND.c[1], 0.012f, 0.10f, 0.085f, at, k)) {
         vec3 l = STAND.tmul(at - STAND_AT);
-        if (std::fabs(l.x) < 0.098f && std::fabs(l.z) < 0.088f) { t = k, foot = at; return Z_CARTON; }
+        if (dot(d, STAND.c[1]) < 0 && std::fabs(l.x) < 0.098f && std::fabs(l.z) < 0.088f) { t = k, foot = at; return Z_CARTON; }
+    }
+    // over the rim or against a side of it: still the opening is meant, never the space behind
+    if ((k = overCarton(o, d)) > 0) {
+        const float q = hitPlane(o, d, STAND_AT + STAND.c[1] * (0.012f + lift), STAND.c[1]);
+        vec3 l = STAND.tmul(o + d * (q > 0 && q < k + 0.1f ? q : k) - STAND_AT);
+        foot = STAND_AT + STAND * vec3{clampf(l.x, -0.085f, 0.085f), 0, clampf(l.z, -0.070f, 0.070f)};
+        t = std::max(0.10f, dot(foot + STAND.c[1] * (0.012f + lift) - o, d));
+        return Z_CARTON;
     }
     if (on(TRAY, Y, 0.014f, 0.104f, 0.078f, at, k)) { t = k, foot = at; return Z_TRAY; }
     if (on({0, 0.036f, 0}, Y, 0.010f, 0.070f, 0.075f, at, k)) { t = k, foot = {0, 0.036f, 0}; return Z_TABLE; }
@@ -330,6 +343,7 @@ void Game::carry(float dt, Fx& fx) {
     else if (hover_ += dt; hover_ > 0.30f && hover_ - dt <= 0.30f) press(over, fx);
     // It stays where it was taken hold of: never drawn toward the eye, only kept from sinking into what lies below.
     float near = held.reach;
+    if (const float k = zone == Z_AIR ? overCarton(o, d) : -1; k > 0) near = std::max(0.10f, std::min(near, k - 0.035f));      // shut or full: in front of it, not behind
     if (d.y < -0.02f) {
         float y = floorAt(o + d * near), k = (y + 0.030f - o.y) / d.y;
         if (k > 0.05f && k < near) y = std::max(y, floorAt(o + d * k)), near = std::max(0.10f, std::min(near, (y + 0.030f - o.y) / d.y));
@@ -614,6 +628,11 @@ void Game::putDown(Actor& a, vec3 foot, float yaw, float dur, int then) {
     k.id = a.e.id, k.q0 = b.q, k.q1 = axisAngle({0, 1, 0}, yaw), k.t = 0, k.dur = dur, k.then = then;
     if (then == Z_CARTON) boxSlot(a.slot, foot, k.q1);
     k.from = b.p, k.to = foot + rotate(k.q1, (a.e.centre() - vec3{0, then == Z_CARTON ? 0 : a.e.lo.y, 0}) * 0.001f) + (then == Z_CARTON ? vec3{} : vec3{0, 0.0006f, 0});
+    if (then == Z_CARTON) {                                // in over the open side; whoever is behind the carton first goes up and over its edge
+        const vec3 up = STAND.c[1], over = k.to + up * 0.070f;
+        if (dot(k.from - STAND_AT, up) < 0.012f) k.via[k.vias++] = STAND_AT - STAND.c[2] * 0.105f + up * 0.060f, k.dur *= 1.8f;
+        k.via[k.vias++] = over;
+    }
     std::erase_if(slides_, [&](const Slide& q) { return q.id == a.e.id; });
     slides_.push_back(k);
     a.held = false;
@@ -631,12 +650,19 @@ void Game::slides(float dt, Fx& fx) {
         // sideways first, then down (or up first): nobody below is run over
         float rise = dot(way, up), ta = smooth(0, 0.60f, k.t), tb = smooth(0.35f, 1, k.t);
         if (rise > 0) std::swap(ta, tb);
-        b.held = true, b.grip = {}, b.target = k.from + (way - up * rise) * ta + up * (rise * tb), b.targetQ = slerp(k.q0, k.q1, t), b.holdForce = 5, b.holdTorque = 0.2f, b.holdRate = 40, b.holdRateQ = 30, b.mask = k.t < 0.7f ? 0 : 1, b.wake();       // lifted over the heads of the others
+        vec3 to = k.from + (way - up * rise) * ta + up * (rise * tb);
+        if (k.vias) {
+            const float u = sat(k.t) * float(k.vias + 1);
+            const int i = std::min(int(u), k.vias);
+            to = lerp(i ? k.via[i - 1] : k.from, i < k.vias ? k.via[i] : k.to, smooth(0, 1, u - float(i)));
+        }
+        b.held = true, b.through = true, b.grip = {}, b.target = to, b.targetQ = slerp(k.q0, k.q1, t), b.holdForce = 5, b.holdTorque = 0.2f, b.holdRate = 40, b.holdRateQ = 30, b.mask = k.t < 0.7f ? 0 : 1, b.wake();       // lifted over the heads of the others
         if (k.t < 1.12f) continue;
         a->thrown = 0;
         if (k.then == Z_CARTON) {
             // lies in its slot, held by the walls: it may still wriggle
-            b.target = k.to, b.targetQ = k.q1, b.holdForce = 0.9f, b.holdTorque = 0.012f, b.holdRate = 20, b.holdRateQ = 9, b.mask = 0;
+            b.target = k.to, b.targetQ = k.q1, b.holdForce = 0.9f, b.holdTorque = 0.012f, b.holdRate = 20, b.holdRateQ = 9, b.mask = 0, b.through = false;
+            if (length(b.p - k.to) > 0.012f) b.p = b.p0 = k.to, b.q = b.q0 = k.q1, b.v = b.w = {};      // nothing may keep it from getting there
         } else b.held = false, b.v = b.w = {};
         fx.play(k.then == Z_CARTON || k.then == Z_TRAY ? Snd::Card : Snd::Tap, k.to, 0.35f, rng.range(0.9f, 1.1f)), fx.haptic(0.2f, 1);
         slides_.erase(slides_.begin() + long(i--));

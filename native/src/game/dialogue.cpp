@@ -290,7 +290,7 @@ void Stage::together(Actor& a, Actor& o, int plan, int who, Fx& fx) {
                 else both(v->pinned ? D_FREE : D_ATTEND, who, -1, foot(*v), foot(*v), 0.042f);
             }
             break;
-        case P::Board: both(D_BOARD, -1, -1, boxAt, boxAt, boxR); break;
+        case P::Board: both(D_BOARD, -1, -1, boxFront, boxFront, 0.026f); break;
         case P::Beg: both(boxR > 0 ? D_APPEAL : D_BEG, -1, -1, f, g, 1); break;
         case P::Share: {
             Actor &rich = worth(a.purse, 3) > worth(o.purse, 3) ? a : o, &poor = &rich == &a ? o : a;
