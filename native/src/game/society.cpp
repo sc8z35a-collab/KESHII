@@ -1798,7 +1798,8 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         }
         if (!asleep || m.arousal() > 0.45f) {
             offers(a, menu_);
-            if (a.will.decide(m, menu_, gap, rng)) counts[a.will.now.deed]++, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
+            for (int d = 0; d < DEED_COUNT; d++) rare_[d] = smooth(15, 240, lived_ - lastDone_[d]);
+            if (a.will.decide(m, menu_, gap, rng, rare_)) counts[a.will.now.deed]++, lastDone_[a.will.now.deed] = lived_, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
         }
     }
     if (a.will.busy) pursue(a, dt, fx);

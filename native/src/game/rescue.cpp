@@ -148,7 +148,7 @@ void Stage::raiment(Actor& a, float dt, Fx& fx) {
         if ((a.fetch.t += dt) > 14 || i == loose.size() || loose[i].held || loose[i].keeper >= 0 || loose[i].body < 0) { a.fetch.id = -1; return; }
         Loose& l = loose[i];
         const vec3 p = phys.bodies[size_t(l.body)].p;
-        if (flat(p - f) > 0.055f || std::fabs(p.y - f.y) > 0.05f) { if (!a.will.busy) queue(a, D_WANDER, -1, -1, true, onFloor(p, f), 0.036f); return; }
+        if (flat(p - f) > 0.055f || std::fabs(p.y - f.y) > 0.05f) { if (const vec3 to = onFloor(p, f); flat(to - f) < 0.038f && !a.will.busy) a.fetch.id = -1, a.dressT = 10; else if (!a.will.busy) queue(a, D_WANDER, -1, -1, true, to, 0.036f); return; }      // as near as it can get, and still too far
         a.will.drop(), a.regard = p, a.regardT = 1, a.think = 1;
         const Actor* dead = l.owner >= 0 ? find(l.owner) : nullptr;
         saying(a, Move::Rag, dead && dead->e.dead && T(EMPATHY) + T(SUPERSTITIOUS) > 0.8f ? G_::Pardon : G_::Take, 0.35f, fx);

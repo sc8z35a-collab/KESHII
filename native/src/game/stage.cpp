@@ -1123,7 +1123,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
 
     targets_.clear();
     for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo, &a->e});
-    fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx);
+    fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx), yearning(dt, fx);
     for (const Fluids::Landing& l : fluids.landed) {
         if (l.target < 0 && din_ < 1.5f && rng.f() < 0.06f) din_ += 0.7f, fx.play(Snd::Drip, l.p, 0.07f, rng.range(0.85f, 1.25f));
         if (l.target >= 0 && l.kind == 0)

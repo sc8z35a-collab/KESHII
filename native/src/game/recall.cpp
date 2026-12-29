@@ -207,7 +207,9 @@ void Stage::recount(Convo& c, Actor& me, Actor& you, const Line& l, float warm) 
                 else c.carry = true;
                 break;
             }
-            if (rng.chance(0.35f)) put(Move::Aizuchi, good ? says::Aizuchi::Listen : says::Aizuchi::Sorrow); if (!more() && !c.n) feelFor(); break;
+            if (rng.chance(0.35f)) put(Move::Aizuchi, good ? says::Aizuchi::Listen : says::Aizuchi::Sorrow);
+            if (!more() && !c.n) feelFor();
+            break;
         case Move::PastEnd: if (!((l.arg == says::PastEnd::Grudge || rng.chance(0.45f)) && more())) feelFor(); break;
         case Move::Lesson: put(Move::Taught); break;
         case Move::Taught: put(Move::Aizuchi, says::Aizuchi::Yes), c.carry = true; break;

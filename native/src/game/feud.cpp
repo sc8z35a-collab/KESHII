@@ -70,7 +70,13 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
 
     if (now.deed == D_QUARREL) {
         if (w.step == 0) {
-            if (o->talking >= 0 || o->will.nap > 0 || o->dying > 0 || o->pinned) { end(-0.1f); return true; }
+            if (o->will.nap > 0 || o->dying > 0 || o->pinned) { end(-0.1f); return true; }
+            if (o->talking >= 0) {                                           // lets it finish its sentence, more or less
+                a.think = std::max(a.think, 0.3f);
+                if (w.t > 8) end(-0.1f);
+                else if (a.order.left <= 0 && e.hands()) act(a, one({Act::DrumFingers, Act::Crossed, Act::HandsHips}), restToWorld(*o, {0, 50, 8}), 1, 2);
+                return true;
+            }
             stare(a, *o);
             if (travel(a, vec3{shoulder(*o).x, foot(*o).y, shoulder(*o).z}, now.reach, dt, fx, 0.3f + 0.3f * m.arousal())) now.thing = 3 + rng.below(4), next();
             return true;

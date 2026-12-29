@@ -9,7 +9,10 @@ void Body::mass(float m) {
     }
     if (ball) { invI = vec3{1, 1, 1} * (2.5f * invM / (h.x * h.x)); return; }        // 2/5 m r^2
     vec3 s{h.x * h.x, h.y * h.y, h.z * h.z};
-    invI = {3 * invM / (s.y + s.z), 3 * invM / (s.x + s.z), 3 * invM / (s.x + s.y)};
+    // A needle or a pencil lead turns about its long axis with next to no inertia, and no solver of contacts copes with that: it is
+    // given a thirtieth of what it has about the others. Nobody can see how fast a hair spins.
+    const float least = std::max({s.y + s.z, s.x + s.z, s.x + s.y}) / 30;
+    invI = {3 * invM / std::max(s.y + s.z, least), 3 * invM / std::max(s.x + s.z, least), 3 * invM / std::max(s.x + s.y, least)};
 }
 int World::add(const Body& b) {
     size_t i = 0;
@@ -414,6 +417,17 @@ void World::step(float h) {
             const vec3 I{1 / std::max(b.invI.x, 1e-6f), 1 / std::max(b.invI.y, 1e-6f), 1 / std::max(b.invI.z, 1e-6f)}, w0 = rotate(conj(b.q), b.w);
             auto T = [&](vec3 w) { return vec3{I.x * (w.x - w0.x), I.y * (w.y - w0.y), I.z * (w.z - w0.z)} + cross(w, vec3{I.x * w.x, I.y * w.y, I.z * w.z}) * h; };
             vec3 w = w0;
+            const auto Iw = [&](vec3 u) { return vec3{I.x * u.x, I.y * u.y, I.z * u.z}; };
+            if (len2(w0) * h * h > 0.04f) {
+                // a pencil lead rolls about its long axis at thousands of turns: only the implicit step with all its cross terms holds there
+                const vec3 L = Iw(w0), f = cross(w0, L) * h;
+                const auto col = [&](vec3 e) { return Iw(e) + (cross(w0, Iw(e)) + cross(e, L)) * h; };
+                const vec3 A = col({1, 0, 0}), B = col({0, 1, 0}), C = col({0, 0, 1}), bc = cross(B, C);
+                const float det = dot(A, bc);
+                if (std::fabs(det) > 1e-12f * I.x * I.y * I.z) w -= vec3{dot(f, bc), dot(f, cross(C, A)), dot(f, cross(A, B))} * (1 / det);
+                const float was = dot(w0, L), now = dot(w, Iw(w));                       // nothing is won out of nowhere
+                b.w = rotate(b.q, now > was ? w * std::sqrt(was / now) : w);
+            } else {
             for (int k = 0; k < 3; k++) {                  // the off-diagonal part is small at this step: fixed-point iteration
                 const vec3 r = T((w + w0) * 0.5f + (w - w0) * 0.5f);
                 w -= vec3{r.x / I.x, r.y / I.y, r.z / I.z};
@@ -421,6 +435,7 @@ void World::step(float h) {
             // midpoint: energy kept to second order
             const vec3 m = (w + w0) * 0.5f, t = cross(m, vec3{I.x * m.x, I.y * m.y, I.z * m.z}) * h;
             b.w = rotate(b.q, w0 - vec3{t.x / I.x, t.y / I.y, t.z / I.z});
+            }
         }
         b.w *= 1 / (1 + b.angDamp * h);
         if (b.held) {
@@ -441,7 +456,17 @@ void World::step(float h) {
             b.w += rotate(b.q, vec3{t.x * b.invI.x, t.y * b.invI.y, t.z * b.invI.z});
         }
     }
+    // what there is to share out in a collision: nobody leaves it with more than all of them brought along
+    const auto energy = [](const Body& b) {
+        if (b.invM == 0) return 0.f;
+        const vec3 l = rotate(conj(b.q), b.w);
+        return 0.5f * (len2(b.v) / b.invM + l.x * l.x / std::max(b.invI.x, 1e-6f) + l.y * l.y / std::max(b.invI.y, 1e-6f) + l.z * l.z / std::max(b.invI.z, 1e-6f));
+    };
+    had_.assign(bodies.size(), 0);
+    for (size_t i = 0; i < bodies.size(); i++) if (bodies[i].on) had_[i] = energy(bodies[i]);
     collide();
+    may_ = had_;
+    for (const Manifold& m : man_) if (m.b >= 0) may_[size_t(m.a)] += had_[size_t(m.b)], may_[size_t(m.b)] += had_[size_t(m.a)];
     for (Manifold& m : man_) prepare(m, h);     // closing speeds are measured before any impulse
     for (Manifold& m : man_) warmStart(m);
     for (int it = 0; it < 8; it++)
@@ -450,6 +475,7 @@ void World::step(float h) {
         if (!b.on || b.asleep || b.invM == 0) continue;
         float sp = length(b.v);
         if (sp > 14) b.v = b.v * (14 / sp);
+        if (const float turn = length(b.w) * h; turn > 1.2f) b.w = b.w * (1.2f / turn);      // no more than a fifth of a turn between two looks
         b.p += b.v * h;
         b.q = normalize(fromRotVec(b.w * h) * b.q);
     }
@@ -475,6 +501,12 @@ void World::step(float h) {
             if (b) b->v -= k * b->invM, b->w -= b->angular(cross(c.rb, k));
         }
     }
+    for (const Manifold& m : man_)
+        for (int i : {m.a, m.b}) if (i >= 0) if (Body& b = bodies[size_t(i)]; b.on && b.invM > 0 && !b.held) {
+            // being pushed out of something, or carried by a belt, may add as much as a walking pace
+            const float is = energy(b), may = may_[size_t(i)] + 0.5f * 0.36f / b.invM;
+            if (is > may) b.v *= std::sqrt(may / is), b.w *= std::sqrt(may / is);
+        }
 }
 
 // What the eye sees lies between the last two steps: the clock of the pictures and that of the bodies do not beat together.

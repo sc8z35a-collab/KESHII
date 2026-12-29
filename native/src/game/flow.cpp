@@ -535,6 +535,12 @@ void Game::touchUp(Touch& t, Fx& fx) {
         case Touch::Glass:
             if (t.part || t.lost) break;
             home.tapGlass(t.hit, 0.35f, fx);
+            {
+                // whoever stands behind it there: how he feels about him
+                vec3 o, d;
+                ray(t.p, o, d);
+                if (const Stage::Pick k = home.pick(o, d, 0.006f, [](vec3) { return true; }); k.kind == 1) shown_ = k.id, shownT_ = 3;
+            }
             if (t.target) doorHint_ = 1.6f;
             tapEye(t.p);
             break;

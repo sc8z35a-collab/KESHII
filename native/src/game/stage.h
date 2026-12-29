@@ -325,6 +325,9 @@ struct Actor {
     bool climbs = false;           // held up by its own hands
     bool loud = true, pocketAsk = false;         // calls for help, or would rather not be found; which of two gestures is next
     bool lodger = false, stray = false;          // lives behind the crates in the factory; did not find its way back last night
+    bool paired = false;
+    struct Spin { uint8_t deed = 255; int who = -1; float t = -9; int n = 0; vec3 at; } spin;      // what it was last told to do, see Stage::queue
+    float yearnT = 6, paneT = 0;                 // when it next goes to look for a friend in the other house; so long with its hands on the glass
     float outT = 0, signT = 0, begT = 4;         // so long out of the glass house by its own will; making signs; asking to be taken along
     vec3 fuseAt; quat fuseQ;                     // where it hangs on the other one, in his frame
     // ---- in company: band.cpp, ground.cpp, rescue.cpp
@@ -642,6 +645,8 @@ class Stage {
     void dose(Actor& a, int g, float d);
     void coughs(Actor& a, bool sneeze, Fx& fx);
     void contagion(float dt, Fx& fx);
+    void yearning(float dt, Fx& fx);             // friends in two houses: hands on the glass
+    int gazes_ = 0, mutual_ = 0;
     void ail(Actor& a, float dt, Fx& fx);
     // ---- noise.cpp: what gestures and steps sound like
     Snd floorSnd(vec3 p) const;
@@ -804,6 +809,8 @@ class Stage {
     void outlawsNight();
     int rise(Fx& fx);                         // hatred and somebody to lead it: only then do they go for the hand, all at once
     void pair(Actor& a, Actor& b) { fuse(a, b); }
+    int spins_ = 0;                                                            // orders refused because they came again and again
+    float lastDone_[will::DEED_COUNT] = {}, rare_[will::DEED_COUNT] = {};      // when somebody here last began it; how much it is missed
     int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
 
     // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly, 10 toy or weapon

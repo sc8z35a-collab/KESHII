@@ -94,7 +94,7 @@ void Game::pocketLife(float dt, Fx& fx) {
         m.tick(c);
         // tight and dark: how that is borne is a matter of character
         const float bad = 0.55f * m.trait[CLAUSTRO] + 0.35f * m.trait[COWARD] + 0.25f * m.trait[TEMPER] - 0.35f * m.trait[TRUSTING] - 0.3f * m.belief[B_HAND_KIND] - (m.contrary ? 0.7f : 0.f);
-        m.emo[PANIC] = approach(m.emo[PANIC], sat(bad), 0.10f, dt);
+        if (!hush) m.emo[PANIC] = std::max(m.emo[PANIC], approach(m.emo[PANIC], sat(bad), 0.55f, dt));
         const float u = sat(0.75f * m.emo[PANIC] + 0.45f * m.emo[FEAR] + 0.45f * m.emo[RAGE] + 0.25f * m.painTotal() - 0.3f * m.emo[DESPAIR]);
         if (u + 0.15f * rng.f() > worst) worst = u + 0.15f * rng.f(), loud = a.get();
     }

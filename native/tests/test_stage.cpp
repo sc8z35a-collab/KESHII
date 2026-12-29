@@ -36,6 +36,10 @@ static void run(Stage& s, float secs, Tally& t, Hand h = {}) {
         if (blows) t.war++, t.rows += t.still > 60 * 6, t.still = 0;       // apart by more than six seconds of peace: another fight
         else t.still++;
         t.drops = std::max(t.drops, int(s.fluids.drops.size()));
+        for (const Thing& q : s.things) if (q.body >= 0) {
+            const phys::Body& b = s.phys.bodies[size_t(q.body)];
+            if (!std::isfinite(b.p.x + b.p.y + b.p.z + b.v.x + b.w.x + b.q.w) || b.p.y < -2) { CHECK(false, "a thing of kind %d is nowhere after %.2f s: %.2f %.2f %.2f v %.2f w %.2f", int(q.kind), double(t.frames) / 60, b.p.x, b.p.y, b.p.z, b.v.x, b.w.x); return; }
+        }
         for (auto& a : s.actors) {
             t.lying += a->lying;
             if (a->order.left > 0) t.acts[int(a->order.act)]++;
@@ -962,6 +966,154 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 60; i++) run(s, 1, t), far = std::max(far, length(s.spider.p - WEB_AT));
             printf("spider: caught %d, friends %zu, moved %.0f mm\n", s.snared_, s.spider.friends.size(), far * 1000);
             CHECK(s.snared_ > 0 && !s.spider.friends.empty() && far > 0.004f, "she is dead");
+        }
+    }
+    if (on(30)) {  // friends in two glass houses; and mould, from one to the next
+        using namespace mind;
+        Stage s;
+        s.tiles = &pool, s.nextId = &next, s.rng = Rng(30), s.eye = {0, 0.2f, 0.6f}, s.site = HOME;
+        s.buildHome(1, true);
+        std::vector<Actor*> k;
+        for (int i = 0; i < 4; i++) {
+            const TankPlan& p = s.plan(i % 2);
+            auto a = make(next++, 9100 + uint64_t(i) * 7, 40);
+            a->place = mind::AT_HOME, a->yearnT = 2;
+            k.push_back(&s.spawn(std::move(a), {p.x0 + 0.03f * float(i / 2), p.level(0) + 0.001f, 0.02f}, 0));
+        }
+        for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) if (i != j) { Relation& r = k[size_t(i)]->e.mind.relation(k[size_t(j)]->e.id); r.like = 0.8f, r.known = 0.8f, r.bond = 0.6f; }
+        Tally t;
+        run(s, 150, t);
+        printf("two houses: %d times at the glass, %d times both of them\n", s.gazes_, s.mutual_);
+        CHECK(s.gazes_ >= 2 && s.mutual_ >= 1, "they do not look for each other");
+        const int was = s.gazes_;
+        s.cages[1].cloth = true, run(s, 60, t);
+        CHECK(s.gazes_ == was, "through the cloth");
+        Stage q;
+        q.tiles = &pool, q.nextId = &next, q.rng = Rng(31), q.site = PIT;
+        q.build(PIT);
+        Actor* m[3];
+        for (int i = 0; i < 3; i++) { auto a = make(next++, 9300 + uint64_t(i) * 7, 20); a->place = mind::AT_PIT, a->e.mould = i ? 0 : 0.6f; m[i] = &q.spawn(std::move(a), {i == 2 ? 0.25f : 0.034f * float(i), 0.001f, 0}, 0), m[i]->pinned = true; }
+        run(q, 120, t);
+        printf("mould: 0.60 beside it %.3f, far away %.3f\n", m[1]->e.mould, m[2]->e.mould);
+        CHECK(m[1]->e.mould > 0.03f && m[2]->e.mould < 0.005f, "mould does not go from skin to skin");
+        Eraser e;
+        e.birth(1, 4, 1, 0.8f), e.mould = 0.2f, e.dirt = 0;
+        for (int i = 0; i < 12; i++) e.night(mind::AT_HOME, 0.02f, rules::MEAL_ML, 0, 2);
+        CHECK(e.mould < 0.05f, "young mould does not go away in a clean place: %.2f", e.mould);
+        e.mould = 0.5f;
+        for (int i = 0; i < 12; i++) e.night(mind::AT_HOME, 0.02f, rules::MEAL_ML, 0, 2);
+        CHECK(e.mould > 0.5f, "old mould goes by itself");
+    }
+    if (on(31)) {  // a census: everything they are able to do is done by somebody, sooner or later
+        using namespace mind;
+        int total[will::DEED_COUNT] = {}, fine[will::DEED_COUNT] = {}, acts[int(Act::Count) + 1] = {};
+        for (int round = 0; round < 8; round++) {
+            Stage s;
+            const bool home = false;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(700 + uint64_t(round)), s.eye = {0, 0.34f, 0.46f}, s.dark = home ? 0.1f : 0.5f;
+            if (home) s.site = HOME, s.buildHome(3, false); else s.site = PIT, s.build(PIT);
+            const int n = home ? 9 : 13;
+            const bool calm = round % 2 == 1;                // every other room is an ordinary one
+            for (int i = 0; i < n; i++) {
+                auto a = make(next++, 15000 + uint64_t(round * 131 + i * 17), i == 5 ? 300.f : 30.f + 9 * float(i));
+                a->place = home ? AT_HOME : AT_PIT, a->e.mind.snapped = !home, a->e.mind.social = 0.2f + 0.07f * float(i), a->e.fedDays = float(i % 4);
+                const TankPlan& p = s.plan(0);
+                const vec3 at = home ? vec3{p.x0 - p.w / 2 + 0.035f + 0.036f * float(i % 7), p.level(0) + 0.001f, i < 7 ? 0.02f : -0.02f} : vec3{-0.42f + 0.085f * float(i % 5), 0.001f, -0.30f + 0.12f * float(i / 5)};
+                Actor& k = s.spawn(std::move(a), at, 0.7f * float(i));
+                for (int j : {i - 1, i + 1}) if (j >= 0 && j < n) { Relation& r = k.e.mind.relation(k.e.id + j - i); r.like = (i + j) % 6 == 1 ? 0.75f : (i + j) % 6 == 3 ? -0.6f : 0.2f, r.bond = r.like > 0.5f ? 0.6f : 0, r.known = 0.9f; }
+                Fx fx;
+                if (i == 1 && !calm) s.kill(k, fx);
+                if (i == 3 && !calm) s.sever(k, normalize(vec3{1, 0.3f, 0}), 11, 1, fx);
+                if (i == 8 && !calm) k.pinned = true;
+                if (calm && i % 3 == 0) k.e.mind.phys[FATIGUE] = 0.8f, k.bladder = 0.9f;
+                if (i == 6) k.e.mind.need[N_SHIPPING] = 1;
+                if (i == 7 && !home) k.e.sleeve = {};
+            }
+            // what lies about: needles, leads, a blade, a gun, a bale of straw, fruit, putty
+            for (int i = 0; i < (calm ? 5 : 12); i++) {
+                static const Thing::Kind K[] = {Thing::Needle, Thing::Lead, Thing::Blade, Thing::Mikan, Thing::Bale, Thing::Lead, Thing::Lead, Thing::Putty, Thing::Needle, Thing::Lead, Thing::Lead, Thing::Lead};
+                s.put(K[i], home ? vec3{-0.08f + 0.015f * float(i), 0.02f, 0.03f} : vec3{-0.36f + 0.06f * float(i), 0.02f, -0.05f - 0.02f * float(i % 3)});
+            }
+            for (int i = 0; i < 10; i++) s.crumbs.push_back({{home ? -0.10f + 0.02f * float(i) : -0.35f + 0.07f * float(i), 0.001f, home ? -0.01f : -0.22f}, 0.8f, i % 3 != 0, 0});
+            for (int i = 0; home && i < 3; i++) s.put(i % 2 ? Thing::Block : Thing::Ball, {0.04f * float(i), 0.02f, 0.04f});
+            for (int i = 0; i < 6; i++) { Fly f; f.p = {0.05f * float(i), 0.15f, 0}, f.goal = {0, 0.1f, 0}; s.flies.push_back(f); }
+            Tally t;
+            run(s, 90, t);
+            Hand h;
+            h.there = true, h.tool = home ? 0 : 1, h.p = home ? vec3{0, 0.10f, 0.05f} : vec3{-0.25f, 0.10f, -0.20f};
+            run(s, 12, t, h);
+            run(s, 60, t);
+            for (int d = 0; d < will::DEED_COUNT; d++) total[d] += s.counts[d], fine[d] += s.came[d][1];
+            for (int i = 0; i < int(Act::Count); i++) acts[i] += t.acts[i];
+        }
+        int never = 0, still = 0;
+        printf("deeds: ");
+        for (int d = 0; d < will::DEED_COUNT; d++) printf("%s %d/%d  ", will::name(will::Deed(d)), fine[d], total[d]), never += !total[d];
+        printf("\nnever: ");
+        for (int d = 0; d < will::DEED_COUNT; d++) if (!total[d]) printf("%s ", will::name(will::Deed(d)));
+        printf("\nacts never ordered: ");
+        for (int i = 0; i < int(Act::Count); i++) if (!acts[i]) printf("%d ", i), still++;
+        printf("\n%d deeds and %d gestures of %d not seen\n", never, still, int(Act::Count));
+        CHECK(never <= 44, "%d deeds nobody ever did", never);
+        // ---- what needs its own occasion: given the occasion, it is carried through
+        using namespace will;
+        struct Try { Deed d; Site site; bool who; };
+        for (const Try& k : std::initializer_list<Try>{{D_BULLY, PIT, true}, {D_SKIN, PIT, true}, {D_LICK, PIT, false}, {D_ESCAPE, PIT, false}, {D_EATFLY, PIT, false}, {D_STAB, PIT, true}, {D_BEG, PIT, false}, {D_STRIKE, PIT, false},
+                 {D_RETREAT, PIT, true}, {D_SORRY, PIT, true}, {D_HAUL, PIT, true}, {D_VOW, PIT, false}, {D_PUTTY, PIT, false}, {D_SHOOT, PIT, true}, {D_CRAFT, PIT, false}, {D_SHARE, HOME, true}, {D_HIRE, HOME, true}, {D_BORROW, HOME, true},
+                 {D_KNOCK, HOME, false}, {D_SCRUB, PIT, false}, {D_HUM, PIT, false}, {D_PLAY, HOME, false}, {D_SEEKHAND, HOME, false}}) {
+            int begun = 0, done = 0, over = 0;
+            for (int n = 0; n < 8 && done < 1; n++) {
+                Stage s;
+                s.tiles = &pool, s.nextId = &next, s.rng = Rng(900 + uint64_t(n) * 13 + k.d), s.eye = {0, 0.3f, 0.5f};
+                if (k.site == HOME) s.site = HOME, s.buildHome(1); else s.site = PIT, s.build(PIT);
+                Actor* p[2];
+                for (int i = 0; i < 2; i++) {
+                    auto a = make(next++, 26000 + uint64_t(k.d) * 97 + uint64_t(n * 7 + i), 60);
+                    a->place = k.site == HOME ? AT_HOME : AT_PIT, a->e.mind.snapped = false, a->think = 40;
+                    p[i] = &s.spawn(std::move(a), k.site == HOME ? vec3{-0.04f + 0.07f * float(i), 0.001f, 0.02f} : vec3{-0.30f + 0.07f * float(i), 0.001f, -0.40f}, i ? -1.5f : 1.5f);
+                }
+                Actor &a = *p[0], &o = *p[1];
+                Mind& m = a.e.mind;
+                m.trait[COWARD] = 0.1f, m.trait[DOMINANT] = 0.8f, o.e.mind.trait[COWARD] = 0.8f, o.e.mind.trait[TOUCHY] = 0.2f, o.e.mind.trait[GREED] = 0.9f;
+                const bool foul = stanceOf(k.d) == Stance::Hostile || k.d == D_SKIN || k.d == D_BURGLE;
+                Relation &r = m.relation(o.e.id), &q = o.e.mind.relation(a.e.id);
+                r.known = q.known = 0.8f, r.like = foul ? -0.9f : 0.6f, q.like = foul ? -0.5f : 0.6f, r.heat = q.heat = foul ? 1.f : 0.f;
+                if (foul) m.emo[RAGE] = m.emo[ANGER] = 0.9f, a.lastFoe = o.e.id, a.foeT = 60;
+                Fx fx;
+                Hand h;
+                Tally t0;
+                int thg = -1;
+                vec3 at = k.who ? s.foot(o) : s.foot(a);
+                float reach = 0.036f;
+                switch (k.d) {
+                    case D_SKIN: s.severArm(o, 0, 0.6f, 1, fx), s.severArm(o, 1, 0.6f, 1, fx), o.lying = true; break;
+                    case D_LICK: at = {-0.30f, 0, -0.605f}, reach = 0.030f; break;
+                    case D_ESCAPE: at = {0, 0, -0.585f}, reach = 0.05f; break;
+                    case D_EATFLY: { Fly f; f.p = s.foot(a) + vec3{0.012f, 0.003f, 0.012f}, f.state = Fly::Dead, f.goal = f.p; s.flies.push_back(f); reach = 1; break; }
+                    case D_STAB: case D_SHOOT: { Thing& t = s.put(k.d == D_STAB ? Thing::Blade : Thing::Gun, s.foot(a) + vec3{0, 0.03f, 0.02f}); t.holder = a.e.id, t.side = 0, a.item = t.id, t.rounds = 30, a.ammo = 60; reach = k.d == D_SHOOT ? 0.3f : 0.036f; break; }
+                    case D_BEG: case D_STRIKE: h.there = true, h.p = s.shoulder(a) + vec3{0.03f, 0.02f, 0}, h.tool = 1, reach = 1; break;
+                    case D_HAUL: s.kill(o, fx); break;
+                    case D_VOW: a.vow = o.e.id, reach = 1; break;
+                    case D_PUTTY: a.putty = 1, s.sever(a, normalize(vec3{1, 0.4f, 0}), 13, 1, fx), run(s, 9, t0), reach = 1; break;
+                    case D_CRAFT: a.leads = 2, reach = 1; break;
+                    case D_SHARE: a.purse = {6, 4}, o.e.mind.need[N_FOOD] = 0.9f; break;
+                    case D_HIRE: a.purse = {6, 6}; break;
+                    case D_BORROW: o.purse = {6, 6}, a.purse = {}; break;
+                    case D_KNOCK: at = {-0.04f, 0, s.plan().d / 2 - 0.004f}, reach = 0.030f; break;
+                    case D_PLAY: thg = s.put(Thing::Ball, s.foot(a) + vec3{0.02f, 0.012f, 0.02f}).id; break;
+                    case D_SEEKHAND: m.belief[B_HAND_KIND] = 0.9f, m.hand.gain(400), h.there = true, h.p = s.shoulder(a) + vec3{0.08f, 0, 0.01f}, at = {h.p.x, s.foot(a).y, h.p.z}, reach = 0.03f; break;
+                    case D_SCRUB: case D_HUM: reach = 1; break;
+                    default: break;
+                }
+                Offer f;
+                f.deed = k.d, f.who = k.who ? o.e.id : -1, f.thing = thg, f.at = at, f.reach = reach, f.value = 0.8f, f.meant = true;
+                a.will.drop(), a.will.begin(f), a.think = 30, begun++;
+                Tally t;
+                for (int c = 0; c < 50 && !s.came[k.d][0] && !s.came[k.d][1]; c++) run(s, 0.5f, t, h), a.think = std::max(a.think, 5.f), o.think = std::max(o.think, 5.f);
+                done += s.came[k.d][1], over += s.came[k.d][0];
+            }
+            printf("  %s: %d tried, %d done, %d given up\n", name(k.d), begun, done, over);
+            CHECK(done > 0 || (over > 0 && (k.d == D_ESCAPE || k.d == D_EATFLY || k.d == D_KNOCK || k.d == D_BEG)), "%s cannot be done at all", name(k.d));
         }
     }
     if (on(29)) {  // grown together; what is handed on; signs without a word; home on its own feet; all at once

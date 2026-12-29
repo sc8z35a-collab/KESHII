@@ -212,10 +212,21 @@ float Will::pull(const Mind& m, const Offer& o) const {
     size_t d = size_t(o.deed);
     s *= 1 + 0.40f * luck[d];
     s *= 1 - 0.72f * tired[d];
+    s -= sated(o.deed) * smooth(0.25f, 0.95f, tired[d]);
     return std::isfinite(s) ? s : 0;
 }
 
-bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng& rng) {
+// Touching, wandering about and swatting are over and done with once done; hunger, danger and wounds are not.
+float Will::sated(Deed d) {
+    switch (d) {
+        case D_HUG: return 0.95f;
+        case D_ADVENTURE: case D_SULK: case D_WANDER: case D_SWAT: case D_STAKE: case D_COURT: case D_RALLY: case D_COMMAND: return 0.45f;
+        case D_EAT: return 0.25f;
+        case D_FLEE: case D_NURSE: case D_DRESS: case D_ATTEND: case D_SHIELD: case D_DRAG: case D_FREE: case D_REST: case D_SLEEP: case D_BOLT: case D_ESCAPE: case D_PEE: case D_SLIP: return 0;
+        default: return 0.30f;
+    }
+}
+bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng& rng, const float* rare) {
     std::array<float, DEED_COUNT> top{};
     std::array<int, DEED_COUNT> which;
     which.fill(-1);
@@ -234,6 +245,8 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng
     for (size_t i = 0; i < offers.size(); i++) {
         size_t d = size_t(offers[i].deed);
         float s = pull(m, offers[i]) + noise * rng.normal() * 0.3f;
+        // what nobody has done for a long time looks the more inviting, as long as there is something in it for this one at all
+        if (rare && s > 0.02f) s += rare[d] * (0.20f + 0.25f * m.trait[mind::CURIOUS] + 0.12f * m.emo[mind::BOREDOM]) * (stanceOf(Deed(d)) == Stance::Hostile ? 0.45f : 1.f) * std::min(1.f, 5 * s);
         if (which[d] < 0 || s > top[d]) top[d] = s, which[d] = int(i);
     }
     // Wishes gather force and leak away again.
@@ -260,7 +273,7 @@ void Will::finish(Mind& m, float outcome) {
     outcome = clampf(outcome, -1, 1);
     float learn = (0.10f + 0.22f * m.trait[LEARNING]) * (1 - 0.6f * m.phys[DEMENTIA]);
     luck[d] = clampf(luck[d] + learn * (outcome - luck[d]), -1, 1);
-    tired[d] = sat(tired[d] + (outcome > 0 ? 0.30f : 0.42f) * (1.25f - 0.8f * m.trait[OBSESSIVE]));
+    tired[d] = sat(tired[d] + (outcome > 0 ? 0.30f : 0.42f) * (1.25f - 0.8f * m.trait[OBSESSIVE]) + (outcome > 0 ? 0.55f * smooth(0.5f, 0.9f, sated(now.deed)) : 0.f));
     done++;
     // What one does again and again, one becomes.
     auto bend = [&](Trait t, float to, float k) { m.trait[t] = clampf(lerp(m.trait[t], to, k * std::fabs(outcome)), 0.02f, 0.98f); };

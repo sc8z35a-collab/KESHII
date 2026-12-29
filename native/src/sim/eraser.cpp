@@ -433,6 +433,8 @@ void Eraser::night(Place place, float filth, float white, float blackMl, int com
     wear = sat(wear + 0.002f);
     float immune = mind.phys[IMMUNITY] * (1 - 0.5f * ill) * (old() ? 0.6f : 1.f);
     if (r.f() < 0.16f * damp * filth * (1.2f - immune)) mould = sat(mould + 0.05f);
+    else if (mould > 0.35f) mould = sat(mould + 0.02f * (1.3f - immune) * (0.4f + damp));      // once it has taken root it goes on by itself
+    else if (filth < 0.25f && dirt < 0.35f) mould = std::max(0.f, mould - 0.03f * immune);
     // Wounds left open: the germs multiply overnight, or the body gets the better of them.
     float& inf = mind.phys[INFECTION];
     const float raw = std::min(exposed(), 2.f);

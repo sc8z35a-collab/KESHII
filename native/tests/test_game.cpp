@@ -218,6 +218,106 @@ int main(int argc, char** argv) {
         h->next_ = {true, true, h->saved, View::Bench}, h->arrive(), run(*h, 5);
         CHECK(h->homeCount() == count, "somebody is missing after loading");
     }
+    if (part(6)) {   // before his eyes: hidden flaws, his habits read, hope broken, the pocket; and the only way to end it
+        auto g = fresh(9);
+        run(*g, 6);
+        Fx fx;
+        std::vector<Actor*> k;
+        for (auto& a : g->factory.actors) if (!a->e.dead && !a->hidden && a->e.hands()) k.push_back(a.get());
+        CHECK(k.size() >= 5, "an empty belt");
+        // ---- always the same after the same: they learn it
+        for (int i = 0; i < 30; i++) for (Step w : {G_TABLE, G_STRIP, G_PULL, G_TRAY}) g->step(*k[0], w, fx);
+        float sure = 0;
+        k[1]->step = G_STRIP;
+        const Step next = g->expected(*k[1], sure);
+        float wise = 0;
+        for (size_t i = 1; i < k.size(); i++) wise = std::max(wise, k[i]->wise);
+        CHECK(next == G_PULL && sure > 0.5f && wise > 0.35f, "his habits are not seen: %d %.2f, wise %.2f", int(next), sure, wise);
+        k[1]->wise = 0.8f, g->step(*k[1], G_PULL, fx);
+        CHECK(k[1]->braced > 0.4f, "knows what comes and is not ready: %.2f", k[1]->braced);
+        k[2]->step = G_STRIP, k[2]->wise = 0.8f, k[2]->e.mind.emo[FEAR] = 0, g->step(*k[2], G_THROW, fx);
+        CHECK(k[2]->braced < 0.05f && k[2]->e.mind.emo[FEAR] > 0.03f, "something else, and it was ready for it: %.2f %.2f", k[2]->braced, k[2]->e.mind.emo[FEAR]);
+        // ---- a flaw behind the hand
+        int hid = 0, open = 0;
+        for (int t = 0; t < 40; t++) {
+            Actor& a = *k[3];
+            a.e.mind.trait[DECEIT] = t % 2 ? 0.95f : 0.05f, a.e.mind.trait[DUTIFUL] = t % 2 ? 0.1f : 0.9f, a.e.shape = 0.4f, a.tellT = 0, a.sly = 0, a.e.mind.contrary = false;
+            a.e.mind.emo[DESPAIR] = a.e.mind.emo[PANIC] = 0;
+            g->wiles(1.f / 60, fx);
+            (t % 2 ? hid : open) += a.sly > 0.05f;
+        }
+        CHECK(hid == 20 && open == 0, "liars %d of 20, honest ones %d", hid, open);
+        k[3]->sly = 0.6f, k[3]->faked = true, k[3]->e.seenShape = 0.8f, k[3]->e.mind.emo[SHAME] = 0, g->unmask(*k[3], fx);
+        CHECK(k[3]->sly == 0 && k[3]->e.seenShape < 0.6f && k[3]->e.mind.emo[SHAME] > 0.3f, "caught, and nothing comes of it");
+        // ---- almost in the box, and then not
+        Mind &hope = k[4]->e.mind;
+        hope.contrary = false;
+        const float trust = hope.trust, fair = hope.belief[B_FAIR];
+        g->factory.feel(*k[4], S_PROMISE, 1);
+        for (int i = 0; i < 120; i++) hope.tick(k[4]->e.context(AT_BELT));
+        CHECK(hope.trust < trust - 0.01f || hope.belief[B_FAIR] < fair - 0.05f, "a broken promise means nothing: trust %.2f -> %.2f, fair %.2f -> %.2f", trust, hope.trust, fair, hope.belief[B_FAIR]);
+        // ---- one who does not want into the box: the pocket is what it wants
+        auto odd = g->make(0.7f, 20), plain = g->make(0.7f, 20);
+        for (auto* a : {odd.get(), plain.get()}) a->e.mind.emo[JOY] = a->e.mind.emo[FEAR] = 0;
+        odd->e.mind.contrary = true, plain->e.mind.contrary = false;
+        auto happy = [&](Actor& a, int what) { Mind m = a.e.mind; m.feel(Stim(what), 1); for (int i = 0; i < 40; i++) m.tick(a.e.context(AT_BELT)); return m.emo[JOY] + m.emo[HOPE] + m.emo[RELIEF] - m.emo[FEAR] - m.emo[DISTRESS]; };
+        CHECK(happy(*odd, S_POCKETED) > happy(*plain, S_POCKETED) && happy(*odd, S_BOXED) < happy(*plain, S_BOXED), "it wants what all of them want");
+        int born = 0;
+        for (int i = 0; i < 1500; i++) born += g->make(0.7f, 1)->e.mind.contrary;
+        CHECK(born > 15 && born < 110, "%d of 1500 are born that way", born);
+        // ---- the pocket: some rage in there, a palm calms them
+        for (auto* a : {odd.get(), plain.get()}) a->place = AT_POCKET;
+        plain->e.mind.trait[CLAUSTRO] = plain->e.mind.trait[COWARD] = 1, plain->e.mind.belief[B_HAND_KIND] = 0;
+        Actor* wild = plain.get();
+        g->pocket.push_back(std::move(odd)), g->pocket.push_back(std::move(plain));
+        int voices = 0;
+        for (int i = 0; i < 60 * 40; i++) { Fx q; g->pocketLife(1.f / 60, q); voices += q.buzz > 0.2f; }
+        const float mad = wild->e.mind.emo[PANIC];
+        Touch palm;
+        palm.role = Touch::Button, palm.button = B_POCKET, palm.t = 1;
+        g->touches.push_back(palm);
+        int after = 0;
+        for (int i = 0; i < 60 * 15; i++) { Fx q; g->pocketLife(1.f / 60, q); after += q.buzz > 0.2f; }
+        g->touches.clear();
+        printf("pocket: %d noises, panic %.2f, under the palm %d noises, panic %.2f; %d of 1500 do not want to be shipped\n", voices, mad, after, wild->e.mind.emo[PANIC], born);
+        CHECK(voices >= 4 && mad > 0.4f && after == 0, "nothing stirs in the pocket");
+        // ---- the morning he goes: only with all of them, and only by his own hand
+        g->home.actors.clear();
+        run(*g, 0.5f);
+        Touch bye;
+        bye.id = 77, bye.fresh = false, bye.role = Touch::Button, bye.button = B_LEAVE;
+        const int living = g->homeCount();
+        g->touches.push_back(bye);
+        for (int i = 0; i < 60 * 6 && g->phase != Phase::Leave; i++) run(*g, 1.f / 30);
+        until(*g, Phase::Leave);
+        CHECK(living == 0 && g->phase == Phase::Leave, "the door does not open");
+    }
+    if (part(7)) {   // a census of the line and of the house: what do they do there, all in all?
+        int total[2][will::DEED_COUNT] = {};
+        for (int seed = 0; seed < 3; seed++) {
+            auto g = fresh(20 + uint64_t(seed));
+            run(*g, 4);
+            for (int i = 0; i < 3; i++) if (size_t(i) < g->factory.actors.size()) { Actor& a = *g->factory.actors[g->factory.actors.size() - 1 - size_t(i)]; g->factory.putAt(a, vec3{0.05f + 0.05f * float(i), 0.02f, 0.05f}, 0), a.place = AT_LOOSE; }
+            run(*g, 110);
+            for (int d = 0; d < will::DEED_COUNT; d++) total[0][d] += g->factory.counts[d];
+            g->house = 3, g->feeder = true, g->feederWhite = 30, g->feederBlack = 15, g->jarWhite = 50;
+            for (int i = 0; i < 10; i++) g->moveIn(g->make(0.75f, 40 + 15 * i));
+            g->next_ = {}, g->go(Phase::Home), until(*g, Phase::Home), run(*g, 1);
+            for (int i = 0; i < 4; i++) g->home.put(i % 2 ? Thing::Block : Thing::Ball, {0.05f * float(i) - 0.08f, 0.03f, 0.02f});
+            for (auto& a : g->home.actors) a->purse = {4.f * float(a->e.id % 3), 3}, a->e.fedDays = float(a->e.id % 3);
+            run(*g, 100);
+            for (auto& a : g->home.actors) for (Relation& r : a->e.mind.relations) if (r.owes < 0.1f && a->e.id % 2) r.owes = 0.8f;
+            run(*g, 60);
+            for (int d = 0; d < will::DEED_COUNT; d++) total[1][d] += g->home.counts[d];
+        }
+        for (int k = 0; k < 2; k++) {
+            int kinds = 0;
+            printf(k ? "house: " : "line: ");
+            for (int d = 0; d < will::DEED_COUNT; d++) if (total[k][d]) printf("%s %d  ", will::name(will::Deed(d)), total[k][d]), kinds++;
+            printf("\n");
+            CHECK(kinds >= (k ? 40 : 10), "%d kinds of doings %s", kinds, k ? "at home" : "on the line");
+        }
+    }
     printf("game: %s\n", bad ? "FAILED" : "ok");
     return bad != 0;
 }

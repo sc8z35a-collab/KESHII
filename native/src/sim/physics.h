@@ -93,6 +93,7 @@ class World {
     struct Touch { int a, b; vec3 n; };
     std::vector<Touch> touches;
     bool supported(int i) const { return i < int(support_.size()) && support_[size_t(i)]; }
+    std::vector<float> had_, may_;           // energy before a step, and the most a body may have after it
 
   private:
     struct Contact {

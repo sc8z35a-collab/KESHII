@@ -1171,6 +1171,8 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
                 vec3 r = s.worldToRest(*a, k.p);
                 if (a->tile >= 0) s.fluids.onBody(a->tile, r, std::fabs(r.x) > 14 ? vec3{sgn(r.x), 0, 0} : vec3{0, 0, sgn(r.z)}, 7, 8, {0.25f, 0.5f, 0.03f, 0.1f});
                 wipeT_ = 0.15f, a->e.health.wash(dt * 1.2f);
+                // mould that is still young comes off for good; old mould has roots, and the cloth only keeps it down
+                a->e.mould = std::max(a->e.mould < 0.35f ? 0.f : 0.30f, a->e.mould - dt * (a->e.mould < 0.35f ? 0.07f : 0.015f));
                 for (float& g : a->e.sleeve.germs) g *= std::exp(-dt * 0.8f);
                 if (rng.f() < dt * 2.2f) s.feel(*a, S_WIPED, 0.7f, -1, k.p), s.tended(*a, Care::Wipe, 1, fx), shown_ = a->e.id, shownT_ = 3;
                 if (rng.f() < dt * 6) fx.play(Snd::Wipe, k.p, 0.2f, 1.3f);

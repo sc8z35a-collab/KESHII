@@ -75,13 +75,14 @@ class Will {
     // How strongly an offer pulls at this moment, about 0..1.5.
     float pull(const mind::Mind& m, const Offer& o) const;
     // Weighs the offers; true: it has decided on something new (`now`).
-    bool decide(const mind::Mind& m, const std::vector<Offer>& offers, float dt, Rng& rng);
+    bool decide(const mind::Mind& m, const std::vector<Offer>& offers, float dt, Rng& rng, const float* rare = nullptr);      // rare: per deed, how long nobody here has done it, 0..1
     void begin(const Offer& o) { now = o, busy = true, t = 0, step = 0, stuck = 0, nap = 0; }
     // It is over. outcome -1 went wrong .. 1 worth it. Success and failure shape the character, a little every time.
     void finish(mind::Mind& m, float outcome);
     void drop() { busy = false, now = {}, step = 0; }
     void tick(float dt);
     void night();
+    static float sated(Deed d);
 
     template <class A>
     void io(A& a) { a(luck)(tired); }

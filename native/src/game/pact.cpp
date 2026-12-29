@@ -167,6 +167,7 @@ void Stage::pacts(Actor& a, float dt, Fx& fx) {
                 if (enemy && free && !line && d < 0.5f && enemy->e.id != a.e.id) {
                     const bool there = a.will.busy && (a.will.now.who == enemy->e.id || a.will.now.who == p.to);
                     if (there) { a.pacts[i].strikes = -1; break; }
+                    if (p.strikes < 0 && p.asked > 0) break;                      // has just had its say
                     const bool brave = a.e.hands() && m.emo[PANIC] < 0.6f && honest(a, p.to) + 0.5f * chance(a, *enemy) - 0.45f * m.trait[COWARD] + (p.kind == Pact::Guard ? 0.15f : 0.f) > 0.5f;
                     if (brave) { a.will.drop(), a.think = 1, queue(a, chance(a, *enemy) > 0.3f ? D_FIGHT : D_MEDIATE, enemy->e.id, -1, true, foot(*enemy), 0.034f), a.pacts[i].strikes = -1, a.pacts[i].asked = 4; break; }
                     if (p.strikes >= 0 && enemy->will.t > 5 && o->struckT > 0) over(false);       // stood by and watched

@@ -60,6 +60,9 @@ void Stage::closer(Actor& a, Actor& o, float by) {
     }
 }
 void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float reach) {
+    // asked for the same thing over and over: that does not work, and it had better do something else
+    if (Actor::Spin& z = a.spin; z.deed == uint8_t(d) && z.who == who && lived_ - z.t < 0.6f && len2(at - z.at) < sq(0.015f)) { z.t = float(lived_); if (++z.n > 3) { spins_++; return; } }
+    else z = {uint8_t(d), who, float(lived_), 0, at};
     if (d == D_FIGHT && who >= 0) if (const Actor* k = find(who); k && !strikes(a, *k)) d = lived_ - a.argued < 25 ? D_GLARE : D_QUARREL, reach = 0.055f, thg = -1;
     Offer o;
     o.deed = d, o.who = who, o.thing = thg, o.at = len2(at) > 0 ? at : foot(a), o.reach = reach, o.value = 0.7f, o.meant = true;

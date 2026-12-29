@@ -179,3 +179,66 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
         case Notice::Count: break;
     }
 }
+
+// Two houses of glass, and friends in both of them. Now and then one goes to the wall that is nearest to the other, lays its hands
+// on it and looks across; and when the other sees that, it comes to its own wall.
+void Stage::yearning(float dt, Fx& fx) {
+    if (site != HOME || second.w <= 0) return;
+    auto gate = [&](int h, float y, float z) {
+        const TankPlan& p = plan(h);
+        const float to = plan(1 - h).x0 > p.x0 ? 1.f : -1.f;
+        return vec3{p.x0 + to * (p.w / 2 - 0.021f), y, clampf(z, -p.d / 2 + 0.045f, p.d / 2 - 0.028f)};
+    };
+    for (auto& up : actors) {
+        Actor& a = *up;
+        const vec3 f = foot(a);
+        const int h = houseOf(f);
+        a.yearnT -= dt;
+        if (h < 0 || !spare(a) || cages[0].cloth || cages[1].cloth || inPod(f)) { a.paneT = 0; continue; }
+        Mind& m = a.e.mind;
+        Actor* o = nullptr;
+        float best = 0.40f;
+        for (auto& k : actors) {
+            if (k->e.dead || k->hidden || houseOf(foot(*k)) != 1 - h) continue;
+            const Relation* r = m.knows(k->e.id);
+            if (const float x = r ? std::max(r->like, r->bond) + 0.15f * float(k->paneT > 0) : 0; x > best) best = x, o = k.get();
+        }
+        if (!o) { a.paneT = 0; continue; }
+        const vec3 there = gate(h, f.y, foot(*o).z);
+        const bool at = std::fabs(f.x - there.x) < 0.016f && !a.air;
+        if (at && a.paneT > 0) {
+            // at the glass
+            a.paneT -= dt, a.think = std::max(a.think, 0.3f);
+            const bool both = o->paneT > 0 && std::fabs(foot(*o).x - gate(1 - h, 0, 0).x) < 0.016f;
+            const vec3 pane = vec3{0.5f * (f.x + foot(*o).x), shoulder(a).y + 0.004f, f.z};
+            a.regard = eyesOf(*o), a.regardT = 0.5f;
+            if (a.order.left <= 0) {
+                static const Act ALONE[] = {Act::PalmsOut, Act::Reach, Act::PalmsOut, Act::HandOnChest, Act::Wave}, BOTH[] = {Act::PalmsOut, Act::HeartArms, Act::WaveBoth, Act::PalmsOut, Act::HandOnChest, Act::Reach};
+                act(a, both ? BOTH[rng.below(6)] : ALONE[rng.below(5)], pane, 1.15f, rng.range(1.6f, 3.4f));
+                a.wear = both ? rng.chance(0.6f) ? Mien::Beam : Mien::Weeping : rng.chance(0.5f) ? Mien::Forlorn : Mien::Despair, a.wearT = 2.2f;
+                if (rng.chance(0.4f)) fx.play(Snd::StepGlass, pane, 0.12f, rng.range(0.8f, 1.1f));
+            }
+            if (both) {
+                m.add(JOY, 0.05f * dt), m.add(SADNESS, 0.03f * dt), m.need[N_COMPANY] *= std::exp(-0.05f * dt);
+                Relation& r = m.relation(o->e.id);
+                r.bond = sat(r.bond + 0.0006f * dt);
+                if (!a.paired) a.paired = o->paired = true, mutual_++, a.order.left = 0, a.paneT = o->paneT = std::max({a.paneT, o->paneT, 6.f});      // there it is!
+            } else {
+                a.paired = false;
+                m.add(SADNESS, 0.05f * dt);
+                if (rng.f() < dt / 9 && a.speaking <= 0) cry(a, m.trait[TEARFUL] > 0.55f ? Voice::Sob : Voice::Sigh, 0.3f, fx);
+            }
+            // seen from over there?
+            if (o->paneT <= 0 && o->yearnT > 1.5f && rng.f() < dt * 0.5f && spare(*o)) if (const Relation* r = o->e.mind.knows(a.e.id); r && std::max(r->like, r->bond) > 0.2f) o->yearnT = rng.range(0.2f, 1.2f);
+            if (a.paneT <= 0) {
+                a.paneT = 0, a.paired = false, a.yearnT = rng.range(50, 130), a.order.left = 0;
+                act(a, rng.chance(0.5f) ? Act::Wave : Act::HugSelf, eyesOf(*o), 1.1f, 1.8f);
+            }
+            continue;
+        }
+        if (a.yearnT > 0 || a.will.busy || a.lying) continue;
+        if (at) { a.paneT = rng.range(7, 16) * (0.7f + best), gazes_++; continue; }
+        queue(a, will::D_WANDER, -1, -1, true, there, 0.012f), a.yearnT = 0.5f;
+        if (m.trait[LAZY] > 0.8f && rng.chance(0.02f)) a.yearnT = rng.range(20, 60);
+    }
+}

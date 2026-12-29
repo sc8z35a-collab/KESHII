@@ -131,6 +131,8 @@ void Stage::contagion(float dt, Fx& fx) {
                 skin = std::max(skin, std::min(skin + from * kind(g).touch * close * dt * 0.10f, from));
                 if (o.e.dead) skin = std::max(skin, 0.2f * from);
             }
+            // mould grows across from skin to skin, and faster on whoever is weak already
+            if (o.e.mould > 0.12f && a.e.mould < 0.9f * o.e.mould) a.e.mould = sat(a.e.mould + dt * 0.0011f * close * o.e.mould * (1.5f - a.e.mind.phys[IMMUNITY]) * (0.6f + age));
             // breath and spittle of somebody who talks
             if (!o.e.dead && o.speaking > 0) for (int g = 0; g < GERMS; g++) if (const float b = o.e.health.shed(g) * kind(g).air; b > 0.05f) dose(a, g, b * dt * 0.020f * muzzle(o) * muzzle(a));
         }

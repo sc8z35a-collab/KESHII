@@ -259,6 +259,29 @@ int main() {
         const float most = fluid::hang(0.0011f, 0) * 1e9f;
         CHECK(most > 8 && most < 40, "a drop of %.0f mm3", most);
     }
+    {   // a pencil lead, thin as a hair: spun, thrown and rolled hard, among blocks; it stays in this world and wins no energy
+        for (int k = 0; k < 24; k++) {
+            World w;
+            w = floorWorld();
+            for (int i = 0; i < 3; i++) { Body b; b.h = {0.0074f, 0.0215f, 0.0055f}, b.mass(0.045f), b.p = {0.025f * float(i), 0.022f, 0.012f}; w.add(b); }
+            Body l;
+            l.h = {0.0007f, 0.0200f, 0.0007f}, l.mass(0.0012f), l.restitution = 0.35f, l.friction = 0.35f, l.angDamp = 2;
+            l.p = {0.01f * float(k % 5), 0.03f + 0.001f * float(k), 0}, l.q = axisAngle(normalize(vec3{float(k % 3) - 1, 0.3f, float(k % 4) - 1.5f}), 0.4f * float(k));
+            l.v = {0.4f * float(k % 7) - 1.2f, -0.6f, 0.3f * float(k % 5)}, l.w = {40.f * float(k % 6) - 100, 60.f * float(k), 30.f * float(k % 5)};
+            const int id = w.add(l);
+            const float before = length(l.v);
+            bool sane = true;
+            float fast = 0;
+            for (int i = 0; i < 480; i++) {
+                w.advance(1.f / 240);
+                const Body& b = w.bodies[size_t(id)];
+                sane = sane && std::isfinite(b.p.x + b.p.y + b.p.z + b.v.x + b.w.x + b.w.y + b.w.z + b.q.w);
+                if (sane) fast = std::max(fast, length(b.v));
+            }
+            CHECK(sane, "lead %d is nowhere", k);
+            CHECK(fast < before + 2.5f, "lead %d: thrown at %.2f m/s, flew at %.2f", k, before, fast);
+        }
+    }
     printf(bad ? "physics: %d failures\n" : "physics: ok\n", bad);
     return bad != 0;
 }
