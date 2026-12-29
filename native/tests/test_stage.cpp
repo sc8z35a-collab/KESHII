@@ -255,6 +255,7 @@ int main(int argc, char** argv) {
         print("", t), deeds(s);
         CHECK(climbs > 0, "nobody went upstairs in house %d", lv + 1);
         CHECK(out == 0, "%d got out of the closed house %d", out, lv + 1);
+        if (out) for (auto& a : s.actors) if (s.storeyOf(s.foot(*a)) < 0) { const vec3 f = s.foot(*a); printf("  %d stands at %.3f %.3f %.3f, up %.2f, held %d hidden %d, dead %d, deed %s\n", a->e.id, f.x, f.y, f.z, a->upAxis.y, a->held, a->hidden, a->e.dead, will::name(a->will.now.deed)); }
         for (auto& a : s.actors) if (std::find(armless.begin(), armless.end(), a->e.id) != armless.end()) CHECK(s.storeyOf(s.foot(*a)) == 0, "%d went upstairs without hands", a->e.id);
         // the door opens: some of them will want to know what is out there
         Fx fx;

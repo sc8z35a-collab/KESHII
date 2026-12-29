@@ -908,7 +908,7 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
         }
         f.detour = std::max(0.f, f.detour - dt);
         vec3 want = normalize(f.goal - f.p) * (f.state == Fly::Flee ? 1.1f : 0.55f);
-        want += vec3{noise1(time * 5, uint32_t(uintptr_t(&f) >> 4)), noise1(time * 6, uint32_t(uintptr_t(&f) >> 4) + 1), noise1(time * 5, uint32_t(uintptr_t(&f) >> 4) + 2)} * 0.45f;
+        want += vec3{noise1(time * 5, uint32_t(f.size * 65536)), noise1(time * 6, uint32_t(f.size * 65536) + 1), noise1(time * 5, uint32_t(f.size * 65536) + 2)} * 0.45f;
         f.v = approach(f.v, want, 7, dt);
         const vec3 from = f.p;
         f.p += f.v * dt;

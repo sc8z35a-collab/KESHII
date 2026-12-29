@@ -73,6 +73,7 @@ void Fluids::spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, 
 void Fluids::advance(float dt, const std::vector<Target>& targets) {
     for (size_t i = 0; i < traces_.size();) if ((traces_[i].t += dt) > 0.16f) traces_[i] = traces_.back(), traces_.pop_back(); else i++;
     for (size_t i = 0; i < pools_.size();) if ((pools_[i].t += dt) > 40) pools_[i] = pools_.back(), pools_.pop_back(); else i++;
+    drops.reserve(size_t(MOST) + 256);                     // a drop that bursts adds others while it is being looked at
     for (size_t i = 0; i < drops.size();) {
         Drop& d = drops[i];
         d.age += dt;
@@ -143,7 +144,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                     if (d.kind == 0 && s.wetAt(uv) > 0.35f && s.n.y > 0.7f) pour(hitPatch, uv, vol * 0.001f);
                     else stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, am, rot, asp < 0.72f ? asp * 0.85f : asp);
                     if (d.r > 0.0008f && sp > 0.9f && drops.size() < size_t(MOST) * 2 / 3)
-                        for (int k = 0; k < 4; k++) emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), d.r * 0.3f, d.kind);
+                        for (int k = 0; k < 4; k++) { const Drop& o = drops[i]; emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), o.r * 0.3f, o.kind); }
                 } else {
                     const Target& g = targets[size_t(hitTarget)];
                     vec3 l{dot(q - g.box.c, g.box.r.c[0]), dot(q - g.box.c, g.box.r.c[1]), dot(q - g.box.c, g.box.r.c[2])};
