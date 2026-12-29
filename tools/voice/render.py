@@ -25,7 +25,12 @@ os.makedirs(out, exist_ok=True)
 import talk
 jobs = [(f'{t}_{i:02d}_{m}.wav', m, *T[t][:3], T[t][3][i][1]) for t in T for i in range(len(T[t][3])) for m in V]
 jobs += [(f'Name_{n:02d}_{m}.wav', m, 'Neutral', 1.0, 1.05, spoken(n) + '、') for n in NUMBERS for m in V]
-jobs += [(f, f'M{k + 1}', *st, line) for _, _, _, st, line, k, f in talk.jobs()]          # the conversations
+# the conversations: first one sentence for every meaning in either voice, then the next one, so that a half-finished set already says everything
+rank, count = [], {}
+for m, a, who, st, line, k, f in sorted(talk.jobs(), key=lambda j: j[2] != '.'):
+    c = count[m, a, k] = count.get((m, a, k), 0) + 1
+    rank.append((c, len(rank), (f, f'M{k + 1}', *st, line)))
+jobs += [j for _, _, j in sorted(rank)]
 for n, (f, m, style, weight, pace, text) in enumerate(jobs):
     f = f'{out}/{f}'
     if n % parts != part or os.path.exists(f): continue

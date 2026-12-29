@@ -585,7 +585,7 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     directCamera(dt);
     if (!paused && (phase == Phase::Work || phase == Phase::Home)) handState(dt, fx), pocketLife(dt, fx);
     if (!paused) blade(dt, fx);
-    for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos, s->lens = cam.pos + cam.fwd() * 0.4f;
+    for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos, s->lens = cam.pos + cam.fwd * 0.4f;
     if (!paused) {
         switch (phase) {
             case Phase::Work: shift(dt, fx); break;

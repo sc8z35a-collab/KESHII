@@ -119,6 +119,9 @@ int main(int argc, char** argv) {
                 a->place = mind::AT_PIT, a->e.mind.snapped = true, a->e.mind.social = 0.05f * float(i);
                 a->e.mind.belief[mind::B_HAND_CRUEL] = 0.35f + 0.06f * float(i);
                 Actor& k = s.spawn(std::move(a), {-0.42f + 0.085f * float(i % 5), 0.001f, i < 5 ? -0.30f : -0.18f}, 0.4f * float(i));
+                // neighbours are friends: nobody puts himself before a stranger
+                mind::Relation& r = k.e.mind.relation(k.e.id + (i % 2 ? -1 : 1));
+                if (round & 1) r.like = 0.7f, r.bond = 0.6f, r.known = 1;
                 Fx fx;
                 if (i == 2) s.kill(k, fx);
                 if (i == 4) s.sever(k, normalize(vec3{1, 0.3f, 0}), 9, 1, fx);
