@@ -99,6 +99,7 @@ vec3 Stage::spot(const Actor& a, float near, float far) {
             const float edge = std::min(std::min(p.x - tp.x0 + tp.w / 2, tp.x0 + tp.w / 2 - p.x), std::min(p.z + tp.d / 2, tp.d / 2 - p.z));
             s += (0.35f * dread + 0.2f * m.need[N_PRIVACY]) * (1 - sat(edge / 0.08f)) + 0.15f * m.trait[CURIOUS] * sat(p.z / (0.5f * tp.d)) + 0.12f * m.trait[DOMINANT] * float(storeyOf(p) > my);
         }
+        if (const int w = placeName(p, a.e.id); w > 0 && w < 32) s += 0.35f * m.annals.home[size_t(site)][size_t(w)] - 0.8f * m.annals.dread[size_t(site)][size_t(w)];         // what has happened to it there
         for (auto& o : actors) {
             if (o.get() == &a || o->hidden) continue;
             const float g = flat(foot(*o) - p);
@@ -341,6 +342,7 @@ bool Stage::aid(Actor& a, Actor& o, float dt, Fx& fx) {
         const float k = std::exp(-0.25f * dt);
         for (Wound& x : o.e.wound) x.bleed *= k;
         for (Nick& x : o.e.nick) x.bleed *= k;
+        for (Gash& x : o.e.gash) x.bleed *= k;
         for (Limb& l : e.arm) if (l.usable() && o.e.bleeding() > 0.1f) l.blood = sat(l.blood + 0.06f * dt);
         if (rng.f() < dt * 2) fx.play(Snd::Cloth, q, 0.10f, rng.range(1.4f, 1.8f));
         if (w.t < 2.2f) return false;
@@ -532,13 +534,14 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             break;
         }
         case D_STAKE:
-            if (w.step == 0) { talk(a, Topic::Turf, 0.42f, fx), next(2.6f); break; }
+            if (w.step == 0) { if (!go(now.at, now.reach, haste)) break; if (!saying(a, Move::Turf, says::Turf::Mark, 0.45f, fx)) talk(a, Topic::Turf, 0.42f, fx); next(2.6f); break; }
             if (w.step == 1) {                                      // paces it out and pats it down all round
                 const float phi = w.t * 2.4f + float(e.id);
                 const vec3 p = f + vec3{std::cos(phi), 0.05f, std::sin(phi)} * 0.028f;
                 look(p), act(a, w.t < 1.7f ? Act::Pat : Act::HandsHips, p, 1.15f, 0.3f), lean(w.t < 1.7f ? 0.32f : -0.08f);
                 if (rng.f() < dt * 2.5f) fx.play(Snd::Tap, p, 0.12f, 1.3f);
-                if (w.t > a.span) a.turf = {true, f, 0, false, {}, site}, feel(a, S_ROOM_GOT, 0.35f), end(0.75f);
+                if (rng.f() < dt * 1.2f) border(f, 0.35f);
+                if (w.t > a.span) a.turf = {true, f, 0, false, {}, site}, border(f, 0.6f), marked_++, feel(a, S_ROOM_GOT, 0.35f), end(0.75f);
             }
             break;
         case D_STASH: {

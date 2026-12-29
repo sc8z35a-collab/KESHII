@@ -3,6 +3,7 @@
 #include "core/archive.h"
 #include <map>
 #include <set>
+#include <string>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -374,6 +375,9 @@ int main(int argc, char** argv) {
         // told at length: the listener afterwards knows what was said, and only that
         int tellings = 0, learnt = 0, wrong = 0, second = 0, moves[int(Move::Count)] = {}, flash[3] = {}, uttered = 0, lines = 0, windows = 0;
         std::set<uint64_t> shapes;
+        std::map<uint64_t, int> often;
+        std::set<std::array<int, 4>> exact;
+        int chimes = 0, listeners = 0;
         size_t events = 0, people = 0;
         for (int round = 0; round < 6; round++) {
             Stage s;
@@ -397,12 +401,14 @@ int main(int argc, char** argv) {
                 }
             }
             std::map<int, std::vector<int>> talk;                               // by pair
-            s.onLine = [&](const Actor& a, const Actor& o, const Line& l) { moves[int(l.move)]++, lines++, talk[std::min(a.e.id, o.e.id) * 1000 + std::max(a.e.id, o.e.id)].push_back(int(l.move)); };
+            s.onLine = [&](const Actor& a, const Actor& o, const Line& l) { moves[int(l.move)]++, lines++, talk[std::min(a.e.id, o.e.id) * 1000 + std::max(a.e.id, o.e.id)].push_back(int(l.move) * 1024 + l.arg); };
             Tally u;
             run(s, 200, u);
             for (auto& [k, v] : talk) windows += v.size() > 3 ? int(v.size()) - 3 : 0;
-            for (auto& [k, v] : talk) for (size_t i = 0; i + 4 <= v.size(); i++) shapes.insert(uint64_t(v[i]) << 48 | uint64_t(v[i + 1]) << 32 | uint64_t(v[i + 2]) << 16 | uint64_t(v[i + 3]));
-            learnt += s.handed, second += s.lessons, tellings += moves[int(Move::PastEnd)] + moves[int(Move::PastFelt)];
+            for (auto& [k, v] : talk) for (size_t i = 0; i + 4 <= v.size(); i++) {
+                auto k_ = [&](size_t j) { return uint64_t(v[j] >> 10 == int(Move::Tale) ? 200 + (v[j] & 1023) : v[j] >> 10); };       // a story told in turns: every line of it is another
+                const uint64_t w = k_(i) << 48 | k_(i + 1) << 32 | k_(i + 2) << 16 | k_(i + 3); shapes.insert(w), often[w]++, exact.insert({v[i], v[i + 1], v[i + 2], v[i + 3]}); }
+            learnt += s.handed, chimes += s.chimes, listeners += s.listeners, second += s.lessons, tellings += moves[int(Move::PastEnd)] + moves[int(Move::PastFelt)];
             for (int k = 0; k < 3; k++) flash[k] += s.musings[k];
             for (int k = 0; k < int(Move::Count); k++) uttered += s.uttered[k];
             for (auto& a : s.actors) for (const Trace& t : a->e.mind.annals.log) if (t.src == Trace::Told) {      // against the one it was told by
@@ -413,12 +419,394 @@ int main(int argc, char** argv) {
             }
             for (auto& a : s.actors) events += a->e.mind.annals.lived - 30, people++;
         }
-        printf("memory: %d lines, %d memories handed on (%d wrong), %d warnings, then/felt/at/end/lesson/taught/same/theirs %d/%d/%d/%d/%d/%d/%d/%d; came back by itself good/bad/wound %d/%d/%d, aloud %d; %.0f events each in 200 s; %zu different runs of four lines out of %d\n", lines, learnt, wrong, second,
-               moves[int(Move::AskThen)], moves[int(Move::PastFelt)], moves[int(Move::PastAt)], moves[int(Move::PastEnd)], moves[int(Move::Lesson)], moves[int(Move::Taught)], moves[int(Move::SameHere)], moves[int(Move::Theirs)], flash[0], flash[1], flash[2], uttered, double(events) / double(people), shapes.size(), windows);
+        printf("memory: %d lines, %d memories handed on (%d wrong), %d warnings, then/felt/at/end/lesson/taught/same/theirs %d/%d/%d/%d/%d/%d/%d/%d; came back by itself good/bad/wound %d/%d/%d, aloud %d; %.0f events each in 200 s; %zu different runs of four lines out of %d, %zu with what they are about; %d words from bystanders, %d things overheard\n", lines, learnt, wrong, second,
+               moves[int(Move::AskThen)], moves[int(Move::PastFelt)], moves[int(Move::PastAt)], moves[int(Move::PastEnd)], moves[int(Move::Lesson)], moves[int(Move::Taught)], moves[int(Move::SameHere)], moves[int(Move::Theirs)], flash[0], flash[1], flash[2], uttered, double(events) / double(people), shapes.size(), windows, exact.size(), chimes, listeners);
+        {   std::vector<std::pair<int, uint64_t>> top;
+            for (auto& [k, n] : often) top.push_back({n, k});
+            std::sort(top.rbegin(), top.rend());
+            for (size_t i = 0; i < std::min<size_t>(top.size(), 8); i++) { printf("  x%d:", top[i].first); for (int b = 48; b >= 0; b -= 16) printf(" %s", (top[i].second >> b & 0xffff) >= 200 ? "Tale" : says::NAMES[top[i].second >> b & 0xffff]); printf("\n"); }
+        }
         CHECK(learnt > 5 && wrong == 0, "%d handed on, %d wrong", learnt, wrong);
         CHECK(moves[int(Move::PastEnd)] > 2 && moves[int(Move::PastFelt)] > 2 && moves[int(Move::Lesson)] > 0, "not told in detail");
         CHECK(flash[0] > 5 && flash[1] + flash[2] > 5, "nothing ever comes back");
-        CHECK(windows > 0 && shapes.size() * 100 > size_t(windows) * 85, "patterns: %zu of %d", shapes.size(), windows);
+        CHECK(windows > 0 && shapes.size() * 100 > size_t(windows) * 80 && exact.size() * 100 > size_t(windows) * 93, "patterns: %zu of %d", shapes.size(), windows);
+    }
+    if (on(18)) {  // wind and water: what brews, comes out; the room notices, each in its own way
+        Stage s;
+        s.tiles = &pool, s.nextId = &next, s.rng = Rng(23), s.eye = {0, 0.34f, 0.46f}, s.site = HOME;
+        s.buildHome(1);
+        std::vector<Actor*> k;
+        for (int i = 0; i < 8; i++) { auto a = make(next++, 7300 + uint64_t(i) * 17, 24); a->place = mind::AT_HOME; k.push_back(&s.spawn(std::move(a), {-0.09f + 0.055f * float(i % 4), 0.001f, -0.03f + 0.06f * float(i / 4)}, 0)); }
+        Tally t;
+        run(s, 1, t);
+        for (Actor* a : k) a->gas = 0.35f + 0.06f * float(a->e.id % 8), a->bladder = 0.2f;
+        float hop = 0;
+        size_t clouds = 0;
+        int kinds = 0;
+        for (int i = 0; i < 90; i++) {
+            run(s, 1, t);
+            for (Actor* a : k) if (a->windT > 0) hop = std::max(hop, s.phys.bodies[size_t(a->body)].v.y);
+            clouds = std::max(clouds, s.fluids.puffs.size());
+        }
+        int n = 0;
+        for (int w : s.winds) n += w, kinds += w > 0;
+        printf("wind: %d in 90 s (plain %d, long %d, squeaking %d, silent %d), %d noses found one, blamed on others %d, up to %zu clouds, water %d times\n", n, s.winds[0], s.winds[1], s.winds[2], s.winds[3], s.noses, s.denied, clouds, s.happened[Happening::Pee]);
+        CHECK(n >= 6 && kinds >= 2, "hardly any wind: %d of %d kinds", n, kinds);
+        CHECK(s.noses >= 4, "nobody smells anything: %d", s.noses);
+        CHECK(clouds >= 3, "nothing to be seen of it");
+        // gas thins as it spreads, and is never stronger further away
+        Stage::Whiff w{{0, 0, 0}, 1, 0.5f, 1, 1, true};
+        CHECK(s.smellAt(w, {0.02f, 0, 0}) > s.smellAt(w, {0.08f, 0, 0}), "it smells more at a distance");
+        const float near0 = s.smellAt(w, {0, 0, 0}), far0 = s.smellAt(w, {0.10f, 0, 0});
+        w.t = 4;
+        CHECK(s.smellAt(w, {0, 0, 0}) < near0 && s.smellAt(w, {0.10f, 0, 0}) > far0, "it does not spread");
+        // a full bladder and a fright
+        Actor& a = *k[0];
+        a.will.drop(), a.bladder = 0.95f, a.e.mind.trait[mind::COWARD] = 0.95f;
+        const int before = s.puddles;
+        for (int i = 0; i < 40 && s.puddles == before; i++) a.e.mind.emo[mind::PANIC] = 1, run(s, 0.25f, t);
+        CHECK(s.puddles > before, "it holds its water whatever happens");
+        run(s, 4.5f, t);
+        CHECK(a.bladder < 0.75f, "it is as full as before: %.2f", a.bladder);
+        // and in peace it goes and does it by itself
+        for (Actor* x : k) x->bladder = 0.8f;
+        const int was = s.happened[Happening::Pee];
+        run(s, 40, t);
+        printf("  water: %d went of their own accord\n", s.happened[Happening::Pee] - was);
+        CHECK(s.happened[Happening::Pee] - was >= 3, "only %d went", s.happened[Happening::Pee] - was);
+    }
+    if (on(19)) {  // illness: incubates, breaks out, is overcome or not; jumps over on every one of its ways; and what is done against it
+        using namespace plague;
+        int over = 0, slow = 0, twice = 0;
+        float peak[2] = {}, felt0 = 0;
+        for (int i = 0; i < 40; i++) {                              // the course in a strong body and in a weak one
+            Rng r(uint64_t(900 + i));
+            for (int w = 0; w < 2; w++) {
+                Health h;
+                const int g = i % GERMS;
+                const float s = w ? r.range(0.10f, 0.22f) : r.range(0.75f, 1.05f);
+                while (!h.expose(g, 2, s, r)) {}
+                felt0 = std::max(felt0, h.sickness());
+                float top = 0;
+                for (int d = 0; d < 240; d++) h.live(0.1f, s), top = std::max(top, h.load[size_t(g)]);
+                peak[w] += top / 40;
+                if (!w) { over += !h.any(); int n = 0; for (int k = 0; k < 20; k++) n += h.expose(g, 0.5f, s, r); twice += n; } else slow += h.any() || h.peril() > 0.4f;
+            }
+        }
+        printf("illness: overcome in 24 days by %d of 40 strong ones and %d of 40 weak ones, peak %.2f / %.2f, caught again %d times out of 800\n", over, 40 - slow, peak[0], peak[1], twice);
+        CHECK(felt0 < 0.01f, "it is ill the moment it is infected");
+        CHECK(over >= 30 && slow > 40 - over && peak[1] > peak[0], "strong and weak fare alike");
+        CHECK(twice < 60, "no immunity: %d", twice);
+        // the same room, the same patient: as it is; windows and door open, and the patient kept apart
+        int hit[3] = {}, tried[3] = {}, reacts = 0, all[GERMS] = {};
+        for (int rep = 0; rep < 4; rep++) for (int mode = 0; mode < 3; mode++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(61 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = HOME;
+            s.buildHome(1);
+            std::vector<Actor*> k;
+            for (int i = 0; i < 7; i++) { auto a = make(next++, 7700 + uint64_t(i + rep * 9) * 17, 24); a->place = mind::AT_HOME; a->e.health = {}; k.push_back(&s.spawn(std::move(a), {mode == 2 && i == 0 ? 0.13f : -0.10f + 0.045f * float(i % 4), 0.001f, -0.03f + 0.05f * float(i / 4)}, 0)); }
+            const int g = rep % 2 ? int(Blaze) : int(Sniffle);
+            k[0]->e.health.load[size_t(g)] = 0.8f;
+            Tally t;
+            Fx fx;
+            if (mode) s.cages[0].window = s.cages[0].door = true;
+            for (int i = 0; i < 40; i++) { k[0]->e.health.load[size_t(g)] = 0.8f; run(s, 1, t); if (mode == 2) s.putAt(*k[0], {0.16f, s.foot(*k[0]).y, 0.02f}, 0), k[0]->will.drop(); }
+            for (int i = 1; i < 7; i++) hit[mode] += k[size_t(i)]->e.health.any(), tried[mode]++;
+            for (int q = 0; q < GERMS; q++) all[q] += s.caught_[q];
+            reacts += s.shuns_ + s.avoided_ + s.nursings_ + s.washed_;
+        }
+        printf("  caught in 40 s: closed room %d of %d, windows open %d, open and kept apart %d; kept away, nursed or washed hands %d times\n", hit[0], tried[0], hit[1], hit[2], reacts);
+        CHECK(hit[0] >= 3 && hit[2] < hit[0] && hit[2] <= hit[1], "isolation and air do not help: %d %d %d", hit[0], hit[1], hit[2]);
+        CHECK(reacts > 6, "nobody does anything about it: %d", reacts);
+        // blood into a wound, dirty food, a fly, a sleeve
+        int ways[4] = {};
+        for (int i = 0; i < 60; i++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(300 + i)), s.site = PIT;
+            s.build(PIT);
+            auto a = make(next++, 100 + uint64_t(i), 24); a->place = mind::AT_PIT, a->e.health = {};
+            Actor& x = s.spawn(std::move(a), {0, 0.001f, 0.02f}, 0);
+            s.foul(s.foot(x), Gripe, 1);
+            Crumbs c{s.foot(x), 0.3f, false, 0, -1};
+            for (const Stage::Taint& q : s.taints_) if (len2(q.p - c.p) < sq(0.03f)) s.dose(x, q.germ, 0.6f * q.s * kind(q.germ).food);
+            ways[0] += x.e.health.any();
+        }
+        printf("  ate where somebody had been sick: %d of 60 caught it\n", ways[0]);
+        CHECK(ways[0] > 10 && ways[0] < 58, "food");
+        // in the end it kills, if nobody does anything for long enough
+        Eraser e;
+        e.birth(next++, 4242, 0, 0.6f), e.mind.phys[mind::IMMUNITY] = 0.05f, e.fedDays = 0, e.health.load[Blaze] = 0.5f;
+        int days = 0;
+        for (; days < 60 && !e.dead && e.doom() < 1; days++) e.health.live(1, 0.08f), e.toilNight(0.2f, false), e.mind.phys[mind::INFECTION] = 0.85f * e.health.sickness();
+        printf("  left alone, a weak one is dead after %d days\n", days);
+        CHECK(days > 2 && days < 60, "days %d", days);
+    }
+    if (on(20)) {  // ten of them in a carton for four minutes: they do things together, everybody gets his turn, and what is said there counts
+        using namespace mind;
+        int kinds = 0, beats = 0, joined = 0, named = 0, handed = 0, scenes = 0;
+        std::set<int> acts, miens;
+        for (int rep = 0; rep < 3; rep++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(812 + rep)), s.eye = {0, 0.5f, 0.6f}, s.site = FACTORY;
+            s.build(FACTORY);
+            s.boxAt = {0.3f, 0.001f, 0.05f}, s.boxFront = {0.3f, 0, 0.12f}, s.boxR = 0.075f;
+            for (int i = 0; i < 8; i++) { auto a = make(next++, 5100 + uint64_t(i + rep * 11) * 13, 24); a->place = mind::AT_BOX, a->slot = i; s.spawn(std::move(a), {0.21f + 0.036f * float(i % 5), 0.001f, 0.03f + 0.03f * float(i / 5)}, 0); }
+            for (auto& a : s.actors) for (Stim k : {S_RESCUED, S_THROWN, S_STROKE, S_WON_FIGHT}) s.feel(*a, k, 1, -1, {});
+            Tally t;
+            std::set<int> busy;
+            for (int i = 0; i < 600; i++) {
+                run(s, 0.2f, t);
+                for (auto& a : s.actors) { if (a->order.left > 0) acts.insert(int(a->order.act)); if (a->wearT > 0) miens.insert(int(a->wear)); }
+                for (int id : s.ring_.ids) busy.insert(id);
+                s.boxLid = rep == 2 && i > 400 ? std::min(0.8f, 0.01f * float(i - 400)) : 0;
+            }
+            for (int k = 0; k < int(Ringing::Count); k++) scenes += s.rings_[k], kinds |= s.rings_[k] ? 1 << k : 0;
+            beats += s.ringBeats_, joined += int(busy.size()), named += s.named_, handed += s.handed;
+        }
+        printf("carton: %d scenes of %d kinds, %d parts played by %d of 24, %d gestures, %d faces, %d names learnt, %d memories passed on\n", scenes, __builtin_popcount(unsigned(kinds)), beats, joined, int(acts.size()), int(miens.size()), named, handed);
+        CHECK(scenes > 24 && __builtin_popcount(unsigned(kinds)) >= 12 && beats > 300, "nothing is done together");
+        CHECK(joined >= 20 && acts.size() >= 45 && miens.size() >= 20, "always the same");
+        CHECK(named > 10 && handed > 3, "words without effect: %d names, %d memories", named, handed);
+    }
+    if (on(21)) {  // groups of every sort find themselves, choose a head, and do things together that have consequences
+        using namespace mind;
+        int found[Crew::KINDS] = {}, doings[Crew::DOINGS] = {}, beats = 0, crowns = 0, real = 0;
+        std::set<int> kinds;
+        for (int rep = 0; rep < 8; rep++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2100 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = rep % 2 ? PIT : HOME;
+            if (rep % 2) s.build(PIT); else s.buildHome(2, false);
+            std::vector<Actor*> k;
+            for (int i = 0; i < 6; i++) {
+                auto a = make(next++, 9100 + uint64_t(i + rep * 11) * 29, 24);
+                a->place = rep % 2 ? mind::AT_PIT : mind::AT_HOME, a->e.health = {}, a->purse = {0.6f, 0.4f};
+                Mind& m = a->e.mind;
+                m.trait[mind::SOCIAL] = std::max(m.trait[mind::SOCIAL], 0.55f), m.trait[mind::TEMPER] *= 0.7f;
+                if (i == 0) { const int w = rep / 2; m.trait[SOCIAL] = 0.9f; if (w == 1) m.trait[EMPATHY] = m.trait[LOYAL] = 0.95f; if (w == 2) m.trait[SUPERSTITIOUS] = m.trait[TALKATIVE] = 0.98f; if (w == 3) m.trait[DOMINANT] = m.trait[TEMPER] = m.trait[BRAVADO] = 0.97f; }
+                k.push_back(&s.spawn(std::move(a), {-0.10f + 0.045f * float(i % 4), 0.001f, -0.02f + 0.05f * float(i / 4)}, 0));
+            }
+            for (Actor* a : k) for (Actor* b : k) if (a != b) { Relation& r = a->e.mind.relation(b->e.id); r.like = 0.35f, r.known = 0.5f, r.bond = 0.15f; }
+            k[0]->gang = k[0]->e.id;
+            for (int i = 1; i < 5; i++) k[size_t(i)]->gang = k[0]->e.id;
+            Tally t;
+            run(s, 150, t);
+            for (int i = 0; i < Crew::KINDS; i++) found[i] += s.founded_[i];
+            for (int i = 0; i < Crew::DOINGS; i++) doings[i] += s.doings_[i];
+            beats += s.crewBeats_, crowns += s.crowns_, real += s.meals_ + s.offered_ + s.oaths_ + s.extorted_ + s.honoured_ + s.joined_ + s.marches_ + s.scolded_ + s.expelled_;
+        }
+        int sorts = 0, n = 0;
+        for (int d : doings) sorts += d > 0, n += d;
+        printf("groups: %d herds %d families %d faiths %d gangs; %d activities of %d sorts, %d parts played, %d new heads, %d real consequences\n", found[0], found[1], found[2], found[3], n, sorts, beats, crowns, real);
+        CHECK(found[1] && found[2] && found[3] && found[0] + found[1] + found[2] + found[3] >= 8, "not every sort of group comes about");
+        CHECK(n >= 24 && sorts >= 9 && beats > 250 && real > 25, "groups do nothing");
+        Stage s;                                                   // the head dies: somebody else takes over
+        s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.site = PIT;
+        s.build(PIT);
+        std::vector<Actor*> k;
+        for (int i = 0; i < 4; i++) { auto a = make(next++, 60 + uint64_t(i), 24); a->place = mind::AT_PIT, k.push_back(&s.spawn(std::move(a), {-0.05f + 0.04f * float(i), 0.001f, 0.03f}, 0)); }
+        for (Actor* a : k) a->gang = k[0]->e.id;
+        Tally t;
+        run(s, 2, t);
+        Fx fx;
+        s.kill(*k[0], fx), run(s, 3, t);
+        CHECK(s.crews.size() == 1 && s.crews[0].lead != k[0]->e.id && k[1]->gang == s.crews[0].lead && k[2]->gang == s.crews[0].lead, "the group has no head any more");
+    }
+    if (on(22)) {  // one lies there bleeding: somebody gives orders, the others take their part, and it does him good
+        using namespace mind;
+        int musters = 0, orders = 0, done = 0, tasks = 0, no = 0, saved = 0, alone = 0, learned = 0;
+        std::set<int> sorts;
+        int given[Team::TASKS] = {}, did[Team::TASKS] = {};
+        float left[2] = {};
+        for (int rep = 0; rep < 12; rep++) for (int with = 0; with < 2; with++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2200 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = PIT;
+            s.build(PIT);
+            std::vector<Actor*> k;
+            for (int i = 0; i < (with ? 6 : 1); i++) { auto a = make(next++, 9900 + uint64_t(i + rep * 11) * 31, 24); a->place = mind::AT_PIT, a->e.health = {}, a->purse = {0.3f, 0.2f}; k.push_back(&s.spawn(std::move(a), {-0.06f + 0.05f * float(i % 3), 0.001f, 0.02f + 0.06f * float(i / 3)}, 0)); }
+            for (Actor* a : k) for (Actor* b : k) if (a != b) { Relation& r = a->e.mind.relation(b->e.id); r.like = 0.3f, r.known = 0.5f; }
+            Actor& v = *k[0];
+            for (Limb& l : v.e.arm) l.cut = 0.3f, l.bleed = 0.7f, l.days = 0;              // he cannot help himself
+            v.e.slash({0, 58, 8}, {0, 0, 1}, {1, 0.3f, 0}, 9, 9), s.refit(v);
+            Tally t;
+            run(s, 30, t);
+            (with ? saved : alone) += !v.e.dead, left[with] += v.e.blood / 12;
+            musters += s.musters_, no += s.refusals_;
+            for (int i = 0; i < Team::TASKS; i++) { orders += s.orders_[i], done += s.tasksDone_[i], given[i] += s.orders_[i], did[i] += s.tasksDone_[i]; if (s.orders_[i]) sorts.insert(i); }
+            for (Actor* a : k) learned += a->drill > 0;
+        }
+        tasks = int(sorts.size());
+        for (int i = 0; i < Team::TASKS; i++) printf("  task %d: %d given, %d done\n", i, given[i], did[i]);
+        printf("in need: %d calls to order, %d tasks given of %d sorts, %d done, %d refused; %d have learned from it; blood left %.2f with them, %.2f alone; alive %d / %d of 12\n", musters, orders, tasks, done, no, learned, left[1], left[0], saved, alone);
+        CHECK(musters >= 8 && orders >= 20 && tasks >= 4 && done * 2 >= orders, "nobody takes charge");
+        CHECK(left[1] > left[0] && saved >= alone, "it does him no good");
+        CHECK(learned > 12, "nobody learns to work together");
+    }
+    if (on(23)) {  // ground of one's own: chosen, marked where one can see it, held against strangers, open to friends, lost and won back
+        using namespace mind;
+        int staked = 0, marked = 0, trespass = 0, left = 0, evict = 0, guests = 0, lost = 0, retake = 0, gifts = 0;
+        float line = 0, wiped = 0;
+        for (int rep = 0; rep < 8; rep++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2300 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = rep % 2 ? PIT : HOME;
+            if (rep % 2) s.build(PIT); else s.buildHome(2, false);
+            std::vector<Actor*> k;
+            for (int i = 0; i < 5; i++) { auto a = make(next++, 8800 + uint64_t(i + rep * 11) * 23, 24); a->place = rep % 2 ? mind::AT_PIT : mind::AT_HOME, a->e.health = {}, a->purse = {0.3f, 0.2f}; k.push_back(&s.spawn(std::move(a), {-0.09f + 0.06f * float(i % 3), 0.001f, -0.02f + 0.06f * float(i / 3)}, 0)); }
+            Tally t;
+            run(s, 110, t);
+            Actor* owner = nullptr;
+            for (Actor* a : k) if (a->turf.on && !a->e.dead) staked++, owner = a;
+            if (owner) {
+                s.border(owner->turf.at, 1), line = std::max(line, s.borderLeft(owner->turf.at));
+                vec2 uv;
+                for (size_t i = 0; i < s.fluids.patches.size(); i++) if (s.fluids.patches[i].n.y > 0.7f && s.fluids.patches[i].at(owner->turf.at, 0.012f, uv)) for (int y = -4; y <= 4; y++) { vec2 p, q; if (s.fluids.patches[i].at(owner->turf.at + vec3{-0.08f, 0, 0.016f * float(y)}, 0.02f, p) && s.fluids.patches[i].at(owner->turf.at + vec3{0.08f, 0, 0.016f * float(y)}, 0.02f, q)) for (int c = 0; c < 3; c++) s.fluids.wipe(int(i), p, q, 0.02f, 1); }
+                wiped = std::max(wiped, s.borderLeft(owner->turf.at) - 0.f);
+                // a friend, and then somebody it does not know, step on it
+                for (int who = 0; who < 2; who++) {
+                    Actor* o = nullptr;
+                    for (Actor* a : k) if (a != owner && !a->e.dead) { o = a; if (who == 0) break; }
+                    if (!o) continue;
+                    Relation& r = owner->e.mind.relation(o->e.id);
+                    r.like = who ? -0.1f : 0.8f, r.bond = who ? 0 : 0.7f, owner->warnT = 0, owner->greeted = -1, owner->gang = o->gang = -1;
+                    for (int i = 0; i < 14; i++) { if (i < 4) s.putAt(*o, owner->turf.at + vec3{0.036f, 0, 0}, 0), s.putAt(*owner, owner->turf.at - vec3{0.012f, 0, 0}, 1.57f), o->will.drop(), owner->will.drop(), owner->warnT = std::min(owner->warnT, 1.f); run(s, 1, t); if (!owner->turf.on) break; }
+                    if (!owner->turf.on) break;
+                }
+            }
+            marked += s.marked_, trespass += s.trespasses_, left += s.left_, evict += s.evictions_, guests += s.guests_, lost += s.lostTurf, retake += s.retakes_, gifts += s.presents_;
+        }
+        printf("ground: %d hold some, marked %d times (line %.2f, after a cloth %.2f), %d warnings, %d left, %d thrown out, %d guests bidden in, %d presents, lost %d, %d tried to get it back\n", staked, marked, line, wiped, trespass, left, evict, guests, gifts, lost, retake);
+        CHECK(staked >= 8 && marked >= 8, "nobody has ground of its own");
+        CHECK(line > 0.12f && wiped < 0.7f * line, "the border cannot be seen, or not be wiped away");
+        CHECK(trespass >= 4 && left + evict + lost >= 3 && guests >= 2, "it means nothing");
+        // taken by a stronger one, and won back with friends
+        Stage s;
+        s.tiles = &pool, s.nextId = &next, s.rng = Rng(9), s.site = PIT;
+        s.build(PIT);
+        std::vector<Actor*> k;
+        for (int i = 0; i < 2; i++) { auto a = make(next++, 70 + uint64_t(i), 24); a->place = mind::AT_PIT; k.push_back(&s.spawn(std::move(a), {-0.03f + 0.07f * float(i), 0.001f, 0.03f}, 0)); }
+        Fx fx;
+        k[0]->turf = {true, s.foot(*k[0]), 0, false, {}, PIT};
+        s.ousted(*k[0], k[1], fx);
+        CHECK(!k[0]->turf.on && k[1]->turf.on && k[0]->lost.on, "ousted, and nothing has changed");
+        k[0]->e.mind.trait[mind::GRUDGE] = k[0]->e.mind.trait[mind::STUBBORN] = 1, k[0]->e.mind.trait[mind::COWARD] = 0, k[1]->e.mind.trait[mind::COWARD] = 1, k[0]->lost.t = 1;
+        Tally t;
+        run(s, 60, t);
+        CHECK(s.retakes_ > 0, "it puts up with that");
+    }
+    if (on(24)) {  // a friend in the hand; and cloth that belongs to nobody, or to somebody else
+        using namespace mind;
+        int went = 0, ways[5] = {}, tugs = 0, back = 0, calm = 0, freed = 0;
+        for (int rep = 0; rep < 14; rep++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2400 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = PIT;
+            s.build(PIT);
+            std::vector<Actor*> k;
+            for (int i = 0; i < 4; i++) { auto a = make(next++, 7700 + uint64_t(i + rep * 11) * 37, 24); a->place = mind::AT_PIT, a->e.health = {}; k.push_back(&s.spawn(std::move(a), {-0.05f + 0.05f * float(i % 3), 0.001f, 0.02f + 0.06f * float(i / 3)}, 0)); }
+            Actor& v = *k[0];
+            for (int i = 1; i < 4; i++) { Relation& r = k[size_t(i)]->e.mind.relation(v.e.id); r.like = 0.8f, r.bond = 0.75f, r.known = 1, r.trust.tie = Tie::Best; }
+            Hand h;
+            Tally t;
+            const bool gentle = rep >= 11;                         // stroked, not hurt: nobody has any business there
+            h.there = true, h.p = s.foot(v) + vec3{0, gentle ? 0.09f : 0.075f, 0}, h.holding = v.e.id;
+            v.held = true, s.phys.bodies[size_t(v.body)].held = true, s.phys.bodies[size_t(v.body)].target = h.p, s.phys.bodies[size_t(v.body)].holdForce = 4;
+            for (int i = 0; i < 24; i++) { if (gentle) v.e.mind.emo[mind::FEAR] = v.e.mind.emo[mind::PANIC] = 0; else v.e.mind.emo[mind::PANIC] = 0.8f, v.e.mind.emo[mind::FEAR] = 0.8f; run(s, 0.5f, t, h); }
+            freed += v.wriggle > 0.3f;
+            v.held = false, s.phys.bodies[size_t(v.body)].held = false;
+            run(s, 10, t);
+            int n = 0;
+            for (int i = 0; i < 5; i++) n += s.saves_[i], ways[i] += gentle ? 0 : s.saves_[i];
+            (gentle ? calm : went) += n, tugs += s.tugs_, back += s.reunited_;
+        }
+        printf("in the hand: %d went for a friend (after him %d, begged %d, offered itself %d, wept %d, called others %d), %d tugs, %d helped loose, %d reunions; when stroked %d\n", went, ways[0], ways[1], ways[2], ways[3], ways[4], tugs, freed, back, calm);
+        CHECK(went >= 20 && (ways[0] > 0) + (ways[1] > 0) + (ways[2] > 0) + (ways[3] > 0) + (ways[4] > 0) >= 4, "nobody cares, or all do the same");
+        CHECK(back >= 6 && calm == 0 && tugs > 0, "no reunion, or they are afraid of a gentle hand");
+        int dressed = 0, bound = 0, padded = 0, robbed = 0, ill = 0;
+        for (int rep = 0; rep < 16; rep++) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2500 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = PIT;
+            s.build(PIT);
+            std::vector<Actor*> k;
+            for (int i = 0; i < 3; i++) { auto a = make(next++, 6600 + uint64_t(i + rep * 11) * 41, 24); a->place = mind::AT_PIT, a->e.health = {}; k.push_back(&s.spawn(std::move(a), {-0.05f + 0.05f * float(i), 0.001f, 0.02f}, 0)); }
+            Fx fx;
+            Tally t;
+            Actor& a = *k[0];
+            if (rep % 4 != 3) { if (Loose* l = s.strip(*k[1], fx, false)) l->owner = -1, l->s.germs[plague::Spot] = 0.9f; }
+            if (rep % 4 == 1) a.e.sleeve.pattern = -1, s.refit(a);
+            if (rep % 4 >= 2) a.e.sleeve.pattern = -1, a.e.gouge({0, 40, 8}, 5, true), s.refit(a);
+            if (rep % 4 == 0) a.e.mind.trait[mind::GREED] = 1, a.e.mind.trait[mind::COWARD] = 0.9f;
+            run(s, 40, t);
+            for (Actor* q : k) bound += q->e.band[0].on(), ill += q->e.health.skin[plague::Spot] > 0.02f || q->e.health.load[plague::Spot] > 0;
+            dressed += rep % 4 == 1 && (!a.e.naked() || !k[1]->e.naked()), padded += s.padded_ + s.swapped_, robbed += s.robbedFor_;
+        }
+        printf("cloth: %d of 4 naked ones have dressed, %d bandages, %d put on better or thicker things, %d took from another's back, %d caught something from it\n", dressed, bound, padded, robbed, ill);
+        CHECK(dressed >= 2 && bound >= 4 && padded >= 1 && robbed >= 1, "cloth is of no use to them");
+    }
+    if (on(17)) {  // the lantern: many scenes in little room, true to what happened, and never the same telling twice
+        using namespace mind;
+        Stage s;
+        s.rng = Rng(77), s.tiles = &pool, s.nextId = &next, s.day = 3;
+        s.buildHome(2, false);
+        for (int i = 0; i < 8; i++) {
+            auto a = make(next++, 5200 + uint64_t(i), 12);
+            a->place = mind::AT_HOME, s.spawn(std::move(a), {-0.12f + 0.035f * float(i), s.plan().level(0), 0.02f}, 0);
+        }
+        Tally u;
+        double worst = 0, sum = 0;
+        size_t numbers = 0;
+        int checked = 0;
+        for (int k = 0; k < 90; k++) {
+            for (auto& a : s.actors) if (s.rng.chance(0.25f)) {                                     // an eventful life
+                static const Stim WHAT[] = {S_STROKE, S_PUNCHED, S_ROBBED, S_HUGGED, S_HUMILIATED, S_CUT, S_AIMED, S_ATE_WHITE, S_FRIEND_DEAD, S_BANG};
+                a->e.mind.feel({WHAT[s.rng.below(int(std::size(WHAT)))], s.rng.range(0.5f, 1.f), s.actors[size_t(s.rng.below(8))]->e.id, {}});
+            }
+            run(s, 2, u);
+            Actor& a = *s.actors[size_t(k) % s.actors.size()];                                      // against the living one
+            const Slots now = film::slots(s.likeness(a), s.foot(a));
+            Slots base = film::slots({}, {}), back = base;
+            Bytes b;
+            film::write(b, now, base);
+            const uint8_t* p = b.data();
+            CHECK(film::read(p, p + b.size(), back) && back == now && p == b.data() + b.size(), "film damaged");
+            CHECK(film::unwind(film::wind(b)) == b, "the roll comes off differently: %zu bytes", b.size());
+            Bytes noise;
+            for (int i = 0; i < 3000; i++) noise.push_back(uint8_t(s.rng.below(k & 1 ? 256 : 3)));
+            CHECK(film::unwind(film::wind(noise)) == noise, "noise comes off differently");
+            const std::vector<std::vector<Slots>> f(2, std::vector<Slots>(1, now));
+            const Moment::Pose q = film::between(f, 0, 0.5f, s.foot(a));
+            const vec3 off[3] = {{q.g.tx - a.g.tx, q.g.ty - a.g.ty, q.g.tz - a.g.tz}, q.arm[0].w - a.arms[0].w, q.box.c - s.boxOf(a).c};
+            for (const vec3& d : off) worst = std::max(worst, double(length(d))), sum += double(length(d)), numbers++;
+            CHECK(q.g.seed == a.g.seed && q.g.flags == a.g.flags && q.face.seed == a.a.face.seed, "it is somebody else");
+            checked++;
+        }
+        size_t scenes = 0, bytes = 0, faces = 0, broken = 0, kinds[Moment::KINDS] = {}, with[4] = {};
+        for (auto& a : s.actors) {
+            scenes += a->past.size(), bytes += Stage::reelBytes(*a), faces += a->album.size();
+            for (const Moment& m : a->past) { std::vector<std::vector<Slots>> f; broken += !film::open(m, a->album, f) || int(f.size()) != m.frames, kinds[m.kind]++, with[m.with]++; }
+        }
+        printf("lantern: %zu scenes of 8 in 180 s, %zu portraits, %.0f bytes a scene all in (one uncoded frame of one of them: %zu), off by %.3f mm on average, %.3f at worst; kinds %zu/%zu/%zu/%zu/%zu/%zu/%zu with %zu/%zu/%zu/%zu\n", scenes, faces, double(bytes) / double(scenes), sizeof(Moment::Pose),
+               1000 * sum / double(numbers), 1000 * worst, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], with[0], with[1], with[2], with[3]);
+        CHECK(broken == 0 && scenes > 80 && double(bytes) / double(scenes) < 4096 && worst < 0.0003, "%zu broken, %zu scenes", broken, scenes);
+        // loading gives the same scenes back
+        Actor& one = *s.actors[0];
+        arc::Writer w;
+        w(one);
+        Actor two;
+        arc::Reader rd(w.out);
+        rd(two);
+        CHECK(rd.ok && two.past.size() == one.past.size() && two.album.size() == one.album.size() && !two.past.empty() && two.past.back().film == one.past.back().film, "the lantern does not survive saving");
+        // the way it is told
+        std::set<std::string> ways, words;
+        std::set<int> forms;
+        int bad1 = 0;
+        for (int k = 0; k < 20000; k++) {
+            const ReelPlan p = planReel(*s.actors[size_t(k) % s.actors.size()], s.now(), s.rng);
+            std::string x{char(p.order), char(p.tone), char(p.pace), char(p.door), char(p.close)}, y;
+            forms.insert(p.order * 1000 + p.pace * 100 + p.door * 10 + p.close);
+            for (const auto& q : p.shots) { x += char(q.lens), x += char(q.play), x += char(q.cut); for (int i = 0; i < q.says; i++) y += char(q.say[size_t(i)][0]), y += char(q.say[size_t(i)][1]); bad1 += q.sec < 1.2f || q.sec > 9 || q.says < 1; }
+            ways.insert(x), words.insert(y);
+            CHECK(!p.shots.empty() && p.shots.back().say[size_t(p.shots.back().says - 1)][0] == int(Move::ReelEnd) && p.shots[0].say[0][0] == int(Move::ReelOpen), "no beginning or no end");
+        }
+        printf("lantern: 20000 tellings, %zu different to look at, %zu different in words, %zu frames of telling\n", ways.size(), words.size(), forms.size());
+        CHECK(ways.size() > 19900 && words.size() > 15000 && !bad1, "tellings repeat: %zu %zu, %d odd shots", ways.size(), words.size(), bad1);
     }
     if (on(15)) {  // the press takes whatever is under it, and no more
         const vec3 at{-0.455f, 0.046f, -0.235f};

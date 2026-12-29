@@ -1142,7 +1142,8 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
                 a->e.dirt = std::max(0.f, a->e.dirt - 0.25f * dt), a->e.mould = std::max(0.f, a->e.mould - 0.05f * dt);
                 vec3 r = s.worldToRest(*a, k.p);
                 if (a->tile >= 0) s.fluids.onBody(a->tile, r, std::fabs(r.x) > 14 ? vec3{sgn(r.x), 0, 0} : vec3{0, 0, sgn(r.z)}, 7, 8, {0.25f, 0.5f, 0.03f, 0.1f});
-                wipeT_ = 0.15f;
+                wipeT_ = 0.15f, a->e.health.wash(dt * 1.2f);
+                for (float& g : a->e.sleeve.germs) g *= std::exp(-dt * 0.8f);
                 if (rng.f() < dt * 2.2f) s.feel(*a, S_WIPED, 0.7f, -1, k.p);
                 if (rng.f() < dt * 6) fx.play(Snd::Wipe, k.p, 0.2f, 1.3f);
             }
@@ -1159,6 +1160,7 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
                 vec2 a;
                 p.at(wipeLast_, 1, a);
                 float off = s.fluids.wipe(hit, a, uv, 0.034f, 1 - 0.55f * sat(clothBlood_ * 0.06f));
+                s.cleanse(toolAt_, 0.040f, 1 - 0.5f * sat(clothBlood_ * 0.06f));
                 clothBlood_ += off * 0.35f, clothDirt_ = sat(clothDirt_ + off * 0.02f);
                 wipeT_ = 0.2f;
                 if (off > 0.02f) {

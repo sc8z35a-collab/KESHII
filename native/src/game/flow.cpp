@@ -4,7 +4,7 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 14;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 15;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
@@ -106,7 +106,9 @@ std::unique_ptr<Actor> Game::make(float quality, float ageDays) {
     a->e.mind.contrary = a->e.mind.contrary || rng.chance(CONTRARY);
     for (float d = 0; d < ageDays; d += 1) a->e.night(AT_HOME, 0.1f, 0, 0, 0);
     if (ageDays > 0) a->e.restore();
-    a->e.months = 0;
+    a->e.months = 0, a->e.health = {};
+    if (rng.chance(0.06f)) { const int g = rng.below(5); a->e.health.load[size_t(g)] = rng.range(0.03f, 0.35f); }       // brings something with it
+    for (int g = 0; g < 5; g++) if (rng.chance(0.15f)) a->e.health.guard[size_t(g)] = rng.range(0.4f, 0.95f);            // or has had it
     a->e.joined = day;
     return a;
 }
@@ -620,7 +622,7 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
 
 void Game::compose(SceneView& v, float dt, Fx& fx) {
     v.cam = cam, v.time = phaseT_ + shiftT_, v.dt = dt, v.fear = dread_, v.focus = focus_, v.aperture = aperture_;
-    v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.splats.clear(), v.strands.clear(), v.clearTiles.clear(), v.tileFlow.clear(), v.ui.clear();
+    v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.splats.clear(), v.strands.clear(), v.puffs.clear(), v.clearTiles.clear(), v.tileFlow.clear(), v.ui.clear();
     v.filmDt = paused ? 0 : dt, v.filmOnly = false, v.exposure = 1, v.dryRate = 1;
     Stage& s = stage();
     v.scene = s.site, v.age = s.age, v.unstained = false;

@@ -154,6 +154,13 @@ static const Appraisal TABLE[] = {
     {S_BURN, 1, 1, 0, 0, .2f, .2f, 0, -.2f, 0, .4f, 1, .8f, 3, C_HAND, O_PAIN, .4f, true},
     {S_HELD_FAST, .75f, .1f, .1f, 0, 0, .5f, 0, 0, 0, .6f, .8f, 1, 2, -1, -1, 1.5f, false},
     {S_FAMILY, -.4f, 0, 0, 0, 0, 0, 1, 0, 1, .6f, .3f, 2.5f, 2, -1, -1, 5, false},
+    {S_STINK, .02f, 0, 0, .34f, 0, .08f, 0, 0, 0, .3f, .3f, .8f, 1, -1, -1, 6, false},
+    {S_BLUSH, .05f, 0, .62f, 0, 0, 0, 0, 0, 0, .3f, .4f, 1.4f, 2, -1, O_SHAME, 8, false},
+    {S_SICK_NEAR, .20f, 0, 0, .16f, 0, 0, 0, 0, 0, .3f, .25f, .8f, 1, -1, -1, 12, false},
+    {S_FEVER, .16f, .10f, 0, .05f, .12f, 0, 0, -.1f, 0, .4f, .2f, 1.4f, 2, -1, O_PAIN, 40, false},
+    {S_ORDERED, 0, 0, 0, 0, 0, .04f, .05f, 0, .2f, .3f, .4f, .8f, 1, -1, -1, 4, false},
+    {S_RALLIED, -.25f, 0, 0, 0, 0, 0, .34f, .1f, .55f, .3f, .5f, 1.6f, 1, -1, -1, 9, false},
+    {S_TRESPASS, .10f, 0, 0, 0, .05f, .34f, 0, 0, 0, .4f, .4f, 1.2f, 2, -1, -1, 9, false},
 };
 static_assert(sizeof(TABLE) / sizeof(TABLE[0]) == STIM_COUNT);
 const Appraisal& appraisal(Stim s) { return TABLE[s < STIM_COUNT ? s : 0]; }

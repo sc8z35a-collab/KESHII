@@ -45,12 +45,23 @@ struct Target {
     vec3 lo;                       // rest-space corner, mm
 };
 
+// Something hanging in the air: it is carried along, slows down to the speed of the air, spreads out and thins.
+struct Puff {
+    enum Kind : uint8_t { Steam, Gas, Dust, Smoke, Breath } kind = Steam;
+    vec3 p, v;
+    float r = 0.004f, t = 0, life = 1.5f, dens = 0.3f, seed = 0;
+    int8_t room = -2;              // behind which panes it hangs; -1 none, -2 nobody has looked yet
+};
+
 class Fluids {
   public:
     std::vector<Drop> drops;
+    std::vector<Puff> puffs;
+    void puff(Puff::Kind k, vec3 p, vec3 v, float r, float life, float dens);
+    void clouds(std::vector<Strand>& out) const;
     std::vector<Patch> patches;
     std::vector<Splat> splats;     // this frame's
-    struct Landing { int patch, target; vec3 p; float r; uint8_t kind; };
+    struct Landing { int patch, target; vec3 p; float r; uint8_t kind; int owner; };
     std::vector<Landing> landed;   // this frame's, for sounds and feelings
     Rng rng{77};
 

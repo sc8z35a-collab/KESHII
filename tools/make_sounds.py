@@ -177,8 +177,55 @@ def Gulp():   # something soft goes up the hose, knocking against the ribs
     for i in range(9): at(x, 0.10 + 0.075 * i * u(0.9, 1.1), lp(thump(0.12, 300 + 40 * i, 190, 0.016), 2200), 0.62 * 0.80 ** i)
     return x
 
+# ---- the body's own noises
+def lips(sec, f0, f1, open_, jitter=0.18, choke=0.0):   # air through something soft that flutters: a train of small bursts, each a little different
+    x = np.zeros(n(sec)); p = 0.004; ring = u(260, 420)
+    while p < sec - 0.02:
+        k = p / sec; f = f0 * (f1 / f0) ** k * (1 + jitter * R.standard_normal() * 0.5); w = min(0.9 / f, 0.02)
+        g = open_(k) * u(0.7, 1) * (0 if R.random() < choke else 1)
+        b = white(w) * np.hanning(n(w)); at(x, p, bp(b, 90, 1900) * 0.9 + 0.8 * np.sin(2 * np.pi * ring * t(w)) * np.hanning(n(w)), g); p += 1 / max(f, 25)
+    return x + 0.5 * bp(x, 180, 520) + 0.18 * bp(white(sec), 700, 4200) * np.convolve(np.abs(x), np.ones(n(0.01)) / n(0.01), 'same')
+def Fart(): return lips(u(0.28, 0.5), u(120, 190), u(85, 130), lambda k: min(k * 14, 1) * (1 - k) ** 0.45)
+def FartLong(): return lips(u(0.95, 1.6), u(110, 150), u(60, 90), lambda k: min(k * 20, 1) * (0.65 + 0.35 * np.sin(k * u(16, 26))) * (1 - k) ** 0.3, 0.3, 0.12)
+def FartSqueak(): s = u(0.3, 0.6); return lips(s, u(260, 360), u(480, 760), lambda k: min(k * 10, 1) * (1 - k) ** 0.6, 0.08) + 0.25 * np.sin(2 * np.pi * np.cumsum(np.linspace(u(500, 700), u(900, 1300), n(s))) / SR) * env(s, 0.05, 0.12)
+def Pee(): s = 0.9; return 0.8 * grains(s, 420, lambda: bubble(u(1500, 4200), u(0.002, 0.005), u(0.4, 1.4))) + 0.35 * bp(white(s), 2600, 9000) * (0.75 + 0.25 * np.abs(sg.resample(R.standard_normal(20), n(s))))
+def PeeDrip(): s = 0.16; return at(np.zeros(n(s)), 0, bubble(u(1300, 2300), u(0.008, 0.014), u(0.8, 1.6)))
+def Burp(): s = u(0.25, 0.45); return bp(lips(s, u(95, 130), u(70, 100), lambda k: np.sin(np.pi * k) ** 0.6, 0.12), 120, 1400) + 0.3 * bp(white(s), 300, 1500) * np.hanning(n(s))
+def Growl(): s = u(0.8, 1.4); return 0.9 * grains(s, 26, lambda: bubble(u(130, 330), u(0.02, 0.05), u(-0.2, 1.1)), BUMP) + 0.4 * lp(brown(s), 260) * np.hanning(n(s))
+def Munch(): s = 0.34; x = np.zeros(n(s)); at(x, 0, bp(white(0.09), 500, 3600) * env(0.09, 0.004, 0.02)); at(x, 0.13, wet(0.15, 6, 300, 1300), 0.7); return at(x, 0.19, bp(white(0.09), 400, 2600) * env(0.09, 0.006, 0.02), 0.6)
+def Sniff(): s = 0.3; return bp(white(s), 1200, 6000) * np.hanning(n(s)) ** 1.4 * (0.8 + 0.2 * np.sin(2 * np.pi * 34 * t(s)))
+def Spurt(): s = 0.5; return 0.8 * sweep(white(s), 2600, 700) * env(s, 0.008, 0.07) + wet(s, 26, 400, 2600)
+def Shiver(): s = 0.55; return bp(white(s), 900, 5200) * np.abs(np.sin(2 * np.pi * u(11, 15) * t(s))) ** 5 * np.hanning(n(s)) + 0.25 * grains(s, 60, crackle(2000, 7000, 0.001))
+# ---- hands and cloth
+def HandClap(): s = 0.13; return thump(s, 520, 300, 0.012) + 0.9 * bp(white(s), 700, 4200) * env(s, 0.0005, 0.008)
+def Pat(): s = 0.15; return thump(s, u(260, 330), 170, 0.02) + 0.35 * bp(white(s), 400, 2200) * env(s, 0.002, 0.014)
+def Scratch(): s = 0.36; m = np.abs(np.sin(2 * np.pi * 7.5 * t(s))) ** 0.7; return bp(white(s), 1500, 6800) * m * np.hanning(n(s)) ** 0.5 + 0.3 * grains(s, 200, crackle(2200, 8000, 0.0007))
+def Hug(): s = 0.7; return bp(white(s), 200, 1700) * np.hanning(n(s)) ** 1.5 + 0.5 * at(np.zeros(n(s)), 0.05, thump(0.3, 130, 80, 0.05)) + 0.25 * at(np.zeros(n(s)), 0.2, Creak()[:n(0.35)])
+def Grab(): s = 0.2; return at(0.6 * bp(white(s), 500, 3000) * env(s, 0.006, 0.02), 0.012, thump(0.15, 300, 190, 0.018), 0.8)
+def SetDown(): s = 0.22; return thump(s, u(190, 230), 110, 0.03) + 0.3 * bp(white(s), 500, 2400) * env(s, 0.001, 0.012)
+def Whoosh(): s = u(0.26, 0.36); return sweep(white(s), 260, 1500) * np.hanning(n(s)) ** 2.2
+def Guard(): s = 0.2; return thump(s, 230, 150, 0.022) + 0.5 * thump(s, 420, 300, 0.012) + 0.4 * bp(white(s), 900, 3200) * env(s, 0.0008, 0.010)
+def BodyFall(): s = 0.5; x = thump(s, 165, 75, 0.05) + 0.4 * lp(white(s), 1100) * env(s, 0.001, 0.02); at(x, u(0.09, 0.13), thump(0.25, 210, 120, 0.03), 0.55); return at(x, u(0.2, 0.26), thump(0.2, 240, 150, 0.02), 0.25)
+def Drum(): s = 0.09; return thump(s, 640, 420, 0.008) + 0.3 * bp(white(s), 1500, 5000) * env(s, 0.0004, 0.003)
+def ChestThump(): s = 0.24; return thump(s, 150, 92, 0.04) + 0.25 * bp(white(s), 300, 1500) * env(s, 0.001, 0.012)
+def Paper(): s = u(0.3, 0.5); return grains(s, 210, crackle(1800, 9500, 0.0011), BUMP) + 0.35 * bp(white(s), 2200, 8000) * np.hanning(n(s))
+# ---- floors and things
+def StepCard(): s = 0.12; return thump(s, u(200, 260), 140, 0.018) + 0.45 * bp(white(s), 500, 2600) * env(s, 0.001, 0.012)
+def StepMetal(): s = 0.24; return 0.6 * thump(s, 420, 300, 0.012) + 0.30 * modal(s, np.array([870, 1490, 2380, 3650]) * u(0.95, 1.05), [0.05, 0.04, 0.025, 0.015])
+def StepGlass(): s = 0.14; return 0.7 * thump(s, 560, 390, 0.011) + 0.22 * modal(s, np.array([1900, 3300]) * u(0.96, 1.04), [0.02, 0.012])
+def Straw(): s = u(0.35, 0.6); return grains(s, 170, crackle(1200, 6000, 0.0018), BUMP) + 0.25 * bp(white(s), 900, 4200) * np.hanning(n(s))
+def Juice(): s = 0.5; return 0.6 * sweep(white(s), 1600, 500) * env(s, 0.02, 0.09) + wet(s, 20, 500, 2200)
+def Snap(): s = 0.16; return 1.0 * bp(white(s), 1200, 9000) * env(s, 0.0002, 0.0035) + 0.7 * modal(s, [1250, 2150], [0.018, 0.010]) + 0.4 * thump(s, 500, 260, 0.01)
+def Sweep(): s = 0.6; return grains(s, 320, crackle(1500, 7500, 0.0009), BUMP) + 0.5 * bp(white(s), 700, 3600) * np.hanning(n(s)) ** 1.3
+def Sizzle(): s = 0.8; return grains(s, lambda p: 700 * (1 - p) + 60, crackle(3000, 11000, 0.0008), lambda p: 1 - 0.7 * p) + 0.2 * hp(white(s), 4500) * env(s, 0.02, 0.2)
+def GunCock(): s = 0.34; x = np.zeros(n(s)); at(x, 0, bp(white(0.05), 1500, 8000) * env(0.05, 0.0003, 0.004)); at(x, 0.01, metal(0.2, 900, 7, 1, 0.03, 0.8), 0.5); at(x, 0.15, bp(white(0.05), 1200, 7000) * env(0.05, 0.0003, 0.005), 1.1); return at(x, 0.155, metal(0.18, 720, 7, 1, 0.035, 0.8), 0.6)
+def LeadSnap(): s = 0.12; return bp(white(s), 2200, 10000) * env(s, 0.0002, 0.0022) + 0.5 * modal(s, [2700, 4400], [0.012, 0.007])
+def Ping(): s = 0.5; return modal(s, np.array([1480, 2960, 4100]) * u(0.98, 1.02), [0.12, 0.07, 0.04], [1, 0.35, 0.2])
+
 VAR = dict(Thud=4, Slap=4, Clank=3, Splat=4, Drip=5, Squish=4, Rip=3, SleeveSlide=3, SleevePop=2, Snip=3, Slice=3, Rub=5, Wipe=4, Crush=2, Creak=4, Knock=4, Crunch=4, Step=4, Tap=3, Swish=3, Card=3,
-           Tape=2, Pour=2, GlassTap=4, GlassKnock=4, Rattle=3, Bounce=3, Needle=2, Ladder=5, Punch=5, Stab=3, Bag=2, Lick=3, Fall=3, Flap=2, Shot=4, Ricochet=4, Gulp=4)
+           Tape=2, Pour=2, GlassTap=4, GlassKnock=4, Rattle=3, Bounce=3, Needle=2, Ladder=5, Punch=5, Stab=3, Bag=2, Lick=3, Fall=3, Flap=2, Shot=4, Ricochet=4, Gulp=4,
+           Fart=6, FartLong=5, FartSqueak=5, Pee=3, PeeDrip=5, Burp=4, Growl=4, Munch=4, Sniff=3, Spurt=4, Shiver=3, HandClap=4, Pat=4, Scratch=4, Hug=3, Grab=4, SetDown=4, Whoosh=4, Guard=4, BodyFall=4,
+           Drum=4, ChestThump=3, Paper=4, StepCard=5, StepMetal=5, StepGlass=5, Straw=4, Juice=3, Snap=3, Sweep=3, Sizzle=3, GunCock=2, LeadSnap=3, Ping=2)
 
 # ------------------------------------------------------------------------------------------- layers, 14 s, ends meet
 L = 14.0

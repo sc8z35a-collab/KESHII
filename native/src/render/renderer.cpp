@@ -439,6 +439,9 @@ void Renderer::planPipelines(VkFormat out) {
     PipeDesc dr = m;
     dr.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     add(pDrop_, "drop.vert", "drop.frag", dr);
+    PipeDesc pu = dr;
+    pu.depthWrite = false, pu.blend = {Blend::Alpha};
+    add(pPuff_, "drop.vert", "puff.frag", pu);
     PipeDesc fl;
     fl.color = {FILM};
     fl.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
@@ -879,6 +882,12 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         bindIndex(c, sc.proxy);
         vkCmdDrawIndexed(c, sc.proxy.count, 1, 0, 0, 0);
         drawProps(pGlass_, clear);
+        if (!s.puffs.empty()) {
+            bind(pPuff_);
+            VkDeviceAddress q[2] = {fa, d_->push(s.puffs.data(), s.puffs.size() * sizeof(Strand))};
+            pc(q, sizeof q);
+            vkCmdDraw(c, 4, uint32_t(s.puffs.size()), 0, 0);
+        }
     }
     toRead(c, color_), toRead(c, depth_);
     d_->timestamp("main");

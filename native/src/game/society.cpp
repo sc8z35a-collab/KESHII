@@ -979,6 +979,12 @@ void Stage::bite(Actor& a, Crumbs& k, Fx& fx) {
     Mind& m = e.mind;
     float bit = std::min(k.ml, 0.35f);
     k.ml -= bit;
+    {   // out of the dirt, or where somebody has been sick
+        float bad = sq(filthAt(k.p)) * 0.10f * (k.food ? 1.6f : 1.f);
+        for (const Taint& t : taints_) if (len2(t.p - k.p) < sq(0.03f)) dose(a, t.germ, 0.6f * t.s * plague::kind(t.germ).food);
+        for (int g = 0; g < plague::GERMS; g++) dose(a, g, 0.25f * e.health.skin[size_t(g)] * plague::kind(g).food * (e.health.load[size_t(g)] > 0 ? 0.f : 1.f));
+        dose(a, plague::Gripe, bad);
+    }
     if (k.food == 0 && m.belief[B_FED] > 0.72f && m.trait[GREED] > 0.45f && worth(a.purse, 3) < 4) {
         (k.black ? a.purse.y : a.purse.x) += bit;                 // enough for now; the rest goes into the sleeve
         feel(a, S_PAID, 0.5f, -1, k.p);
@@ -991,6 +997,7 @@ void Stage::bite(Actor& a, Crumbs& k, Fx& fx) {
         if (!k.black) m.white += bit;
     } else {                                                      // people's food: the body cannot cope
         const float ate = eatenJunk[e.id] += k.food == 1 ? bit : 0.f;      // a little cup of it is a treat; a trough full of it makes them ill
+        a.gas += (k.food == 1 ? 0.40f : 0.10f) * bit / 0.35f;
         a.bladder = sat(a.bladder + (k.food == 2 ? 0.42f : 0.15f) * bit / 0.35f), m.add(JOY, 0.18f), m.phys[CORTISOL] *= 0.9f, m.phys[WARMTH] = sat(m.phys[WARMTH] + 0.2f);
         if (rng.chance(0.35f)) talk(a, Topic::CupJoy, 0.4f, fx);
         if (ate > 1.5f) {
@@ -1357,7 +1364,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             act(a, Act::Scratch, f, 0.95f, 0.4f);
             if (rng.f() < dt * 1.2f) {
                 vec2 uv;
-                if (fluids.patches[0].at(f, 0.03f, uv)) fluids.wipe(0, uv, {sat(uv.x + rng.range(-0.02f, 0.02f)), sat(uv.y + rng.range(-0.02f, 0.02f))}, 0.012f, 0.35f), fx.play(Snd::Wipe, f, 0.15f, 1.6f);
+                if (fluids.patches[0].at(f, 0.03f, uv)) fluids.wipe(0, uv, {sat(uv.x + rng.range(-0.02f, 0.02f)), sat(uv.y + rng.range(-0.02f, 0.02f))}, 0.012f, 0.35f), cleanse(f, 0.02f, 0.5f), fx.play(Snd::Wipe, f, 0.15f, 1.6f);
             }
             if (w.t > 5) { if (rng.chance(0.3f)) talk(a, Topic::Cleaning, 0.3f, fx); end(0.25f); }
             break;
@@ -1600,6 +1607,8 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             for (Wound& x : o->e.wound) x.bleed *= k;
             for (Nick& x : o->e.nick) x.bleed *= k;
             for (Limb& x : o->e.arm) x.bleed *= k;
+            for (Gash& x : o->e.gash) x.bleed *= k;
+            if (o->e.health.any()) for (size_t g = 0; g < plague::GERMS; g++) if (o->e.health.load[g] > 0) o->e.health.guard[g] = sat(o->e.health.guard[g] + 0.006f * dt), o->e.toll.untended = std::max(0.f, o->e.toll.untended - 0.03f * dt);      // kept warm and quiet, wiped, given water
             if (bl > 0.05f) for (Limb& l : e.arm) if (l.usable()) l.blood = sat(l.blood + 0.10f * dt);
             a.peckT -= dt;
             if (a.peckT <= 0) {
@@ -1697,7 +1706,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     if (rng.f() < dt / 45) a.talked &= ~(1ull << rng.below(40));
     remember(a, dt);
     if (!e.dead) pacts(a, dt, fx), witness(a, dt);
-    lifelong(a, dt, fx);
+    lifelong(a, dt, fx), gut(a, dt, fx), ail(a, dt, fx), belong(a, dt, fx), ground(a, dt, fx), rescue(a, dt, fx), raiment(a, dt, fx), noises(a, dt, fx);
     if (a.dying > 0 && !e.dead) {
         passing(a, dt, fx);
         if (!a.held) { letGo(a), a.will.drop(), a.will.chained = 0; return; }

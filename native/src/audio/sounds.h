@@ -9,7 +9,10 @@
 enum class Snd : uint8_t {
     Thud, Slap, Clank, Splat, Drip, Squish, Rip, SleeveSlide, SleevePop, Snip, Blade, Slice, Rub, Wipe, Crush, Creak, Steam, Gate, Deny, Accept, Coin, Tape, Card, CardBurst,
     Knock, Crunch, Step, Door, Tap, Swish, Pour, Click, Camera, Stamp, Flap, Sting,
-    GlassTap, GlassKnock, Rattle, Latch, Cloth, PowerOff, PowerOn, Bounce, Needle, Ladder, Punch, Stab, Bag, Phone, Beat, Lick, Fall, Shot, Ricochet, Gulp, Count
+    GlassTap, GlassKnock, Rattle, Latch, Cloth, PowerOff, PowerOn, Bounce, Needle, Ladder, Punch, Stab, Bag, Phone, Beat, Lick, Fall, Shot, Ricochet, Gulp,
+    // the body's own noises, what hands do, floors and small things
+    Fart, FartLong, FartSqueak, Pee, PeeDrip, Burp, Growl, Munch, Sniff, Spurt, Shiver, HandClap, Pat, Scratch, Hug, Grab, SetDown, Whoosh, Guard, BodyFall,
+    Drum, ChestThump, Paper, StepCard, StepMetal, StepGlass, Straw, Juice, Snap, Sweep, Sizzle, GunCock, LeadSnap, Ping, Count
 };
 // Continuous layers, each with a level the game sets every frame.
 enum class Loop : uint8_t { Line, Room, Pit, Home, Belt, Hydraulics, Flies, Heart, Drone, Tension, Rub, Lift, Suction, Outside, Count };

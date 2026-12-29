@@ -37,13 +37,14 @@ for v in V.values(): v.load(); fold(v._TTSModel__net_g)
 os.makedirs(out, exist_ok=True)
 import talk
 jobs = [(f'{t}_{i:02d}_{m}.wav', m, *T[t][:3], T[t][3][i][1]) for t in T for i in range(len(T[t][3])) for m in V]
-jobs += [(f'Name_{n:02d}_{m}.wav', m, 'Neutral', 1.0, 1.05, spoken(n) + '、') for n in NUMBERS for m in V]
+names = [(f'Name_{n:02d}_{m}.wav', m, 'Neutral', 1.0, 1.05, spoken(n) + '、') for n in NUMBERS for m in V]
 # the conversations: first one sentence for every meaning in each of the two voices, then the next one, so that a half-finished set already lets everybody say everything in his own voice
 rank, count = [], {}
 for m, a, who, st, line, k, f in sorted(talk.jobs(), key=lambda j: j[2] != '.'):
     c = count[m, a, k] = count.get((m, a, k), 0) + 1
     rank.append((c if m in talk.LATEST or m == 'Tale' else c + 6, len(rank), (f, f'M{k + 1}', *st, line)))      # what is new comes first
-jobs += [j for _, _, j in sorted(rank)]
+rank = sorted(rank); fresh = [j for c, _, j in rank if c < 7]
+jobs += fresh + names + [j for c, _, j in rank if c >= 7]
 # The first voices (0.2) are the measure: nobody speaks higher than those did in the same mood. A take that comes out too high is spoken again, never bent afterwards.
 CEILING = dict(Neutral=(218, 232), Sad=(228, 212), Disgust=(200, 222), Angry=(205, 262), Happy=(262, 255), Surprise=(245, 235), Fear=(330, 310))
 FIRST = set(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'first.txt')).read().split())   # recordings of 0.2, which stay as they are

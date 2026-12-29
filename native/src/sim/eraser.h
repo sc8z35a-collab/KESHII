@@ -3,6 +3,7 @@
 #include <array>
 
 #include "game/rules.h"
+#include "sim/plague.h"
 #include "sim/body.h"
 #include "sim/mind.h"
 
@@ -63,6 +64,7 @@ struct Sleeve {
     float shift = 0;           // mm along the body, negative: slipping off
     float loose = 0.15f;
     float lost = 0;            // mm torn off its upper edge, for bandages or by somebody else
+    std::array<float, 6> germs{};       // plague::Germ: what sticks in the cloth
     int holes = 0;             // where something went through it
     std::array<vec4, 6> hole{};         // rest space, mm; w: radius
     void pierce(vec3 at, float r);
@@ -105,6 +107,7 @@ struct Eraser {
     Toll toll;
     float germs = 0;           // what has got into its wounds, 0..1; past 1 the blood is full of it
     float virus = 0;           // brought by a fly, 0..1
+    plague::Health health;     // everything else that can be caught
     float sealed = 0;          // kneaded eraser in its wounds: they close, and heal in days instead of months
     Sleeve sleeve;
     float dirt = 0, wear = 0, mould = 0, rot = 0, grey = 0, bruise = 0, crack = 0;
@@ -134,7 +137,9 @@ struct Eraser {
     bool naked() const { return sleeve.pattern < 0; }
     int hands() const { return int(arm[0].usable()) + int(arm[1].usable()); }
     int sees() const { return int(!eye[0].gone) + int(!eye[1].gone); }
-    float sick() const { return std::max({ill, virus, sat(1.4f * mind.phys[mind::INFECTION] - 0.2f)}); }
+    float sick() const { return std::max({ill, virus, sat(1.4f * mind.phys[mind::INFECTION] - 0.2f), health.sickness()}); }
+    // How well it can defend itself: fed, warm, rested, calm, whole, clean, young.
+    float strength() const; // }
     bool old() const { return age > healthy; }
     // Lying about needs nothing; dying of old age ends everything.
     bool expired() const { return age >= life; }
@@ -184,7 +189,7 @@ struct Eraser {
 
     template <class A>
     void io(A& a) {
-        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(eye)(band)(dent)(gash)(toll)(germs)(virus)(sealed)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
+        a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(eye)(band)(dent)(gash)(toll)(germs)(virus)(health)(sealed)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
         a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi);
     }
 };

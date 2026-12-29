@@ -17,7 +17,7 @@ void Stage::boxLife(Actor& a, float dt, Fx& fx) {
         act(a, dread ? Act::KnockUp : rng.chance(0.5f) ? Act::Wave : Act::ArmOverBrow, restToWorld(a, {0, 80, 14}), 1.3f, 1.4f), a.idle = rng.range(1, 2);
         return;
     }
-    if (a.idle > 0) return;
+    if (a.idle > 0 || (ring_.kind >= 0 && (a.e.id == ring_.lead || std::find(ring_.ids.begin(), ring_.ids.end(), a.e.id) != ring_.ids.end()))) return;
     a.idle = rng.range(0.9f, 3.2f) * (1.35f - 0.5f * m.trait[VIGOUR]) * (m.phys[FATIGUE] > 0.7f ? 1.6f : 1.f);
 
     std::array<Actor*, 12> in{};
@@ -39,7 +39,7 @@ void Stage::boxLife(Actor& a, float dt, Fx& fx) {
     if (near && dn > 0.075f) near = nullptr;
     const Relation* rn = near ? m.knows(near->e.id) : nullptr;
     const float like = rn ? rn->like + 0.5f * rn->bond : 0, joy = std::max(m.emo[JOY], m.emo[HOPE]), fear = std::max(m.show(FEAR), m.show(PANIC)), sad = std::max(m.emo[SADNESS], m.emo[GRIEF]);
-    const bool hands = e.hands() > 0, closeHand = hand_.there && length(hand_.p - shoulder(a)) < 0.10f;
+    const bool hands = e.hands() > 0, closeHand = hand_.there && length(hand_.p - shoulder(a)) < 0.10f, fierce = closeHand && threat_;
     auto T = [&](Trait t) { return m.trait[t]; };
     auto eyes = [&](Actor& k) { return restToWorld(k, {0, 55, 8}); };
     auto look = [&](vec3 p, float sec = 1.4f) { a.regard = p, a.regardT = sec; };
@@ -73,7 +73,7 @@ void Stage::boxLife(Actor& a, float dt, Fx& fx) {
     v[Yawn] = 0.8f * m.phys[FATIGUE] + 0.25f * T(LAZY) - 0.4f * fear - 0.2f;
     v[Hop] = 0.6f * joy + 0.45f * T(VIGOUR) - 0.6f * m.phys[FATIGUE] - 0.4f * T(LAZY);
     v[Protest] = m.contrary ? 1.6f : -1;
-    v[HandShy] = closeHand ? 1.0f + 0.6f * T(COWARD) - 0.6f * m.belief[B_HAND_KIND] : -1;
+    v[HandShy] = fierce ? 1.0f + 0.6f * T(COWARD) - 0.6f * m.belief[B_HAND_KIND] : -1;
     v[Thanks] = closeHand || rng.chance(0.15f) ? 0.4f * T(POLITE) + 0.45f * m.belief[B_HAND_KIND] + 0.2f * joy : -1;
     v[Dream] = 0.4f * T(OPTIMIST) + 0.35f * m.emo[HOPE];
     v[Where] = 0.4f * T(CURIOUS) + 0.25f * m.emo[INTEREST] + 0.2f * fear;

@@ -721,12 +721,9 @@ void Stage::perceive(Actor& a, float dt, const Hand& hand, Fx& fx) {
     if (a.held) hd = 0;
     if (hand.there && !a.held && a.place != AT_BOX) {
         float toward = hd > 1e-3f ? dot(hand.v, c - hand.p) / hd : 0;
-        // only a hand that means something frightens; one that is merely there is looked at, and whoever has been through a lot braces itself
+        // only a hand that does something frightens; one that is merely there is looked at, whatever it may have done before
         if (threat_) { if (hd < 0.17f && toward > 0.05f && every(0.35f)) feel(a, S_HAND_NEAR, sat(1.2f - hd / 0.17f) * sat(0.4f + toward), -1, hand.p); }
-        else if (hd < 0.12f && m.belief[B_HAND_CRUEL] > 0.62f && a.talking < 0 && a.order.left <= 0 && every(1.4f)) {
-            a.regard = hand.p, a.regardT = 1.2f;
-            if (e.hands() && !a.will.busy) act(a, Act::HugSelf, hand.p, 0.8f, rng.range(0.8f, 1.5f)), a.order.lean = {-0.12f, 0, 0};
-        }
+        else if (hd < 0.16f && a.talking < 0 && a.order.left <= 0 && every(1.8f)) a.regard = hand.p, a.regardT = rng.range(0.7f, 1.4f);
         if (hand.tool == 1) {
             if (hd < 0.15f && every(0.3f)) feel(a, S_SCISSORS_NEAR, sat(1.3f - hd / 0.15f), -1, hand.p);
             else if (hd < 0.6f && every(1.5f)) feel(a, S_SCISSORS_SEEN, 1 - hd, -1, hand.p);
@@ -1034,7 +1031,7 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
                 r.y = std::min(r.y, 70.f), r.z = clampf(r.z, -8, 8), r.x = clampf(r.x, -15, 15);
                 if (a->e.gouge(r, rng.range(0.55f, 0.95f), true)) { if (a->tile < 0) a->tile = tiles->take(a->e.id, fx); refit(*a); }
                 fx.play(Snd::Squish, f.p, 0.14f, 1.9f);
-                if (f.ill && !a->e.dead && a->e.virus <= 0 && rng.chance(0.30f * (1.2f - a->e.mind.phys[IMMUNITY]))) a->e.virus = 0.10f, feel(*a, S_VIRUS, 0.4f);
+                if (f.ill && !a->e.dead && a->e.health.load[plague::Wing] <= 0 && rng.chance(0.30f * (1.2f - a->e.mind.phys[IMMUNITY]))) dose(*a, plague::Wing, 1.2f), feel(*a, S_VIRUS, 0.4f);
                 if (++f.sips >= 2) { f.full = true, f.state = Fly::Flee, f.t = 2.5f, f.prey = -1, f.goal = f.p + vec3{rng.range(-0.3f, 0.3f), 0.3f, rng.range(-0.3f, 0.1f)}; return; }
             }
             if (a->e.hands() && !a->e.dead && a->guide.kind == Guide::None && rng.f() < 0.55f + a->e.mind.emo[ANGER] && !(a->will.busy && a->will.now.deed == will::D_FIGHT)) a->think = std::min(a->think, 0.15f);
@@ -1115,7 +1112,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
 
     targets_.clear();
     for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo});
-    fluids.advance(dt, targets_);
+    fluids.advance(dt, targets_), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx);
     for (const Fluids::Landing& l : fluids.landed) {
         if (l.target >= 0 && l.kind == 0)
             if (Actor* a = find(l.target)) {
@@ -1253,7 +1250,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
             Fly f;
             f.p = {rng.chance(0.5f) ? lo.x : hi.x, 0.25f, rng.range(lo.z, 0)};
             f.t = rng.range(0.5f, 3), f.size = rng.range(0.85f, 1.15f), f.hp = rng.range(0.7f, 1.1f);
-            f.goal = {0, 0.1f, -0.2f}, f.ill = rng.chance(site == PIT ? 0.09f : 0.05f);
+            f.goal = {0, 0.1f, -0.2f}, f.ill = rng.chance(site == PIT ? 0.09f : 0.05f), f.germ = f.ill ? int(plague::Wing) : -1;
             flies.push_back(f);
         }
     }
@@ -1393,6 +1390,6 @@ void Stage::draw(SceneView& v) {
         d.box = boxGpu({k.p, r, k.h});
         v.erasers.push_back(d);
     }
-    fluids.threads(v.strands);
+    fluids.threads(v.strands), fluids.clouds(v.puffs);
     for (const Splat& s : fluids.splats) v.splats.push_back(s);
 }

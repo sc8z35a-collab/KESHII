@@ -192,7 +192,8 @@ void Stage::recount(Convo& c, Actor& me, Actor& you, const Line& l, float warm) 
             if (e < 0) { put(Move::DontKnow, says::DontKnow::What); break; }
             put(Move::PastEnd, e);
             const int w = lessonOf(t);
-            if (w >= 0 && rng.chance(0.3f + 0.5f * m.trait[CLEVER])) put(Move::Lesson, w);
+            if (w >= 0 && rng.chance(0.45f + 0.5f * m.trait[CLEVER])) put(Move::Lesson, w);
+            else if (!(c.facts & FELT) && rng.chance(0.30f + 0.4f * m.trait[DRAMA])) put(Move::PastFelt, feltOf(t));
             break;
         }
         case Move::AskFelt:
@@ -201,7 +202,7 @@ void Stage::recount(Convo& c, Actor& me, Actor& you, const Line& l, float warm) 
             if (!(c.facts & PLACE) && t.place != Trace::DARK && rng.chance(0.6f)) put(Move::PastAt, (t.place & 31) % int(says::ARGS[int(Move::PastAt)]));
             break;
         case Move::PastAt: case Move::PastFelt: case Move::When: if (mine) { c.carry = true; break; } if (rng.chance(0.35f)) put(Move::Aizuchi, good ? says::Aizuchi::Listen : says::Aizuchi::Sorrow); if (!more() && !c.n) feelFor(); break;
-        case Move::PastEnd: if (!(l.arg == says::PastEnd::Grudge && more())) feelFor(); break;
+        case Move::PastEnd: if (!((l.arg == says::PastEnd::Grudge || rng.chance(0.45f)) && more())) feelFor(); break;
         case Move::Lesson: put(Move::Taught); break;
         case Move::Taught: put(Move::Aizuchi, says::Aizuchi::Yes), c.carry = true; break;
         case Move::SameHere:

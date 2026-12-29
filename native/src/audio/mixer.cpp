@@ -5,8 +5,8 @@
 namespace audio {
 static constexpr float ECHO_MS[8] = {29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 61.7f, 71.3f, 83.9f};
 // Machines hum far below the voices: whoever whispers has to be heard.
-//                                                  Line   Room   Pit    Home   Belt   Hydr.  Flies  Heart Drone  Tension Rub   Lift
-static constexpr float LAYER_GAIN[int(Loop::Count)] = {0.11f, 0.11f, 0.125f, 0.09f, 0.10f, 0.34f, 0, 1, 0.15f, 0.24f, 0.50f, 0.34f, 0.42f};
+static constexpr float EFFECTS = 0.42f;       // single sounds, beside voices at 1
+static constexpr float LAYER_GAIN[int(Loop::Count)] = {0.088f, 0.088f, 0.10f, 0.072f, 0.08f, 0.27f, 0, 0.8f, 0.12f, 0.19f, 0.40f, 0.27f, 0.34f};
 struct Hall { float wet, seconds, damp; };
 static constexpr Hall HALLS[4] = {{0.16f, 1.15f, 0.42f}, {0.30f, 2.6f, 0.58f}, {0.05f, 0.32f, 0.35f}, {0.22f, 1.8f, 0.5f}};     // line, pit, room at home, anywhere else
 
@@ -192,7 +192,7 @@ void Mixer::render(float* out, int frames) {
             const float hear = std::exp(-sq(std::max(dist / zoom - 0.30f, 0.f) / 0.48f)) * (s.p.r.who == focus || focus < 0 ? 1.f : 0.27f);
             gl *= hear, gr *= hear;
         }
-        if (!s.p.voice) gl *= 0.58f, gr *= 0.58f;             // things are quiet beside voices
+        if (!s.p.voice) gl *= EFFECTS, gr *= EFFECTS;             // things are quiet beside voices
         if (s.fresh) s.l = gl, s.r = gr, s.fresh = false;
         float dl = (gl - s.l) / float(frames), dr = (gr - s.r) / float(frames);
         float top = s.p.r.wall > 1.5f ? 1100.f : s.p.r.wall > 0.5f ? 3400.f : lerp(17000.f, 5200.f, sat(dist / 2.5f)), a = std::exp(-2 * PI * top * dt), b = s.p.voice ? std::exp(-2 * PI * 210 * dt) : 0;

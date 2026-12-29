@@ -196,7 +196,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (w.t < a.span) break;
             a.item = a.item == t->id ? -1 : a.item, remove(*this, now.thing);
             a.belly = std::min(a.belly + 0.16f, 1.3f), a.bladder = sat(a.bladder + 0.06f);
-            feel(a, S_ATE_MIKAN, 1), eatenWhite[e.id] += 0.4f;
+            feel(a, S_ATE_MIKAN, 1), eatenWhite[e.id] += 0.4f, a.gas += 0.12f;
             m.phys[CORTISOL] *= 0.6f, m.phys[FATIGUE] *= 0.7f, m.emo[FEAR] *= 0.6f, m.emo[DISTRESS] *= 0.6f, m.emo[SADNESS] *= 0.6f, m.emo[DESPAIR] *= 0.8f;
             a.wear = a.belly > 0.85f ? Mien::Relieved : Mien::Beam, a.wearT = 2.5f;
             talk(a, a.belly > 0.85f ? Topic::MikanFull : Topic::MikanJoy, 0.45f, fx);
@@ -211,17 +211,29 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
                 break;
             }
             // the hem lifted a little; it comes out of a small hole underneath
+            if (w.t < dt * 1.5f) happen(Happening::Pee, e.id, f), puddles++;
             const vec3 hem = restToWorld(a, {0, 6, 10});
-            if (e.hands()) act(a, Act::HoldSleeve, hem, 0.9f, 0.3f);
+            Actor* near = nullptr;
+            const bool peep = among(a, 0.13f, &near) && seen(*near, s);
+            if (e.hands()) act(a, Act::HoldSleeve, hem, 0.9f, 0.3f), a.order.lean = {-0.10f, 0.03f * std::sin(w.t * 2.3f), 0};
             if (!e.naked()) e.sleeve.shift = approach(e.sleeve.shift, w.t < a.span - 0.4f ? 4.f : 0.f, 6, dt);
-            look(f - vec3{0, 0.02f, 0});
+            if (peep && m.trait[SHAMEFUL] > 0.45f) {               // somebody is watching
+                if (rng.f() < dt * 0.6f) saying(a, Move::Wind, says::Wind::DontLook, 0.5f, fx, near->e.id), a.regard = restToWorld(*near, {0, 55, 8}), a.regardT = 1.2f, a.wear = Mien::Indignant, a.wearT = 1.4f;
+                if (near->e.mind.trait[POLITE] > 0.5f) near->regard = shoulder(*near) + (shoulder(*near) - s), near->regardT = 1.5f;
+            } else if (a.wearT <= 0) look(rng.chance(0.5f) ? f - vec3{0, 0.02f, 0} : s + vec3{0, 0.08f, 0.02f}), a.wear = w.t > 0.8f ? Mien::Relieved : Mien::HeldBreath, a.wearT = 1.2f;
             if (w.t < a.span - 0.5f) {
-                if (rng.f() < dt * 45) fluids.emit(restToWorld(a, {rng.range(-0.6f, 0.6f), 1.5f, 7}), body::dirWorld(a.g, {0, -0.1f, 0.16f}), 0.0007f, 1, JUICE);
-                a.bladder = std::max(0.f, a.bladder - dt * 0.4f);
-                if (rng.f() < dt * 2) fx.play(Snd::Pour, hem, 0.07f, 1.8f);
+                // strong at first, then less, then a few last drops
+                const float flow = smooth(0, 0.25f, w.t) * (0.25f + 0.75f * sat(a.bladder * 1.4f)) * (w.t > a.span - 1.3f ? 0.5f + 0.5f * std::sin(w.t * 14) : 1.f);
+                makeWater(a, flow, dt, fx), a.bladder = std::max(0.f, a.bladder - dt * 0.30f);
             }
             if (w.t < a.span) break;
-            a.bladder = 0, e.sleeve.shift = std::min(e.sleeve.shift, 0.f), m.add(RELIEF, 0.3f), talk(a, Topic::PeeDone, 0.3f, fx), end(0.7f);
+            // that shudder afterwards
+            fx.play(Snd::PeeDrip, f, 0.16f, 1.1f), fx.play(Snd::Shiver, s, 0.10f, 1.4f);
+            if (e.hands()) act(a, Act::HugSelf, s, 1.2f, 0.9f);
+            a.a.wiggle = 1, a.wear = Mien::Relieved, a.wearT = 2.4f;
+            a.bladder = 0, e.sleeve.shift = std::min(e.sleeve.shift, 0.f), m.add(RELIEF, 0.3f);
+            if (!saying(a, Move::Wind, says::Wind::Relief, 0.35f, fx)) talk(a, Topic::PeeDone, 0.3f, fx);
+            end(0.7f);
             break;
         }
         case D_HOLDARM: {

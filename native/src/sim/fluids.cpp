@@ -73,6 +73,18 @@ void Fluids::spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, 
 void Fluids::advance(float dt, const std::vector<Target>& targets) {
     for (size_t i = 0; i < traces_.size();) if ((traces_[i].t += dt) > 0.16f) traces_[i] = traces_.back(), traces_.pop_back(); else i++;
     for (size_t i = 0; i < pools_.size();) if ((pools_[i].t += dt) > 40) pools_[i] = pools_.back(), pools_.pop_back(); else i++;
+    for (size_t i = 0; i < puffs.size();) {
+        Puff& q = puffs[i];
+        q.t += dt;
+        if (q.t > q.life) { puffs[i] = puffs.back(), puffs.pop_back(); continue; }
+        // Air takes hold of it at once (the smaller the sooner); what is warm rises, what is heavy sinks; it widens as the root of time does.
+        static constexpr float RISE[] = {0.085f, 0.022f, -0.030f, 0.055f, 0.035f}, SPREAD[] = {0.00022f, 0.00034f, 0.00012f, 0.00020f, 0.00022f};
+        const vec3 eddy{noise1(q.t * 1.7f, uint32_t(q.seed * 9999)), 0.4f * noise1(q.t * 1.3f, uint32_t(q.seed * 9999) + 3), noise1(q.t * 1.5f, uint32_t(q.seed * 9999) + 7)};
+        const vec3 air = vec3{0, RISE[q.kind], 0} + eddy * 0.022f;
+        q.v = air + (q.v - air) * std::exp(-dt * 4.2f * 0.006f / std::max(q.r, 0.002f));
+        q.p += q.v * dt, q.r = std::sqrt(sq(q.r) + 2 * SPREAD[q.kind] * dt);
+        i++;
+    }
     drops.reserve(size_t(MOST) + 256);                     // a drop that bursts adds others while it is being looked at
     for (size_t i = 0; i < drops.size();) {
         Drop& d = drops[i];
@@ -116,7 +128,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
         if (best <= 1) {
             vec3 q = a + (b - a) * best;
             float sp = length(d.v), into = std::fabs(dot(d.v, hitN));
-            landed.push_back({hitPatch, hitTarget >= 0 ? targets[size_t(hitTarget)].id : -1, q, d.r, d.kind});
+            landed.push_back({hitPatch, hitTarget >= 0 ? targets[size_t(hitTarget)].id : -1, q, d.r, d.kind, d.owner});
             float vol = 4.19f * d.r * d.r * d.r * 1e9f;                                  // mm^3
             float spread = d.r * 1000 * (2.1f + 0.9f * std::sqrt(sp));                   // stain radius, mm
             float thick = vol / (3.1416f * spread * spread * 0.55f);
@@ -141,7 +153,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                             w->uv = uv, w->t = 0;
                         } else if (traces_.size() < 64) traces_.push_back({d.stream, hitPatch, uv, 0});
                     }
-                    if (d.kind == 0 && s.wetAt(uv) > 0.35f && s.n.y > 0.7f) pour(hitPatch, uv, vol * 0.001f);
+                    if (s.n.y > 0.7f && (d.owner == -9 || (d.kind == 0 && s.wetAt(uv) > 0.35f))) pour(hitPatch, uv, vol * 0.001f, d.kind == 0 ? 0.f : 1.f);
                     else stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, am, rot, asp < 0.72f ? asp * 0.85f : asp);
                     if (d.r > 0.0008f && sp > 0.9f && drops.size() < size_t(MOST) * 2 / 3)
                         for (int k = 0; k < 4; k++) { const Drop& o = drops[i]; emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), o.r * 0.3f, o.kind); }
@@ -176,6 +188,19 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
     // links may point at moved entries; a wrong link breaks by distance on the next step
     for (Drop& d : drops)
         if (d.link >= int(drops.size())) d.link = -1;
+}
+
+void Fluids::puff(Puff::Kind k, vec3 p, vec3 v, float r, float life, float dens) {
+    if (puffs.size() >= 160) return;
+    puffs.push_back({k, p, v, r, 0, life, dens, rng.f()});
+}
+void Fluids::clouds(std::vector<Strand>& out) const {
+    for (const Puff& q : puffs) {
+        const float u = q.t / q.life, a = q.dens * smooth(0, 0.10f, u) * (1 - smooth(0.35f, 1, u));
+        if (a < 0.004f) continue;
+        Strand s{q.p, q.r, q.p + vec3{0, q.r * 0.12f, 0}, q.r, float(q.kind), q.seed};
+        s.pad[0] = a, s.pad[1] = u, out.push_back(s);
+    }
 }
 
 void Fluids::threads(std::vector<Strand>& out) const {
@@ -262,5 +287,5 @@ void Fluids::night(float fade) {
                 s.dried[y][x] = sat(s.dried[y][x] + 0.8f * s.wet[y][x]) * (1 - fade);
                 s.wet[y][x] = 0;
             }
-    drops.clear();
+    drops.clear(), puffs.clear();
 }

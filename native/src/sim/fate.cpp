@@ -52,7 +52,7 @@ float Eraser::doom(uint16_t* why, float bloodThen) const {
         {C_GRIEF, t.strain},
         {C_DAZE, t.daze / 1.1f},
         {C_BRAIN, t.brain},
-        {C_SEPSIS, std::max({0.72f * germs, 0.75f * virus, 0.55f * ill * smooth(0, 1, germs)}) * (0.8f + 0.09f * t.untended)},
+        {C_SEPSIS, std::max({0.72f * germs, 0.75f * virus, 0.55f * ill * smooth(0, 1, germs), 0.92f * health.peril()}) * (0.8f + 0.09f * t.untended)},
         {C_WORN, t.worn},
     };
     float sum = 0, top = 0;

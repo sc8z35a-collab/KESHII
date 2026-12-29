@@ -728,6 +728,11 @@ struct Player {
                 else if (x == "pellets") G.pellets = int(t);
                 else if (x == "house") { int n = 5; s >> n; G.furnish(int(t), n); }
                 else if (x == "suspicion") G.suspicion = t;
+                else if (x == "crew") {                              // the first five of those at home, or in the pit, are a group of this sort: herd, family, faith, gang
+                    Stage& q = G.home.actors.size() > 1 ? G.home : G.pit;
+                    int k = 0;
+                    for (auto& a : q.actors) if (k++ < 5) { a->gang = q.actors[0]->e.id; auto& m = a->e.mind; if (int(t) == 1) m.trait[mind::EMPATHY] = m.trait[mind::LOYAL] = 0.95f; if (int(t) == 2) m.trait[mind::SUPERSTITIOUS] = 0.98f; if (int(t) == 3) m.trait[mind::DOMINANT] = m.trait[mind::TEMPER] = m.trait[mind::BRAVADO] = 0.95f; }
+                }
                 else if (x == "clock") G.clock = t;
                 else if (x == "food") G.food = t;
                 else if (x == "drink") G.drink = t;
@@ -745,6 +750,8 @@ struct Player {
                 else if (x == "bales") G.bales = int(t);
                 else if (x == "mikans") G.mikans = int(t);
                 else if (x == "cups") G.cupsN = G.cupsD = int(t);
+                else if (x == "gas") { for (auto& a : G.stage().actors) a->gas = t, a->gasMax = std::min(a->gasMax, t); }
+                else if (x == "reel") { Fx fx; G.startReel(fx); }
                 else if (x == "bladder") { for (auto& a : G.home.actors) a->bladder = t; }
                 else if (x == "feud") {                    // the first two at home: 0 a quarrel, 1 the worst of it
                     Stage& q = G.home;

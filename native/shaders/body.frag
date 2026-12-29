@@ -58,6 +58,18 @@ void main() {
         alb = mix(alb, alb * vec3(1.0, 0.46, 0.40), (1.0 - smoothstep(0.30, 0.46, sick)) * skinB.w * 0.80);
     }
     s.rough = 0.50 + 0.14 * lo;
+    if ((E.e[I].flags & 1024u) != 0u) {                    // a rash: raised red spots, some with a pale head
+        float many = float(E.e[I].flags >> 24 & 15u) / 15.0;
+        vec2 q = (an.z > max(an.x, an.y) ? rest.xy : an.x > an.y ? rest.zy + 40.0 : rest.xz + 80.0) * 0.40 + seed * 31.0, c = floor(q);
+        for (int k = 0; k < 4; k++) {
+            vec2 cc = c + vec2(k & 1, k >> 1) - step(fract(q), vec2(0.5)) , h = hash22(cc + 5.0);
+            float on = step(1.0 - 0.85 * many, hash12(cc + 11.0)), rr = 0.16 + 0.20 * h.x, dd = length(q - cc - 0.2 - 0.6 * h);
+            float m = on * smoothstep(rr, rr * 0.45, dd);
+            alb = mix(alb, vec3(0.62, 0.13, 0.11), 0.72 * m);
+            alb = mix(alb, vec3(0.80, 0.70, 0.48), 0.6 * on * step(0.6, h.y) * smoothstep(rr * 0.36, rr * 0.2, dd));
+            s.rough = mix(s.rough, 0.34, 0.6 * m);
+        }
+    }
     // what makes it a body: blood close under the skin in patches, yellowed where it is old, corners rubbed grey
     alb *= mix(vec3(1.0), vec3(1.01, 0.95, 0.935), smoothstep(0.40, 0.72, lo) * fn);
     // moulding seam round the middle of the thin sides, tiny pits

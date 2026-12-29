@@ -87,6 +87,7 @@ struct SceneView {
     std::vector<PropDraw> props;
     std::vector<Splat> splats;
     std::vector<Strand> strands;
+    std::vector<Strand> puffs;       // kind: Puff::Kind; pad: density, age
     std::vector<int> clearTiles;    // body tiles to blank before anything else
     struct TileFlow { int tile; vec3 down; float seed; };
     std::vector<TileFlow> tileFlow;  // body tiles with wet liquid: direction of gravity in the eraser's axes
@@ -184,7 +185,7 @@ class Renderer {
     int shown_ = 0;
     VkFormat outFmt_ = VK_FORMAT_UNDEFINED;
     VkPipeline pPre_{}, pOcc_{}, pPlate_{}, pBody_{}, pSleeve_{}, pArm_{}, pFace_{}, pBloomD_{}, pBloomU_{}, pDof_{}, pPost_{}, pUi_{};
-    VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{}, pProp_{}, pGlass_{}, pHome_{}, pWound_{};
+    VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{}, pPuff_{}, pProp_{}, pGlass_{}, pHome_{}, pWound_{};
     std::vector<VkPipeline> all_;
     std::vector<std::function<void()>> todo_;
     size_t done_ = 0;

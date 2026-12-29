@@ -111,7 +111,7 @@ void Stage::stride(Actor& a, vec3 goal, float dt, float haste, Fx& fx, bool stil
         g.phase = std::fmod(g.phase, 1.f), g.side = -g.side;
         plant();
         m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.0006f * (1 + haste) * (1.3f - m.trait[VIGOUR]));
-        fx.play(Snd::Tap, foot(a), 0.03f + 0.04f * haste, rng.range(1.5f, 1.9f));
+        step(foot(a), 0.035f + 0.045f * haste, rng.range(1.5f, 1.9f), fx);
         // blood under its feet is carried along
         vec2 uv;
         if (a.sole > 0.02f)
@@ -331,7 +331,7 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
             b.w = vec3{0, wrap(want - g.yaw) / std::max(2 * g.high / 9.81f, 0.08f), 0};
             g.kind = Gait::Air, g.t = 0, g.press = -0.11f;
             m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.0022f * (0.6f + g.haste) * (1.3f - m.trait[VIGOUR]));
-            fx.play(Snd::Swish, foot(a), 0.05f + 0.05f * g.haste, rng.range(1.6f, 2.0f));
+            fx.play(Snd::Whoosh, foot(a), 0.035f + 0.04f * g.haste, rng.range(1.6f, 2.0f));
             if (a.sole > 0.05f) {                                 // off a bloody floor
                 vec2 uv;
                 for (size_t k2 = 0; k2 < fluids.patches.size(); k2++) if (fluids.patches[k2].n.y > 0.7f && fluids.patches[k2].at(foot(a), 0.012f, uv)) fluids.stain(int(k2), uv, 0.013f, 2, {0.06f * a.sole, 0, 0, 0}, std::atan2(-g.dir.z, -g.dir.x));
@@ -354,7 +354,8 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
             const vec3 c = e.centre() * 0.001f;
             g.kind = Gait::Land, g.t = 0, g.span = 0.070f, g.yaw = heading(b.q), g.pivot = vec3{0, e.lo.y * 0.001f, 0} - c;
             g.at = b.p + rotate(b.q, g.pivot) + g.dir * (0.016f * g.fast), g.at.y -= 0.0004f, g.press = 0.14f;
-            fx.play(Snd::Thud, foot(a), 0.05f + 0.06f * g.haste, rng.range(1.5f, 1.8f));
+            step(foot(a), 0.08f + 0.08f * g.haste, rng.range(1.05f, 1.3f), fx), fx.play(Snd::Thud, foot(a), 0.025f + 0.035f * g.haste, rng.range(1.5f, 1.8f));
+            if (g.haste > 0.5f && floorSnd(foot(a)) == Snd::Tap) fluids.puff(Puff::Dust, foot(a), {0, 0.03f, 0}, 0.004f, 0.8f, 0.05f + 0.05f * g.haste);
             break;
         }
         case Gait::Land:

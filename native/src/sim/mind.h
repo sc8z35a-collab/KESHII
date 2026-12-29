@@ -89,6 +89,8 @@ enum Stim : uint8_t {
     S_SEE_FIGHT, S_SEE_BLOOD, S_CALMED, S_GUN_DRAWN, S_CONSOLED, S_KEEPSAKE, S_WANTS_BOX,
     // straw of its own, and losing it; at rest in it; fruit, and fruit taken away; the heater; arms held; a family
     S_BALE_GOT, S_BALE_LOST, S_NEST, S_ATE_MIKAN, S_MIKAN_LOST, S_BURN, S_HELD_FAST, S_FAMILY,
+    // somebody broke wind; a mishap of its own; somebody ill coughs close by, being ill itself; given something to do, cheered on together; somebody on its ground
+    S_STINK, S_BLUSH, S_SICK_NEAR, S_FEVER, S_ORDERED, S_RALLIED, S_TRESPASS,
     STIM_COUNT
 };
 

@@ -284,6 +284,10 @@ void Eraser::seal() {
     for (Eye& y : eye) if (y.gone) y.bleed = 0, y.healed = std::max(y.healed, 0.45f);
     sealed = 1, germs *= 0.4f;
 }
+float Eraser::strength() const {
+    const auto& p = mind.phys;
+    return clampf(p[IMMUNITY] * (0.62f + 0.38f * fedDays) * (0.75f + 0.25f * p[WARMTH] * 2) * (1.08f - 0.35f * p[CORTISOL] - 0.2f * p[FATIGUE]) * (1 - 0.35f * ill) * (old() ? 0.7f : 1.f) * (0.45f + 0.55f * blood) * (1 - 0.15f * dirt) * 1.25f, 0.05f, 1.15f);
+}
 // Whatever stays open in a dirty place takes in germs by the minute; the body fights them, and does not always win.
 void Eraser::fester(float dt, float filth) {
     if (dead) return;
@@ -291,7 +295,9 @@ void Eraser::fester(float dt, float filth) {
     const float in = std::min(exposed(), 2.f) * (0.25f + filth) * (1.35f - immune) / 540.f;
     germs = clampf(germs + dt * (in - (0.35f + 0.65f * immune) / 1500.f), 0, 1.5f);
     float& inf = mind.phys[INFECTION];
-    inf = approach(inf, std::max({inf * 0.999f, smooth(0.18f, 1.05f, germs), 0.8f * virus}), 0.03f, dt);
+    const float s = health.sickness();
+    inf = approach(inf, std::max({smooth(0.18f, 1.05f, germs), 0.8f * virus, 0.85f * s, 0.7f * ill}), 0.03f, dt);
+    if (health.any()) health.live(dt / 300, strength());                  // five minutes of his are a day of theirs
     for (Band& b : band) if (b.on()) b.soak = sat(b.soak + dt * 0.004f * bleeding());
 }
 bool Eraser::blind(int side) {
@@ -343,7 +349,7 @@ void Eraser::restore() {
         a.dirt = a.blood = a.dried = a.sore = a.bleed = a.grey = a.fresh = 0;
         if (!never) a.cut = a.stump = 1, a.healed = 0, a.days = 90;
     }
-    eye = {}, band = {}, germs = virus = sealed = 0;
+    eye = {}, band = {}, germs = virus = sealed = 0, health = {};
     int coat = sleeve.pattern;
     float fit = sleeve.loose;
     sleeve = {}, sleeve.pattern = coat, sleeve.loose = std::min(fit, 0.25f);
@@ -437,7 +443,9 @@ void Eraser::night(Place place, float filth, float white, float blackMl, int com
         virus = sat(virus + r.range(-0.13f, 0.20f) * (1.15f - immune) - 0.10f * immune - 0.03f * meal);
         blood = std::max(0.f, blood - 0.03f * virus);
     }
-    inf = std::max({ill * 0.7f, smooth(0.18f, 1.05f, germs), 0.8f * virus, inf - 0.12f * immune});
+    health.live(0.45f, sat(strength() + 0.12f * meal)), blood = std::max(0.f, blood - 0.03f * health.peril());
+    for (float& g : sleeve.germs) g *= 0.75f;
+    inf = std::max({ill * 0.7f, smooth(0.18f, 1.05f, germs), 0.8f * virus, 0.85f * health.sickness(), inf - 0.12f * immune});
     if (germs > 0.9f) {                                          // blood poisoning
         blood = std::max(0.f, blood - 0.06f), rot = sat(rot + 0.01f);
     }
@@ -524,10 +532,11 @@ void Eraser::toGpu(EraserGpu& g) const {
     }
     g.skinA = {dirt, wear, mould, rot};
     float pale = sat((1 - blood) * 1.5f + (dead ? 0.5f : 0.f) + 0.4f * ill);
-    g.skinB = {pale, 0, 0, std::max(ill * 0.8f, mind.phys[INFECTION] * 0.6f)};
+    g.skinB = {pale, 0, 0, std::max({ill * 0.8f, mind.phys[INFECTION] * 0.6f, health.sickness() * 0.75f})};
     g.tint = {look.tint, grey};
     g.seed = seedFloat(seed);
     g.flags = 1u | (dead ? 4u : 0u);
+    if (const float s = health.sign(&plague::Kind::itch); s > 0.08f) g.flags |= 1024u | uint32_t(s * 15) << 24;           // spots, and how many
     bool s = sleeve.pattern >= 0;
     g.sleeve = {sleeve.shift, sleeve.loose, sleeve.crumple, s ? float(sleeve.pattern) : -1.f};
     g.sleeveB = {sleeve.wear, sleeve.dirt, sleeve.wet, sleeve.torn};

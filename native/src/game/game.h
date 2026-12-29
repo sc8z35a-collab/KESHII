@@ -143,6 +143,7 @@ inline int priceOf(int item, int house) {
 
 class Game {
   public:
+    void startReel(Fx& fx);        // lantern.cpp
     vec3 struckAt() const { return streakB_; }      // where the last shot went
     // ---- platform side
     void init(Renderer* r, uint64_t seed);
@@ -422,9 +423,15 @@ class Game {
     vec3 look_, pan_;
     // ---- comfort.cpp
     float heatA_ = 0;              // how far it glows
-    struct Reel { bool on = false; int who = -1, k = 0; float t = 0, after = 0; std::vector<Moment> scenes; } reel_;      // its life, as the player sees it
+    struct Reel {                                          // its life, as the player sees it
+        bool on = false; int who = -1, k = 0; float t = 0, after = 0;
+        ReelPlan plan;
+        std::vector<Moment> scenes;                        // one for each shot
+        std::vector<std::vector<std::vector<Slots>>> film;
+        std::vector<std::array<int, 3>> words;             // recordings
+        int said = 0; float hush = 0, pitch = 1;
+    } reel_;
     Actor* lantern(vec2* at);
-    void startReel(Fx& fx);
     void reel(float dt, Fx& fx);
     void project(SceneView& v);
     bool ghost_ = false;           // at home only to look on: nobody and nothing can be touched

@@ -8,6 +8,7 @@
 #include "audio/bank.h"
 #include "audio/moves.h"
 #include "audio/sounds.h"
+#include "game/band.h"
 #include "game/tank.h"
 #include "sim/anim.h"
 #include "sim/fluids.h"
@@ -89,6 +90,12 @@ struct Pact {
 // One sentence: what it does, about what, about whom. Or, in anger, one of the older topics.
 struct Line { Move move = Move::Count; int arg = 0, about = -1; Topic topic = Topic::Count; };
 // Two of them talking; see dialogue.cpp.
+enum class Ringing : uint8_t { Huddle, Roll, Song, Wave, Story, PassOn, Hands, Comfort, Guess, Meet, Squabble, Farewell, Wishes, Hush, Shake, Nap, Swap, Where, Count };      // scenes in the carton
+
+struct Happening {                 // something everybody near notices
+    enum Kind : uint8_t { Fart, Pee, Cough, Death, Bang, Vomit, KINDS } kind = Fart;
+    int who = -1; vec3 at; float t = 0;
+};
 struct Convo {
     int who[2] = {-1, -1};
     int turn = 0;                  // who has the word: 0 the one who began
@@ -104,6 +111,8 @@ struct Convo {
     int named = 0, view = 0;       // bit per side: has said its name, its opinion
     bool lied = false, told = false, going = false, urged = false, agreed = false, struck = false, sour = false, rob = false, blamed = false;
     mind::Trace telling;           // the memory that is being handed on
+    uint32_t noted = 0;            // what they have already remarked on
+    float lull = 0, chimed = 0;
     int teller = -1, facts = 0, asked = 0;      // whose it is; what has been said of it: place, end, feeling, who
     bool carry = false;            // keeps the word after a small sound
     bool bye = false, over = false;
@@ -113,22 +122,58 @@ struct Convo {
 
 enum Aim { AIM_NAME, AIM_STATE, AIM_PAST, AIM_NEWS, AIM_PLAN, AIM_ITEM, AIM_WHERE, AIM_WARN, AIM_ACCUSE, AIM_REMIND, AIM_TEASE, AIM_PRAISE, AIM_VIEW, AIM_TALE, AIM_DOING, AIM_GO, AIM_PROMISE, AIM_PAY, AIM_RECALL, AIMS };
 
-struct Moment {                    // something it will never forget: a second of its life, as it looked
+// Something it will never forget: a second or two of its life, as it moved. Whoever was near is kept as what is different from a
+// portrait of that one, every further picture as what is different from the one before: a whole scene takes about two kilobytes.
+struct Moment {
     enum Kind : uint8_t { First, Glad, Afraid, Sad, Furious, Ashamed, Hurt, KINDS };
+    enum With : uint8_t { Alone, Friend, Foe, TheHand };
     struct Pose { int id = 0; bool naked = false, has[2] = {}; EraserGpu g{}; FaceGpu face{}; ArmGpu arm[2]; BoxGpu box; };
-    static constexpr float STEP = 0.35f;      // seconds between two pictures of it
-    using Frame = std::vector<Pose>;
-    uint8_t kind = 0, site = 0;
+    struct Cast { int32_t id; uint16_t portrait, pad; };
+    static constexpr float STEP = 0.2f;       // seconds between two pictures of it
+    static constexpr int FRAMES = 9;
+    uint8_t kind = 0, site = 0, place = 255, with = Alone, frames = 0;      // place: as in mind::Trace
+    int other = -1;                // the one it is about
+    uint32_t at = 0;               // thousandths of a day
     float weight = 0, pitch = 1;
-    int clip = -1;                 // what it was saying
-    std::vector<Frame> frames;
-    template <class A>
-    void io(A& s) {
-        s(kind)(site)(weight)(pitch);
-        if constexpr (A::reading) s(frames);
-        else { std::vector<Frame> one(frames.begin(), frames.begin() + std::min<long>(1, long(frames.size()))); if (!one.empty() && one[0].size() > 2) one[0].resize(2); s(one); }
-    }
+    vec3 org;                      // everything is measured from here
+    int clip = -1;                 // what it was saying; not kept
+    std::vector<Cast> cast;        // itself first
+    Bytes film;
+    bool wound = false;            // the roll is finished and wound up
+    template <class A> void io(A& s) { s(wound)(kind)(site)(place)(with)(frames)(other)(at)(weight)(pitch)(org)(cast)(film); }
 };
+struct Portrait { int32_t id = 0; Bytes film; template <class A> void io(A& s) { s(id)(film); } };
+using Slots = std::vector<uint16_t>;          // one Pose, rounded
+namespace film {
+Slots slots(const Moment::Pose& p, vec3 org);
+void write(Bytes& out, const Slots& now, const Slots& was);
+void change(Bytes& out, Slots& now, const Slots& was);             // the same with what nobody would see left out
+bool read(const uint8_t*& p, const uint8_t* end, Slots& io);       // io: the one before
+Bytes wind(const Bytes& in);
+Bytes unwind(const Bytes& in);
+// All pictures of a scene, one list of numbers for each frame and each of those in it.
+bool open(const Moment& m, const std::vector<Portrait>& album, std::vector<std::vector<Slots>>& out);
+Moment::Pose between(const std::vector<std::vector<Slots>>& f, size_t who, float t, vec3 org);      // t in frames
+}  // namespace film
+// The order in which a life passes by, how it is looked at and what is said to it: made up anew every time.
+struct ReelPlan {
+    enum Order : uint8_t { Chronicle, Backwards, Places, People, Valley, Fall, Bookends, Waves, Stream, Spiral, Heights, One, Wander, ORDERS };
+    enum Lens : uint8_t { Orbit, Push, Pull, Crane, Low, Shoulder, Above, Track, Tilt, Hand, Close, LENSES };
+    enum Play : uint8_t { Once, PingPong, Freeze, Twice, Breathe, Reverse, PLAYS };
+    enum Cut : uint8_t { Light, Dark, Burn, Blink, Melt, CUTS };
+    enum Tone : uint8_t { Sepia, Gold, Silver, Rose, Faint, Vivid, TONES };
+    enum Pace : uint8_t { Steady, Faster, Slower, Beats, Last, PACES };
+    enum Door : uint8_t { White, Pulse, Eye, Hush, DOORS };
+    struct Shot { int scene = 0; Lens lens = Orbit; Play play = Once; Cut cut = Light; float sec = 3, side = 1; std::array<std::array<int16_t, 2>, 3> say{}; int says = 0; };
+    Order order = Chronicle;
+    Tone tone = Sepia;
+    Pace pace = Steady;
+    Door door = White, close = White;
+    std::vector<Shot> shots;
+};
+struct Actor;
+ReelPlan planReel(const Actor& a, uint32_t now, Rng& rng);
+
 struct Actor {
     Eraser e;
     Anim a;
@@ -137,6 +182,9 @@ struct Actor {
     uint8_t spotNow = 255;         // Trace::place
     std::array<uint32_t, 24> recounted{};      // what it has told lately
     int recountedAt = 0;
+    struct Voiced { uint32_t what = 0; int to = -1; uint32_t at = 0; };
+    std::array<Voiced, 96> voiced{};           // what it has said to whom
+    int voicedAt = 0;
     int body = -1;
     int slot = -1;                 // tray or carton position
     int tile = -1;                 // liquid film on its skin
@@ -196,7 +244,9 @@ struct Actor {
     int wants = 0;                 // leads it is asking the inspector for
     uint32_t gifts = 0;            // kinds of things the inspector has given it, one bit each
     int gifted = -1;               // the thing it will not let go of
-    std::vector<Moment> past;      // the lantern
+    std::vector<Moment> past;      // the lantern: every scene that has stayed with it
+    std::vector<Portrait> album;   // those who appear in it
+    std::vector<Slots> last_;      // the last picture of the one that is still going on
     float lantern = 0;             // seconds since its life began to pass before its eyes
     float since = 0;               // seconds without anything to remember
     float memT = 1.5f;             // until it looks again
@@ -219,6 +269,8 @@ struct Actor {
     std::array<Been, 5> been;
     std::array<Spoke, 8> spoke;
     double fought = -1e3, argued = -1e3;
+    float beat[2] = {};            // where the noise of its present gesture is in its course
+    Act beatOf = Act::Count;
     double shifted = 0;            // when it last moved its weight
     float idle = 1;                // seconds to the next small movement
     int rank = 0;                  // of what it is saying now
@@ -248,6 +300,22 @@ struct Actor {
     int lastHaul = -1, load = -1;   // the bale it carries in both arms
     float strawT = 0;              // for so long it looks at nobody's straw
     float belly = 0, bladder = 0;  // full of fruit; and of drink
+    float gas = 0, gasMax = 0.8f;  // what is brewing in there; when it will out
+    float windT = 0, windP = 0, windAt = 0;      // it is coming out: seconds left, how strongly, how long altogether
+    uint8_t windK = 0;             // 0 plain 1 long 2 squeaking 3 silent
+    float clench = 0, unclench = 0;              // holds it in for so long; has held it in for so long
+    float blush = 0; int8_t airs = -1;           // until it has something to say to that; how it takes it
+    float leak = 0, urge = 0, runs = 0;          // it could not hold its water; how badly it needs to; the stream it has running
+    float illWas = 0, sickSay = 0, shunT = 0;    // how ill it was when it last spoke of it; until it thinks again of keeping away
+    // ---- in company: band.cpp, ground.cpp, rescue.cpp
+    uint8_t crewKind_ = 255, crewRank = 0;       // which sort of group; 1 one of them, 2 has made a name for itself, 3 at the head
+    float merit = 0, drill = 0;                  // what it has done for the others lately; how well it has learned to work with them, 0..1
+    int warnWho = -1, warnStep = 0, greeted = -1;
+    float warnT = 0, turfT = 5, dressT = 3;
+    struct Lost { bool on = false; vec3 at; int by = -1; float t = 0; } lost;            // ground that was taken from it
+    struct Fetch { int id = -1, whom = -1; float t = 0; } fetch;                          // the cloth it is on its way to
+    struct Rescue { int id = -1, how = 0, rounds = 0, leaps = 0, t0 = 0; float t = 0, wait = 0, love = 0; bool back = false, freed = false; vec3 last; } saves;
+    std::vector<int> nosed;        // whiffs it has already taken in
     float burn = 0, burnT = 0, burnWay = 0;        // how scorched it is
     float grabT[2] = {};           // somebody has hold of that arm
     float wants_ = 0, spill = 0, kinT = 0;         // a fruit held out to it; a blow on a full belly; has just found a family
@@ -268,7 +336,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken); if constexpr (A::reading) { s(past); std::erase_if(past, [](const Moment& m) { return m.frames.empty() || m.frames[0].empty(); }); } else { std::vector<Moment> few; for (Moment& m : past) if (few.size() < 5) few.push_back(m); s(few); } }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(voicedAt); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -333,6 +401,7 @@ struct Fly {
     int sips = 0;                  // after two it has had enough and leaves
     float detour = 0;              // seconds it follows the pane before it tries again
     bool full = false, ill = false;                // ill: carries something
+    int germ = -1;                                 // plague::Germ on its feet
 };
 struct Crumbs { vec3 p; float ml = 0; bool black = false; int food = 0, owner = -1; };      // food 0 crumbs, 1 noodles, 2 drink; owner: somebody's store
 
@@ -429,6 +498,95 @@ class Stage {
     int whereIs(const Actor& a) const;
     int placeName(vec3 p, int but) const;
     uint32_t now() const { return uint32_t(std::max(day, 0)) * 1000u + uint32_t(std::min(dayT_, 999.f)); }
+    float stale(const Actor& a, int to, int move, int arg) const;
+    bool remark(Convo& c, Actor& me, Actor& you, Line& out);
+    void overheard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx);
+    void happen(Happening::Kind k, int who, vec3 at);
+    std::vector<Happening> events_;
+    // ---- gut.cpp: wind and water
+    struct Whiff { vec3 p; float s, t; int from, id; bool loud; };       // s: strength; spreads as gases do
+    std::vector<Whiff> whiffs_;
+    int whiffId_ = 0, winds[4] = {}, puddles = 0, denied = 0, noses = 0;      // (counted for the tests)
+    float smellAt(const Whiff& w, vec3 p) const;
+    void gut(Actor& a, float dt, Fx& fx);
+    void breakWind(Actor& a, float force, Fx& fx);
+    void airs(float dt, Fx& fx);
+    void makeWater(Actor& a, float flow, float dt, Fx& fx);
+    bool among(const Actor& a, float r, Actor** near = nullptr);          // is anybody there who would notice?
+    // ---- band.cpp
+    std::vector<Crew> crews;
+    std::vector<Team> teams;
+    struct Cue_ { float wait; int id, crew, doing, beat, index; };
+    std::vector<Cue_> crewDue_;
+    std::vector<std::pair<int, int>> votes_;       // in which group, for whom
+    float crewT_ = 0, teamT_ = 0;
+    int founded_[Crew::KINDS] = {}, doings_[Crew::DOINGS] = {}, crewBeats_ = 0, crowns_ = 0, meals_ = 0, scolded_ = 0, offered_ = 0, extorted_ = 0, oaths_ = 0, honoured_ = 0, expelled_ = 0, joined_ = 0, marches_ = 0;
+    int musters_ = 0, orders_[Team::TASKS] = {}, tasksDone_[Team::TASKS] = {}, refusals_ = 0, rescues_ = 0, failed_ = 0, called_ = 0;
+    bool line() const { return site == FACTORY; }
+    Crew* crewOf(const Actor& a);
+    std::vector<Actor*> members(const Crew& c);
+    Crew::Kind crewKind(const Actor& lead);
+    void enthrone(Crew& c, Actor& next);
+    void rollCall();
+    bool spare(const Actor& a) const;
+    bool rouses(const Actor& a) const;
+    void aside(Actor& a);                          // breaks off the conversation it is in
+    void crewOpen(Crew& c, Crew::Doing d, int subject);
+    void crewDeed(Crew& c, Actor& a, int deed, int index, Fx& fx);
+    void crewThink(Crew& c, Fx& fx);
+    void crewing(float dt, Fx& fx);
+    void assemble();
+    void belong(Actor& a, float dt, Fx& fx);
+    float plight(const Actor& v) const;
+    void muster(float dt, Fx& fx);
+    vec3 onFloor(vec3 p, vec3 from) const;         // the nearest place to p on the floor `from` is on
+    // ---- ground.cpp
+    struct Reply { float wait; int id, host, what; };
+    std::vector<Reply> turfDue_;
+    int lostTurf = 0, retakes_ = 0, won_ = 0, marked_ = 0, guests_ = 0, trespasses_ = 0, evictions_ = 0, presents_ = 0, left_ = 0;
+    float prime(const Actor& a, vec3 p) const;
+    void border(vec3 at, float how);
+    float borderLeft(vec3 at) const;
+    void ousted(Actor& a, Actor* by, Fx& fx);
+    void ground(Actor& a, float dt, Fx& fx);
+    void turfAnswers(float dt, Fx& fx);
+    // ---- rescue.cpp
+    int saves_[5] = {}, tugs_ = 0, reunited_ = 0, overcame_ = 0, joinedIn_ = 0, ragsUsed_ = 0, padded_ = 0, swapped_ = 0, robbedFor_ = 0;
+    float devotion(const Actor& a, const Actor& o) const;
+    void rescue(Actor& a, float dt, Fx& fx);
+    void fetchRag(Actor& a, int id, int whom);
+    void raiment(Actor& a, float dt, Fx& fx);
+    // ---- crate.cpp
+    struct Ring {
+        struct Due { float wait; int id, beat, index; };
+        int kind = -1, beat = 0, round = 0, lead = -1, lastLead = -1, news = -1;
+        int count = 0;
+        float t = 0, wait = 2, lid = 0;
+        std::vector<int> ids;                     // who joins in; the first one is the partner
+        std::vector<Due> due;
+        std::array<int, 3> lately{-1, -1, -1};
+    } ring_;
+    int rings_[size_t(Ringing::Count)] = {}, ringBeats_ = 0, named_ = 0;
+    // ---- contagion.cpp: how illness travels
+    struct Mist { vec3 p, v; float s, t; uint8_t germ; int from; };      // droplets in the air
+    struct Taint { vec3 p; float s; uint8_t germ; };                      // on the floor
+    std::vector<Mist> mists_;
+    std::vector<Taint> taints_;
+    float handGerm_[plague::GERMS] = {}, plagueT_ = 0;                   // what the inspector's fingers have picked up
+    int sickest_ = 0, caught_[plague::GERMS] = {}, shuns_ = 0, avoided_ = 0, nursings_ = 0, washed_ = 0;      // (for the tests)
+    float draught(vec3 p) const;
+    float muzzle(const Actor& a) const;
+    void foul(vec3 p, int germ, float s);
+    void cleanse(vec3 p, float r, float how);
+    void dose(Actor& a, int g, float d);
+    void coughs(Actor& a, bool sneeze, Fx& fx);
+    void contagion(float dt, Fx& fx);
+    void ail(Actor& a, float dt, Fx& fx);
+    // ---- noise.cpp: what gestures and steps sound like
+    Snd floorSnd(vec3 p) const;
+    void step(vec3 p, float gain, float pitch, Fx& fx);
+    void noises(Actor& a, float dt, Fx& fx);
+    int happened[Happening::KINDS] = {}, listeners = 0, chimes = 0;
     int handed = 0, lessons = 0, musings[3] = {}, uttered[int(Move::Count)] = {};      // for the tests
     float dayT_ = 0;                          // seconds since this day began
     int dayWas_ = -1;
@@ -500,6 +658,8 @@ class Stage {
     // One conversation, line by line, without waiting for the voices (for the tests)
     Convo said(Actor& by, Actor& to, std::initializer_list<Line> lines, Fx& fx);
     Moment::Pose likeness(Actor& a) const;
+    static size_t reelBytes(const Actor& a);
+    int fresh(const Actor& a, int kind, int id, int to = -1);
     void remember(Actor& a, float dt);
     will::Stance stance(const Actor& a) const;            // what it is up to and how it feels: nothing it says may contradict that
     static bool fits(Topic t, will::Stance s);
@@ -631,7 +791,6 @@ class Stage {
     Act fitting(const Actor& a, std::initializer_list<Act> l);      // which of these would this one do, here and now?
     Act fitting(const Actor& a, const std::vector<std::pair<Act, float>>& l);
     bool attention(Actor& a, vec3& at);
-    int fresh(const Actor& a, int kind, int id, int to = -1);
     std::vector<int> heard_;
     double lived_ = 1, truce_ = 0;                            // until then nobody begins another fight
     bool rested(const Actor& a) const;
@@ -662,6 +821,12 @@ class Stage {
     bool tearOut(Actor& v, Actor& by, float rad, Fx& fx);
     void rend(Actor& a, Actor& o, int nth, Fx& fx);
     void boxLife(Actor& a, float dt, Fx& fx);                // game/boxlife.cpp
+    // ---- crate.cpp: what those in the carton do together
+    vec3 eyesOf(const Actor& a) const { return restToWorld(a, {0, 55, 8}); }
+    void ringStart(Fx& fx);
+    void ringOpen(Ringing kind, Actor& lead, Fx& fx);
+    void ringing(float dt, Fx& fx);
+    void ringPlay(Actor& a, int beat, int index, Fx& fx);
     bool treat(Actor& a, Actor* o, float dt, Fx& fx);         // true: the deed was one of these
     void cosy(Actor& a, float dt, Fx& fx);
     void spew(Actor& a, float how, Fx& fx);
