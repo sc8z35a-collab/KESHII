@@ -988,14 +988,19 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
                 t1 = std::min(t1, a1), miss = t0 > t1;
             }
             if (miss || (axis < 0 && t0 <= 0 && t1 <= 0)) continue;
-            if (axis < 0) { f.p = from + normalize(from - w.c + vec3{0, 1e-4f, 0}) * 0.002f; continue; }              // already inside: out again
+            if (axis < 0) {                                          // it touches the pane: away from it, on the side it is on
+                const float over[3] = {h.x - std::fabs(p.x), h.y - std::fabs(p.y), h.z - std::fabs(p.z)}, at[3] = {p.x, p.y, p.z};
+                const int k = over[0] <= over[1] && over[0] <= over[2] ? 0 : over[1] <= over[2] ? 1 : 2;
+                f.p = from + w.r.c[size_t(k)] * ((at[k] < 0 ? -1.f : 1.f) * (over[k] + 1e-4f));
+                continue;
+            }
             const vec3 n = w.r.c[size_t(axis)] * -sgn(axis == 0 ? d.x : axis == 1 ? d.y : d.z);
             f.p = from + (f.p - from) * std::max(t0 - 0.02f, 0.f), f.v -= n * (1.4f * dot(f.v, n));
             // along the pane and up, looking for a way round
             f.detour = rng.range(0.5f, 1.4f), f.goal = f.p + n * 0.05f + vec3{rng.range(-0.15f, 0.15f), rng.range(0.0f, 0.16f), rng.range(-0.10f, 0.10f)};
-            break;
         }
         f.p = vmin(vmax(f.p, lo), hi);
+        if (site == HOME && houseOf(f.p) != houseOf(from)) if (const Cage& c = cageAt(houseOf(f.p) >= 0 ? f.p : from); !c.door && !c.window) f.p = from, f.v *= -0.5f;      // squeezed into a corner: shut is shut
         if (len2(f.v) > 1e-4f) f.q = slerp(f.q, fromTo({0, 0, 1}, normalize(vec3{f.v.x, f.v.y * 0.4f, f.v.z})), 1 - std::exp(-12 * dt));
         if (f.state == Fly::Flee) {
             if (f.t > 0) return;

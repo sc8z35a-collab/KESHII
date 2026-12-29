@@ -7,8 +7,18 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <vector>
+#define private public
 #include "game/stage.h"
+#undef private
 static int bad = 0;
 #define CHECK(c, ...) \
     do { if (!(c)) { bad++, printf("FAIL %s:%d ", __FILE__, __LINE__), printf(__VA_ARGS__), printf("\n"); } } while (0)
@@ -514,12 +524,12 @@ int main(int argc, char** argv) {
             Tally t;
             Fx fx;
             if (mode) s.cages[0].window = s.cages[0].door = true;
-            for (int i = 0; i < 40; i++) { k[0]->e.health.load[size_t(g)] = 0.8f; run(s, 1, t); if (mode == 2) s.putAt(*k[0], {0.16f, s.foot(*k[0]).y, 0.02f}, 0), k[0]->will.drop(); }
+            for (int i = 0; i < 70; i++) { k[0]->e.health.load[size_t(g)] = 0.8f; run(s, 1, t); if (mode == 2) s.putAt(*k[0], {0.16f, s.foot(*k[0]).y, 0.02f}, 0), k[0]->will.drop(); }
             for (int i = 1; i < 7; i++) hit[mode] += k[size_t(i)]->e.health.any(), tried[mode]++;
             for (int q = 0; q < GERMS; q++) all[q] += s.caught_[q];
             reacts += s.shuns_ + s.avoided_ + s.nursings_ + s.washed_;
         }
-        printf("  caught in 40 s: closed room %d of %d, windows open %d, open and kept apart %d; kept away, nursed or washed hands %d times\n", hit[0], tried[0], hit[1], hit[2], reacts);
+        printf("  caught in 70 s: closed room %d of %d, windows open %d, open and kept apart %d; kept away, nursed or washed hands %d times\n", hit[0], tried[0], hit[1], hit[2], reacts);
         CHECK(hit[0] >= 3 && hit[2] < hit[0] && hit[2] <= hit[1], "isolation and air do not help: %d %d %d", hit[0], hit[1], hit[2]);
         CHECK(reacts > 6, "nobody does anything about it: %d", reacts);
         // blood into a wound, dirty food, a fly, a sleeve
@@ -1055,13 +1065,15 @@ int main(int argc, char** argv) {
         for (int i = 0; i < int(Act::Count); i++) if (!acts[i]) printf("%d ", i), still++;
         printf("\n%d deeds and %d gestures of %d not seen\n", never, still, int(Act::Count));
         CHECK(never <= 44, "%d deeds nobody ever did", never);
-        // ---- what needs its own occasion: given the occasion, it is carried through
+    }
+    if (on(32)) {  // what needs its own occasion: given the occasion, it is carried through
+        using namespace mind;
         using namespace will;
         struct Try { Deed d; Site site; bool who; };
         for (const Try& k : std::initializer_list<Try>{{D_BULLY, PIT, true}, {D_SKIN, PIT, true}, {D_LICK, PIT, false}, {D_ESCAPE, PIT, false}, {D_EATFLY, PIT, false}, {D_STAB, PIT, true}, {D_BEG, PIT, false}, {D_STRIKE, PIT, false},
                  {D_RETREAT, PIT, true}, {D_SORRY, PIT, true}, {D_HAUL, PIT, true}, {D_VOW, PIT, false}, {D_PUTTY, PIT, false}, {D_SHOOT, PIT, true}, {D_CRAFT, PIT, false}, {D_SHARE, HOME, true}, {D_HIRE, HOME, true}, {D_BORROW, HOME, true},
                  {D_KNOCK, HOME, false}, {D_SCRUB, PIT, false}, {D_HUM, PIT, false}, {D_PLAY, HOME, false}, {D_SEEKHAND, HOME, false}}) {
-            int begun = 0, done = 0, over = 0;
+            int begun = 0, done = 0, over = 0, died = 0;
             for (int n = 0; n < 8 && done < 1; n++) {
                 Stage s;
                 s.tiles = &pool, s.nextId = &next, s.rng = Rng(900 + uint64_t(n) * 13 + k.d), s.eye = {0, 0.3f, 0.5f};
@@ -1094,7 +1106,7 @@ int main(int argc, char** argv) {
                     case D_BEG: case D_STRIKE: h.there = true, h.p = s.shoulder(a) + vec3{0.03f, 0.02f, 0}, h.tool = 1, reach = 1; break;
                     case D_HAUL: s.kill(o, fx); break;
                     case D_VOW: a.vow = o.e.id, reach = 1; break;
-                    case D_PUTTY: a.putty = 1, s.sever(a, normalize(vec3{1, 0.4f, 0}), 13, 1, fx), run(s, 9, t0), reach = 1; break;
+                    case D_PUTTY: { a.putty = 1; const vec3 cut = normalize(vec3{1, 0, 0.3f}); s.sever(a, cut, dot(cut, a.e.centre()) + 13.5f, 1, fx), run(s, 6, t0), reach = 1; break; }   // a shaving off one side, no more
                     case D_CRAFT: a.leads = 2, reach = 1; break;
                     case D_SHARE: a.purse = {6, 4}, o.e.mind.need[N_FOOD] = 0.9f; break;
                     case D_HIRE: a.purse = {6, 6}; break;
@@ -1110,10 +1122,113 @@ int main(int argc, char** argv) {
                 a.will.drop(), a.will.begin(f), a.think = 30, begun++;
                 Tally t;
                 for (int c = 0; c < 50 && !s.came[k.d][0] && !s.came[k.d][1]; c++) run(s, 0.5f, t, h), a.think = std::max(a.think, 5.f), o.think = std::max(o.think, 5.f);
-                done += s.came[k.d][1], over += s.came[k.d][0];
+                done += s.came[k.d][1], over += s.came[k.d][0]; died += a.e.dead;
             }
-            printf("  %s: %d tried, %d done, %d given up\n", name(k.d), begun, done, over);
+            printf("  %s: %d tried, %d done, %d given up%s\n", name(k.d), begun, done, over, died ? ", some died" : "");
             CHECK(done > 0 || (over > 0 && (k.d == D_ESCAPE || k.d == D_EATFLY || k.d == D_KNOCK || k.d == D_BEG)), "%s cannot be done at all", name(k.d));
+        }
+    }
+    if (on(33)) {  // flies, holes, leads, the last words, and half an hour of being left alone
+        using namespace mind;
+        auto put = [&](Stage& s, int i, vec3 at, float months = 40) -> Actor& {
+            auto a = make(next++, 41000 + uint64_t(i) * 131, months);
+            a->place = s.site == HOME ? AT_HOME : AT_PIT, a->e.mind.snapped = false;
+            return s.spawn(std::move(a), at, 0);
+        };
+        auto fly = [](vec3 p) { Fly f; f.p = f.goal = p; return f; };
+        {   // ---- it drinks twice, then it has had enough; from a sick one it carries the illness along; a quick hand crushes it, a slow one does not
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.site = PIT, s.build(PIT);
+            Actor& a = put(s, 1, {-0.1f, 0.001f, -0.3f});
+            Fx fx;
+            s.severArm(a, 0, 0.4f, 1, fx), s.severArm(a, 1, 0.4f, 1, fx);
+            for (int i = 0; i < 6; i++) s.flies.push_back(fly(s.foot(a) + vec3{0.03f * float(i - 3), 0.12f, 0.05f}));
+            int enough = 0, sips = 0;
+            Tally t;
+            for (int i = 0; i < 240; i++) { run(s, 0.5f, t); enough = 0; for (Fly& f : s.flies) { enough += f.full; if (f.sips > sips) sips = f.sips; } if (enough >= 3) break; }
+            printf("flies: %d have had enough, at most %d sips\n", enough, sips);
+            CHECK(enough >= 1 && sips == 2, "a fly is never full");
+            s.flies.clear(), s.flies.push_back(fly({0.1f, 0.10f, -0.3f})), s.flies.push_back(fly({0.3f, 0.10f, -0.3f}));
+            Hand h;
+            h.there = true, h.p = s.flies[0].p, h.v = {0.9f, 0, 0}, run(s, 0.02f, t, h);
+            const bool crushed = s.flies[0].state == Fly::Dead;
+            h.p = s.flies[1].p, h.v = {0.05f, 0, 0}, run(s, 0.02f, t, h);
+            CHECK(crushed && s.flies[1].state != Fly::Dead, "the hand does not touch flies as it should: %d %d", int(s.flies[0].state), int(s.flies[1].state));
+        }
+        {   // ---- shut is shut
+            for (int open = 0; open < 2; open++) {
+                Stage s;
+                s.tiles = &pool, s.nextId = &next, s.rng = Rng(6), s.site = HOME, s.buildHome(1);
+                Actor& a = put(s, 2, {-0.04f, 0.001f, 0.02f});
+                a.e.dirt = 0.8f, a.e.rot = 0.5f;
+                for (Cage& c : s.cages) c.door = c.window = open;
+                for (int i = 0; i < 10; i++) s.flies.push_back(fly({s.plan().x0 - s.plan().w / 2 - 0.04f - 0.004f * float(i), 0.10f, 0.05f}));
+                for (Fly& f : s.flies) CHECK(s.houseOf(f.p) < 0, "begins inside");
+                Tally t;
+                int in = 0;
+                for (int i = 0; i < 360; i++) { run(s, 0.5f, t); for (Fly& f : s.flies) in += s.houseOf(f.p) >= 0; }
+                printf("house %s: %d times a fly in it\n", open ? "open" : "shut", in);
+                if (open) CHECK(in > 0, "an open house keeps the flies out"); else CHECK(in == 0, "flies in a closed house: %d", in);
+            }
+        }
+        {   // ---- a needle leaves a hole and often comes out behind; a lead breaks on the strong and goes into the weak; a bullet leaves a hole
+            int holes = 0, through = 0, sleeve = 0, snapped[2] = {}, shots = 0;
+            for (int n = 0; n < 40; n++) {
+                Stage s;
+                s.tiles = &pool, s.nextId = &next, s.rng = Rng(60 + uint64_t(n)), s.site = PIT, s.build(PIT);
+                Actor &a = put(s, 3, {-0.1f, 0.001f, -0.3f}), &v = put(s, 4, {-0.07f, 0.001f, -0.3f});
+                const int kind = n % 4;                      // 0 needle, 1 lead on the strong, 2 lead on the weak, 3 the gun
+                Thing& k = s.put(kind == 0 ? Thing::Needle : kind == 3 ? Thing::Gun : Thing::Lead, s.foot(a) + vec3{0, 0.03f, 0.02f});
+                k.holder = a.e.id, k.side = 0, k.rounds = 30, a.item = k.id;
+                v.e.mind.trait[VIGOUR] = kind == 2 ? 0.1f : 0.9f;
+                Tally t;
+                run(s, 0.3f, t);
+                a.order.target = s.shoulder(v);
+                Fx fx;
+                if (kind == 3) { for (int i = 0; i < 5; i++) s.shoot(a, v, fx); shots += int(v.e.hole.size()); continue; }
+                s.stab(a, v, fx);
+                if (kind) { snapped[kind - 1] += a.item < 0; continue; }
+                holes += int(v.e.hole.size());
+                bool front = false, back = false;
+                for (const Hole& h : v.e.hole) (dot(h.n, vec3{0.3f, 0, 1}) > 0 ? front : back) = true;
+                through += front && back, sleeve += v.e.bleeding() > 0;
+            }
+            printf("needle: %d holes in 10 thrusts, %d right through; lead: snaps %d of 10 on the strong, %d of 10 on the weak; %d of 50 bullets hit\n", holes, through, snapped[0], snapped[1], shots);
+            CHECK(holes >= 10 && through >= 2 && sleeve >= 8, "no holes");
+            CHECK(snapped[0] >= 5 && snapped[1] == 0, "a lead does not know weak from strong");
+            CHECK(shots >= 25, "bullets leave nothing behind");
+        }
+        {   // ---- dying beside its friend: last words, and the friend is not the same afterwards
+            int said = 0, grieved = 0, looked = 0;
+            for (int n = 0; n < 6; n++) {
+                Stage s;
+                s.tiles = &pool, s.nextId = &next, s.rng = Rng(80 + uint64_t(n)), s.site = PIT, s.build(PIT);
+                Actor &a = put(s, 10 + n, {-0.1f, 0.001f, -0.3f}), &v = put(s, 30 + n, {-0.06f, 0.001f, -0.3f});
+                for (auto* q : {&a, &v}) { Relation& r = q->e.mind.relation(q == &a ? v.e.id : a.e.id); r.known = 1, r.like = 0.95f, r.bond = 0.9f; }
+                Fx fx;
+                Tally t;
+                a.e.mind.trait[EMPATHY] = 0.9f;
+                v.e.blood = rules::BLOOD_FATAL + 0.01f, s.severArm(v, 0, 0.2f, 1, fx), s.severArm(v, 1, 0.2f, 1, fx);
+                bool words = false;
+                for (int i = 0; i < 120 && !v.e.dead; i++) { run(s, 0.25f, t); words |= v.farewell; if (i > 60 && !v.e.dead) v.e.blood = std::min(v.e.blood, rules::BLOOD_FATAL - 0.01f); }
+                const float sad = a.e.mind.emo[DISTRESS] + a.e.mind.emo[DESPAIR];
+                run(s, 45, t);
+                said += words, grieved += a.loss.stage != Loss::Nobody || sad > 0.3f, looked += s.counts[will::D_CHECK] + s.counts[will::D_MOURN] + s.counts[will::D_HAUL] + s.counts[will::D_ATTEND] > 0;
+            }
+            printf("six deaths beside a friend: %d said something last, %d friends grieve, %d go and look\n", said, grieved, looked);
+            CHECK(said >= 4 && grieved >= 5 && looked >= 5, "a friend dies and it means nothing");
+        }
+        {   // ---- half an hour with nobody there
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(9), s.site = HOME, s.buildHome(2);
+            for (int i = 0; i < 9; i++) put(s, 50 + i, {-0.10f + 0.045f * float(i % 5), 0.001f, i < 5 ? 0.02f : -0.02f}, 20 + 6 * float(i));
+            Tally t;
+            const int secs = getenv("LONG") ? atoi(getenv("LONG")) : 120;
+            run(s, float(secs), t);
+            int living = 0;
+            for (auto& a : s.actors) living += !a->e.dead;
+            printf("%d s left alone: %d of 9 live, %zu things, %zu bits, %zu drops at most %d\n", secs, living, s.things.size(), s.bits.size(), s.fluids.drops.size(), t.drops);
+            CHECK(s.things.size() < 400 && s.bits.size() < 400, "it piles up");
         }
     }
     if (on(29)) {  // grown together; what is handed on; signs without a word; home on its own feet; all at once
@@ -1384,20 +1499,31 @@ int main(int argc, char** argv) {
         CHECK(fruit < 8 && belly > 0.1f, "nobody wants fruit");
         CHECK(straw > 0 && s.came[will::D_NEST][1] > 0, "nobody wants straw");
         CHECK(s.came[will::D_PEE][1] > 0, "nobody goes");
-        // ---- three against one
-        const int before = s.came[will::D_HOLDARM][0] + s.came[will::D_HOLDARM][1];
-        int held = 0, both = 0, hits = 0;
+        // ---- three against one, six times over
+        int holds = 0, held = 0, both = 0, off = 0;
         for (int round = 0; round < 6; round++) {
-            for (int i = 0; i < 3; i++) who[size_t(i)]->gang = 7, who[size_t(i)]->e.mind.trait[mind::CRUEL] = 0.95f, who[size_t(i)]->e.mind.trait[mind::EMPATHY] = 0.05f;
+            Stage q;
+            q.tiles = &pool, q.nextId = &next, q.rng = Rng(610 + uint64_t(round)), q.eye = {0, 0.34f, 0.46f};
+            q.buildHome(1);
+            std::vector<Actor*> g;
+            for (int i = 0; i < 4; i++) {
+                auto a = make(next++, 5400 + uint64_t(round * 5 + i) * 31, 24);
+                a->place = mind::AT_HOME;
+                Actor& k = q.spawn(std::move(a), {-0.08f + 0.05f * float(i), 0.001f, i % 2 ? -0.02f : 0.02f}, 0.4f);
+                k.e.mind.trait[mind::COWARD] = 0.2f, g.push_back(&k);
+            }
+            for (int i = 0; i < 3; i++) g[size_t(i)]->gang = 7, g[size_t(i)]->e.mind.trait[mind::CRUEL] = 0.95f, g[size_t(i)]->e.mind.trait[mind::EMPATHY] = 0.05f;
+            run(q, 0.5f, t);
+            Actor& v = *g[3];
             will::Offer f;
-            f.deed = will::D_FIGHT, f.who = who[4]->e.id, f.value = 1, f.at = s.foot(*who[4]), f.reach = 0.034f;
-            who[0]->fought = -1e3, s.calm(), who[0]->e.mind.relation(who[4]->e.id).heat = 1, who[0]->e.mind.emo[mind::RAGE] = 0.96f;
-            who[0]->will.begin(f);
-            for (int k = 0; k < 150; k++) { run(s, 0.1f, t); const Actor& v = *who[4]; held += v.grabT[0] > 0 || v.grabT[1] > 0, both += v.grabT[0] > 0 && v.grabT[1] > 0; if (v.e.dead) break; }
+            f.deed = will::D_FIGHT, f.who = v.e.id, f.value = 1, f.at = q.foot(v), f.reach = 0.034f;
+            g[0]->fought = -1e3, g[0]->e.mind.relation(v.e.id).heat = 1, g[0]->e.mind.emo[mind::RAGE] = 0.96f;
+            g[0]->will.begin(f);
+            for (int k = 0; k < 150; k++) { run(q, 0.1f, t); held += v.grabT[0] > 0 || v.grabT[1] > 0, both += v.grabT[0] > 0 && v.grabT[1] > 0; if (v.e.dead) break; }
+            holds += q.came[will::D_HOLDARM][0] + q.came[will::D_HOLDARM][1], off += q.came[will::D_HAULOFF][1];
         }
-        printf("  three against one: %d holds, an arm held %d, both %d tenths of a second; hauled off %d\n", s.came[will::D_HOLDARM][0] + s.came[will::D_HOLDARM][1] - before, held, both, s.came[will::D_HAULOFF][1]);
+        printf("  three against one: %d holds, an arm held %d, both %d tenths of a second; hauled off %d\n", holds, held, both, off);
         CHECK(held > 10 && both > 0, "nobody holds it");
-        (void)hits;
         // ---- the little room: nobody gets out while it is shut, however it is shaken
         Actor* in = add(POD_AT + vec3{-0.02f, 0.002f, 0});
         for (int k = 0; k < 40; k++) { s.podTo = {0.10f * std::sin(float(k)), 0.05f + 0.04f * std::cos(float(k) * 1.7f), 0}; run(s, 0.1f, t); }

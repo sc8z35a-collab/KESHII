@@ -131,7 +131,7 @@ void Stage::pacts(Actor& a, float dt, Fx& fx) {
     if (a.turf.on && a.turf.site != site) a.turf = {};                      // that was somewhere else
     const bool line = site == FACTORY && a.place != AT_LOOSE;
     const bool free = !a.held && !m.out() && !m.ordeal.rules() && a.dying <= 0 && a.talking < 0 && !a.pinned && !a.bind;
-    const bool idle = free && !line && !a.lying && (!a.will.busy || a.will.now.deed <= D_WANDER || a.will.now.deed == D_HUM || a.will.now.deed == D_SULK || a.will.now.deed == D_STROLL || a.will.now.deed == D_PLAY) && a.will.chained == 0;
+    const bool idle = free && !line && !a.lying && (!a.will.busy || a.will.now.deed <= D_WANDER || a.will.now.deed == D_HUM || a.will.now.deed == D_SULK || a.will.now.deed == D_STROLL || a.will.now.deed == D_PLAY || a.will.now.deed == D_STAKE || a.will.now.deed == D_EXPLORE || a.will.now.deed == D_PATROL || a.will.now.deed == D_STRUT || a.will.now.deed == D_SWAT || a.will.now.deed == D_NEST) && a.will.chained == 0;
     for (size_t i = 0; i < a.pacts.size(); i++) {
         Pact p = a.pacts[i];
         Actor* o = find(p.to);

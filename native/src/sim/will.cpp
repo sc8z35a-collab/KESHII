@@ -245,8 +245,9 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng
     for (size_t i = 0; i < offers.size(); i++) {
         size_t d = size_t(offers[i].deed);
         float s = pull(m, offers[i]) + noise * rng.normal() * 0.3f;
-        // what nobody has done for a long time looks the more inviting, as long as there is something in it for this one at all
-        if (rare && s > 0.02f) s += rare[d] * (0.20f + 0.25f * m.trait[mind::CURIOUS] + 0.12f * m.emo[mind::BOREDOM]) * (stanceOf(Deed(d)) == Stance::Hostile ? 0.45f : 1.f) * std::min(1.f, 5 * s);
+        // what nobody has done for a long time looks the more inviting, as long as there is something in it for this one at all;
+        // but nobody leaves what he is at for the sake of a change
+        if (rare && !busy && s > 0.02f) s += rare[d] * (0.20f + 0.25f * m.trait[mind::CURIOUS] + 0.12f * m.emo[mind::BOREDOM]) * (stanceOf(Deed(d)) == Stance::Hostile ? 0.45f : 1.f) * std::min(1.f, 5 * s);
         if (which[d] < 0 || s > top[d]) top[d] = s, which[d] = int(i);
     }
     // Wishes gather force and leak away again.

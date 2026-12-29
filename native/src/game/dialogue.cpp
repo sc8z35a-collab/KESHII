@@ -580,7 +580,16 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
     const float faith = sat(0.35f + 0.45f * r.like + 0.35f * r.bond + 0.4f * (T(TRUSTING) - 0.4f) - 0.2f * T(CLEVER) * T(TOUCHY));
     const float bite = 0.5f * T(TEMPER) + 0.6f * E(ANGER) + 0.3f * T(PRIDE) - 0.5f * r.fear * T(COWARD) - 0.4f * std::max(r.like, 0.f);
     const bool shy = T(COWARD) > 0.55f || r.fear > 0.4f;
-    auto onward = [&] { if (c.turns >= c.budget || !purpose(c, me, you)) put(Move::Bye, r.like < -0.3f ? says::Bye::Cold : m.emo[GRIEF] > 0.5f || m.emo[SADNESS] > 0.6f ? says::Bye::Sad : r.bond > 0.3f ? says::Bye::Friend : says::Bye::Mate); };
+    // a debt is not carried away again when the money is there and so is the one it belongs to
+    auto square = [&] {
+        const Pact* p = pact(me, you.e.id, Pact::Pay);
+        if (!p || c.done >> AIM_PAY & 1 || worth(me.purse, 3) < 0.8f * p->ml || honest(me, you.e.id) < 0.42f || !sayable(me, {Move::PaidBack})) return false;
+        c.done |= 1u << AIM_PAY, put(Move::PaidBack);
+        return true;
+    };
+    auto onward = [&] {
+        if (square()) return;
+        if (c.turns >= c.budget || !purpose(c, me, you)) put(Move::Bye, r.like < -0.3f ? says::Bye::Cold : m.emo[GRIEF] > 0.5f || m.emo[SADNESS] > 0.6f ? says::Bye::Sad : r.bond > 0.3f ? says::Bye::Friend : says::Bye::Mate); };
     auto truth = [&](int asked) {
         namespace A = says::AskState;
         const int s = condition(me);
@@ -910,7 +919,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             else put(Move::Welcome), c.carry = rng.chance(0.35f);
             break;
         case Move::Welcome: onward(); break;
-        case Move::Bye: put(Move::ByeBack), c.bye = true; break;
+        case Move::Bye: square(), put(Move::ByeBack), c.bye = true; break;
         case Move::Aizuchi: onward(); break;
         case Move::Tale: {
             const int t = l.arg / 8, j = l.arg % 8 + 1;
