@@ -12,5 +12,5 @@
 背景は、これらの素材を Blender(Cycles)で並べて光をあて、描き出したものです。
 消しゴム、手、顔、血液、アイコン、プログラム、効果音と環境音(`tools/make_sounds.py` の合成)はこのプロジェクトで作ったものです。
 
-`assets/sounds.pack` に入っている声(上の表の 2 行)は、もとのライセンスを引き継いで
+`assets/sounds.pack` に入っている声(上の表の 2 行)と、見本の `docs/voice/reference.mp3` は、もとのライセンスを引き継いで
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) で配布します。声は AI が合成したもので、実在の人がこのゲームのために話したものではありません。
