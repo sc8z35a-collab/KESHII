@@ -29,7 +29,8 @@ jobs += [(f'Name_{n:02d}_{m}.wav', m, 'Neutral', 1.0, 1.05, spoken(n) + '、') f
 rank, count = [], {}
 for m, a, who, st, line, k, f in sorted(talk.jobs(), key=lambda j: j[2] != '.'):
     c = count[m, a, k] = count.get((m, a, k), 0) + 1
-    rank.append((c, len(rank), (f, f'M{k + 1}', *st, line)))
+    any_ = count[m, a] = count.get((m, a), 0) + 1
+    rank.append((0 if any_ == 1 or m == 'Tale' else c, len(rank), (f, f'M{k + 1}', *st, line)))
 jobs += [j for _, _, j in sorted(rank)]
 for n, (f, m, style, weight, pace, text) in enumerate(jobs):
     f = f'{out}/{f}'

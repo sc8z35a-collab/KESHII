@@ -10,8 +10,8 @@ from lines import T, NUMBERS
 import talk
 
 VSR = 24000
-SHOUT = {'BloodSee', 'PanicBig', 'WarnHand', 'WarnGun', 'Shot', 'CaughtThief', 'EyeGouge', 'EyeLost', 'DontDie', 'GriefNo', 'BoxWar', 'Retreat', 'Vacuum', 'Vow', 'Found', 'Rescue', 'Revenge', 'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
-HUSH = {'Faint', 'Nap', 'Study', 'GriefNumb', 'GriefTalk', 'LastWords', 'AllAlone', 'ShameLong', 'LeadAsk', 'Signal', 'NightCall', 'Lore', 'WrongLore', 'Swindle', 'Inform', 'Rumour', 'RumourBack', 'Plot', 'Pocket', 'Mutter', 'Hum', 'GaveUp', 'Alone', 'Sleepy', 'Dark', 'Calm', 'Boss', 'Old', 'Muddled', 'Lick', 'Queue', 'Memento'}
+SHOUT = {'Halved', 'TearYou', 'Pinned2', 'Hot', 'HotHelp', 'BaleLost', 'BloodSee', 'PanicBig', 'WarnHand', 'WarnGun', 'Shot', 'CaughtThief', 'EyeGouge', 'EyeLost', 'DontDie', 'GriefNo', 'BoxWar', 'Retreat', 'Vacuum', 'Vow', 'Found', 'Rescue', 'Revenge', 'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
+HUSH = {'BoxWorry', 'BoxCalm', 'Faint', 'Nap', 'Study', 'GriefNumb', 'GriefTalk', 'LastWords', 'AllAlone', 'ShameLong', 'LeadAsk', 'Signal', 'NightCall', 'Lore', 'WrongLore', 'Swindle', 'Inform', 'Rumour', 'RumourBack', 'Plot', 'Pocket', 'Mutter', 'Hum', 'GaveUp', 'Alone', 'Sleepy', 'Dark', 'Calm', 'Boss', 'Old', 'Muddled', 'Lick', 'Queue', 'Memento'}
 # what the corpus says -> what an eraser means by it
 CRY = dict(Scream='ぎゃあ きゃあ うわあ うおー うぉー わあ', Yelp='ひえ わお あっ おっと うわ', Whimper='うう ぐすん ひい', Sob='えーん うう ぐすん うわあ', Angry='このー おのれ こら おい ああ？ なに', Taunt='ふん はぁ？ へへ',
            Laugh='あはは うふふ えへへ はは ふふ へへ', Happy='わーい やった イエーイ よっしゃ わぁ ヤッホー よし', Sigh='はぁー あーあ', Gasp='ひっ えっ あっ', Disgust='うぇ おえ げっ', Moan='うあ あぁ うう', Death='はぁー うう')
@@ -97,6 +97,7 @@ def topics():
         for name, v in (('BASE', base[:-1]), ('ARGS', [len(talk.ARGS[m]) for m in k])): f.write(f'inline constexpr uint16_t {name}[] = {{{", ".join(map(str, v))}}};\n')
         f.write(f'inline constexpr int MEANINGS = {base[-1]}, TALES = {len(talk.TURNS)};\n')
         f.write('inline constexpr uint8_t TALE_LINES[] = {' + ', '.join(str(len(t)) for t in talk.TURNS) + '};\n')
+        f.write('inline constexpr uint8_t TALE_SETTING[] = {' + ', '.join(map(str, talk.SETTING)) + '};\n')
         f.write('inline constexpr const char* NAMES[] = {' + ', '.join(f'"{m}"' for m in k) + '};\n')
         seen = {}
         for m in k:

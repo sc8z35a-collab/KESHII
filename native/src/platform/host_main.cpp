@@ -693,6 +693,16 @@ struct Player {
                 else if (x == "mikans") G.mikans = int(t);
                 else if (x == "cups") G.cupsN = G.cupsD = int(t);
                 else if (x == "bladder") { for (auto& a : G.home.actors) a->bladder = t; }
+                else if (x == "feud") {                    // the first two at home: 0 a quarrel, 1 the worst of it
+                    Stage& q = G.home;
+                    if (q.actors.size() > 1) {
+                        Actor &a = *q.actors[0], &b = *q.actors[1];
+                        a.e.mind.trait[mind::CRUEL] = 0.95f, a.e.mind.trait[mind::EMPATHY] = 0.05f, a.e.mind.trait[mind::VIGOUR] = 1;
+                        will::Offer o;
+                        o.deed = t > 0 ? will::D_GRAPPLE : will::D_QUARREL, o.who = b.e.id, o.at = q.foot(b), o.reach = 0.055f, o.value = 1;
+                        a.will.begin(o), a.think = 3;
+                    }
+                }
                 else if (x == "belly") { for (auto& a : G.home.actors) a->belly = t; }
                 else if (x == "steal") { for (int i = 0; i < int(t); i++) { auto a = G.make(0.6f, 300); if (a) G.pocket.push_back(std::move(a)); } }
                 else if (x == "phase") G.jump(Phase(int(t)));

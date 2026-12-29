@@ -79,32 +79,6 @@ bool Stage::open(const Actor& a, vec3 dir, float dist) const {
     return true;
 }
 // Past whoever stands in the way, and past the places where one falls: they know what a chute, a press and a hole are.
-vec3 Stage::around(const Actor& a, vec3 via, int target) const {
-    const vec3 f = foot(a);
-    vec3 d = via - f;
-    d.y = 0;
-    const float L = length(d);
-    if (L < 0.02f) return via;
-    d = d * (1 / L);
-    const vec3 n = cross(vec3{0, 1, 0}, d);
-    vec3 best = via;
-    float near = 1e9f;
-    auto avoid = [&](vec3 c, float r) {
-        vec3 q = c - f;
-        q.y = 0;
-        const float along = dot(q, d), off = dot(q, n);
-        if (along < 0.004f || along > std::min(L + r * 0.5f, 0.17f + r) || std::fabs(off) > r || along >= near || flat(via - c) < r * 0.8f) return;
-        near = along, best = c - n * ((off >= 0 ? 1.f : -1.f) * (r + 0.012f)), best.y = via.y;
-    };
-    for (auto& k : actors)
-        if (k.get() != &a && k->e.id != target && !k->held && !k->hidden && k->body >= 0 && std::fabs(foot(*k).y - f.y) < 0.04f) avoid(boxOf(*k).c, k->lying ? 0.032f : 0.026f);
-    if (site == FACTORY) avoid({-0.232f, 0, -0.004f}, 0.064f), avoid({-0.135f, 0, -0.345f}, 0.062f);
-    else if (site == PIT) avoid({-0.455f, 0, -0.235f}, 0.080f), avoid({0.470f, 0, -0.300f}, 0.055f);
-    else if (const int k = storeyOf(f); k > 0)
-        for (const struct Ladder& l : planAt(f).ladders)
-            if (l.from == k - 1) avoid({l.x, f.y, -planAt(f).d / 2 + TankPlan::HOLE_D * 0.5f}, 0.030f);
-    return best;
-}
 
 // One corner carries, the body leans over it, the other corner swings past.
 void Stage::stride(Actor& a, vec3 goal, float dt, float haste, Fx& fx, bool still) {
@@ -170,7 +144,7 @@ void Stage::leap(Actor& a, vec3 goal, float haste, float strong) {
     if (far < 1e-4f) return;
     g.kind = Gait::Crouch, g.t = 0, g.dir = d * (1 / far), g.haste = haste;
     g.high = std::min(std::sqrt(2 * 9.81f * std::max(headroom(a) - 0.004f, 0.0015f)), lerp(0.55f, 0.95f, haste) * std::sqrt(v) * strong);
-    g.fast = std::min(lerp(0.32f, 0.88f, haste) * v * strong, 1.05f * far * 9.81f / (2 * g.high));
+    g.fast = std::min(lerp(0.27f, 0.70f, haste) * v * strong, 1.05f * far * 9.81f / (2 * g.high));
     g.span = lerp(0.17f, 0.085f, haste) / clampf(v, 0.6f, 1.2f);
     g.yaw = heading(b.q);
     g.pivot = vec3{0, e.lo.y * 0.001f, 0} - e.centre() * 0.001f, g.at = b.p + rotate(b.q, g.pivot);
@@ -232,7 +206,7 @@ void Stage::roam(Actor& a, vec3 via, float haste, float dt, Fx& fx, int target) 
         return;
     }
     const bool two = corners(a) == 2;
-    via = around(a, via, target);
+    via = steer(a, via, target, dt);
     vec3 d = via - f;
     d.y = 0;
     const float far = length(d);

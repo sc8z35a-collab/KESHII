@@ -151,7 +151,12 @@ struct Actor {
     float foeT = 0;
     int marks = 0;                 // how often it has done something of that kind today: moves to a new place
     float span = 0;                // how long this step is meant to take
+    float wayT = 0;                // seconds the way it has found still holds
+    vec3 wayTo, wayAt;             // where it wants to be; the next corner on the way there
     float idle = 1;                // seconds to the next small movement
+    int rank = 0;                  // of what it is saying now
+    float cutT = 0;                // seconds before a scream may break off its own words again
+    float breath = 0;              // seconds before it says the next thing
     float mute = 0;                // has nothing more to say of its own accord
     int nextClip = -1;             // the second half of a sentence that began with a name
     float nextGain = 0, turnT = 0;
@@ -417,6 +422,7 @@ class Stage {
     vec3 menace;                              // something that takes everybody it reaches
     float menaceR = 0;
     float boltT = 0;                          // seconds until somebody else on the line may dare to run
+    float boxLid = 0;                         // 0 open .. 1 shut
     vec3 boxAt;                               // where the open carton stands; boxR 0: none
     float boxR = 0;
     int boarding = -1;                        // has just climbed in by itself
@@ -438,13 +444,15 @@ class Stage {
   private:
     struct Later { float t; int to; mind::Event ev; };
     std::vector<Later> later_;
-    struct Answer { float t; int who, to; Topic topic; float force; };
+    struct Answer { float t; int who, to; Topic topic; float force; float late = 0; };
     std::vector<Answer> answers_;
     float lately_[size_t(Topic::Count)] = {};         // seconds for which nobody else brings this up again
     float voicesUp_ = 0;                              // how many are speaking, smoothed
     float chatter_ = 1;                               // small talk the room can bear at the moment: one line, then a while of nothing
     float quiet_ = 0;                                 // seconds until somebody may bring up something new
     bool mayTalk(Actor& a, Topic t, float force);
+    // One of them speaks at a time, and to the end. rank: 0 a noise, 1 words, 2 a cry, 3 a scream, 4 the last one
+    bool hasFloor(const Actor& a, int rank) const;
     void speech(Actor& a, float dt, Fx& fx);          // what it says keeps to what it does
     float voice(Actor& a, int clip, float gain, Fx& fx);
     int nameClip(const Actor& a, int name) const;
@@ -458,6 +466,9 @@ class Stage {
     bool converse(Actor& a, Actor& o, int aim, Fx& fx);
     void part(Convo& c, float outcome);
     void dialogue(float dt, Fx& fx);
+    bool sayable(const Line& l) const;
+    int tale(const Actor& me, const Actor& you);
+    std::vector<int> told_;                           // what they have gone over lately
     bool purpose(Convo& c, Actor& me, Actor& you);
     void reply(Convo& c, Actor& me, Actor& you, const Line& l);
     void utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx);
@@ -496,6 +507,16 @@ class Stage {
     void shoot(Actor& a, Actor& o, Fx& fx);
     // ---- comfort.cpp
     void sweets(Actor& a, std::vector<will::Offer>& out);
+    // game/feud.cpp
+    float heat(const Actor& a, const Actor& o) const;        // how far a quarrel between them has got, 0..1
+    void warm(Actor& a, Actor& o, float by);
+    bool inflamed(const Actor& a, const Actor& o);
+    bool savage(Actor& a, const Actor& o);
+    bool feud(Actor& a, Actor* o, float dt, Fx& fx);
+    void rip(Actor& v, int by, Fx& fx);
+    bool tearOut(Actor& v, Actor& by, float rad, Fx& fx);
+    void rend(Actor& a, Actor& o, int nth, Fx& fx);
+    void boxLife(Actor& a, float dt, Fx& fx);                // game/boxlife.cpp
     bool treat(Actor& a, Actor* o, float dt, Fx& fx);         // true: the deed was one of these
     void cosy(Actor& a, float dt, Fx& fx);
     void spew(Actor& a, float how, Fx& fx);
@@ -520,7 +541,7 @@ class Stage {
     vec3 carried(const Actor& a) const;
     float headroom(const Actor& a) const;
     bool open(const Actor& a, vec3 dir, float dist) const;
-    vec3 around(const Actor& a, vec3 via, int target) const;
+    vec3 steer(Actor& a, vec3 via, int target, float dt);          // game/way.cpp
     void stride(Actor& a, vec3 goal, float dt, float haste, Fx& fx, bool still);
     void leap(Actor& a, vec3 goal, float haste, float strong);
     void rise(Actor& a, Fx& fx);

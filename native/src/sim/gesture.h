@@ -28,7 +28,10 @@ enum class Act : uint8_t {
     // fear, shame and grief once more
     PeekFingers, Grovel, NapeCover, PointTremble, BiteFist, HugLow, SmearEyes,
     // by itself
-    Knead, Scribble, Stretch, Dust, Count
+    Knead, Scribble, Stretch, Dust,
+    // in company: talking with the hands, greeting, showing off, and what hands do to somebody who lies there
+    HighFive, Clap, Salute, ThumbUp, ShooAway, Listen, Peer, ArmsWide, FistPump, ElbowOut, KnockUp, CountFingers,
+    TalkHands, TalkSelf, TapHead, YawnCover, Flex, Sway, Haul, PinDown, Facepalm, Count
 };
 constexpr int ACTS = int(Act::Count);
 

@@ -15,7 +15,11 @@ static uint16_t tone(Topic t) {
     using enum Stance;
     constexpr uint16_t EASY = bits(Calm, Joyful, Proud, Warm, Busy, Count), SOFT = bits(Calm, Warm, Sad, Busy, Joyful, Count), HARD = bits(Hostile, Proud, Busy, Count, Calm), LOW = bits(Sad, Numb, Hurt, Ashamed, Scared, Pleading, Count),
                        ALARM = bits(Scared, Hurt, Pleading, Sad, Hostile, Warm, Count, Ashamed), KIND = bits(Warm, Calm, Sad, Busy, Scared, Count);
+    if (t >= Topic::BoxCheer && t <= Topic::BoxLid) return 0xFFFF;
     switch (t) {
+        case Topic::Quarrel: case Topic::QuarrelBack: case Topic::Provoke: case Topic::TearYou: case Topic::RipYou: case Topic::PinYou: return HARD | bits(Sad, Hurt, Scared);
+        case Topic::BackDown: case Topic::CoolOff: return 0xFFFF;
+        case Topic::Pinned2: case Topic::Halved: return ALARM;
         case Topic::Greet: case Topic::GreetBack: case Topic::Chat: case Topic::ChatBack: case Topic::Rumour: case Topic::RumourBack: case Topic::Play: case Topic::Bored: case Topic::Lick: case Topic::Sleepy: case Topic::Hum: case Topic::Stroll:
         case Topic::Nap: case Topic::Woken: case Topic::Explore: case Topic::Look: case Topic::Queue: case Topic::Lore: case Topic::WrongLore: case Topic::Craft: case Topic::Invent: case Topic::Spider: case Topic::Boss: case Topic::Meet: case Topic::Climb: case Topic::PeeNeed: case Topic::PeeDone: case Topic::CupJoy: case Topic::PodJoy: case Topic::BaleJoy: case Topic::MikanJoy: case Topic::MikanFull: case Topic::Family:
             return EASY;
@@ -121,12 +125,32 @@ float Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
     r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f));
     r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
+    a.breath = a.speaking + (a.held || a.place == AT_PRESS ? rng.range(0.5f, 1.5f) : rng.range(0.15f, 0.6f));
     voicesUp_ += 1;
     fx.sounds.push_back(r);
     return a.speaking;
 }
 // The room carries only so much talk. Whoever is hurt or shouts is heard; small talk waits its turn, and then there is
 // silence again for a while.
+static int rankOf(Voice v) {
+    switch (v) {
+        case Voice::Death: return 4;
+        case Voice::Scream: return 3;
+        case Voice::Yelp: return 2;
+        default: return 0;
+    }
+}
+bool Stage::hasFloor(const Actor& a, int rank) const {
+    // its own sentence comes first: nothing but real pain breaks it off, and one scream does not cut another
+    if ((a.speaking > 0.06f || a.nextClip >= 0) && (rank < 3 || rank <= a.rank || (rank < 4 && a.cutT > 0))) return false;
+    if (rank < 3 && a.breath > 0) return false;
+    for (auto& k : actors) {
+        if (k.get() == &a || k->hidden || (k->speaking <= 0.10f && k->nextClip < 0)) continue;
+        const bool star = k->held || k->e.id == focus || k->place == AT_PRESS;               // everybody listens to that one
+        if (rank < (star ? 4 : 3) && !(rank == 2 && k->rank != 1 && !star)) return false;
+    }
+    return true;
+}
 bool Stage::mayTalk(Actor& a, Topic t, float force) {
     const bool mine = a.held || a.e.id == focus;
     if (force > 0.8f) return true;
@@ -144,7 +168,9 @@ bool Stage::mayTalk(Actor& a, Topic t, float force) {
 float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
     if (v == Voice::None) return 0;
     if (v == Voice::Chew) { fx.play(Snd::Crunch, restToWorld(a, {0, 50, 8}), 0.12f + 0.2f * force, 1.5f); return 0; }
-    a.nextClip = -1;
+    if (!hasFloor(a, rankOf(v))) return 0;
+    if (a.speaking > 0.06f || a.nextClip >= 0) a.cutT = 5;            // not again so soon
+    a.nextClip = -1, a.rank = rankOf(v);
     int c = bank && bank->ready() ? bank->pick(audio::CRY, int(v), a.e.look.throat & 1, nullptr, rng, a.clip) : -1;
     a.said = Topic::Count, a.sound = v;
     if (c >= 0) return voice(a, c, 0.30f + 0.75f * std::min(force, 1.1f), fx);
@@ -157,7 +183,8 @@ static const std::pair<Topic, Topic> REPLY[] = {{Topic::Greet, Topic::GreetBack}
     {Topic::Comfort, Topic::HelpBack}, {Topic::Rent, Topic::RentBack}, {Topic::Bully, Topic::Bullied}, {Topic::Threaten, Topic::Disarm}, {Topic::Mine, Topic::InsultBack}, {Topic::Sorry, Topic::SorryBack},
     {Topic::Mediate, Topic::MediateBack}, {Topic::Command, Topic::CommandBack}, {Topic::StripRob, Topic::StripBack}, {Topic::CaughtThief, Topic::ThiefBack}, {Topic::LastWords, Topic::LastReply}};
 float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to) {
-    if (t == Topic::Count) return 0;
+    if (t == Topic::Count || !hasFloor(a, 1)) return 0;
+    a.rank = 1;
     a.said = t, a.sound = Voice::None, a.nextClip = -1, lately_[size_t(t)] = rng.range(3.5f, 9);
     float w[audio::PERSONAS];
     a.e.mind.persona(w);
@@ -176,6 +203,8 @@ int Stage::nameClip(const Actor& a, int name) const {
     return bank->pick(audio::NAME, nameIndex(name), a.e.look.throat & 1, nullptr, r);
 }
 float Stage::call(Actor& a, int name, Topic rest, float force, Fx& fx, int to) {
+    if (!hasFloor(a, 1)) return 0;
+    a.rank = 1;
     const int c = nameClip(a, name);
     if (c < 0) return say(a, rest, force, fx, to);
     const float g = 0.40f + 0.65f * std::min(force, 1.1f);
@@ -196,7 +225,7 @@ void Stage::hush(Actor& a, Fx& fx) {
 }
 // Word and deed: the rest of a sentence follows its beginning, and a sentence that no longer belongs here is not finished.
 void Stage::speech(Actor& a, float dt, Fx& fx) {
-    a.mute = std::max(0.f, a.mute - dt);
+    a.mute = std::max(0.f, a.mute - dt), a.breath = std::max(0.f, a.breath - dt), a.cutT = std::max(0.f, a.cutT - dt);
     if (a.nextClip >= 0 && a.speaking <= 0.02f) {
         const int c = a.nextClip;
         a.nextClip = -2;                                          // same throat, same pitch
@@ -208,7 +237,8 @@ void Stage::speech(Actor& a, float dt, Fx& fx) {
     const Stance s = stance(a);
     const bool wrong = a.said != Topic::Count ? !fits(a.said, s) : !::fits(a.sound, s);
     if (!wrong) { a.turnT = 0; return; }
-    if ((a.turnT += dt) < 0.12f) return;
+    // it finishes what it is saying, unless something quite different has hold of it and there is a lot left to say
+    if (a.held || a.place == AT_PRESS || a.speaking < 0.7f || (a.turnT += dt) < 0.5f) return;
     a.turnT = 0;
     const bool words = a.said != Topic::Count;
     hush(a, fx);

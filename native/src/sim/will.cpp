@@ -12,14 +12,14 @@ const char* name(Deed d) {
                               "mediate", "command", "negotiate", "retreat", "watch", "sorry",
                               "stake", "stash", "burgle", "striprob", "loot", "gouge", "humiliate", "free", "appeal", "board",
                               "hug", "adventure", "attend", "check", "haul", "vow", "console", "putty",
-                              "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff"};
+                              "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff", "quarrel", "grapple"};
     static_assert(sizeof(N) / sizeof(N[0]) == DEED_COUNT);
     return N[d];
 }
 Stance stanceOf(Deed d) {
     switch (d) {
         case D_INSULT: case D_MOCK: case D_SHOVE: case D_FIGHT: case D_BULLY: case D_SKIN: case D_ROB: case D_TOLL: case D_GLARE: case D_SWAT: case D_STAB: case D_THREAT: case D_WALL: case D_STRIKE: case D_KNOCK: case D_TRAP:
-        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: case D_HOLDARM: case D_HAULOFF: return Stance::Hostile;
+        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: case D_HOLDARM: case D_HAULOFF: case D_QUARREL: case D_GRAPPLE: return Stance::Hostile;
         case D_FLEE: case D_HIDE: case D_BOLT: case D_RETREAT: case D_WARN: return Stance::Scared;
         case D_BEG: case D_OFFER: case D_ASKLEAD: return Stance::Pleading;
         case D_CHECKUP: case D_LICKWOUND: return Stance::Hurt;
@@ -33,6 +33,26 @@ Stance stanceOf(Deed d) {
     }
 }
 
+float aimed(Aim a, Deed d) {
+    auto in = [&](std::initializer_list<Deed> l) { for (Deed k : l) if (k == d) return true; return false; };
+    constexpr float K = 0.17f;
+    switch (a) {
+        case Aim::Explorer: return in({D_EXPLORE, D_ADVENTURE, D_STROLL, D_LOOK, D_WANDER, D_TEACH, D_PATROL}) ? K : in({D_REST, D_SULK}) ? -0.1f : 0;
+        case Aim::Hoarder: return in({D_SEEK, D_HOARD, D_STASH, D_ROB, D_LOOT, D_TOLL, D_BURGLE, D_BALE, D_EAT}) ? K : in({D_SHARE}) ? -0.2f : 0;
+        case Aim::Boss: return in({D_COMMAND, D_RALLY, D_CLAIM, D_PATROL, D_TOLL, D_STRUT, D_MEDIATE, D_STAKE, D_QUARREL}) ? K : in({D_ASKLEAD, D_BEG}) ? -0.2f : 0;
+        case Aim::Carer: return in({D_HELP, D_COMFORT, D_NURSE, D_SHARE, D_HUG, D_CONSOLE, D_ATTEND, D_MEDIATE, D_CHECK, D_SHIELD, D_PUTTY}) ? K : in({D_MOCK, D_BULLY, D_ROB, D_QUARREL}) ? -0.2f : 0;
+        case Aim::Escapist: return in({D_ESCAPE, D_PLOT, D_EXPLORE, D_KNOCK, D_INVENT, D_RALLY}) ? K : 0;
+        case Aim::Homebody: return in({D_NEST, D_REST, D_SLEEP, D_CLAIM, D_HOLD, D_BALE, D_STASH, D_GROOM, D_HUM}) ? K : in({D_ADVENTURE, D_FIGHT, D_QUARREL}) ? -0.15f : 0;
+        case Aim::Showoff: return in({D_STRUT, D_PLAY, D_APPEAL, D_HUM, D_MOCK, D_CHAT, D_STAKE}) ? K : 0;
+        case Aim::Tinkerer: return in({D_CRAFT, D_INVENT, D_PICK, D_TEACH, D_PUTTY, D_EXPLORE}) ? K : 0;
+        case Aim::Loner: return in({D_HIDE, D_STROLL, D_LOOK, D_CLAIM, D_REST, D_HUM, D_STASH}) ? K : in({D_CHAT, D_GREET, D_RALLY, D_HUG}) ? -0.15f : 0;
+        case Aim::Prankster: return in({D_MOCK, D_SHOVE, D_BURGLE, D_PLAY, D_KNOCK, D_RUMOUR, D_STRIPROB}) ? 0.8f * K : 0;
+        case Aim::Socialite: return in({D_CHAT, D_GREET, D_RUMOUR, D_HUG, D_PLAY, D_SHARE, D_FEAST, D_RALLY}) ? K : in({D_HIDE}) ? -0.15f : 0;
+        case Aim::Avenger: return in({D_VOW, D_THREAT, D_TELLON, D_QUARREL, D_TRAP, D_PICK, D_GLARE, D_PLOT}) ? 0.7f * K : in({D_SORRY, D_NEGOTIATE}) ? -0.15f : 0;
+        case Aim::Neat: return in({D_GROOM, D_SCRUB, D_SWAT, D_HAUL, D_DRESS, D_CHECKUP}) ? K : 0;
+        default: return 0;
+    }
+}
 float Will::pull(const Mind& m, const Offer& o) const {
     auto E = [&](Emo e) { return m.emo[e]; };
     auto T = [&](Trait t) { return m.trait[t]; };
@@ -146,8 +166,11 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_PEE: s = 1.25f * o.value - 0.35f + 0.1f * T(CLEAN) - 0.4f * E(PANIC); break;
         case D_HOLDARM: s = 0.25f + 0.55f * T(CRUEL) + 0.35f * T(LOYAL) + 0.3f * hate + 0.25f * o.value - 0.55f * T(EMPATHY) - 0.8f * fond - 0.4f * awe; break;
         case D_HAULOFF: s = -0.1f + 0.9f * T(CRUEL) + 0.45f * hate + 0.2f * T(CLEVER) - 0.7f * fond - 0.6f * T(EMPATHY); break;
+        case D_QUARREL: s = -0.12f + 0.70f * E(ANGER) + 0.40f * E(RAGE) + 0.40f * hate * (0.5f + T(GRUDGE)) + 0.30f * o.value + 0.18f * T(TEMPER) + 0.10f * T(DOMINANT) - 0.45f * fond - 0.35f * fear - 0.2f * T(POLITE) - 0.3f * awe * T(COWARD) - 0.2f * T(PATIENT); break;
+        case D_GRAPPLE: s = 1.0f + 0.5f * T(CRUEL) + 0.5f * E(RAGE); break;
         default: break;
     }
+    s += aimed(aim, o.deed);
     // ---- how fear takes it: no two alike
     if (fear > 0.12f || common > 0.1f) {
         const bool away = o.deed == D_FLEE || o.deed == D_BOLT || o.deed == D_ESCAPE || o.deed == D_HIDE || o.deed == D_RETREAT;
@@ -186,6 +209,16 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng
     which.fill(-1);
     const float noise = 0.03f + 0.10f * m.trait[IMPULSE] + 0.08f * m.phys[DEMENTIA];
     nerve = m.nerve(), common = m.common();
+    if ((aimT -= dt) <= 0) {
+        // a new purpose, out of what it is like and how it has been feeling lately
+        auto T = [&](Trait t) { return m.trait[t]; };
+        const float v[] = {-9, T(CURIOUS) + 0.5f * T(VIGOUR), T(GREED) + 0.4f * T(SELFISH), T(DOMINANT) + 0.4f * T(BRAVADO), 1.2f * T(EMPATHY) + 0.3f * T(LOYAL), 0.8f * m.need[N_FREEDOM] + 0.4f * T(CLAUSTRO) + 0.3f * m.belief[B_HAND_CRUEL],
+                           T(LAZY) + 0.4f * T(PATIENT), T(VAIN) + 0.4f * T(LOUD), T(CLEVER) + 0.4f * T(FOCUS), 1.2f * (1 - T(SOCIAL)) + 0.3f * T(TOUCHY), T(HUMOUR) + 0.4f * T(DECEIT), T(SOCIAL) + 0.4f * T(TALKATIVE), T(GRUDGE) + 0.5f * m.mood[ANGER] - 0.3f, T(CLEAN) + 0.3f * T(OBSESSIVE)};
+        float top = -1e9f;
+        const Aim was = aim;
+        for (int i = 1; i < int(Aim::Count); i++) if (const float k = v[i] + 0.7f * rng.f() - (Aim(i) == was ? 0.6f : 0.f); k > top) top = k, aim = Aim(i);
+        aimT = rng.range(60, 200) * (0.7f + 0.8f * m.trait[FOCUS]);
+    }
     for (size_t i = 0; i < offers.size(); i++) {
         size_t d = size_t(offers[i].deed);
         float s = pull(m, offers[i]) + noise * rng.normal() * 0.6f;
@@ -202,7 +235,7 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng
     if (urge[best] < ripe) return false;
     if (busy) {
         // It does not drop what it is doing for a trifle; the longer it takes, the easier it is distracted.
-        float hold = pull(m, now) + 0.22f + 0.16f * m.trait[FOCUS] - 0.012f * t;
+        float hold = pull(m, now) + 0.22f + 0.16f * m.trait[FOCUS] - 0.012f * t + (now.deed == D_NEST ? 0.25f : 0.f);
         if (size_t(now.deed) == best || urge[best] < hold) return false;
     }
     begin(offers[size_t(which[best])]);

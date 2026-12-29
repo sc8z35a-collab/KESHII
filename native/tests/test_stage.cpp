@@ -62,7 +62,10 @@ struct Sunk {
                 for (int j = 0; j < 4; j++) {
                     const vec3 p = at[j];
                     for (auto& o : s.actors) if (o.get() != a.get() && !o->hidden && length(s.boxOf(*o).c - p) < 0.05f) { const float mm = within(s.boxOf(*o), p); add(0, mm), where[j] += mm > 1.5f; }
-                    if (s.site == PIT) add(1, std::max(0.f, -p.y * 1000)), ground[j] += p.y < -0.0015f;
+                    if (s.site == PIT) {             // the basin is dished toward the drain
+                        const float y = std::min(0.f, -0.010f + 0.0238f * std::max(std::fabs(p.x - 0.02f), std::fabs(p.z + 0.24f)));
+                        add(1, std::max(0.f, (y - p.y) * 1000)), ground[j] += p.y < y - 0.0015f;
+                    }
                     add(2, within(mine, p)), self[j] += within(mine, p) > 1.5f;
                 }
             }
@@ -97,11 +100,11 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 12; i++) s.put(Thing::Mikan, {-0.10f + 0.018f * float(i), 0.01f, 0.01f});
         for (Actor* a : who) a->bladder = 0.8f;
         Tally t;
-        run(s, 150, t);
-        int fruit = 0, straw = 0;
         float belly = 0, wet = 0;
+        for (int k = 0; k < 75; k++) { run(s, 2, t); for (Actor* a : who) belly = std::max(belly, a->belly); }
+        int fruit = 0, straw = 0;
         for (const Thing& k : s.things) fruit += k.kind == Thing::Mikan, straw += k.kind == Thing::Bale && k.owner >= 0;
-        for (Actor* a : who) belly = std::max(belly, a->belly), wet += a->bladder > 0.75f;
+        for (Actor* a : who) wet += a->bladder > 0.75f;
         printf("  sweets: %d of 12 left, fullest %.2f, %d of 2 bales taken, %.0f still have to go; bale %d nest %d feast %d pee %d\n", fruit, double(belly), straw, double(wet), s.came[will::D_BALE][1], s.came[will::D_NEST][1], s.came[will::D_FEAST][1], s.came[will::D_PEE][1]);
         CHECK(fruit < 8 && belly > 0.1f, "nobody wants fruit");
         CHECK(straw > 0 && s.came[will::D_NEST][1] > 0, "nobody wants straw");
@@ -113,6 +116,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 3; i++) who[size_t(i)]->gang = 7, who[size_t(i)]->e.mind.trait[mind::CRUEL] = 0.95f, who[size_t(i)]->e.mind.trait[mind::EMPATHY] = 0.05f;
             will::Offer f;
             f.deed = will::D_FIGHT, f.who = who[4]->e.id, f.value = 1, f.at = s.foot(*who[4]), f.reach = 0.034f;
+            who[0]->e.mind.relation(who[4]->e.id).heat = 1, who[0]->e.mind.emo[mind::RAGE] = 0.96f;
             who[0]->will.begin(f);
             for (int k = 0; k < 150; k++) { run(s, 0.1f, t); const Actor& v = *who[4]; held += v.grabT[0] > 0 || v.grabT[1] > 0, both += v.grabT[0] > 0 && v.grabT[1] > 0; if (v.e.dead) break; }
         }
@@ -141,6 +145,40 @@ int main(int argc, char** argv) {
         printf("  heater: dead %d, out %d of 3000, burnt %.2f, faces %d\n", int(hot->e.dead), out, double(hot->burn), faces);
         CHECK(!hot->e.dead && out < 30, "it fainted or died");
         CHECK(faces > 15, "always the same face");
+    }
+    if (on(7)) {   // lifted over the press for a minute: one sentence after the other, never two at once
+        audio::Bank bank;
+        const char* pack = std::getenv("PACK");
+        std::vector<uint8_t> raw;
+        if (FILE* f = pack ? fopen(pack, "rb") : nullptr) { fseek(f, 0, SEEK_END), raw.resize(size_t(ftell(f))), rewind(f); if (fread(raw.data(), 1, raw.size(), f) != raw.size()) raw.clear(); fclose(f); }
+        if (!raw.empty() && bank.open(std::move(raw))) {
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.eye = {0, 0.34f, 0.46f}, s.bank = &bank;
+            s.build(PIT);
+            std::vector<Actor*> who;
+            for (int i = 0; i < 7; i++) { auto a = make(next++, 900 + uint64_t(i) * 31, 24); a->place = mind::AT_PIT; who.push_back(&s.spawn(std::move(a), {-0.40f + 0.09f * float(i), 0.001f, -0.12f}, 0.4f)); }
+            Actor& h = *who[0];
+            h.held = true, s.focus = h.e.id, s.phys.bodies[size_t(h.body)].held = true, s.phys.bodies[size_t(h.body)].target = {-0.455f, 0.16f, -0.235f}, s.phys.bodies[size_t(h.body)].holdForce = 5;
+            double until = -1, any = -1;
+            int said = 0, own = 0, others = 0;
+            Hand hand;
+            hand.there = true, hand.p = {-0.455f, 0.18f, -0.2f}, hand.holding = h.e.id;
+            for (int k = 0; k < 90 * 60; k++) {
+                Fx fx;
+                if (k % 20 == 0) s.feel(h, mind::S_PRESS_NEAR, 1, -1, {-0.455f, 0.2f, -0.235f});
+                if (k % 90 == 0) s.feel(h, mind::S_SQUEEZE, 0.7f);
+                s.tick(1 / 60.f, hand, fx, nullptr);
+                const double now = k / 60.0;
+                for (const SoundReq& r : fx.sounds) if (r.id == Snd::Count && r.clip >= 0) {
+                    const double end = now + double(bank[r.clip].sec / r.pitch);
+                    if (r.who == h.e.id) said++, own += now < until - 0.05, until = end;
+                    else others += now < until - 0.12;
+                    any = std::max(any, end);
+                }
+            }
+            printf("  over the press for 90 s: %d utterances, %d into its own words, %d of others into them\n", said, own, others);
+            CHECK(said > 5 && own <= 2 && others == 0, "they talk over each other");
+        }
     }
     if (on(5)) {   // hands and bodies stay outside of each other, in the crowd of the pit and in a full house
         for (int where = 0; where < 2; where++) {

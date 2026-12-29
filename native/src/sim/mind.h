@@ -175,7 +175,7 @@ struct Ordeal {
     bool rules() const { return tier() >= 4 && t < 0.45f * span; }
 };
 struct Memory { Stim what = S_NONE; int8_t valence = 0; uint8_t weight = 0; int16_t who = -1; int32_t day = 0; };
-struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0; int shared = 0; bool kin = false; };      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
+struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0; int shared = 0; bool kin = false; float heat = 0; };      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
 
 enum Place : uint8_t { AT_BELT, AT_TABLE, AT_TRAY, AT_BOX, AT_HAND, AT_POCKET, AT_PIT, AT_PRESS, AT_GATE, AT_HOME, AT_LOOSE };
 

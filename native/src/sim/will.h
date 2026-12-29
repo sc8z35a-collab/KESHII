@@ -20,7 +20,9 @@ enum Deed : uint8_t {
     D_HUG, D_ADVENTURE, D_ATTEND, D_CHECK, D_HAUL, D_VOW, D_CONSOLE, D_PUTTY,
     D_SHOOT, D_CRAFT, D_INVENT, D_ASKLEAD, D_TEACH, D_WARN, D_SEEKHAND,
     // ---- see game/comfort.cpp
-    D_BALE, D_NEST, D_FEAST, D_PEE, D_HOLDARM, D_HAULOFF, DEED_COUNT
+    D_BALE, D_NEST, D_FEAST, D_PEE, D_HOLDARM, D_HAULOFF,
+    // ---- see game/feud.cpp: words before blows, and what comes after them
+    D_QUARREL, D_GRAPPLE, DEED_COUNT
 };
 const char* name(Deed d);
 // What it looks like from outside: words, face and body all have to agree with it.
@@ -39,8 +41,14 @@ struct Offer {
     float like = 0, fear = 0;      // what it thinks of the other one
 };
 
+// What it is after these days, beyond the needs of the moment. Everybody finds something, and after a while something else.
+enum class Aim : uint8_t { None, Explorer, Hoarder, Boss, Carer, Escapist, Homebody, Showoff, Tinkerer, Loner, Prankster, Socialite, Avenger, Neat, Count };
+float aimed(Aim a, Deed d);
+
 class Will {
   public:
+    Aim aim = Aim::None;
+    float aimT = 0;
     std::array<float, DEED_COUNT> luck{};         // -1..1: how it went so far
     std::array<float, DEED_COUNT> tired{};        // 0..1: has had enough of it
     std::array<float, DEED_COUNT> urge{};         // building up

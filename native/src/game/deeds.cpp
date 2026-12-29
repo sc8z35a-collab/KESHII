@@ -38,7 +38,7 @@ bool Stage::seen(const Actor& by, vec3 p) const {
 Actor* Stage::victimOf(const Actor& a) {
     if (!a.will.busy || a.will.now.who < 0 || a.e.dead) return nullptr;
     switch (a.will.now.deed) {
-        case D_FIGHT: case D_BULLY: case D_STAB: case D_SKIN: case D_GOUGE: case D_HUMILIATE: case D_STRIPROB: case D_SHOOT: case D_ROB: break;
+        case D_FIGHT: case D_BULLY: case D_STAB: case D_SKIN: case D_GOUGE: case D_HUMILIATE: case D_STRIPROB: case D_SHOOT: case D_ROB: case D_GRAPPLE: break;
         default: return nullptr;
     }
     Actor* v = find(a.will.now.who);
@@ -59,6 +59,7 @@ void Stage::closer(Actor& a, Actor& o, float by) {
     }
 }
 void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float reach) {
+    if (d == D_FIGHT && who >= 0) if (const Actor* k = find(who); k && !inflamed(a, *k)) d = D_QUARREL, reach = 0.055f, thg = -1;
     Offer o;
     o.deed = d, o.who = who, o.thing = thg, o.at = len2(at) > 0 ? at : foot(a), o.reach = reach, o.value = 0.7f;
     if (who >= 0) if (const Relation* r = a.e.mind.knows(who)) o.like = r->like, o.fear = r->fear;
@@ -266,7 +267,7 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         if (sore && sore != &o && a.foeT < 60 && like > 0.05f && calm && a.speaking <= 0 && o.speaking <= 0 && seen(o, s)) offer(D_TELLON, line ? f : c, line ? 1 : 0.08f, sat(0.4f + 0.4f * m.painTotal()), o.e.id, sore->e.id);
         // ---- a fight that is not its own
         if (his && !after && his != &a) {
-            const float bad = o.will.now.deed == D_GOUGE || o.will.now.deed == D_STAB ? 1.f : 0.6f;
+            const float bad = o.will.now.deed == D_GOUGE || o.will.now.deed == D_STAB || o.will.now.deed == D_GRAPPLE ? 1.f : 0.6f;
             if (hands && !line) offer(D_MEDIATE, (p + foot(*his)) * 0.5f, 0.030f, bad, o.e.id, -1, sat(0.4f + 0.4f * m.trait[CLEVER]), 0.35f);
             if (!line || d < 0.3f) offer(D_WATCH, line ? f : p + normalize(vec3{s.x - p.x, 0, s.z - p.z} + vec3{1e-4f, 0, 0}) * 0.095f, line ? 1 : 0.03f, bad, o.e.id);
             if (hands && !line && bond(a, his->e.id) > 0.25f) offer(D_FIGHT, c, 0.034f, sat(0.6f + bond(a, his->e.id)), o.e.id, -1, odds, 0.3f);       // hands off my friend

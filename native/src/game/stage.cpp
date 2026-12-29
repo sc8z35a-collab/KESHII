@@ -621,6 +621,8 @@ void Stage::mood(Actor& a, Anim::In& in) {
         case D_BULLY: case D_SKIN: in.wish = one({Mien::Gloat, Mien::Sneer, Mien::Roar}); break;
         case D_ROB: case D_TOLL: case D_HOARD: in.wish = Mien::Greedy; break;
         case D_EAT: in.wish = a.a.chew > 0 ? Mien::Smile : Mien::Greedy; break;
+        case D_QUARREL: in.wish = one({Mien::Glare, Mien::Annoyed, Mien::Indignant, Mien::Scornful, Mien::Furious}); break;
+        case D_GRAPPLE: in.wish = one({Mien::Roar, Mien::Teeth, Mien::Furious, scum > 0.45f ? Mien::Gloat : Mien::Grudge}); break;
         case D_THREAT: in.wish = one({Mien::Glare, Mien::Scheming, Mien::Smug}); break;
         case D_GREET: in.wish = scum > 0.5f ? Mien::Smug : Mien::Smile; break;
         case D_PLOT: in.plot = 0.8f, in.wish = one({Mien::Scheming, Mien::Thinking}); break;
@@ -1030,7 +1032,12 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         if (answers_[i].t <= 0) {
             Answer k = answers_[i];
             answers_[i] = answers_.back(), answers_.pop_back();
-            if (Actor* a = find(k.who); a && !a->e.dead && a->speaking <= 0 && a->e.mind.phys[AWAKE] > 0.3f && !a->held) say(*a, k.topic, k.force, fx, k.to);
+            if (Actor* a = find(k.who); a && !a->e.dead && a->e.mind.phys[AWAKE] > 0.3f && !a->held) {
+                // an answer waits until there is silence; after a while it is too late for it
+                a->breath = 0;
+                if (hasFloor(*a, 1)) say(*a, k.topic, k.force, fx, k.to);
+                else if (k.late < 3.5f) k.t = 0.15f, k.late += 0.15f, answers_.push_back(k);
+            }
         } else i++;
     }
     // ---- the conveyor starts and stops gently
@@ -1153,7 +1160,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
             // a sentence is only broken off by something that hurts
             float f = a.a.sayForce;
             bool words = a.a.about != Topic::Count && rng.f() < a.a.words;
-            if ((a.speaking <= 0.05f || f > 0.55f) && mayTalk(a, words ? a.a.about : Topic::Count, f)) {
+            if (hasFloor(a, words ? 1 : a.a.say == Voice::Scream || a.a.say == Voice::Death ? 3 : a.a.say == Voice::Yelp ? 2 : 0) && mayTalk(a, words ? a.a.about : Topic::Count, f)) {
                 if (words) say(a, a.a.about, f, fx);
                 else cry(a, a.a.say, f, fx);
                 if (a.a.say == Voice::Scream && f > 0.6f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * f, e.id, e.id);

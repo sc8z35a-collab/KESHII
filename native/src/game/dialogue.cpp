@@ -398,13 +398,13 @@ Convo* Stage::convoOf(int id) {
     return nullptr;
 }
 bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
-    if (a.talking >= 0 || o.talking >= 0 || a.speaking > 0 || o.speaking > 0 || o.held || o.e.dead || o.hidden || convos_.size() >= 3) return false;
+    if (a.talking >= 0 || o.talking >= 0 || a.speaking > 0 || o.speaking > 0 || o.held || o.e.dead || o.hidden || convos_.size() >= 2) return false;
     Mind &m = a.e.mind, &q = o.e.mind;
     if (q.phys[AWAKE] < 0.35f || o.will.nap > 0 || q.out() || q.ordeal.rules() || o.dying > 0 || m.ordeal.rules()) return false;
     if (q.emo[PANIC] > 0.6f || (o.will.busy && (stanceOf(o.will.now.deed) == Stance::Hostile || stanceOf(o.will.now.deed) == Stance::Scared) && o.will.now.deed != D_GLARE)) return false;
     // one conversation at a time, or two where there is a crowd; after it, peace for a while
     const bool mine = a.e.id == focus || o.e.id == focus;
-    if ((int(convos_.size()) >= (actors.size() > 5 ? 2 : 1) || peace_ > 0) && !mine) return false;
+    if ((int(convos_.size()) >= 1 || peace_ > 0) && !mine) return false;
     Convo c;
     c.who[0] = a.e.id, c.who[1] = o.e.id;
     c.budget = 5 + int(7 * m.trait[TALKATIVE] + 4 * std::max(m.relation(o.e.id).like, 0.f) + 4 * q.trait[TALKATIVE] + (mine ? 3.f : 0.f)) + rng.below(4);
@@ -433,6 +433,25 @@ void Stage::part(Convo& c, float outcome) {
 }
 
 // What I want of you: the strongest reason to go on talking that has not been spent yet.
+// Nobody begins what it has no words for.
+bool Stage::sayable(const Line& l) const { return !bank || !bank->ready() || bank->has(audio::TALK, says::BASE[int(l.move)] + l.arg); }
+// Something to talk about for a while that suits the place, the two of them and the state they are in.
+int Stage::tale(const Actor& me, const Actor& you) {
+    const int here = site == HOME ? 1 : site == PIT ? 2 : site == FACTORY ? 4 : 0;
+    const bool friends = bond(me, you.e.id) > 0.3f || (me.e.mind.knows(you.e.id) && me.e.mind.knows(you.e.id)->like > 0.45f), hurt = you.e.bleeding() > 0.04f || you.e.mind.painTotal() > 0.3f;
+    int best = -1;
+    float top = -1;
+    for (int i = 0; i < says::TALES; i++) {
+        const int k = says::TALE_SETTING[i];
+        if (std::find(told_.begin(), told_.end(), i) != told_.end()) continue;
+        if (k == 8 ? !friends : k == 16 ? !hurt : k && !(k & here)) continue;
+        bool all = true;
+        for (int j = 0; j < int(says::TALE_LINES[i]); j++) all &= sayable({Move::Tale, i * 8 + j});
+        if (!all) continue;
+        if (const float w = rng.f() + (k == 16 ? 1.2f : k ? 0.45f : 0.f); w > top) top = w, best = i;
+    }
+    return best;
+}
 bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
     Mind& m = me.e.mind;
     const Relation r = m.relation(you.e.id);
@@ -442,6 +461,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
     Want best{0.22f, -1, {}};
     auto want = [&](float w, int aim, Line l, int plan = -1, int who = -1, int thg = -1) {
         if (c.done >> aim & 1) return;
+        if (l.topic == Topic::Count && l.move != Move::Tale && !sayable(l)) return;
         if (me.talked >> aim & 1) w *= 0.62f;                     // they have been over that already today
         w += 0.32f * rng.f() + (c.aim == aim ? 1.f : 0.f);
         if (w > best.w) best = {w, aim, l, plan, who, thg};
@@ -541,7 +561,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
     {
         const int k = site == PIT ? std::initializer_list<int>{3, 7, 8, 9, 10, 12, 13, 0}.begin()[rng.below(8)] : site == HOME ? std::initializer_list<int>{0, 5, 6, 7, 8, 12, 13, 9}.begin()[rng.below(8)] : std::initializer_list<int>{0, 1, 2, 3, 4, 8, 11, 1}.begin()[rng.below(8)];
         want(0.18f + 0.18f * T(CURIOUS) + 0.18f * T(TALKATIVE) + 0.15f * std::max(r.like, 0.f) - 0.4f * hate, AIM_VIEW, {Move::AskView, k});
-        if (m.arousal() < 0.4f && you.e.mind.arousal() < 0.4f && hate < 0.1f) want(0.14f + 0.35f * r.bond + 0.25f * std::max(r.like, 0.f) + 0.2f * E(LONELY) + 0.15f * T(CURIOUS), AIM_TALE, {Move::Tale, rng.below(says::TALES) * 8});
+        if (m.arousal() < 0.4f && you.e.mind.arousal() < 0.4f && hate < 0.1f) if (const int tl = tale(me, you); tl >= 0) want(0.30f + 0.35f * r.bond + 0.25f * std::max(r.like, 0.f) + 0.2f * E(LONELY) + 0.15f * T(CURIOUS), AIM_TALE, {Move::Tale, tl * 8});
         if (r.bond > 0.45f) want(0.25f + 0.35f * r.bond + 0.2f * E(FEAR), AIM_PROMISE, {Move::Promise, r.bond > 0.65f ? says::Promise::Stay : says::Promise::Help});
     }
     if (best.aim < 0) return false;
@@ -976,7 +996,7 @@ void Stage::heard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx) {
 
 // Mouth, face and hands go together.
 void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
-    a.said = Topic::Count, a.sound = Voice::None, a.nextClip = -1;
+    a.said = Topic::Count, a.sound = Voice::None, a.nextClip = -1, a.rank = 1, a.breath = 0;
     const vec3 face = restToWorld(o, {0, 55, 8});
     const bool hush_ = l.move == Move::News || l.move == Move::Source || (l.move == Move::Propose && (l.arg == P::Escape || l.arg == P::Rob || l.arg == P::Attack)) || (l.move == Move::WontTell && l.arg == says::WontTell::Afraid);
     const float force = l.move == Move::BreakOff ? 0.75f : l.move == Move::NoForgive || l.move == Move::Accuse ? 0.55f : hush_ ? 0.22f : 0.36f, g = 0.40f + 0.65f * force;
@@ -990,6 +1010,7 @@ void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
         else if (rest >= 0) voice(a, rest, g, fx);
         else a.speaking = l.about >= 0 ? 2.2f : 1.5f;
     }
+    if (l.move == Move::Tale && l.arg % 8 == 0) { told_.push_back(l.arg / 8); if (told_.size() > 45) told_.erase(told_.begin()); }
     if (onLine) onLine(a, o, l);
     // ---- the face
     using enum Mien;
@@ -1133,6 +1154,8 @@ void Stage::dialogue(float dt, Fx& fx) {
         }
         if ((c.wait -= dt) > 0) continue;
         if (c.at >= c.n) { part(c, 0); continue; }
+        me.breath = 0;
+        if (!hasFloor(me, 1)) { c.wait = 0.12f; continue; }       // it does not talk into somebody else's words
         utter(c, me, you, c.line[c.at], fx), c.at++, c.open = true;
     }
     std::erase_if(convos_, [](const Convo& c) { return c.over; });

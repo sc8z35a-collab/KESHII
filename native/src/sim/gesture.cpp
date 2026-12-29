@@ -540,6 +540,108 @@ HandPose gesture(Act a, int side, float t, float vig, vec3 tg, vec3 down, uint32
             const float p = std::fmod(t * 2.4f, 1.f);
             return make({12.5f - 5 * p, lerp(37.f, 25.f, p), 13.6f + 2.2f * std::sin(p * PI)}, {-0.55f, -0.45f, 0.1f}, {0.2f, 0.15f, 1}, 0.20f, 0.2f, {1, -0.3f, 0.1f});
         }
+        // ---- in company
+        case Act::HighFive: {
+            if (side < 0) return gesture(Act::Hang, side, t, vig, tg, down, seed);
+            const float k = smooth(0, 0.28f, t) * (1 - smooth(0.75f, 1.05f, t));
+            return make(lerp(vec3{18, 40, 10}, S + dir * std::min(dist, 23.f) + vec3{0, 3, 0}, k), normalize(vec3{0.05f, 0.98f, 0.15f}), normalize(-dir + vec3{0, 0.1f, 0}), 0.06f, 0.45f, {1, -0.4f, 0});
+        }
+        case Act::Clap: {
+            const float o = 4.2f + 4.6f * std::fabs(std::sin(t * 9.5f));
+            return make({o, 45 + 0.6f * float(side), 17.5f}, {-0.18f, 0.88f, 0.4f}, {0.97f, 0.12f, 0.1f}, 0.08f, 0.15f, {1, -0.5f, 0});
+        }
+        case Act::Salute:
+            if (side < 0) return make({15.6f, 21, 1}, {0, -1, 0}, {1, 0, 0}, 0.2f, 0, {0.8f, 0, -0.6f});
+            return make(lerp(vec3{17, 30, 8}, vec3{13.6f, 59.5f, 10}, smooth(0, 0.22f, t)), {-0.72f, 0.68f, 0.05f}, {0.35f, 0.4f, 0.85f}, 0.04f, 0, {1, 0.35f, 0});
+        case Act::ThumbUp: {
+            if (side < 0) return gesture(Act::Hang, side, t, vig, tg, down, seed);
+            HandPose h = make({11.5f, 46 + 1.6f * smooth(0, 0.25f, t) + 0.5f * std::sin(t * 7), 21}, {-0.85f, 0.1f, 0.5f}, {0.45f, 0.1f, 0.88f}, 1, 0, {1, -0.7f, 0});
+            h.curl[4] = 0;
+            return h;
+        }
+        case Act::ShooAway: {
+            if (side < 0) return gesture(Act::HandsHips, side, t, vig, tg, down, seed);
+            const float p = std::sin(t * 8.5f);
+            return make(S + dir * 18.f + vec3{0, 2 + 1.5f * p, 0}, normalize(dir * (0.55f + 0.4f * p) + vec3{0, -0.75f * p, 0} + vec3{0, 0, 0.1f}), normalize(vec3{0, 0.75f, 0} + dir * 0.6f), 0.15f + 0.2f * sat(-p), 0.2f, {1, -0.2f, 0});
+        }
+        case Act::Listen:
+            if (side < 0) return gesture(Act::Hang, side, t, vig, tg, down, seed);
+            return make({19.2f, 56 + 0.3f * n(1, 1), 5.5f}, {-0.15f, 0.95f, -0.15f}, {0.3f, 0.05f, -0.95f}, 0.28f, 0.05f, {1, -0.3f, 0.2f});
+        case Act::Peer: {
+            if (side < 0) return make({16, 40, 14}, {-0.5f, 0.75f, 0.3f}, {0.3f, 0.3f, 0.9f}, 0.5f, 0.1f, {1, -0.6f, 0});
+            return make({9.5f + 1.2f * std::sin(t * 1.4f), 63.5f, 13.5f}, {-0.95f, 0.12f, 0.12f}, {0.05f, 0.92f, -0.3f}, 0.10f, 0, {1, 0.35f, 0.2f});
+        }
+        case Act::ArmsWide: {
+            const float k = smooth(0, 0.35f, t);
+            return make(lerp(vec3{17, 38, 12}, vec3{33, 49 + 1.2f * std::sin(t * 3), 9}, k), normalize(vec3{0.85f, 0.35f, 0.4f}), {0.25f, -0.55f, -0.8f}, 0.12f, 0.5f, {0.6f, -0.7f, -0.2f});
+        }
+        case Act::FistPump: {
+            if (side < 0) return gesture(Act::Rigid, side, t, vig, tg, down, seed);
+            const float p = std::fabs(std::sin(t * 6.2f));
+            return make({18, 47 + 20 * p, 10 - 2 * p}, {-0.05f, 0.98f, 0.1f}, {0.7f, 0.05f, -0.7f}, 1, 0, {1, -0.5f, 0.1f});
+        }
+        case Act::ElbowOut: {
+            if (side < 0) return gesture(Act::Crossed, side, t, vig, tg, down, seed);
+            const float p = smooth(0.1f, 0.24f, t) * (1 - smooth(0.32f, 0.6f, t));
+            return make({7 + 5.5f * p, 42, 14.5f}, {-0.95f, 0.15f, 0.1f}, {0.05f, 0.7f, 0.7f}, 0.95f, 0, {1, 0.05f + 0.1f * p, 0});
+        }
+        case Act::KnockUp: {
+            const float p = std::fabs(std::sin(t * 5.4f + (side > 0 ? 0.f : 1.4f)));
+            return make({11, 58 + 9 * p, 13}, {0, 0.95f, 0.2f}, {0.2f, 0.25f, -0.95f}, lerp(0.95f, 0.2f, float(seed & 1)), 0.2f, {1, -0.3f, 0.2f});
+        }
+        case Act::CountFingers: {
+            if (side < 0) {
+                HandPose h = make({7.5f, 45, 18}, {-0.1f, 0.95f, 0.2f}, {0.2f, -0.1f, 0.97f}, 1, 0, {1, -0.7f, 0});
+                const int k = int(t * 2.2f) % 6;
+                for (int i = 0; i < k && i < 5; i++) h.curl[i == 0 ? 4 : 4 - i] = 0.05f;
+                return h;
+            }
+            HandPose h = make({5.5f + 0.7f * std::sin(t * 13.8f), 50, 20.5f}, {-0.75f, 0.35f, -0.35f}, {0.4f, 0.8f, 0.4f}, 0.9f, 0, {1, 0, 0.2f});
+            h.curl[3] = 0.1f;
+            return h;
+        }
+        case Act::TalkHands: {                                       // both palms open, one after the other, with the words
+            const float p = t * 4.1f + (side > 0 ? 0.f : 1.9f), b = 0.6f * n(1.1f, 3);
+            return make({15 + 3.4f * std::sin(p) + 2 * b, 41 + 4.2f * std::sin(p * 0.83f + 1) + 2 * b, 17 + 2 * std::cos(p)}, normalize(vec3{0.1f + 0.35f * std::sin(p), 0.45f + 0.25f * std::cos(p * 0.7f), 0.8f}), normalize(vec3{0.35f, -0.85f, 0.25f * std::sin(p)}), 0.16f, 0.35f, {1, -0.7f, 0});
+        }
+        case Act::TalkSelf: {                                        // "I ... and you"
+            if (side < 0) return gesture(Act::Hang, side, t, vig, tg, down, seed);
+            const float k = smooth(-0.35f, 0.35f, std::sin(t * 2.9f));
+            HandPose h = make(lerp(vec3{5.5f, 39.5f, 14}, S + dir * 20.f, k), normalize(lerp(vec3{-0.75f, 0.35f, -0.4f}, dir, k)), normalize(vec3{0.4f, 0.8f, 0.35f}), 0.7f, 0, {1, -0.6f, 0});
+            h.curl[3] = 0.05f;
+            return h;
+        }
+        case Act::TapHead: {
+            if (side < 0) return gesture(Act::HandsHips, side, t, vig, tg, down, seed);
+            HandPose h = make({16.8f + 1.2f * std::fabs(std::sin(t * 8)), 59.5f, 7.5f}, {-0.62f, 0.74f, -0.1f}, {0.55f, 0.35f, 0.7f}, 0.95f, 0, {1, -0.1f, 0.2f});
+            h.curl[3] = 0.06f;
+            return h;
+        }
+        case Act::YawnCover: {
+            const float k = smooth(0.1f, 0.6f, t) * (1 - smooth(1.7f, 2.2f, t));
+            if (side < 0) return make(lerp(vec3{19, 25, 3}, vec3{25, 60, -5}, k), normalize(lerp(vec3{0, -1, 0}, vec3{0.35f, 0.9f, -0.1f}, k)), {0.7f, 0.1f, -0.7f}, 0.7f, 0.1f, {1, 0, -0.3f});
+            return make(lerp(vec3{19, 25, 3}, vec3{7.5f, 47.5f + 0.8f * std::sin(t * 11), 14.6f}, k), normalize(lerp(vec3{0, -1, 0}, vec3{-0.6f, 0.75f, 0.05f}, k)), normalize(vec3{0.2f, 0, 1}), 0.2f, 0.08f, {1, -0.5f, 0.2f});
+        }
+        case Act::Flex: {
+            const float k = smooth(0, 0.3f, t), sq = 0.8f * std::sin(t * 6);
+            return make(lerp(vec3{18, 32, 6}, vec3{22.5f - 0.5f * sq, 58 + sq, 3}, k), {-0.35f, 0.9f, 0.1f}, {0.2f, -0.1f, 0.95f}, 1, 0, {1, 0.05f, 0});
+        }
+        case Act::Sway: {
+            const float p = std::sin(t * 3.1f);
+            return make({18 + 5.5f * p * float(side), 64 - 1.2f * std::fabs(p), 5}, normalize(vec3{0.45f * p * float(side), 0.95f, 0}), {0.1f, 0.05f, -1}, 0.14f, 0.5f, {1, 0, 0.1f});
+        }
+        case Act::PinDown: {                                         // the whole weight on two stiff arms
+            const vec3 w = S + dir * std::min(dist, 25.f) + vec3{0, 0.5f * n(7, 1), 0};
+            return make(w, normalize(vec3{-0.2f, 0.25f, 0.6f} + dir * 0.5f), normalize(-dir + vec3{0, 0.25f, 0}), 0.3f, 0.6f, {1, 0.3f, -0.3f});
+        }
+        case Act::Haul: {                                            // dug in, and torn back with everything it has
+            const float p = smooth(0.35f, 1.2f, t), j = std::sin(t * 31 + float(side)) * 0.9f * p;
+            const vec3 at = S + dir * std::min(dist, 25.f), away = lerp(at, vec3{15.5f, 41, 11}, 0.42f * p);
+            return make(away + vec3{0.6f * j, j, 0}, normalize(dir + vec3{-0.1f, 0.15f, 0}), normalize(vec3{0.35f, 0.9f, -0.2f}), 0.94f, 0, {1, 0.1f + 0.2f * p, -0.6f});
+        }
+        case Act::Facepalm:
+            if (side < 0) return gesture(Act::Hang, side, t, vig, tg, down, seed);
+            return make({6.8f, 54 + 0.4f * std::sin(t * 2), 13.2f}, {-0.5f, 0.85f, -0.05f}, {0.15f, 0.1f, 1}, 0.12f, 0.25f, {1, -0.3f, 0.3f});
         default: return make({19, 21, 2}, {0, -1, 0.1f}, {1, 0, 0}, 0.35f, 0.1f);
     }
 }
@@ -549,7 +651,8 @@ bool quickAct(Act a) {
         case Act::Punch: case Act::Stab: case Act::Climb: case Act::Wave: case Act::Flail: case Act::Swat: case Act::Beg: case Act::Scratch: case Act::RubHands:
         case Act::PoundGround: case Act::Convulse: case Act::ShakeHand: case Act::ShakeFist: case Act::ChestThump: case Act::SlowClap: case Act::Flick: case Act::FingerWag:
         case Act::SwingArms: case Act::LeapArms: case Act::Push: case Act::RubSpot: case Act::ClawFloor: case Act::Clasp: case Act::Prop: case Act::Dance: case Act::HoldSides:
-        case Act::Blow: case Act::Rip: case Act::Wrap: case Act::Aim: case Act::Reload: case Act::CrackFists: case Act::Grip: case Act::Scribble: case Act::Dust: case Act::SmearEyes: return true;
+        case Act::Blow: case Act::Rip: case Act::Wrap: case Act::Aim: case Act::Reload: case Act::CrackFists: case Act::Grip: case Act::Scribble: case Act::Dust: case Act::SmearEyes:
+        case Act::HighFive: case Act::Clap: case Act::ShooAway: case Act::FistPump: case Act::ElbowOut: case Act::KnockUp: case Act::CountFingers: case Act::TapHead: case Act::Haul: case Act::PinDown: return true;
         default: return false;
     }
 }

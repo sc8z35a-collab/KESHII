@@ -28,6 +28,8 @@ enum class Topic : uint16_t {
     NotMe, Signal, Dig, Spider, Mould, LatchFound, LatchTell, NightCall, Craft, Lore,
     WrongLore, Swindle, Fused, OneOf, BaleJoy, BaleMine, BaleLost, BaleSteal, MikanWant, MikanJoy,
     MikanFull, MikanTaken, Spew, Hot, HotBeg, HotHelp, HotSee, HotAfter, Family, LifeFlash,
-    HoldHim, Unhand, HaulOff, PeeNeed, PeeDone, CupJoy, PodJoy,
+    HoldHim, Unhand, HaulOff, PeeNeed, PeeDone, CupJoy, PodJoy, BoxCheer, BoxSqueeze, BoxSqueezeBack,
+    BoxWhere, BoxDream, BoxWorry, BoxCalm, BoxBye, BoxWait, BoxHand, BoxThanks, BoxSing, BoxLid,
+    Quarrel, QuarrelBack, Provoke, BackDown, CoolOff, TearYou, RipYou, PinYou, Pinned2, Halved,
     Count
 };

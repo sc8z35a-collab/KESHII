@@ -508,7 +508,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         if (in.boxed) {
             // shoulder to shoulder between cardboard walls: the arms stay in front
             float x = h.wrist.x * float(side);
-            h.wrist = {float(side) * clampf(x, -5, 11), clampf(h.wrist.y, 14, 60), std::max(h.wrist.z, 11.5f)};
+            h.wrist = {float(side) * clampf(x, -5, 11), clampf(h.wrist.y, 14, 74), h.wrist.y > 62 ? std::max(h.wrist.z, 5.f) : std::max(h.wrist.z, 11.5f)};
             h.elbow = {float(side) * 0.25f, -0.7f, 0.9f};
         }
         const bool loll = a == Act::Limp || a == Act::DangleForward || a == Act::PalmsUpLimp || a == Act::TrailingArm || a == Act::SlowDrop || a == Act::HandsLap;
@@ -558,7 +558,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         if (in.lying) want.x *= torn ? 0.75f : 0.45f, want.y *= torn ? 0.9f : 0.5f;
         if (in.boxed) want = want * 0.45f;
         if (act[0] == Act::Crawl) want.y += 0.12f * std::sin(actT[0] * 0.85f * 2 * PI);
-        if (in.order.left > 0 && !in.held && !in.boxed && (act[0] == in.order.act || act[1] == in.order.act)) want += in.order.lean;
+        if (in.order.left > 0 && !in.held && (act[0] == in.order.act || act[1] == in.order.act)) want += in.order.lean;
     }
     float K = 520 * (e.dead ? 0.8f : 1.f), D = 21;
     vec3 push{-al.z * 5.5f, -al.x * 5.5f, 0};

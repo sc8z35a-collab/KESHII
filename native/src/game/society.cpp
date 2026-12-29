@@ -195,7 +195,7 @@ float Stage::might(const Actor& a) const {
 }
 float Stage::chance(const Actor& a, const Actor& o) const { return 1 / (1 + std::exp(-4.5f * (might(a) - might(o)))); }
 bool Stage::talk(Actor& a, Topic t, float force, Fx& fx, int to) {
-    if (a.speaking > 0.05f || a.e.dead || !mayTalk(a, t, force)) return false;
+    if (a.speaking > 0.05f || a.e.dead || !hasFloor(a, 1) || !mayTalk(a, t, force)) return false;
     say(a, t, force, fx, to);
     return true;
 }
@@ -311,6 +311,7 @@ bool Stage::travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float has
     // half through a doorway: straight on, turning can wait
     if (tank && tp.rooms && my == tp.floors - 1)
         if (int rs = tp.room(vec3{s.x, f.y, s.z}), rf = tp.room(f); rs != rf) via = vec3{s.x + (tp.doorway(rs ? rs : rf, rs != 0).x - tp.doorway(rs ? rs : rf, rs == 0).x) * 1.2f, f.y, tp.d / 2 - TankPlan::GAP / 2};
+    via = steer(a, via, a.will.busy ? a.will.now.who : -1, dt);
     act(a, Act::Crawl, via, 1.15f, 0.25f);
     crawl(a, via, dt, haste, fx);
     // somebody lies in the way: over it, on the elbows
@@ -499,6 +500,12 @@ bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float re
     if (who >= 0) if (const Relation* r = a.e.mind.knows(who)) o.like = std::min(1.f, r->like + 0.7f * r->bond), o.fear = r->fear;
     // one does not walk into a conversation with one's fists
     if (who >= 0 && stanceOf(d) == Stance::Hostile && o.like > -0.6f) if (const Actor* k = find(who); k && k->talking >= 0) return false;
+    // words come before blows
+    if (who >= 0 && (d == D_FIGHT || d == D_BULLY || d == D_STAB))
+        if (const Actor* k = find(who); k && !inflamed(a, *k)) {
+            if (d != D_FIGHT) return false;
+            o.deed = D_QUARREL, o.reach = std::max(reach, 0.055f), o.value *= 0.6f, o.risk = 0.1f, o.thing = -1;
+        }
     out.push_back(o);
     return true;
 }
@@ -559,7 +566,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
             continue;
         }
         bool near = d < (line ? 0.075f : 0.32f) && sight < 0.33f;
-        bool after = o.will.busy && o.will.now.who == e.id && (o.will.now.deed == D_FIGHT || o.will.now.deed == D_BULLY || o.will.now.deed == D_SKIN || o.will.now.deed == D_ROB || o.will.now.deed == D_STAB || o.will.now.deed == D_THREAT || (o.will.now.deed == D_TRAP && o.will.step > 0));
+        bool after = o.will.busy && o.will.now.who == e.id && (o.will.now.deed == D_FIGHT || o.will.now.deed == D_BULLY || o.will.now.deed == D_SKIN || o.will.now.deed == D_ROB || o.will.now.deed == D_STAB || o.will.now.deed == D_GRAPPLE || o.will.now.deed == D_THREAT || (o.will.now.deed == D_TRAP && o.will.step > 0));
         if (after && sight < 0.16f) attacker = &o;
         float hate = std::max(-like, 0.f);
         if (!near) {
@@ -940,6 +947,7 @@ void Stage::yield(Actor& l, Actor& w, Fx& fx) {
     if (rng.chance(0.6f)) talk(w, Topic::Win, 0.5f, fx);
     Relation &rl = l.e.mind.relation(w.e.id), &rw = w.e.mind.relation(l.e.id);
     rl.fear = sat(rl.fear + 0.35f), rl.respect = sat(rl.respect + 0.3f);
+    rl.heat = rw.heat = 0.1f;                                      // settled, for now
     rw.fear *= 0.4f, rw.like = std::min(rw.like + 0.12f, 1.f);
     // what they fought about changes hands
     int room = w.will.now.thing >= 100 ? w.will.now.thing - 100 : 0;
@@ -1013,8 +1021,9 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
     }
     vec3 at = now.at;
     if (o) at = boxOf(*o).c, at.y = foot(*o).y;
+    if (now.deed >= D_QUARREL && feud(a, o, dt, fx)) return;
     if (now.deed >= D_BALE && treat(a, o, dt, fx)) return;
-    auto end = [&](float outcome) { a.foe = -1; a.waitT = 0; if (now.deed < DEED_COUNT) came[now.deed][outcome > 0]++; w.finish(m, outcome); };
+    auto end = [&](float outcome) { a.foe = -1; a.waitT = 0; if (now.deed < DEED_COUNT) came[now.deed][outcome > 0]++; if (o && now.deed == D_FIGHT) m.relation(o->e.id).heat *= 0.3f; w.finish(m, outcome); };
     auto next = [&] { w.step++, w.t = 0, a.waitT = 0; };
     // Too long, or no way through.
     if (w.t > 45 || w.stuck > 7) { if (now.deed == D_CLAIM || now.deed == D_ESCAPE) m.add(ANGER, 0.15f); end(-0.4f); return; }
@@ -1084,6 +1093,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         case D_FIGHT: case D_BULLY: case D_STAB: {
             bool knife = now.deed == D_STAB && a.item >= 0;
+            auto grapple = [&] { Offer g = now; g.deed = D_GRAPPLE, g.thing = -1, warm(a, *o, 1), w.begin(g), counts[D_GRAPPLE]++; };
             if (w.step == 0) {
                 if (rng.chance(0.55f)) talk(a, knife ? Topic::Threaten : now.deed == D_BULLY ? Topic::Bully : Topic::Fight, 0.55f, fx, now.deed == D_BULLY ? o->e.id : -1);
                 // not alone: two to hold it, one to hit it
@@ -1106,9 +1116,10 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (strikes(a, *o, dt, knife, fx)) {
                 m.emo[RAGE] *= 0.97f;
                 if (o->e.dead) { end(0.6f); break; }
-                if (beaten(*o)) { yield(*o, a, fx); end(1); break; }
+                if (beaten(*o)) { if (savage(a, *o)) { grapple(); break; } yield(*o, a, fx); end(1); break; }
             }
             if (!e.hands() || beaten(a)) { if (o->will.busy && o->will.now.who == e.id) yield(a, *o, fx); end(-0.8f); break; }
+            if (w.t > 5 && w.step == 1) { w.step = 2; if ((o->lying || rng.chance(0.4f)) && savage(a, *o)) { grapple(); break; } }
             if (w.t > 11) end(0.1f);
             break;
         }
@@ -1666,6 +1677,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     a.waitUp = sat(a.waitUp + dt / 90.f);              // the longer in one place, the more it wants a change
     a.think -= dt, a.regardT = std::max(0.f, a.regardT - dt), a.wardT = std::max(0.f, a.wardT - dt);
     if (a.wardT <= 0) a.ward = -1;
+    for (Relation& r : m.relations) r.heat = std::max(0.f, r.heat - dt / 45);          // it cools down again
     if (a.order.left > 0) a.order.left -= dt;
     if (a.waitT < 0) a.waitT = std::min(0.f, a.waitT + dt);
     Actor* foe = a.foe >= 0 ? find(a.foe) : nullptr;
@@ -1684,6 +1696,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     bool asleep = a.will.busy && a.will.nap > 0;
     if (a.air || a.squash > 0 || a.place == AT_PRESS || a.place == AT_GATE || a.place == AT_BOX || (m.phys[AWAKE] < 0.2f && !asleep)) {
         if (a.place == AT_BOX || m.phys[AWAKE] < 0.2f) a.will.drop();
+        if (a.place == AT_BOX && a.squash <= 0) boxLife(a, dt, fx);
         return;
     }
     a.gloat = std::max(0.f, a.gloat - 0.22f * dt), a.guilt = std::max(0.f, a.guilt - 0.10f * dt);

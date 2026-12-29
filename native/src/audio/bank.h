@@ -30,6 +30,7 @@ class Bank {
     int size() const { return int(clips_.size()); }
     const Clip& operator[](int i) const { return clips_[size_t(i)]; }
     // Persona weights decide who would say it that way; -1 when there is nothing.
+    bool has(Kind k, int id) const { return !of(k, id).empty(); }
     int pick(Kind k, int id, int family, const float persona[PERSONAS], Rng& rng, int avoid = -1) const;
     int variations(Kind k, int id) const { return int(of(k, id).size()); }
     bool decode(int i, Pcm& out) const;

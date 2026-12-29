@@ -182,7 +182,7 @@ void Game::packing(float dt, Fx& fx) {
     int n = packed();
     // the open carton draws them; whoever gets over the edge by its own strength is in
     const bool open = !carton.shut && carton.arrive >= 1 && carton.lid < 0.3f && n < BOX_SIZE;
-    factory.boxAt = STAND_AT, factory.boxR = open ? 0.075f : 0;
+    factory.boxAt = STAND_AT, factory.boxR = open ? 0.075f : 0, factory.boxLid = carton.lid;
     if (Actor* a = factory.boarding >= 0 ? factory.find(factory.boarding) : nullptr; a && open && !a->held && !a->e.dead) {
         uint32_t used = 0;
         for (auto& w : factory.actors) if (w->place == AT_BOX && w->slot >= 0) used |= 1u << w->slot;
@@ -283,7 +283,11 @@ void Game::rollers(float dt, Fx& fx) {
                 if (rng.f() < 0.4f + 0.4f * mood) {
                     // nobody can be seen in there, only heard through the cardboard
                     size_t n = fx.sounds.size();
-                    if (rng.chance(0.6f)) factory.say(a, p.wild ? Topic::Panic : Topic::Boxed, 0.35f + 0.4f * mood, fx);
+                    if (rng.chance(0.6f)) {
+                        static constexpr Topic GLAD[] = {Topic::Boxed, Topic::BoxSing, Topic::BoxWhere, Topic::BoxDream, Topic::BoxSqueeze, Topic::BoxSqueezeBack, Topic::BoxCheer, Topic::BoxLid, Topic::BoxWait}, SHY[] = {Topic::BoxWorry, Topic::BoxCalm, Topic::BoxLid, Topic::BoxWhere, Topic::BoxSqueeze};
+                        const bool shy = a.e.mind.trait[COWARD] + a.e.mind.trait[CLAUSTRO] > 1.0f;
+                        factory.say(a, p.wild ? Topic::Panic : shy ? SHY[rng.below(5)] : GLAD[rng.below(9)], 0.35f + 0.4f * mood, fx);
+                    }
                     else factory.cry(a, p.wild ? (rng.chance(0.5f) ? Voice::Angry : Voice::Scream) : Voice::Happy, 0.3f + 0.4f * mood, fx);
                     for (; n < fx.sounds.size(); n++) fx.sounds[n].at = at, fx.sounds[n].wall = 2;
                 }

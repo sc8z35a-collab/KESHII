@@ -258,6 +258,18 @@ void weigh(const Inner& x, float s[MIENS]) {
         case Act::Cheer: only({Mien::Beam, Mien::Laugh, Mien::High, Mien::Smile}, k); break;
         case Act::Beg: case Act::Supplicate: only({Mien::Begging, Mien::Weeping, Mien::Dread}, k); break;
         case Act::Point: only({Mien::Sneer, Mien::Gloat, Mien::Scornful, Mien::Curious, Mien::Glare, Mien::Horror}, 0.7f * k); break;
+        case Act::HighFive: case Act::Clap: case Act::Sway: case Act::FistPump: only({Mien::Beam, Mien::Laugh, Mien::Smile, Mien::High}, k); break;
+        case Act::ThumbUp: case Act::Flex: only({Mien::Smug, Mien::Proud, Mien::Wink, Mien::Beam}, k); break;
+        case Act::Salute: only({Mien::Proud, Mien::Calm, Mien::Smile, Mien::Tender}, k); break;
+        case Act::ShooAway: case Act::ElbowOut: only({Mien::Annoyed, Mien::Glare, Mien::Scornful, Mien::Sneer}, k); break;
+        case Act::TapHead: only({Mien::Scornful, Mien::Sneer, Mien::Annoyed, Mien::Smug}, k); break;
+        case Act::Listen: only({Mien::Curious, Mien::Thinking, Mien::Wary, Mien::Calm}, 0.8f * k); break;
+        case Act::Peer: only({Mien::Curious, Mien::Hopeful, Mien::Wary, Mien::Thinking}, 0.8f * k); break;
+        case Act::KnockUp: only({Mien::Uneasy, Mien::Panic, Mien::Dread, Mien::Annoyed, Mien::Nervous}, k); break;
+        case Act::CountFingers: only({Mien::Thinking, Mien::Curious, Mien::Bored}, k); break;
+        case Act::YawnCover: only({Mien::Sleepy, Mien::Bored}, k); break;
+        case Act::Haul: case Act::PinDown: if (x.scum > 0.45f) only({Mien::Gloat, Mien::Teeth, Mien::Roar, Mien::Furious}, 1.2f * k); else only({Mien::Furious, Mien::Roar, Mien::Teeth, Mien::Grudge}, 1.2f * k); break;
+        case Act::Facepalm: only({Mien::Annoyed, Mien::Resigned, Mien::Bored, Mien::Sad}, 0.8f * k); break;
         case Act::Limp: only({Mien::Lifeless, Mien::Resigned, Mien::Sleepy, Mien::Hollow}, k); break;
         case Act::Scratch: only({Mien::Disgusted, Mien::Annoyed, Mien::Bored, Mien::Calm, Mien::Teeth}, 0.6f * k); break;
         default: break;
