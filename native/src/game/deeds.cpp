@@ -62,7 +62,7 @@ void Stage::closer(Actor& a, Actor& o, float by) {
 void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float reach) {
     if (d == D_FIGHT && who >= 0) if (const Actor* k = find(who); k && !strikes(a, *k)) d = lived_ - a.argued < 25 ? D_GLARE : D_QUARREL, reach = 0.055f, thg = -1;
     Offer o;
-    o.deed = d, o.who = who, o.thing = thg, o.at = len2(at) > 0 ? at : foot(a), o.reach = reach, o.value = 0.7f;
+    o.deed = d, o.who = who, o.thing = thg, o.at = len2(at) > 0 ? at : foot(a), o.reach = reach, o.value = 0.7f, o.meant = true;
     if (who >= 0) if (const Relation* r = a.e.mind.knows(who)) o.like = r->like, o.fear = r->fear;
     first ? a.will.first(o) : a.will.then(o);
 }
@@ -274,7 +274,7 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         }
         if (hands && !line && (om.emo[GRIEF] > 0.35f || (o.loss.stage == Loss::Pain && o.loss.path != Loss::Vengeance))) offer(D_CONSOLE, c, 0.040f, sat(om.emo[GRIEF] + 0.2f), o.e.id);
         if (sore == &o && a.guilt > 0.15f && !after) offer(D_SORRY, line ? f : c, line ? 1 : 0.07f, a.guilt, o.e.id);
-        if (hands && !line && (a.lore & ~o.lore & ~uint32_t(L_FLYCURE)) && love > 0.35f && calm && om.arousal() < 0.5f) offer(D_TEACH, c, 0.055f, sat(love), o.e.id);
+        if (hands && !line && (a.lore & ~o.lore) && love > 0.35f && calm && om.arousal() < 0.5f) offer(D_TEACH, c, 0.055f, sat(love), o.e.id);
         // ---- words about somebody
         if (sore && sore != &o && a.foeT < 60 && like > 0.05f && calm && a.speaking <= 0 && o.speaking <= 0 && seen(o, s)) offer(D_TELLON, line ? f : c, line ? 1 : 0.08f, sat(0.4f + 0.4f * m.painTotal()), o.e.id, sore->e.id);
         // ---- a fight that is not its own

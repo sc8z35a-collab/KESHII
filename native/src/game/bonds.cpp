@@ -110,12 +110,14 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             break;
         }
         case D_TEACH: {
-            if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, Topic::Teach, 0.24f, fx, o->e.id), next(3.4f), o->think = 3; break; }
+            if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, a.lore & ~o->lore & ~uint32_t(L_FLYCURE) ? rng.chance(0.5f) ? Topic::Teach : Topic::Lore : Topic::WrongLore, 0.24f, fx, o->e.id), next(3.4f), o->think = 3; break; }
             look(std::fmod(w.t, 1.6f) < 0.8f ? face(*o) : restToWorld(a, {0, 34, 17})), o->regard = restToWorld(a, {0, 34, 17}), o->regardT = 0.4f;
             act(a, w.t < 1.2f ? Act::CoverMouth : Act::Scribble, restToWorld(a, {0, 34, 17}), 1.2f, 0.3f), lean(0.14f);
             if (w.t > a.span) {
                 const uint32_t give = a.lore & ~o->lore;
                 o->lore |= give;                                     // right or wrong, it is handed on
+                if (give & L_ORDER) o->wise = std::max(o->wise, 0.45f);
+                taught_[give == L_FLYCURE ? 1 : 0] += give != 0;
                 talk(*o, Topic::TeachBack, 0.4f, fx, -1), act(*o, one({Act::ChinRub, Act::Cheer, Act::Clasp}), face(a), 1, 1.4f), feel(*o, S_HEARD, 0.8f, e.id, s), closer(a, *o, 0.08f);
                 end(0.8f);
             }

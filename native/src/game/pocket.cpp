@@ -39,14 +39,15 @@ void Game::stainFrom(Actor& a, float dt) {
 // ------------------------------------------------------------------------------------------------- the pocket
 void Game::intoPocket(Actor& a, Fx& fx) {
     Stage& s = stage();
-    const int id = a.e.id;
+    const int id = a.e.id, twin = a.fused;
     s.feel(a, S_POCKETED, 1);
     const vec3 at = held.at;
     const bool runaway = a.escapee;
     drop({}, fx);
     auto up = s.take(id);
-    up->place = AT_POCKET, up->escapee = false, up->tile = (tiles.drop(up->tile), -1);
+    up->place = AT_POCKET, up->escapee = up->lodger = false, up->tile = (tiles.drop(up->tile), -1);
     pocket.push_back(std::move(up));
+    if (twin >= 0) if (auto t = s.take(twin)) t->place = AT_POCKET, t->escapee = t->lodger = false, t->tile = (tiles.drop(t->tile), -1), pocket.push_back(std::move(t));      // where the one goes the other goes
     // taking a runaway home is the one theft nobody minds
     if (!runaway && s.site == FACTORY) factory.misdeeds.push_back({2, 0.8f, at});
     fx.play(Snd::Swish, ear, 0.6f, 0.7f), fx.haptic(0.5f, 1);
@@ -65,6 +66,14 @@ void Game::outOfPocket(Touch& t, Fx& fx) {
     up->place = atHome() ? AT_HOME : AT_LOOSE;
     Actor& a = s.spawn(std::move(up), at - vec3{0, 0.045f, 0}, std::atan2(cam.pos.x - at.x, cam.pos.z - at.z));
     s.repaint(a, fx);
+    if (a.fused >= 0) for (size_t i = 0; i < pocket.size(); i++) if (pocket[i]->e.id == a.fused) {
+        std::unique_ptr<Actor> t = std::move(pocket[i]);
+        pocket.erase(pocket.begin() + long(i));
+        t->place = a.place;
+        Actor& q = s.spawn(std::move(t), s.foot(a) + toMat(s.phys.bodies[size_t(a.body)].q) * vec3{0.0295f, 0, 0}, std::atan2(cam.pos.x - at.x, cam.pos.z - at.z));
+        s.repaint(q, fx);
+        break;
+    }
     if (s.site == FACTORY) factory.misdeeds.push_back({2, 0.35f, at});       // the camera sees where it came from
     t.role = Touch::Grab, t.kind = 1, t.target = a.e.id, t.hit = s.boxOf(a).c, t.lifted = false;
     grab(t, fx);

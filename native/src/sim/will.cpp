@@ -13,7 +13,7 @@ const char* name(Deed d) {
                               "stake", "stash", "burgle", "striprob", "loot", "gouge", "humiliate", "free", "appeal", "board",
                               "hug", "adventure", "attend", "check", "haul", "vow", "console", "putty",
                               "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff", "quarrel", "grapple",
-                              "dig", "slip", "web", "swindle", "body", "make", "court"};
+                              "dig", "slip", "web", "swindle", "body", "make", "court", "return"};
     static_assert(sizeof(N) / sizeof(N[0]) == DEED_COUNT);
     return N[d];
 }
@@ -172,6 +172,14 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_HAULOFF: s = -0.1f + 0.9f * T(CRUEL) + 0.45f * hate + 0.2f * T(CLEVER) - 0.7f * fond - 0.6f * T(EMPATHY); break;
         case D_QUARREL: s = -0.12f + 0.70f * E(ANGER) + 0.40f * E(RAGE) + 0.40f * hate * (0.5f + T(GRUDGE)) + 0.30f * o.value + 0.18f * T(TEMPER) + 0.10f * T(DOMINANT) - 0.45f * fond - 0.35f * fear - 0.2f * T(POLITE) - 0.3f * awe * T(COWARD) - 0.2f * T(PATIENT); break;
         case D_GRAPPLE: s = 1.0f + 0.5f * T(CRUEL) + 0.5f * E(RAGE); break;
+        // never a passing fancy: whoever has begun with one of these has made up its mind
+        case D_DIG: s = 0.50f + 0.35f * m.belief[B_ESCAPE] + 0.2f * T(STUBBORN) - 0.5f * dead - 0.3f * m.phys[FATIGUE]; break;
+        case D_SLIP: s = 1.15f + 0.3f * fear; break;
+        case D_WEB: case D_MAKE: s = 0.55f + 0.2f * T(FOCUS) - 0.4f * fear; break;
+        case D_SWINDLE: s = 0.60f + 0.3f * T(GREED) - 0.4f * fear; break;
+        case D_BODY: s = 0.55f + 0.6f * fear; break;
+        case D_COURT: s = 1.6f; break;
+        case D_RETURN: s = 0.85f + 0.3f * m.phys[FATIGUE]; break;
         default: break;
     }
     s += aimed(aim, o.deed);
@@ -239,7 +247,7 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng
     if (urge[best] < ripe) return false;
     if (busy) {
         // It does not drop what it is doing for a trifle; the longer it takes, the easier it is distracted.
-        float hold = pull(m, now) + 0.22f + 0.16f * m.trait[FOCUS] - 0.012f * t + (now.deed == D_NEST ? 0.25f : 0.f) + (0.55f - 0.35f * m.arousal()) * std::max(0.f, 1 - t / 5);      // what has just been begun is not dropped again at once
+        float hold = pull(m, now) + 0.22f + (now.meant ? 0.16f : 0.f) + 0.16f * m.trait[FOCUS] - 0.012f * t + (now.deed == D_NEST ? 0.25f : 0.f) + (0.55f - 0.35f * m.arousal()) * std::max(0.f, 1 - t / 5);      // what has just been begun is not dropped again at once
         if (size_t(now.deed) == best || urge[best] < hold) return false;
     }
     begin(offers[size_t(which[best])]);

@@ -24,7 +24,7 @@ enum Deed : uint8_t {
     // ---- see game/feud.cpp: words before blows, and what comes after them
     D_QUARREL, D_GRAPPLE,
     // ---- see game/outlaws.cpp
-    D_DIG, D_SLIP, D_WEB, D_SWINDLE, D_BODY, D_MAKE, D_COURT, DEED_COUNT
+    D_DIG, D_SLIP, D_WEB, D_SWINDLE, D_BODY, D_MAKE, D_COURT, D_RETURN, DEED_COUNT
 };
 const char* name(Deed d);
 // What it looks like from outside: words, face and body all have to agree with it.
@@ -41,6 +41,7 @@ struct Offer {
     float odds = 1;                // chance that it works, as an onlooker would judge it
     float risk = 0;                // what it could cost, 0..1
     float like = 0, fear = 0;      // what it thinks of the other one
+    bool meant = false;            // agreed on, promised or planned: not dropped for the first thing that comes along
 };
 
 // What it is after these days, beyond the needs of the moment. Everybody finds something, and after a while something else.

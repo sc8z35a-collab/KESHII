@@ -919,6 +919,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         }
         case Move::ByeBack: case Move::BreakOff: c.bye = true; break;
         case Move::Count: if (c.sour && bite > 0.45f && !c.bye) c.put({Move::Count, 0, -1, Topic::Insult}); else if (!c.bye) put(Move::Bye, says::Bye::Cold); c.bye = true; break;
+        default: onward(); break;                                                     // said in passing: a nod, and on
     }
 }
 // What it thinks of the world, -1 bad .. 1 good.
@@ -1150,6 +1151,13 @@ void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
         case Move::Aizuchi: l.arg == says::Aizuchi::Wow ? wear({Shocked, Curious}) : l.arg == says::Aizuchi::Sorrow ? wear({Sad, Tender}) : wear({Calm, Smile, Thinking}); break;
         case Move::Promise: wear({Tender, Proud}), hands({Act::ChestThump, Act::ShakeHand, Act::HoldHand}, 0.9f); break;
         case Move::View: case Move::Differ: case Move::Same: case Move::AskView: case Move::Tale: wear({Thinking, Calm, Curious, Resigned}), hands({Act::ChinRub, Act::Shrug, Act::Steeple, Act::Point, Act::HandsBehind, Act::PalmsUpLimp}, 0.55f, 1.8f); break;
+        case Move::Dread: wear({Dread, Uneasy, Nervous}), hands({Act::HugSelf, Act::PointTremble, Act::BiteFingers}, 0.8f, 1.8f); break;
+        case Move::Pain: wear({Wince, Grimace}), hands({Act::PressWound, Act::HoldWound}, 0.8f, 1.8f, restToWorld(a, sorest(a))); break;
+        case Move::Ill: l.arg == says::Ill::Better ? wear({Relieved, Smile}) : l.arg == says::Ill::Away || l.arg == says::Ill::Dirty || l.arg == says::Ill::Apart ? wear({Wary, Uneasy, Queasy}) : wear({Queasy, Uneasy, Tender}); hands({Act::PalmsOut, Act::CoverMouth, Act::HandOnChest}, 0.7f); break;
+        case Move::Wind: l.arg == says::Wind::Laugh || l.arg == says::Wind::Proud ? wear({Laugh, Beam}) : l.arg == says::Wind::Kind ? wear({Tender, Smile}) : l.arg == says::Wind::Stink ? wear({Scornful, Queasy}) : wear({Bashful, Innocent, Curious}); hands({Act::HoldSides, Act::ShooAway, Act::Shrug, Act::CoverMouth}, 0.8f); break;
+        case Move::Rally: case Move::Order: wear({Proud, Glare, Calm}), hands({Act::Point, Act::FistPump, Act::Beckon}, 0.9f); break;
+        case Move::Ack: wear({Calm, Proud, Smile}), hands({Act::Salute, Act::ThumbUp}, 0.9f, 1); break;
+        case Move::Turf: l.arg == says::Turf::ComeIn || l.arg == says::Turf::Gift || l.arg == says::Turf::Nice ? wear({Smile, Proud, Tender}) : l.arg == says::Turf::Lost || l.arg == says::Turf::Leaving ? wear({Forlorn, Annoyed}) : wear({Glare, Annoyed, Proud}); hands({Act::Point, Act::HandsHips, Act::PalmsOut}, 0.8f); break;
         case Move::Count: wear({Furious, Glare, Scornful}), hands({Act::ShakeFist, Act::Point}, 0.9f); break;
         default: wear({Curious, Calm, Thinking}), hands({Act::Shrug, Act::ChinRub, Act::PalmsOut}, 0.5f);
     }

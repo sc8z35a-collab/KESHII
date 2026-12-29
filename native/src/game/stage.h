@@ -321,6 +321,11 @@ struct Actor {
     int fused = -1;                              // whom it has grown together with, and whose legs decide at the moment
     bool fuseLead = false;
     float fuseT = 0, strain = 0, nearT = 0;
+    float missT = 0;                             // so long the other one has been nowhere to be seen
+    bool climbs = false;           // held up by its own hands
+    bool loud = true, pocketAsk = false;         // calls for help, or would rather not be found; which of two gestures is next
+    bool lodger = false, stray = false;          // lives behind the crates in the factory; did not find its way back last night
+    float outT = 0, signT = 0, begT = 4;         // so long out of the glass house by its own will; making signs; asking to be taken along
     vec3 fuseAt; quat fuseQ;                     // where it hangs on the other one, in his frame
     // ---- in company: band.cpp, ground.cpp, rescue.cpp
     uint8_t crewKind_ = 255, crewRank = 0;       // which sort of group; 1 one of them, 2 has made a name for itself, 3 at the head
@@ -361,7 +366,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(voicedAt)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(voicedAt)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ)(lodger)(stray)(loud); }
 };
 struct Bit {                       // a severed part
     Severed s;
@@ -578,6 +583,11 @@ class Stage {
     void turfAnswers(float dt, Fx& fx);
     // ---- outlaws.cpp: a court of their own, a way out, a pet, a swindle, two grown together, what a body is good for
     float sentenceT_ = 0, mouldT_ = 0, dug_ = 0;
+    float signWait_ = 0, signGone_ = 0; int signer_ = -1; bool signOn_ = false;
+    int risings_ = 0, signals_ = 0, clears_ = 0, returns_ = 0, taught_[3] = {}, lores_[8] = {};
+    void signals(float dt, Fx& fx);
+    void lore(Actor& a, float dt, Fx& fx);
+    bool homeward(Actor& a, float dt, Fx& fx);
     int trials_ = 0, verdicts_[2] = {}, wrongs_ = 0, informed_ = 0, paybacks_ = 0, swindles_ = 0, odd_ = 0, pets_ = 0, guarded_ = 0, fed_ = 0, snared_ = 0, shields_ = 0, steps_ = 0, pillows_ = 0, made_[2] = {}, fusions_ = 0, torn_ = 0, moulded_ = 0;
     void mischief(Actor& a, float dt, Fx& fx);
     void inform(Actor& a, Actor* v, Fx& fx);
@@ -789,8 +799,11 @@ class Stage {
         std::vector<Prey> caught;
         template <class A> void io(A& s) { s(there)(p)(web)(full)(friends); }
     } spider;
+    float outage = 0;                         // the current is off: 0..1
     float heat_ = 0;                          // how hot the day is, 0..1: vinyl goes soft
     void outlawsNight();
+    int rise(Fx& fx);                         // hatred and somebody to lead it: only then do they go for the hand, all at once
+    void pair(Actor& a, Actor& b) { fuse(a, b); }
     int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
 
     // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly, 10 toy or weapon
@@ -800,8 +813,10 @@ class Stage {
     Loose* looseSleeve(int id);
 
     template <class A>
-    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podOpen)(age)(day)(rng)(fluids.patches)(den)(spider); }
+    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podOpen)(age)(day)(rng)(fluids.patches)(den)(spider)(heat_); }
 
+    void queue(Actor& a, will::Deed d, int who = -1, int thg = -1, bool first = false, vec3 at = {}, float reach = 1);
+    bool seen(const Actor& by, vec3 p) const;                 // lies before its open eyes
     std::map<int, float> eatenWhite, eatenBlack, eatenJunk;      // ml today, by id
 
   private:
@@ -867,13 +882,11 @@ class Stage {
     void fidget(Actor& a, Fx& fx);                            // nobody stands like a post
     vec3 spot(const Actor& a, float near, float far);         // somewhere it could go
     vec3 curio(const Actor& a, int& what);                    // something worth a closer look
-    bool seen(const Actor& by, vec3 p) const;                 // lies before its open eyes
     float bond(const Actor& a, int id) const;
     Actor* dearest(const Actor& a, float least);
     int following(const Actor& leader) const;
     Actor* victimOf(const Actor& a);                          // whom it is attacking right now
     void aftermath(Actor& winner, Actor& loser, Fx& fx);
-    void queue(Actor& a, will::Deed d, int who = -1, int thg = -1, bool first = false, vec3 at = {}, float reach = 1);
     void eyeOut(Actor& a, Actor& by, int side, Fx& fx);
     bool aid(Actor& a, Actor& o, float dt, Fx& fx);           // the steps of tearing off a strip and tying it round; true: done
     void shoot(Actor& a, Actor& o, Fx& fx);
@@ -942,6 +955,8 @@ class Stage {
     int doorStatic_[2] = {-1, -1}, roofStatic_[2] = {-1, -1};
     std::vector<will::Offer> menu_;
     bool threat_ = false;                     // the hand means something: armed, lashing out, or it has just done harm
+    float din_ = 0;                           // how many blows have just been heard
+    void thin(float dt, size_t from, Fx& fx);
     float harm_ = 0;                          // how fresh its last cruelty is
     int culprit_ = -1;                        // which of them is wielding the blade; -1: the inspector
     Hand hand_;

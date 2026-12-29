@@ -637,7 +637,7 @@ int main(int argc, char** argv) {
         tasks = int(sorts.size());
         for (int i = 0; i < Team::TASKS; i++) printf("  task %d: %d given, %d done\n", i, given[i], did[i]);
         printf("in need: %d calls to order, %d tasks given of %d sorts, %d done, %d refused; %d have learned from it; blood left %.2f with them, %.2f alone; alive %d / %d of 12\n", musters, orders, tasks, done, no, learned, left[1], left[0], saved, alone);
-        CHECK(musters >= 8 && orders >= 20 && tasks >= 4 && done * 2 >= orders, "nobody takes charge");
+        CHECK(musters >= 8 && orders >= 20 && tasks >= 4 && done * 3 >= (orders - no) * 2 && no * 2 < orders, "nobody takes charge");
         CHECK(left[1] > left[0] && saved >= alone, "it does him no good");
         CHECK(learned > 12, "nobody learns to work together");
     }
@@ -866,6 +866,205 @@ int main(int argc, char** argv) {
             run(s, 0.1f, t);
             CHECK(k[2]->e.mind.trust > k[1]->e.mind.trust + 0.005f, "family forgives no more than a stranger: %.3f %.3f", k[2]->e.mind.trust, k[1]->e.mind.trust);
             (void)at;
+        }
+    }
+    if (on(28)) {  // outside the law: a way out through the wall, a tout, an informer, a court, a spider
+        using namespace mind;
+        auto pit = [&](Stage& s, uint64_t seed, int n) {
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(seed), s.eye = {0, 0.34f, 0.46f}, s.site = PIT, s.build(PIT);
+            std::vector<Actor*> k;
+            for (int i = 0; i < n; i++) {
+                auto a = make(next++, seed * 31 + uint64_t(i) * 17, 24);
+                a->place = AT_PIT, a->e.health = {}, a->e.mind.habit = {}, a->e.mind.need[N_FOOD] = 0;
+                k.push_back(&s.spawn(std::move(a), {-0.10f + 0.05f * float(i % 5), 0.002f, -0.30f + 0.06f * float(i / 5)}, 0.3f * float(i)));
+            }
+            return k;
+        };
+        Tally t;
+        {   // ---- the hole: found, dug, handed on, used
+            Stage s;
+            auto k = pit(s, 2801, 5);
+            for (Actor* a : k) { Mind& m = a->e.mind; m.trait[CLEVER] = m.trait[CURIOUS] = m.trait[VIGOUR] = m.trait[STUBBORN] = 0.9f, m.trait[LAZY] = m.trait[COWARD] = 0.1f, m.belief[B_ESCAPE] = 1; }
+            int found = -1, open = -1;
+            for (int sec = 0; sec < 420 && s.slipped.empty(); sec++) {
+                run(s, 1, t);
+                if (getenv("DBG") && sec % 4 == 0 && s.den.state == 2) { printf("%d den %d %.2f at %.2f:", sec, s.den.state, s.den.deep, s.den.at.x); for (Actor* a : k) printf(" [%s%d lore%d odd%.1f pain%.1f fear%.1f %.2f lie%d court%d]", a->will.busy ? will::name(a->will.now.deed) : "-", a->will.step, int(a->lore), a->oddT, a->e.mind.painTotal(), a->e.mind.emo[FEAR], a->e.mind.emo[DESPAIR], a->lying, s.court.step); printf("\n"); }
+                if (s.den.state >= 1 && found < 0) found = sec;
+                if (s.den.state == 1 && s.den.deep > 0.15f) s.den.deep = std::max(s.den.deep, 0.9f);        // the days in between
+                if (s.den.state == 2 && open < 0) open = sec;
+                for (Actor* a : k) a->e.mind.belief[B_ESCAPE] = 1, a->e.mind.emo[DESPAIR] = 0, a->e.mind.phys[FATIGUE] *= 0.9f;
+            }
+            printf("den: found after %d s, through after %d s, %zu gone through it\n", found, open, s.slipped.size());
+            CHECK(found >= 0 && open > found && !s.slipped.empty(), "nobody got out: state %d, deep %.2f", s.den.state, s.den.deep);
+            arc::Writer w;
+            w(s.den);
+            Stage::Den d;
+            arc::Reader r(w.out);
+            r(d);
+            CHECK(d.state == s.den.state && d.deep == s.den.deep, "the hole is not kept");
+        }
+        {   // ---- the tout takes his crumbs, and then he goes and tells
+            int taken = 0, told = 0, back = 0;
+            float cost = 0;
+            for (uint64_t seed = 0; seed < 6; seed++) {
+                Stage s;
+                auto k = pit(s, 2850 + seed, 3);
+                Mind &m = k[0]->e.mind, &v = k[1]->e.mind;
+                for (Actor* a : k) a->e.mind.trait[CRUEL] = a->e.mind.trait[TEMPER] = a->e.mind.trait[DOMINANT] = 0.05f, a->e.mind.trait[GREED] = 0.2f;
+                m.trait[DECEIT] = m.trait[GREED] = m.trait[SELFISH] = 0.95f, m.trait[EMPATHY] = m.trait[LOYAL] = m.trait[CLEVER] = 0.05f, v.trait[TRUSTING] = 0.95f, v.trait[CLEVER] = 0.1f, v.belief[B_ESCAPE] = 0.8f;
+                k[1]->purse = {0, 1.5f};
+                for (Actor* a : k) a->e.mind.emo = {}, a->e.mind.memory = {};
+                for (int i = 0; i < 150 && !s.swindles_; i++) { const float had = k[1]->purse.y; run(s, 1, t); if (s.swindles_) cost += had - k[1]->purse.y; if (i % 15 == 14) k[0]->cheatT = 0; }
+                taken += s.swindles_ > 0;
+                if (getenv("DBG")) printf("tout seed %d: begun %d, ended %d/%d; purse %.2f; escape %.2f; pain %.2f; other deeds:", int(seed), s.counts[will::D_SWINDLE], s.came[will::D_SWINDLE][0], s.came[will::D_SWINDLE][1], k[1]->purse.y, v.belief[B_ESCAPE], m.painTotal());
+                if (getenv("DBG")) { for (int d = 0; d < will::DEED_COUNT; d++) if (s.counts[d]) printf(" %s %d", will::name(will::Deed(d)), s.counts[d]); printf("\n"); }
+                if (!s.swindles_) continue;
+                Hand h;
+                h.there = true;
+                for (int i = 0; i < 40 && !s.informed_; i++) h.p = s.foot(*k[0]) + vec3{0.02f, 0.16f, 0.10f}, run(s, 1, t, h);
+                told += s.informed_ > 0;
+                for (int i = 0; i < 60 && !s.paybacks_ && s.informed_; i++) run(s, 1, t);
+                back += s.paybacks_ > 0;
+                if (getenv("DBG")) printf("  told %d back %d payback %d T %.1f, asleep/held %d\n", s.informed_, s.paybacks_, k[1]->payback, k[1]->paybackT, k[1]->held);
+            }
+            printf("tout: %d of 6 swindled for %.2f ml, %d told on, %d paid back\n", taken, cost, told, back);
+            CHECK(taken >= 2 && cost > 0.2f, "nobody was taken in, or it cost nothing");
+            CHECK(told >= 1 && back >= 1, "nobody told on the one that had paid, or got away with it: %d %d", told, back);
+        }
+        {   // ---- a court: a ring, a judge, words, a verdict that has consequences
+            int held = 0, guilty = 0, clear = 0;
+            for (uint64_t seed = 0; seed < 4; seed++) {
+                Stage s;
+                auto k = pit(s, 2810 + seed, 7);
+                k[2]->e.mind.trait[DOMINANT] = k[2]->e.mind.trait[DUTIFUL] = 0.95f;
+                s.feel(*k[0], S_ROBBED, 1, k[1]->e.id, s.foot(*k[1]));
+                run(s, 0.5f, t);
+                s.courtOpen(*k[0], *k[1], S_ROBBED, seed % 2 == 0, *std::make_unique<Fx>());
+                CHECK(s.court.step >= 0, "no court came together");
+                for (int i = 0; i < 90 && s.court.step >= 0; i++) run(s, 1, t);
+                CHECK(s.court.step < 0, "the court sits for ever");
+                held += s.trials_, guilty += s.verdicts_[1], clear += s.verdicts_[0];
+            }
+            printf("court: %d trials, guilty %d, let off %d\n", held, guilty, clear);
+            CHECK(held >= 4 && guilty + clear >= 3, "no verdicts");
+        }
+        {   // ---- she sits in her web, catches what flies into it, and has friends
+            Stage s;
+            auto k = pit(s, 2830, 4);
+            s.spider = {}, s.spider.there = true, s.spider.p = s.spider.to = WEB_AT;
+            for (Actor* a : k) a->e.mind.trait[EMPATHY] = a->e.mind.trait[CURIOUS] = 0.95f, a->e.mind.trait[COWARD] = a->e.mind.trait[CRUEL] = 0.05f, a->webT = 0;
+            k[3]->e.mind.trait[COWARD] = 0.95f, k[3]->e.mind.trait[EMPATHY] = k[3]->e.mind.trait[CURIOUS] = 0.05f;
+            for (Actor* a : k) s.putAt(*a, vec3{WEB_AT.x + 0.03f * float(a->e.id % 4) - 0.05f, 0.001f, -0.50f}, PI);
+            Fly f;
+            f.p = WEB_AT + vec3{0.01f, 0.01f, 0.004f}, f.state = Fly::Roam, f.goal = WEB_AT;
+            s.flies.push_back(f);
+            float far = 0;
+            for (int i = 0; i < 60; i++) run(s, 1, t), far = std::max(far, length(s.spider.p - WEB_AT));
+            printf("spider: caught %d, friends %zu, moved %.0f mm\n", s.snared_, s.spider.friends.size(), far * 1000);
+            CHECK(s.snared_ > 0 && !s.spider.friends.empty() && far > 0.004f, "she is dead");
+        }
+    }
+    if (on(29)) {  // grown together; what is handed on; signs without a word; home on its own feet; all at once
+        using namespace mind;
+        Tally t;
+        auto house = [&](Stage& s, uint64_t seed, int n, int level) {
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(seed), s.eye = {0, 0.2f, 0.6f}, s.buildHome(level, false);
+            std::vector<Actor*> k;
+            for (int i = 0; i < n; i++) {
+                auto a = make(next++, seed * 37 + uint64_t(i) * 19, 24);
+                a->place = AT_HOME, a->e.health = {}, a->e.mind.habit = {}, a->e.mind.need[N_FOOD] = 0;
+                k.push_back(&s.spawn(std::move(a), {-0.05f + 0.05f * float(i), 0.002f, 0.01f}, 0));
+            }
+            return k;
+        };
+        {   // ---- two in one: stay side by side wherever they go, and come apart only with a price
+            Stage s;
+            auto k = house(s, 2901, 3, 1);
+            s.putAt(*k[1], s.foot(*k[0]) + rotate(s.phys.bodies[size_t(k[0]->body)].q, {0.0295f, 0, 0}), 0);
+            s.pair(*k[0], *k[1]);
+            float worst = 0, path = 0;
+            vec3 was = s.foot(*k[0]);
+            for (int i = 0; i < 40 && k[0]->fused >= 0; i++) {
+                run(s, 0.5f, t);
+                const vec3 f = s.foot(*k[0]);
+                path += length(f - was), was = f;
+                if (k[0]->fused >= 0) worst = std::max(worst, std::fabs(length(s.foot(*k[1]) - f) - 0.0295f));
+                if (getenv("DBG")) printf("pair %.1f mm lie%d/%d air%d/%d guide%d strain%.2f %s%d y%.3f\n", 1000 * (length(s.foot(*k[1]) - f) - 0.0295f), k[0]->lying, k[1]->lying, int(k[0]->air), int(k[1]->air), int(k[0]->guide.kind), k[0]->strain, k[0]->will.busy ? will::name(k[0]->will.now.deed) : "-", k[0]->will.step, f.y);
+            }
+            printf("fused: walked %.0f mm, apart by %.1f mm at most, still one %d\n", path * 1000, worst * 1000, k[0]->fused >= 0);
+            CHECK(worst < 0.012f, "they drift apart: %.1f mm", worst * 1000);
+            if (k[0]->fused < 0) s.pair(*k[0], *k[1]);
+            Fx fx;
+            const float before = k[0]->e.volume;
+            s.unfuse(*k[0], true, fx);
+            run(s, 1, t);
+            CHECK(k[0]->fused < 0 && k[1]->fused < 0 && k[0]->e.volume < before - 0.0005f, "torn apart, and nothing is missing: %.4f %.4f", before, k[0]->e.volume);
+        }
+        {   // ---- one knows it, and then the others know it
+            Stage s;
+            auto k = house(s, 2902, 3, 1);
+            k[0]->lore |= L_FLYCURE, k[0]->e.mind.relation(k[1]->e.id).like = 0.7f;
+            s.queue(*k[0], will::D_TEACH, k[1]->e.id, -1, true, s.foot(*k[1]), 0.055f);
+            for (int i = 0; i < 40 && !(k[1]->lore & L_FLYCURE); i++) run(s, 1, t);
+            CHECK(k[1]->lore & L_FLYCURE, "nothing is handed on");
+        }
+        {   // ---- the hand comes: a sign, and nobody has been doing anything
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(2903), s.eye = {0, 0.34f, 0.46f}, s.site = PIT, s.build(PIT);
+            std::vector<Actor*> k;
+            for (int i = 0; i < 4; i++) { auto a = make(next++, 8800 + uint64_t(i) * 23, 24); a->place = AT_PIT, a->e.health = {}, a->e.mind.habit = {}, a->lore |= L_TUNNEL, a->e.mind.belief[B_ESCAPE] = 1, a->e.mind.trait[DECEIT] = a->e.mind.trait[SELFISH] = 0.2f, a->e.mind.trait[FOCUS] = 0.8f; k.push_back(&s.spawn(std::move(a), {0.05f + 0.045f * float(i), 0.002f, -0.52f}, PI)); }
+            s.den = {1, {0.090f, 0.001f, -0.6235f}, 0.2f};
+            int signs = 0, clears = 0;
+            for (int round = 0; round < 6 && !clears; round++) {
+                for (int i = 1; i < 3; i++) s.queue(*k[size_t(i)], will::D_DIG, -1, -1, true, s.den.at + vec3{0.02f * float(i) - 0.03f, 0, 0.034f}, 0.020f);
+                run(s, 3, t);
+                Hand h;
+                h.there = true, h.p = {0.10f, 0.16f, -0.36f};
+                run(s, 4, t, h), run(s, 5, t);
+                signs = s.signals_, clears = s.clears_;
+            }
+            printf("signs: %d given, %d times all clear\n", signs, clears);
+            CHECK(signs > 0 && clears > 0, "nobody keeps a look-out");
+        }
+        {   // ---- been out, seen it all, and back over the sill
+            int back = 0;
+            for (uint64_t seed = 0; seed < 3; seed++) {
+                Stage s;
+                auto k = house(s, 2910 + seed, 2, 1);
+                Fx fx;
+                s.openDoor(true, fx);
+                run(s, 1.5f, t);
+                const TankPlan& tp = s.plan();
+                s.putAt(*k[0], {0.05f, -0.124f, tp.d / 2 + 0.10f}, 0), run(s, 0.3f, t);
+                s.queue(*k[0], will::D_RETURN, -1, -1, true, s.foot(*k[0]), 0.02f);
+                k[0]->e.mind.trust = 0.8f, k[0]->e.mind.belief[B_HAND_KIND] = 0.8f, k[0]->e.mind.belief[B_ESCAPE] = 0;
+                for (int i = 0; i < 120 && !s.returns_; i++) { run(s, 0.5f, t); if (getenv("DBG") && i < 24) printf("%d ret %s%d t%.1f stk%.1f %.3f %.3f %.3f lie%d air%d hands%d talking%d\n", i, k[0]->will.busy ? will::name(k[0]->will.now.deed) : "-", k[0]->will.step, k[0]->will.t, k[0]->will.stuck, s.foot(*k[0]).x, s.foot(*k[0]).y, s.foot(*k[0]).z, k[0]->lying, int(k[0]->air), k[0]->e.hands(), k[0]->talking); }
+                run(s, 1.2f, t);
+                back += s.returns_ > 0 && s.storeyOf(s.foot(*k[0])) == 0;
+                if (!s.returns_) printf("  stands at %.3f %.3f %.3f\n", s.foot(*k[0]).x, s.foot(*k[0]).y, s.foot(*k[0]).z);
+            }
+            printf("home again on their own feet: %d of 3\n", back);
+            CHECK(back >= 2, "cannot find the way home");
+        }
+        {   // ---- in the dark: hatred and a leader make a rising; without either there is none
+            for (int kind = 0; kind < 3; kind++) {
+                Stage s;
+                s.tiles = &pool, s.nextId = &next, s.rng = Rng(2920 + uint64_t(kind)), s.eye = {0, 0.34f, 0.46f}, s.site = PIT, s.build(PIT);
+                for (int i = 0; i < 5; i++) {
+                    auto a = make(next++, 9900 + uint64_t(i) * 23, 24);
+                    a->place = AT_PIT, a->e.health = {}, a->e.mind.habit = {};
+                    Mind& m = a->e.mind;
+                    m.belief[B_HAND_CRUEL] = kind == 1 ? 0.f : 1.f, m.trust = kind == 1 ? 0.5f : -0.8f, m.trait[COWARD] = 0.1f, m.trait[DOMINANT] = kind != 2 && !i ? 0.95f : 0.2f, m.trait[BRAVADO] = kind != 2 && !i ? 0.9f : 0.2f, m.trait[VIGOUR] = 0.4f, m.social = 0.6f;
+                    s.spawn(std::move(a), {-0.10f + 0.05f * float(i), 0.002f, -0.30f}, 0);
+                }
+                for (auto& a : s.actors) for (auto& o : s.actors) if (a != o) a->e.mind.relation(o->e.id).like = 0.4f;
+                run(s, 0.2f, t);
+                Fx fx;
+                const int n = s.rise(fx);
+                run(s, 4, t);
+                printf("rising %s: %d\n", kind == 0 ? "hatred and a leader" : kind == 1 ? "no hatred" : "no leader", n);
+                CHECK((n > 0) == (kind == 0), "a rising of %d in case %d", n, kind);
+            }
         }
     }
     if (on(17)) {  // the lantern: many scenes in little room, true to what happened, and never the same telling twice

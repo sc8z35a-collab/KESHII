@@ -71,7 +71,7 @@ int main() {
             Severed s;
             e.cut({0, -1, 0}, k ? -70 * 0.38f : -70 * 0.18f, 0.5f, s);
             for (int t = 0; t < 60 * 60 && !e.dead; t++) e.bleed(1.f / 60);
-            (k ? survive36 : survive20) += !e.dead;
+            (k ? survive36 : survive20) += !e.dead && e.doom() < 1;
         }
     }
     printf("  survive losing 18%%: %d of 200, 38%%: %d of 200\n", survive20, survive36);

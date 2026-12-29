@@ -89,7 +89,13 @@ void Game::liftBlade(Fx& fx) {
     Stage& s = stage();
     Actor* a = snip.id ? s.find(snip.id) : nullptr;
     unpinBlade();
-    if (a && snip.arm < 0 && snip.deep > 1.2f) {
+    if (a && snip.arm < 0 && snip.deep > 0.6f && tool == T_KNIFE) {
+        // a knife that comes out again has taken nothing away: it leaves a slit, the longer the deeper
+        const float l = std::min(snip.deep, 24.f);
+        a->e.slash(snip.spot + snip.u * (snip.from + 0.5f * l), snip.f, snip.u, 0.5f * l + 0.8f, 1.2f + 0.34f * l), s.refit(*a);
+        if (a->tile < 0) a->tile = s.tiles->take(a->e.id, fx);
+        s.feel(*a, S_KNIFE_CUT, std::min(0.25f + 0.05f * l, 1.f), -1, s.restToWorld(*a, snip.spot));
+    } else if (a && snip.arm < 0 && snip.deep > 1.2f) {
         int n = 1 + int(snip.deep > 9);
         for (int i = 0; i < n; i++) {
             vec3 q = snip.spot + snip.u * (snip.from + std::min(snip.deep, 18.f) * (float(i) + 0.45f) / float(n));

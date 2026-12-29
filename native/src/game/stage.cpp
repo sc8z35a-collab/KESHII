@@ -1053,6 +1053,7 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
 void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(int)>& level) {
     boltT = std::max(0.f, boltT - dt);
     time += dt;
+    const size_t heard = fx.sounds.size();
     harm_ = std::max(0.f, harm_ - dt / 9);
     threat_ = hand.there && (hand.tool == 1 || hand.tool == 3 || length(hand.v) > 0.75f || harm_ > 0.3f);
     quiet_ = std::max(0.f, quiet_ - dt);
@@ -1124,6 +1125,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo, &a->e});
     fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx);
     for (const Fluids::Landing& l : fluids.landed) {
+        if (l.target < 0 && din_ < 1.5f && rng.f() < 0.06f) din_ += 0.7f, fx.play(Snd::Drip, l.p, 0.07f, rng.range(0.85f, 1.25f));
         if (l.target >= 0 && l.kind == 0)
             if (Actor* a = find(l.target)) {
                 if (a->tile < 0) a->tile = tiles->take(a->e.id, fx);
@@ -1265,6 +1267,30 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
             flies.push_back(f);
         }
     }
+    thin(dt, heard, fx);
+}
+// However many of them go at each other, the ear takes in only so many blows at a time: the loud ones go first, the rest is part of them.
+void Stage::thin(float dt, size_t from, Fx& fx) {
+    auto blow = [](Snd s) {
+        switch (s) {
+            case Snd::Thud: case Snd::Slap: case Snd::Punch: case Snd::Fall: case Snd::BodyFall: case Snd::Clank: case Snd::Knock: case Snd::Guard: return true;
+            default: return false;
+        }
+    };
+    din_ = std::max(0.f, din_ - 16 * dt);
+    // (the words and everything else stay where they are)
+    std::vector<size_t> at;
+    for (size_t i = from; i < fx.sounds.size(); i++) if (blow(fx.sounds[i].id)) at.push_back(i);
+    std::vector<SoundReq> loud;
+    for (size_t i : at) loud.push_back(fx.sounds[i]);
+    std::stable_sort(loud.begin(), loud.end(), [](const SoundReq& a, const SoundReq& b) { return a.gain > b.gain; });
+    for (size_t i = 0; i < at.size(); i++) fx.sounds[at[i]] = loud[i];
+    for (size_t i = from; i < fx.sounds.size();) {
+        const SoundReq& q = fx.sounds[i];
+        if (!blow(q.id)) { i++; continue; }
+        if (din_ >= (q.gain < 0.12f ? 2.f : q.gain < 0.4f ? 4.f : 5.f)) { fx.sounds.erase(fx.sounds.begin() + long(i)); continue; }
+        din_ += 1, i++;
+    }
 }
 
 Stage::Pick Stage::pick(vec3 o, vec3 d, float slack, const std::function<bool(vec3)>& ok) const {
@@ -1300,7 +1326,7 @@ void Stage::night(float white, float black) {
         if (nestOf(*a)) a->e.life = std::min(a->e.life + 2.f, rules::LIFE_MAX), a->e.healthy = std::min(a->e.healthy + 2.f, rules::HEALTHY_MAX);      // sleeps well, lives longer
         refit(*a);
     }
-    tiesNight();
+    tiesNight(), outlawsNight();
     eatenWhite.clear(), eatenBlack.clear(), eatenJunk.clear();
     for (Bit& b : bits) b.days += 1, b.s.rot = sat(b.s.rot + 0.09f), b.wet = 0;
     fluids.night(site == PIT ? 0.0f : 0.01f);

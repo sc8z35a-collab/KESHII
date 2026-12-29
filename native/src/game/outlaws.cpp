@@ -22,7 +22,7 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
     auto T = [&](Trait t) { return m.trait[t]; };
     const vec3 f = foot(a), s = shoulder(a);
     const bool idle = !a.will.busy || stanceOf(a.will.now.deed) == Stance::Calm || a.will.now.deed == D_REST || a.will.now.deed == D_LOOK || a.will.now.deed == D_WANDER || a.will.now.deed == D_SULK;
-    const bool hands = a.e.hands() > 0, watched = hand_.there && flat(hand_.p - f) < 0.40f, calm = m.emo[FEAR] < 0.45f && m.emo[PANIC] < 0.3f && m.painTotal() < 0.45f;
+    const bool hands = a.e.hands() > 0, watched = hand_.there && flat(hand_.p - f) < 0.40f, sober = m.emo[FEAR] < 0.45f && m.emo[PANIC] < 0.3f, calm = sober && m.painTotal() < 0.9f;
     // ---- one that is not like the others
     for (auto& o : actors) {
         if (o.get() == &a || !o->e.breed || o->hidden || o->e.dead || !seen(a, shoulder(*o)) || flat(foot(*o) - f) > 0.35f) continue;
@@ -35,7 +35,7 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
         m.relation(o->e.id).like += 0.12f * T(EMPATHY) + 0.10f * T(CURIOUS) - 0.16f * (1 - T(TRUSTING));
         return;
     }
-    if (!idle || !calm) return;
+    if (!idle || !sober || (!calm && site != PIT)) { a.oddT = rng.range(0.5f, 1.1f); return; }          // not now, but as soon as there is a quiet moment
     // ---- a sentence of the court still holds: nobody wants him near
     for (auto& o : actors)
         if (o.get() != &a && o->outcast > 0 && !o->e.dead && a.outcast <= 0 && flat(foot(*o) - f) < 0.075f && bond(a, o->e.id) < 0.45f && hands && rng.chance(0.5f)) {
@@ -56,6 +56,11 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
             queue(a, D_SLIP, -1, -1, true, den.at + vec3{0, 0, 0.030f}, 0.020f);
             return;
         }
+        if (den.state == 1 && knows && out > 0.22f && rng.chance(0.18f))                         // two dig faster than one
+            for (auto& o : actors) if (o.get() != &a && !o->e.dead && bond(a, o->e.id) > 0.30f && !(o->lore & L_TUNNEL) && rouses(*o) && flat(foot(*o) - f) < 0.4f) {
+                queue(a, D_TEACH, o->e.id, -1, true, foot(*o), 0.055f);
+                return;
+            }
         if (den.state == 1 && knows && out > 0.22f && rng.chance(0.55f)) { queue(a, D_DIG, -1, -1, true, den.at + vec3{rng.range(-0.012f, 0.012f), 0, 0.034f}, 0.020f); return; }
         if ((den.state == 0 || (den.state == 3 && den.days >= 4)) && out > 0.42f && T(CLEVER) + 0.4f * T(CURIOUS) > 0.70f && rng.chance(0.10f)) {
             vec3 at = DENS[rng.below(3)];
@@ -65,6 +70,7 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
             return;
         }
     }
+    if (!calm) return;                                                                      // it hurts too much for anything else
     // ---- the spider: some cannot look at her, some bring her something
     if (site == PIT && spider.there && flat(onto(WEB_AT, f.y) - f) < 0.45f) {
         const bool friendly = std::find(spider.friends.begin(), spider.friends.end(), a.e.id) != spider.friends.end();
@@ -99,11 +105,11 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
         }
     }
     // ---- for a few crumbs it shows you the way out; and then it goes and tells
-    if (!line() && a.cheatT <= 0 && T(DECEIT) > 0.62f && T(GREED) > 0.5f && T(EMPATHY) < 0.5f && hands && rng.chance(0.35f)) {
+    if (!line() && a.cheatT <= 0 && T(DECEIT) > 0.62f && T(GREED) > 0.5f && T(EMPATHY) < 0.5f && hands && rng.chance(0.45f)) {
         Actor* v = nullptr;
         float best = 0.35f;
         for (auto& o : actors) {
-            if (o.get() == &a || !spare(*o) || way(f, foot(*o)) > 0.6f || o->cheat == a.e.id || o->outcast > 0) continue;
+            if (o.get() == &a || !spare(*o) || way(f, foot(*o)) > 1.1f || o->cheat == a.e.id || o->outcast > 0) continue;
             const Mind& q = o->e.mind;
             const float x = 0.6f * q.belief[B_ESCAPE] + 0.4f * q.emo[FEAR] + 0.35f * q.trait[TRUSTING] - 0.4f * (1 - q.trait[TRUSTING]) - 0.3f * q.trait[CLEVER] + 0.3f * sat(worth(o->purse, 3)) - 0.5f * std::max(0.f, bond(a, o->e.id));
             if (worth(o->purse, 3) > 0.08f && x > best) best = x, v = o.get();
@@ -169,7 +175,7 @@ void Stage::inform(Actor& a, Actor* v, Fx& fx) {
         r.like = std::max(-1.f, r.like - 0.55f), r.heat = sat(r.heat + 0.4f);
         feel(*k, S_BETRAYED, concerned ? 1.f : 0.5f, a.e.id, shoulder(a)), k->tale = {S_BETRAYED, a.e.id, -0.8f, 0};
         // and once the hand has gone he will hear about it
-        if (concerned && k->e.hands() && k->e.mind.trait[GRUDGE] + k->e.mind.trait[TEMPER] > 0.7f) k->vow = k->vow == -1 ? a.e.id : k->vow, k->payback = a.e.id, k->paybackT = rng.range(6, 20);
+        if (concerned && k->e.hands() && k->e.mind.trait[GRUDGE] + k->e.mind.trait[TEMPER] + 0.3f * float(k->cheat == a.e.id) - 0.3f * k->e.mind.trait[COWARD] > 0.45f) k->vow = k->vow == -1 ? a.e.id : k->vow, k->payback = a.e.id, k->paybackT = rng.range(6, 20);
     }
 }
 
@@ -200,6 +206,11 @@ bool Stage::outlaw(Actor& a, Actor* o, float dt, Fx& fx) {
             if (w.step == 2) w.step = 1, w.t = 0;
             look(den.at), act(a, Act::Dig, den.at + vec3{0, 0.012f, 0}, 1.3f, 0.3f), a.order.lean = {0.55f, 0, 0};
             den.deep = std::min(1.f, den.deep + dt * (0.6f + 0.6f * m.trait[VIGOUR]) * (a.item >= 0 && thing(a.item) && thing(a.item)->sharp() ? 1.6f : 1.f) / 200);
+            // whoever stands by and sees it knows it from now on
+            if (rng.f() < dt * 0.4f) for (auto& k : actors) if (k.get() != &a && !k->e.dead && !(k->lore & L_TUNNEL) && flat(foot(*k) - f) < 0.16f && bond(*k, e.id) > -0.25f && seen(*k, den.at + vec3{0, 0.012f, 0})) {
+                k->lore |= L_TUNNEL, k->e.mind.belief[B_ESCAPE] = sat(k->e.mind.belief[B_ESCAPE] + 0.15f), k->regard = den.at, k->regardT = 1.5f;
+                break;
+            }
             a.peckT -= dt, m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.006f * dt), e.dirt = sat(e.dirt + 0.004f * dt), dug_ += dt;
             if (a.peckT <= 0) {
                 a.peckT = rng.range(0.35f, 0.7f), fx.play(rng.chance(0.7f) ? Snd::Scratch : Snd::Rub, den.at, 0.22f, rng.range(0.7f, 1.0f));
@@ -345,6 +356,7 @@ bool Stage::outlaw(Actor& a, Actor* o, float dt, Fx& fx) {
             if (w.step == 0) { if (go(now.at, now.reach, 0.55f)) next(); break; }
             if (flat(now.at - f) > 0.05f) w.step = 0;
             break;
+        case D_RETURN: if (homeward(a, dt, fx)) end(1); break;
         default: return false;
     }
     return true;
@@ -521,14 +533,20 @@ void Stage::joined(float dt, Fx& fx) {
         Actor& a = *actors[i];
         if (a.fused >= 0) {
             Actor* b = find(a.fused);
-            if (!b || b->fused != a.e.id || a.e.dead != b->e.dead || a.body < 0 || b->body < 0) { unfuse(a, false, fx); continue; }
+            if (!b) { if ((a.missT += dt) > 2.5f) a.missT = 0, unfuse(a, false, fx); continue; }      // it is on its way: one after the other they come down the shaft
+            a.missT = 0;
+            if (b->fused != a.e.id || a.e.dead != b->e.dead || a.body < 0 || b->body < 0) { unfuse(a, false, fx); continue; }
             if (!a.fuseLead) continue;
             if (b->held && !a.held) { std::swap(a.fuseLead, b->fuseLead); continue; }      // the one in the hand decides
             phys::Body &p = phys.bodies[size_t(a.body)], &q = phys.bodies[size_t(b->body)];
             const vec3 to = p.p + rotate(p.q, b->fuseAt);
             const quat tq = normalize(p.q * b->fuseQ);
-            q.held = true, q.through = false, q.target = to, q.targetQ = tq, q.holdForce = 6, q.holdTorque = 0.3f, q.holdRate = 60, q.holdRateQ = 45, q.wake();
+            q.held = true, q.through = p.held && p.through, q.target = to, q.targetQ = tq, q.holdForce = 6, q.holdTorque = 0.3f, q.holdRate = 60, q.holdRateQ = 45, q.wake();
             b->air = false;
+            // where the one has no room, the other cannot stand either: the seam pulls back
+            if (const vec3 miss = onto(q.p - to, 0); !p.held && length(miss) > 0.0025f) p.wake(), p.v += miss * std::min(1.f, 26 * dt) * 6.f;
+            // on three legs: the one that is taken along holds on
+            if (!a.held && a.gait.kind == Gait::Walk && b->e.hands() && b->order.left <= 0) act(*b, rng.chance(0.6f) ? Act::Cling : Act::Balance, shoulder(a), 1.1f, 0.8f);
             // pulled at: the seam gives way when it is torn about hard enough
             const float jerk = length(p.v - q.v) + 0.35f * length(p.v) * float(a.held);
             a.strain = std::max(0.f, a.strain + dt * (a.held ? 1.1f * std::max(0.f, jerk - 0.55f) : 0.f) - 0.06f * dt);
@@ -609,7 +627,7 @@ void Stage::weave(float dt, Fx& fx) {
 // ------------------------------------------------------------------------------------------------- every tick
 void Stage::outlaws(float dt, Fx& fx) {
     sentenceT_ = std::max(0.f, sentenceT_ - dt), den.shown = std::max(0.f, den.shown - dt);
-    courting(dt, fx), weave(dt, fx);
+    courting(dt, fx), weave(dt, fx), signals(dt, fx);
     for (auto& up : actors) {
         Actor& a = *up;
         a.spare_ = std::max(0.f, a.spare_ - dt);
@@ -650,4 +668,167 @@ void Stage::outlawsNight() {
         spider.caught.clear(), spider.web = std::min(1.f, spider.web + 0.45f), spider.full = std::max(0.f, spider.full - 0.2f);
     }
     for (auto& a : actors) a->outcast = 0;
+}
+
+// ------------------------------------------------------------------------------------------------ what one of them knows
+// Learned by itself, handed on by word of mouth (D_TEACH), lost with the last one that knew it.
+void Stage::lore(Actor& a, float dt, Fx&) {
+    if (a.e.dead) return;
+    const bool out = site == HOME && storeyOf(foot(a)) < 0 && !inPod(foot(a)) && !a.held;
+    a.outT = out ? a.outT + dt : 0;
+    if (a.e.mind.phys[AWAKE] < 0.3f || rng.f() > dt * 0.25f) return;
+    Mind& m = a.e.mind;
+    auto got = [&](uint32_t bit, int k) { if (!(a.lore & bit)) a.lore |= bit, lores_[k]++; };
+    // how to read the hand: whoever has been held often enough
+    if (std::max(m.expects(C_HAND, O_CARE), m.expects(C_HAND, O_PAIN)) > 0.45f && m.trait[CLEVER] + 0.3f * m.trait[MEMORY] > 0.62f) got(L_HAND, 1);
+    if (a.wise > 0.45f) got(L_ORDER, 4);
+    if (a.lore & L_ORDER) a.wise = std::max(a.wise, 0.32f);
+    // ---- out of the open house, seen everything there is to see: and now home
+    if (!out || a.stray || !spare(a) || a.outT < 9 || threat_) return;
+    const float fond = std::max(0.f, m.trust) + 0.5f * m.belief[B_HAND_KIND] - 0.6f * m.belief[B_HAND_CRUEL] + 0.25f * m.trait[LOYAL];
+    if (fond < 0.34f || rng.f() > 0.10f + 0.02f * (a.outT - 9) + 0.4f * m.phys[FATIGUE]) return;
+    bool open = false;
+    for (int h = 0; h < 1 + int(second.w > 0); h++) open |= cages[h].door && !cages[h].cloth;
+    if (open) queue(a, D_RETURN, -1, -1, true, foot(a), 0.02f);
+}
+// Up the wire stand and over the sill. Only for those who want to.
+bool Stage::homeward(Actor& a, float dt, Fx& fx) {
+    Will& w = a.will;
+    Mind& m = a.e.mind;
+    phys::Body& b = phys.bodies[size_t(a.body)];
+    const vec3 f = foot(a);
+    constexpr float DESK = -0.125f;
+    int h = 0;
+    if (second.w > 0 && cages[1].door && (!cages[0].door || std::fabs(f.x - plan(1).x0) < std::fabs(f.x - plan(0).x0))) h = 1;
+    const TankPlan& tp = plan(h);
+    if (w.step == 0) {
+        if (!cages[h].door || storeyOf(f) >= 0) return true;
+        w.now.at = vec3{clampf(f.x, tp.x0 - tp.w / 2 + 0.045f, tp.x0 + tp.w / 2 - 0.045f), DESK, tp.d / 2 + 0.030f};
+        if (!travel(a, w.now.at, 0.020f, dt, fx, 0.45f)) return false;
+        if (!a.e.hands()) {                                       // it cannot: looks up at him until he does it
+            a.regard = eye, a.regardT = 1;
+            if (w.t > 6) return true;
+            if (w.t < 1.2f && a.speaking <= 0) talk(a, Topic::Demand, 0.4f, fx);
+            return false;
+        }
+        w.step = 1, w.t = 0, w.was = foot(a), stopGait(a);
+        return false;
+    }
+    if (a.held || !cages[h].door) { a.climbs = false, b.held = a.held, b.through = true; return true; }
+    // grips the sill, a foot on the cross bar, and up
+    const float T1 = 0.9f, T2 = 1.1f, T3 = 1.5f, t = w.t, bar = DESK * 0.65f, z0 = tp.d / 2 + 0.017f, x = clampf(w.was.x, tp.x0 - tp.w / 2 + 0.03f, tp.x0 + tp.w / 2 - 0.03f);
+    vec3 at{x, DESK, z0};
+    float nod = 0;
+    if (t < T1) at = lerp(w.was, at, smooth(0, 1, t / T1));
+    else if (t < T1 + T2) at.y = lerp(DESK, bar, smooth(0, 1, (t - T1) / T2)), nod = 0.10f * std::sin((t - T1) / T2 * PI);
+    else {
+        const float u = std::min(1.f, (t - T1 - T2) / T3);
+        at.y = lerp(bar, 0.004f, smooth(0, 0.75f, u)), at.z = lerp(z0, tp.d / 2 - 0.030f, smooth(0.55f, 1, u)), nod = 0.45f * std::sin(u * PI);
+    }
+    const quat q = axisAngle({0, 1, 0}, PI) * axisAngle({1, 0, 0}, nod);
+    a.climbs = true, b.held = true, b.through = true, b.grip = {}, b.targetQ = q, b.target = at + rotate(q, a.e.centre() * 0.001f), b.holdForce = 2.2f, b.holdTorque = 0.05f, b.holdRate = 14, b.holdRateQ = 9, b.wake();
+    a.regard = vec3{x, 0.05f, 0}, a.regardT = 0.3f;
+    Order o{Act::Climb, {x + 0.010f, 0.002f, tp.d / 2 - 0.002f}, 1.5f, 0.25f, {}, true};
+    o.target2 = {x - 0.010f, 0.002f, tp.d / 2 - 0.002f};
+    a.order = o;
+    if (int(t * 1.6f) != int((t - dt) * 1.6f)) fx.play(Snd::Ladder, f, 0.14f, rng.range(0.8f, 1.05f)), m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.015f);
+    if (t < T1 + T2 + T3) return false;
+    a.climbs = false, b.held = false, b.through = true, b.v = b.w = {}, b.wake(), transform(a);
+    returns_++, a.outT = 0, a.stray = false, feel(a, S_HOME, 1), m.add(RELIEF, 0.3f), m.add(JOY, 0.2f), act(a, Act::Dust, shoulder(a), 1, 1.2f);
+    if (rng.chance(0.6f)) cry(a, Voice::Sigh, 0.4f, fx);
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------------- the silent signs
+// The hand comes: one that keeps a look-out says so with its own hands, always the same sign for the same thing, and whoever had
+// something to hide has never done anything.
+void Stage::signals(float dt, Fx& fx) {
+    signWait_ = std::max(0.f, signWait_ - dt);
+    auto shady = [](const Actor& a) { const Deed d = a.will.now.deed; return a.will.busy && (d == D_DIG || d == D_SLIP || d == D_PLOT || d == D_SWINDLE || d == D_BURGLE || d == D_COURT || d == D_CRAFT || d == D_INVENT); };
+    if (!hand_.there) {
+        if (!signOn_) return;
+        // he has gone again
+        if ((signGone_ += dt) < 2.2f) return;
+        signOn_ = false;
+        if (Actor* a = find(signer_); a && !a->e.dead && !a->held && a->e.hands()) {
+            act(*a, Act::ThumbUp, shoulder(*a), 1.2f, 1.5f), clears_++;
+            for (auto& o : actors) if (o->signT > 0 && !o->e.dead) o->signT = 0, o->regard = eyesOf(*a), o->regardT = 1.2f, o->think = std::min(o->think, 0.6f);
+        }
+        return;
+    }
+    signGone_ = 0;
+    for (auto& o : actors) if (o->signT > 0 && !o->held && !o->e.dead) {      // whistles to itself
+        o->signT -= dt, o->wear = Mien::Innocent, o->wearT = 0.4f;
+        if (o->order.left <= 0 && o->e.hands()) act(*o, Act::HandsBehind, eye, 0.9f, 0.6f);
+    }
+    if (signOn_ || signWait_ > 0) return;
+    int n = 0;
+    vec3 mid;
+    for (auto& a : actors) if (!a->e.dead && !a->held && shady(*a)) n++, mid += foot(*a);
+    if (!n) return;
+    mid = mid * (1.f / float(n));
+    if (length(hand_.p - mid) > 0.55f) return;
+    Actor* best = nullptr;
+    float top = 0.25f;
+    for (auto& a : actors) {
+        if (a->e.dead || a->held || a->hidden || a->lying || !a->e.hands() || flat(foot(*a) - mid) > 0.35f || !seen(*a, hand_.p) || a->e.mind.trait[DECEIT] + a->e.mind.trait[SELFISH] > 1.5f) continue;
+        const float x = 0.4f * a->e.mind.trait[FOCUS] + 0.3f * a->e.mind.trait[LOYAL] + 0.3f * a->e.mind.trait[JUMPY] + 0.35f * float(!shady(*a)) + 0.3f * float((a->lore & L_HAND) != 0) + 0.1f * rng.f();
+        if (x > top) top = x, best = a.get();
+    }
+    if (!best) return;
+    signOn_ = true, signWait_ = 9, signer_ = best->e.id, signals_++;
+    // bare hand: finger to the mouth. Blade: hand to the throat. Cloth: dusts itself off. Pistol: covers its ears.
+    const Act k = hand_.tool == 1 || hand_.tool == 3 ? Act::ClutchThroat : hand_.tool == 2 ? Act::Dust : hand_.tool == 4 ? Act::CoverEars : Act::Hush;
+    if (shady(*best)) best->will.drop(), best->will.chained = 0;
+    act(*best, k, eyesOf(*best), 1.3f, 1.8f), best->regard = mid + vec3{0, 0.05f, 0}, best->regardT = 1.4f, best->think = 1.6f;
+    if (length(hand_.p - shoulder(*best)) > 0.14f && rng.chance(0.5f)) talk(*best, Topic::Signal, 0.16f, fx);
+    for (auto& o : actors) {
+        if (o.get() == best || !shady(*o) || o->e.dead || o->held) continue;
+        if (!seen(*o, eyesOf(*best)) && flat(foot(*o) - foot(*best)) > 0.09f) continue;      // did not see it: is caught at it
+        o->will.drop(), o->will.chained = 0, o->think = rng.range(1.5f, 3), o->signT = rng.range(4, 8), letGo(*o);
+        o->regard = rng.chance(0.5f) ? eye : shoulder(*o) + onto(rng.dir(), 0) * 0.2f, o->regardT = 1.5f;
+        if (rng.chance(0.4f)) cry(*o, Voice::Hum, 0.25f, fx);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ all at once
+// Nobody has set this up. It takes hatred in several of them, some fellow feeling, and one that others follow.
+int Stage::rise(Fx& fx) {
+    std::vector<Actor*> mob;
+    float bond_ = 0;
+    int n = 0;
+    for (auto& up : actors) {
+        Actor& a = *up;
+        const Mind& m = a.e.mind;
+        if (a.e.dead || a.held || a.hidden || a.place == AT_BOX || m.phys[AWAKE] < 0.4f || !a.e.hands() || m.ordeal.rules() || m.out()) continue;
+        const float hate = 0.55f * m.belief[B_HAND_CRUEL] + 0.30f * m.emo[RAGE] + 0.20f * m.emo[ANGER] + 0.35f * std::max(0.f, -m.trust) + 0.15f * m.trait[GRUDGE] - 0.30f * m.trait[COWARD];
+        if (hate > 0.48f) mob.push_back(&a);
+    }
+    if (mob.size() < 3) return 0;
+    for (Actor* a : mob) for (Actor* o : mob) if (a != o) { const Relation* r = a->e.mind.knows(o->e.id); bond_ += (r ? r->like + 0.5f * r->respect : 0.f) + 0.25f * a->e.mind.social, n++; }
+    if (bond_ / float(n) < 0.06f) return 0;
+    Actor* head = nullptr;
+    float top = 0.62f;
+    for (Actor* a : mob) {
+        const Mind& m = a->e.mind;
+        const float x = 0.45f * m.trait[DOMINANT] + 0.4f * m.trait[BRAVADO] + 0.3f * m.trait[VIGOUR] + 0.2f * float(a->crewRank >= 3) + 0.1f * float(following(*a)) - 0.3f * m.trait[COWARD];
+        if (x > top) top = x, head = a;
+    }
+    if (!head) return 0;
+    talk(*head, Topic::Rebel, 1, fx), act(*head, Act::FistPump, hand_.there ? hand_.p : eye, 1.5f, 2);
+    for (Actor* a : mob) {
+        letGo(*a), a->will.drop(), a->will.chained = 0, a->wear = Mien::Glare, a->wearT = 6, a->e.mind.add(RAGE, 0.35f), a->e.mind.emo[FEAR] *= 0.5f;
+        a->e.mind.relation(head->e.id).respect = sat(a->e.mind.relation(head->e.id).respect + 0.2f);
+        if (a != head && a->speaking <= 0 && rng.chance(0.3f)) cry(*a, Voice::Angry, 0.8f, fx);
+        const vec3 at = hand_.there ? hand_.p : eye;
+        a->regard = at, a->regardT = 5;
+        if (hand_.there && flat(hand_.p - foot(*a)) < 0.30f) {
+            if (able(*a) && !a->lying) leap(*a, onto(hand_.p, foot(*a).y), 1, 1.3f);
+            queue(*a, D_STRIKE, -1, -1, true, foot(*a), 1);
+        } else if (line() && (a->place == AT_BELT || a->place == AT_TABLE)) queue(*a, D_BOLT, -1, -1, true, foot(*a) + vec3{-0.06f, 0, 0.08f}, 0.03f);
+        else if (site == PIT) queue(*a, den.state == 2 ? D_SLIP : D_WALL, -1, -1, true, den.state == 2 ? den.at + vec3{0, 0, 0.030f} : foot(*a), 0.03f), act(*a, Act::ShakeFist, at, 1.4f, 2);
+        else act(*a, Act::ShakeFist, at, 1.4f, 2.4f);
+    }
+    risings_++;
+    return int(mob.size());
 }

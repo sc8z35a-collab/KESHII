@@ -45,6 +45,10 @@ constexpr float TRUST_DAY = 600;                                       // second
 constexpr int SHELF = 10;                       // erasers on offer every day
 constexpr float OWN_SHARE = 0.10f;              // of these from the inspector's own boxes
 constexpr int ABROAD_MAX = 24;                  // how many of his own are followed on their way
+constexpr float BLACKOUT = 0.003f;             // a day: one player in two will ever see it
+constexpr float ODD_ONE = 0.006f;               // twins grown together, see-through, two colours: scrap by the rules of the firm
+constexpr int LODGERS_MAX = 5;                  // so many find room behind the crates
+constexpr float HOT_DAY = 0.15f;                // vinyl goes soft
 constexpr float CONTRARY = 0.03f;               // born without the wish to be shipped
 
 // ---- somebody from head office

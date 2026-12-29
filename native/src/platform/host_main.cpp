@@ -504,6 +504,9 @@ struct Player {
         else if (what == "board") { vec3 b; quat q; if (G.board(G.stage(), b, q)) G.project(b + vec3{0, 0.06f, 0}, p); }
         else if (what == "door") G.project({0, 0.05f, G.tankSize().z * 0.5f}, p);
         else if (what == "bin") G.project(HOME_BIN + vec3{0, 0.12f, 0}, p);
+        else if (what == "web") G.project(WEB_AT, p);
+        else if (what == "hole") G.project(G.pit.den.at + vec3{0, 0.02f, 0}, p);
+        else if (what == "gap") G.project({0.465f, 0.045f, -0.54f}, p);
         else if (what == "tank") G.project({0, 0.03f, 0}, p);
         else if (what.rfind("slot", 0) == 0) {
             for (auto& a : G.factory.actors) if (a->place == mind::AT_TRAY && a->slot == atoi(what.c_str() + 4)) body(*a);
@@ -772,6 +775,24 @@ struct Player {
                     }
                 }
                 else if (x == "dying") { if (G.stage().actors.size() > size_t(t)) { Actor& a = *G.stage().actors[size_t(t)]; a.dying = 12, a.e.blood = rules::BLOOD_FATAL; Fx fx; G.stage().sever(a, normalize(vec3{0.2f, 1, 0.1f}), 58, 1, fx); logf("moments %zu", a.past.size()); } }
+                else if (x == "outage") G.outAt = G.clock + t;
+                else if (x == "den") { G.pit.den = {t >= 1 ? 2 : 1, {0.090f, 0.001f, -0.6235f}, t}, G.pit.den.shown = 1e9f; for (auto& a : G.pit.actors) a->lore |= L_TUNNEL; }
+                else if (x == "spider") { auto& k = G.pit.spider; k = {}, k.there = true, k.p = k.to = WEB_AT, k.web = t; }
+                else if (x == "breed") { int k = 0; for (auto& a : G.stage().actors) if (k < 3) a->e.breed = uint8_t(1 + (k++ + int(t)) % 3); }
+                else if (x == "twins") { auto a = G.make(0.6f, 300); Fx fx; if (a) G.twins(std::move(a), G.atHome() ? vec3{-0.03f, 0.002f, 0.02f} : vec3{0, 0.002f, 0}, 0, fx); }
+                else if (x == "hate") for (auto& a : G.stage().actors) { mind::Mind& m = a->e.mind; m.belief[mind::B_HAND_CRUEL] = 1, m.trust = -0.9f, m.trait[mind::COWARD] = 0.1f, m.trait[mind::DOMINANT] = m.trait[mind::BRAVADO] = 0.8f, m.social = 0.7f; }
+                else if (x == "lodge") { for (int i = 0; i < int(t); i++) if (auto a = G.make(0.6f, 300)) a->lodger = a->escapee = true, a->place = mind::AT_LOOSE, G.lodgers.push_back(std::move(a)); G.lodgeT_ = 1; }
+                else if (x == "hot") G.home.heat_ = t;
+                else if (x == "ajar") { Fx fx; G.home.openDoor(t > 0.5f, fx); G.home.cages[0].latched = false; }
+                else if (x == "restless") for (auto& a : G.home.actors) { mind::Mind& m = a->e.mind; m.trait[mind::CURIOUS] = 0.95f, m.need[mind::N_FREEDOM] = 0.9f, m.trait[mind::COWARD] = m.trait[mind::LAZY] = 0.05f, m.phys[mind::AWAKE] = 1; }
+                else if (x == "old") {                     // a save as version 0.4 wrote it: does what he owns survive?
+                    G.money = 12345, G.noodles = 3, G.house = 2, G.save();
+                    const std::string f = g_dataDir + "/save.bin";
+                    Bytes b;
+                    readFile(f, b);
+                    reinterpret_cast<uint32_t*>(b.data())[1] = uint32_t(t), b.resize(b.size() * 2 / 3);
+                    writeFileAtomic(f, b.data(), b.size());
+                }
                 else if (x == "belly") { for (auto& a : G.home.actors) a->belly = t; }
                 else if (x == "steal") { for (int i = 0; i < int(t); i++) { auto a = G.make(0.6f, 300); if (a) G.pocket.push_back(std::move(a)); } }
                 else if (x == "phase") G.jump(Phase(int(t)));

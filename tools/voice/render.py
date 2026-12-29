@@ -42,7 +42,7 @@ names = [(f'Name_{n:02d}_{m}.wav', m, 'Neutral', 1.0, 1.05, spoken(n) + '、') f
 rank, count = [], {}
 for m, a, who, st, line, k, f in sorted(talk.jobs(), key=lambda j: j[2] != '.'):
     c = count[m, a, k] = count.get((m, a, k), 0) + 1
-    rank.append((c if m in talk.LATEST or m == 'Tale' else c + 6, len(rank), (f, f'M{k + 1}', *st, line)))      # what is new comes first
+    rank.append((min(c, 6) if m.startswith('Reel') else c if m in talk.LATEST or m == 'Tale' else c + 6, len(rank), (f, f'M{k + 1}', *st, line)))      # what is new comes first
 rank = sorted(rank); fresh = [j for c, _, j in rank if c < 7]
 jobs += fresh + names + [j for c, _, j in rank if c >= 7]
 # The first voices (0.2) are the measure: nobody speaks higher than those did in the same mood. A take that comes out too high is spoken again, never bent afterwards.

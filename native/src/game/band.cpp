@@ -604,7 +604,7 @@ void Stage::muster(float dt, Fx& fx) {
             if (h.state == 0) {
                 if (since < 0.7f) continue;
                 const Relation *r = m.knows(t.boss), *q = m.knows(t.victim);
-                const float yes = 0.50f + 0.18f * std::min(t.need, 1.6f) + 0.35f * m.trait[DUTIFUL] + 0.3f * m.trait[EMPATHY] + 0.4f * a->drill + 0.35f * (r ? r->respect + 0.5f * r->like : 0.f) + 0.4f * (q ? q->like + q->bond : 0.f) - 0.35f * m.trait[SELFISH] - 0.3f * m.trait[STUBBORN] - (h.task == Team::Shield || h.task == Team::Distract ? 0.5f * m.trait[COWARD] : 0.f) + (a->gang >= 0 && a->gang == boss->gang ? 0.2f : 0.f);
+                const float yes = 0.60f + 0.18f * std::min(t.need, 1.6f) + 0.35f * m.trait[DUTIFUL] + 0.3f * m.trait[EMPATHY] + 0.4f * a->drill + 0.35f * (r ? r->respect + 0.5f * r->like : 0.f) + 0.4f * (q ? q->like + q->bond : 0.f) - 0.35f * m.trait[SELFISH] - 0.3f * m.trait[STUBBORN] - (h.task == Team::Shield || h.task == Team::Distract ? 0.5f * m.trait[COWARD] : 0.f) + (a->gang >= 0 && a->gang == boss->gang ? 0.2f : 0.f);
                 if (rng.f() > yes) { h.state = 4, act(*a, fitting(*a, {Act::Shrug, Act::PalmsOut, Act::Rigid}), eyesOf(*boss), 1.1f, 1.4f), refusals_++; m.add(SHAME, 0.05f); continue; }
                 act(*a, fitting(*a, {Act::ThumbUp, Act::Salute, Act::FistPump}), eyesOf(*boss), 1.2f, 0.8f), saying(*a, Move::Ack, h.task, 0.5f, fx, t.boss);
                 h.state = 1, h.t = t.t;

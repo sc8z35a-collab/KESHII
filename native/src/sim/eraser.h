@@ -191,7 +191,7 @@ struct Eraser {
     template <class A>
     void io(A& a) {
         a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(eye)(band)(dent)(gash)(toll)(germs)(virus)(health)(sealed)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
-        a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi);
+        a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi)(breed);
     }
 };
 
@@ -202,6 +202,8 @@ struct Severed {
     uint64_t seed = 0;
     std::array<Wound, 4> wound;
     std::array<Nick, 6> nick;
+    std::array<Dent, 6> dent;
+    std::array<Gash, 6> gash;
     vec4 mouldDef;
     float seedF = 0;
     int side = 1;
@@ -213,7 +215,7 @@ struct Severed {
     int pattern = -1;                 // sleeve scrap still around it
     Sleeve sleeve;
     template <class A>
-    void io(A& a) { a(kind)(owner)(seed)(wound)(nick)(mouldDef)(seedF)(side)(from)(armLen)(grey)(dirt)(rot)(tint)(lo)(hi)(volume)(pattern)(sleeve); }
+    void io(A& a) { a(kind)(owner)(seed)(wound)(nick)(dent)(gash)(mouldDef)(seedF)(side)(from)(armLen)(grey)(dirt)(rot)(tint)(lo)(hi)(volume)(pattern)(sleeve); }
 };
 float seedFloat(uint64_t seed);
 void severedToGpu(const Severed& p, EraserGpu& g);

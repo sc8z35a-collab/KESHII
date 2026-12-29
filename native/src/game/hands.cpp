@@ -380,6 +380,7 @@ void Game::carry(float dt, Fx& fx) {
     if (held.kind == 1 && zone == Z_SCRAP && !a->e.dead) zone = Z_AIR;      // only the dead go into the bin
     if (zone == Z_BOARD && (held.kind != 1 || a->e.volume < 0.5f || onBoard(s))) zone = Z_AIR;
     if (held.kind != 1 && (zone == Z_CARTON || zone == Z_TABLE || zone == Z_TRAY || zone == Z_PRESS || zone == Z_LIFT)) zone = Z_AIR;
+    if (const Actor* two = held.kind == 1 ? stage().find(held.id) : nullptr; two && two->fused >= 0 && (zone == Z_CARTON || zone == Z_TRAY || zone == Z_LIFT || zone == Z_BOARD || zone == Z_POD)) zone = Z_AIR;      // there is no room for two
     if (zone == Z_CARTON && (carton.shut || carton.arrive < 1 || (packed() >= BOX_SIZE))) zone = Z_AIR;
     if (zone != held.zone) { held.zone = zone; if (zone != Z_AIR) fx.haptic(0.12f); }
     const bool home_ = atHome();
@@ -905,7 +906,7 @@ void Game::release(vec2 v, Fx& fx) {
     // ---- into the pocket
     if (b == B_POCKET && h.kind == 1 && a && s.site != PIT) {
         // three at work; on the last morning at home, everybody
-        if ((s.site == HOME || int(pocket.size()) < POCKET_MAX) && !a->e.dead) { intoPocket(*a, fx); return; }
+        if ((s.site == HOME || int(pocket.size()) + int(a->fused >= 0) < POCKET_MAX) && !a->e.dead) { intoPocket(*a, fx); return; }
         fx.play(Snd::Deny, ear, 0.3f, 1), pocketFlash_ = 1;
         drop({}, fx);
         bool taken = false;
@@ -916,6 +917,7 @@ void Game::release(vec2 v, Fx& fx) {
     float speed = length(v);
     int zone = zoneFor(o, d, t, foot);
     // the way to the other floor is also a way for whoever is carried
+    if (a && a->fused >= 0 && (zone == Z_CARTON || zone == Z_TRAY || zone == Z_LIFT || zone == Z_BOARD || zone == Z_POD)) zone = Z_AIR;
     if (b == B_BELOW && h.kind == 1) speed = 0, zone = view == View::Pit ? Z_LIFT : Z_CHUTE;
     if (b == B_BIN) speed = 0, zone = Z_SCRAP;
     // ---- pieces and sleeves

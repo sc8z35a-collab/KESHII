@@ -73,8 +73,9 @@ vec3 Game::freeSpot(int storey, int except, int h) const {
 void Game::moveIn(std::unique_ptr<Actor> a) {
     const bool full = living(0) >= HOUSE_CAP[house];
     vec3 best = freeSpot(-1, 0, full && annex && living(1) < ANNEX_CAP ? 1 : 0);
+    if (a->fused >= 0) if (const Actor* o = home.find(a->fused)) best = home.foot(*o) + rotate(home.phys.bodies[size_t(o->body)].q, a->fuseAt);
     if (homeCount() >= roomFor()) best = {rng.range(-0.3f, -0.18f), DESK_Y, rng.range(0.18f, 0.36f)};       // no room: it has to live on the desk
-    a->place = AT_HOME, a->homeOwned = true, a->escapee = a->passed = false, a->slot = -1, a->order = {};
+    a->place = AT_HOME, a->homeOwned = true, a->escapee = a->passed = a->lodger = false, a->slot = -1, a->order = {};
     a->e.joined = day;
     Actor& b = home.spawn(std::move(a), best + vec3{0, 0.001f, 0}, rng.range(-0.7f, 0.7f));
     home.feel(b, S_HOME, 1);
@@ -112,7 +113,7 @@ void Game::doors(float dt, Fx& fx) {
                 if (a->e.dead || a->held || a->hidden || a->lying || home.houseOf(home.foot(*a)) != h || a->e.mind.phys[AWAKE] < 0.4f) continue;
                 const Mind& m = a->e.mind;
                 const float near = sat(1.4f - (tp.d / 2 - home.foot(*a).z) / 0.045f) * sat(1.6f - std::fabs(home.foot(*a).x - tp.x0) / 0.09f);
-                if (rng.f() < dt * near * (0.03f + 0.10f * m.trait[CURIOUS] + 0.12f * m.belief[B_ESCAPE]) * (0.4f + 0.6f * float(a->e.hands() > 0))) {
+                if (rng.f() < dt * near * (0.03f + 0.10f * m.trait[CURIOUS] + 0.12f * m.belief[B_ESCAPE]) * (0.4f + 0.6f * float(a->e.hands() > 0)) * (a->lore & L_LATCH ? 2.5f : 1.f)) {
                     a->regard = clasp, a->regardT = 2;
                     if (noticed(*a, h, fx)) home.openDoor(true, fx, h);
                     break;
@@ -140,7 +141,7 @@ void Game::living(float dt, Fx& fx) {
     home.age = std::min(home.age, 0.6f), home.dark = 0.25f;
     const Cage& seen = home.cages[here_];
     home.wall = seen.cloth ? 1.5f : seen.door ? 0.4f : seen.window ? 0.7f : 1.f;
-    dishes();
+    dishes(), missing(dt, fx);
     bool shoved = false;
     for (const Touch& t : touches) shoved |= t.role == Touch::Glass && t.part && !t.up;
     if (!shoved) home.shakeTo = {};
@@ -261,7 +262,7 @@ void Game::drawHome(SceneView& v) {
     v.shove = home.shakeP, v.beside = annex ? home.second.x0 : 0;
     drawTank(v, 0);
     if (annex) drawTank(v, 1);
-    drawHearth(v);
+    drawHearth(v), drawTrail(v);
     // ---- the desk
     prop(v, M_SHEET, trs(SHEET, axisAngle(Y, -0.03f))).par.w = 5;              // soaks up what lands on the desk
     for (int k = 0; k < 2; k++) {
@@ -281,10 +282,31 @@ void Game::drawHome(SceneView& v) {
 // Somebody has found out that the door only looks shut. What it does with that is its own affair; true: it pushes.
 bool Game::noticed(Actor& a, int h, Fx& fx) {
     const Mind& m = a.e.mind;
+    const vec3 clasp{home.plan(h).x0, home.plan(h).h() * 0.5f, home.plan(h).d / 2};
     // out of here, or is it better in here? Those who are fond of the hand show it what it forgot.
     const float want = 0.75f * m.need[N_FREEDOM] + 0.45f * m.belief[B_HAND_CRUEL] + 0.25f * m.trait[IMPULSE] + 0.20f * m.emo[PANIC] - 0.85f * std::max(m.trust, 0.f) - 0.35f * m.trait[LOYAL] * (1 - m.belief[B_HAND_CRUEL]) - 0.30f * m.trait[COWARD] - (m.contrary ? 0.4f : 0.f);
-    if (want > 0.12f) return true;
+    const bool knew = a.lore & L_LATCH;
+    a.lore |= L_LATCH;
+    if (want > 0.12f) {
+        // one that has friends in there tells them first, under its breath, and they wait until he has gone
+        const bool sly = m.trait[CLEVER] + 0.5f * m.trait[LOYAL] > 0.75f;
+        if (!sly || !a.e.hands()) return true;
+        if (knew && !hand_.there) return true;
+        if (!knew) {
+            int told = 0;
+            for (auto& o : home.actors) {
+                if (o.get() == &a || o->e.dead || o->held || home.houseOf(home.foot(*o)) != h || length(home.foot(*o) - home.foot(a)) > 0.16f || o->lore & L_LATCH) continue;
+                o->lore |= L_LATCH, o->regard = home.foot(a) + vec3{0, 0.055f, 0}, o->regardT = 2, o->e.mind.belief[B_ESCAPE] = sat(o->e.mind.belief[B_ESCAPE] + 0.35f), o->e.mind.add(HOPE, 0.25f), told++;
+            }
+            home.say(a, Topic::LatchFound, 0.2f, fx), a.order = {told ? Act::Beckon : Act::Peer, clasp, 1.0f, 1.8f};
+            if (!told) return true;
+        }
+        return false;
+    }
     a.regard = cam.pos, a.regardT = 2;
-    if (a.order.left <= 0) a.order = {Act::Beckon, cam.pos, 1.1f, 1.6f}, fx.play(Snd::GlassKnock, home.foot(a) + vec3{0, 0.04f, 0}, 0.35f, h ? 1.1f : 1.f);
+    if (a.order.left <= 0) {
+        a.order = {Act::Beckon, cam.pos, 1.2f, 2.0f}, fx.play(Snd::GlassKnock, home.foot(a) + vec3{0, 0.04f, 0}, 0.35f, h ? 1.1f : 1.f);
+        home.say(a, Topic::LatchTell, 0.75f, fx), doorHint_ = std::max(doorHint_, 1.6f);
+    }
     return false;
 }

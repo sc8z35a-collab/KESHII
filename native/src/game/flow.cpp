@@ -4,7 +4,7 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 15;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 16;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
@@ -51,13 +51,34 @@ void Game::storeFilms() {
         if (!b.empty()) writeFileAtomic(g_dataDir + "/film" + char('0' + i) + ".bin", b.data(), b.size());
     }
 }
+// A save from before: bodies and minds were built differently then, but what he owns can still be read, and is his.
+bool Game::salvage(arc::Reader& r) {
+    Game* g = this;
+    int m = 0, d = 1, w = 0, e = 0, h = 0, n[10] = {}, pel = 0;
+    float f = 0, dr = 0, fw = 0, fb = 0, jw = 0, jb = 0, bl = 0.7f;
+    bool fe = false, po = false, he = false, dp = false, ca = false, an = false;
+    std::vector<int> co;
+    r(m)(d)(w)(e)(f)(dr)(h)(fe)(fw)(fb)(jw)(jb)(n[0])(n[1])(n[2])(n[3])(n[4])(n[5])(n[6])(n[7])(n[8])(n[9])(po)(he)(pel)(dp)(ca)(an)(bl)(co);
+    if (!r.ok || d < 1 || d > 100000 || h < 0 || h > 3 || m < -1000000 || co.size() > 100000) { logf("old save cannot be read"); return false; }
+    g->newGame();
+    money = m, day = d, wage = std::clamp(w, PAY_START, PAY_MAX), extraTally = e, food = clampf(f, 0, GAUGE_MAX), drink = clampf(dr, 0, GAUGE_MAX), house = h, feeder = fe, feederWhite = fw, feederBlack = fb, jarWhite = jw, jarBlack = jb;
+    noodles = n[0], drinks = n[1], needles = n[2], blades = n[3], putties = n[4], leads = n[5], bales = n[6], mikans = n[7], cupsN = n[8], cupsD = n[9];
+    pod = po, heater = he, pellets = pel, drape = dp, camera = ca, annex = an, blend = clampf(bl, 0, 1), coats = co;
+    for (int& c : coats) c = std::clamp(c, 0, SLEEVE_KINDS - 1);
+    rebuildTank(), toys(house), career.days = d - 1, career.off = day % REST_EVERY == 0;
+    for (int i = 0; i < std::min(4, roomFor()); i++) moveIn(make(rng.range(0.55f, 0.9f), rng.range(60, 500)));      // somebody has to live there
+    moneyShown_ = float(money), saved = career.off ? Phase::Home : Phase::Work;
+    logf("belongings taken over from version %u: day %d, %d yen", 0u + 1, day, money);
+    return true;
+}
 bool Game::load() {
     Bytes b;
     if (!readFile(g_dataDir + "/save.bin", b)) return false;
     arc::Reader r(b);
     uint32_t head[2] = {};
     r(head[0])(head[1]);
-    if (head[0] != SAVE_MAGIC || head[1] != SAVE_VERSION) return false;
+    if (head[0] != SAVE_MAGIC) return false;
+    if (head[1] != SAVE_VERSION) return head[1] >= 11 && head[1] < SAVE_VERSION && salvage(r);
     io(r);
     if (!r.ok) { logf("save data damaged, starting over"); return false; }
     rebuildTank();
@@ -153,9 +174,10 @@ void Game::newGame() {
     career = {}, abroad.clear(), shelf.clear(), camera = annex = false, glove = 0, auditIn = 24, memset(routine, 0, sizeof routine);
     auditT_ = -1, auditAt_ = blame_ = praise_ = 0;
     suspicion = 0, clock = 0, nextId = 1, held = {}, snip = {}, slides_.clear();
+    lodgers.clear(), notes.clear(), trail_.clear(), outAt = -1, larder = 0, hunt = false, dark_ = {}, lodgeT_ = 40, loot_[0] = loot_[1] = 0;
     look[0] = restGaze(false), look[1] = restGaze(true);
     for (Stage* s : {&factory, &pit, &home}) {
-        s->actors.clear(), s->bits.clear(), s->loose.clear(), s->things.clear(), s->flies.clear(), s->crumbs.clear(), s->phys.clear(), s->fluids.clearFrame(), s->misdeeds.clear();
+        s->actors.clear(), s->bits.clear(), s->loose.clear(), s->things.clear(), s->flies.clear(), s->crumbs.clear(), s->phys.clear(), s->fluids.clearFrame(), s->misdeeds.clear(), s->den = {}, s->spider = {}, s->slipped.clear(), s->heat_ = 0, s->outage = 0;
         for (Patch& p : s->fluids.patches) memset(p.wet, 0, sizeof p.wet), memset(p.dried, 0, sizeof p.dried), memset(p.grime, 0, sizeof p.grime);
         s->day = 1;
     }
@@ -199,7 +221,7 @@ void Game::arrive() {
         shown_ = 0, coinT_ = 0;
         for (int& c : cart_) c = 0;
         for (bool& p : pick_) p = false;
-        shelfOpen_ = false;
+        shelfOpen_ = replay_ = false;
         ghost_ = false, stray_ = {};
         if (phase == Phase::Home) orbit_ = 0.45f, tilt_ = -0.30f, dist_ = restDist(), pan_ = {}, here_ = 0, look_ = {0, tankSize().y * 0.42f, 0};
     } else view = next_.v;
@@ -217,6 +239,7 @@ void Game::arrive() {
     save();
 }
 void Game::beginShift() {
+    dark_ = {}, lodgeT_ = rng.range(25, 80), lootT_ = loot_[0] + loot_[1] ? 7.f : 0.f;
     clock = 0, tally = {}, shiftT_ = 0, bossWait_ = rng.range(70, 160), bossT_ = -1, spawnT_ = 0;
     carton = {};
     // those the lift brought back wait on the belt
@@ -241,13 +264,17 @@ void Game::finishShift() {
     }
     for (Parcel& p : parcels) for (auto& a : p.in) shipOut(std::move(a));
     parcels.clear();
+    lodge();
     factory.crumbs.clear(), factory.bits.clear();
     float blood = 0;
     for (const Patch& p : factory.fluids.patches) blood += p.bloody();
     if (blood > 0.16f) tally.fineFilth = FINE_FILTH;
     int extra = std::max(0, tally.boxes - MIN_BOXES);
     if (tally.bad == 0) extraTally += extra;
-    while (extraTally >= RAISE_EXTRA && wage < PAY_MAX) extraTally -= RAISE_EXTRA, wage += RAISE_STEP, tally.raise += RAISE_STEP;
+    while (extraTally >= RAISE_EXTRA && wage < PAY_MAX) {
+        const int before = wage;
+        extraTally -= RAISE_EXTRA, wage = std::min(PAY_MAX, wage + RAISE_STEP), tally.raise += wage - before;
+    }
     charge(tally.fines());
     assess(), payRent();
     for (auto& a : pocket) moveIn(std::move(a));
@@ -261,7 +288,8 @@ void Game::sleep() {
         white = std::min(MEAL_ML, feederWhite / n), black = std::min(MEAL_ML - white, feederBlack / n);
         feederWhite = std::max(0.f, feederWhite - white * n), feederBlack = std::max(0.f, feederBlack - black * n);
     }
-    home.night(white, black), pit.night(0, 0), factory.night(0, 0);
+    hunt = nightOut();
+    home.night(white, black), pit.night(0, 0), factory.night(0, 0), lodgersNight();
     // iron rusts, rubber dust settles, mould spreads
     const float more[2] = {(1 - factory.age) * 0.032f, (1 - pit.age) * 0.018f};
     factory.age = std::min(1.f, factory.age + more[0]), pit.age = std::min(1.f, pit.age + more[1]);
@@ -291,7 +319,7 @@ void Game::sleep() {
         charge(HOSPITAL), food = std::max(food, 45.f), drink = std::max(drink, 45.f);
         home.night(0, 0), pit.night(0, 0), factory.night(0, 0), day++, dawn();
         go(Phase::Hospital);
-    } else go(career.chair == 1 ? Phase::Chair : career.off ? Phase::Home : Phase::Work);
+    } else go(career.chair == 1 ? Phase::Chair : morning());
     beginShift();
 }
 void Game::press(int id, Fx& fx) {
@@ -328,24 +356,26 @@ void Game::press(int id, Fx& fx) {
         case B_MIX_MORE: blend = std::min(1.f, blend + 0.1f), fx.play(Snd::Click, ear, 0.3f, 1.2f); break;
         case B_MIX_LESS: blend = std::max(0.f, blend - 0.1f), fx.play(Snd::Click, ear, 0.3f, 0.9f); break;
         case B_NEXT:
-            if (phase == Phase::Result) go(day == LAST_DAY ? Phase::Sum : Phase::Phone);
+            if (phase == Phase::Result) go(day == LAST_DAY ? Phase::Sum : Phase::Phone), fx.play(Snd::Phone, ear, 0.18f, 1.2f);
             else if (phase == Phase::Sum) go(Phase::Phone);
-            else if (phase == Phase::Phone && shelfOpen_) shelfOpen_ = false;
+            else if (phase == Phase::Phone && (shelfOpen_ || replay_)) shelfOpen_ = replay_ = false;
             else if (phase == Phase::Phone) go(Phase::Home);
-            else if (phase == Phase::Hospital) go(career.chair == 1 ? Phase::Chair : career.off ? Phase::Home : Phase::Work);
-            else if (phase == Phase::Chair) career.chair = 2, go(career.off ? Phase::Home : Phase::Work);
+            else if (phase == Phase::Hospital) go(career.chair == 1 ? Phase::Chair : morning());
+            else if (phase == Phase::Chair) career.chair = 2, go(morning());
             else if (phase == Phase::Leave) newGame(), go(Phase::Work);
             break;
         case B_SHELF: shelfOpen_ = !shelfOpen_, fx.play(Snd::Swish, ear, 0.3f, 1.3f); break;
-        case B_WORK: career.off = false, career.extra = true, beginShift(), go(Phase::Work); break;      // on a free day: more pay
-        case B_SHOP: go(Phase::Phone); break;
+        case B_WORK: if (hunt) treadOn(fx); career.extra = career.off, career.off = hunt = false, beginShift(), go(Phase::Work); break;      // on a free day: more pay
+        case B_REPLAY: replay_ = !replay_, fx.play(Snd::Click, ear, 0.4f, 1.3f); break;
+        case B_PLUG: plug(fx); break;
+        case B_SHOP: go(Phase::Phone), fx.play(Snd::Phone, ear, 0.22f, 1.2f); break;
         case B_LIFE: startReel(fx); break;
         case B_SPECTATE: ghost_ = !ghost_, tool = T_HAND, stray_ = {}, shown_ = 0, fx.play(Snd::Click, ear, 0.4f, ghost_ ? 0.8f : 1.1f); break;
         case B_HOUSE: turnTo(1 - here_, fx); break;
         case B_DESK: go(view == View::Desk ? View::Tank : View::Desk), pan_ = {}, distTo_ = restDist(), glide_ = 1; break;
         case B_EAT: if (noodles > 0) noodles--, food = std::min(GAUGE_MAX, food + NOODLE_FOOD), fx.play(Snd::Crunch, ear, 0.4f, 0.7f); break;
         case B_SIP: if (drinks > 0) drinks--, drink = std::min(GAUGE_MAX, drink + DRINK_WATER), fx.play(Snd::Pour, ear, 0.5f, 1.1f); break;
-        case B_SLEEP: sleep(); break;
+        case B_SLEEP: if (!hunt || career.off) sleep(); break;
         case B_BUY: {
             int sum = shelfSum();
             for (int i = 0; i < ITEMS; i++) sum += cart_[i] * priceOf(i, house);
@@ -600,6 +630,7 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
             fx.play(Snd::Coin, ear, 0.7f, 1), fx.haptic(0.6f, 1);
         }
     std::erase_if(touches, [](const Touch& t) { return t.up; });
+    for (const Touch& t : touches) if (t.role != Touch::Button) beam_ = t.p;
     findHand(dt);
     directCamera(dt);
     if (!paused && !reel_.on && (phase == Phase::Work || phase == Phase::Home)) handState(dt, fx), pocketLife(dt, fx);
@@ -669,6 +700,16 @@ void Game::compose(SceneView& v, float dt, Fx& fx) {
     glow_ = approach(glow_, held.kind == 1 ? 1.f : 0.f, 7, dt);
     vec3 lp = cam.pos - cam.right * 0.11f + cam.up * 0.13f + cam.fwd * 0.04f;
     v.lamp = {lp.x, lp.y, lp.z, glow_ > 0.01f ? glow_ * (s.site == PIT ? 0.030f : 0.055f) : 0};
+    if (dark_.k < 0.995f && s.site != HOME) {
+        // no current: nothing but the lamp of his phone, wherever the finger points it
+        v.gain = v.gain * (0.012f + 0.988f * dark_.k), v.bloom = lerp(0.12f, v.bloom, dark_.k), v.vignette = lerp(1.05f, v.vignette, dark_.k), v.exposure *= lerp(1.12f, 1, dark_.k);
+        vec3 o, d;
+        ray(beam_, o, d);
+        const Stage::Pick k = s.pick(o, d, 0.03f);
+        const float reach = clampf(k.kind ? k.t : d.y < -0.05f ? (0.03f - o.y) / d.y : 0.5f, 0.12f, 0.6f);
+        lp = o + d * (reach * 0.52f) + vec3{0, 0.05f, 0};
+        v.lamp = {lp.x, lp.y, lp.z, (1 - dark_.k) * 0.060f};
+    }
     v.handBox = -1;                                        // A-11 no. 29: there is no hand, so it casts no shadow
     v.focusPoint = cam.pos + cam.fwd * focus_;
     v.fade = {0, 0, 0, fade_};
@@ -721,6 +762,7 @@ void Game::mix(float dt) {
     for (const Fly& f : s.flies) flies += f.wing > 0;
     L(Loop::Flies) = sat(float(flies) * 0.13f);
     L(Loop::Rub) = held.rub > 0 ? 0.9f : wipeT_ > 0 && tool == T_CLOTH ? 0.45f : 0;
+    if (dark_.k < 1 && work) { L(Loop::Line) *= dark_.k, L(Loop::Belt) *= dark_.k, L(Loop::Room) *= 0.25f + 0.75f * dark_.k, L(Loop::Drone) *= dark_.k, L(Loop::Hydraulics) *= dark_.k, L(Loop::Lift) *= dark_.k; }
     muffle = 0;
     if (paused) for (float& x : to) x *= 0.25f;
     if (reel_.on) { for (float& x : to) x *= 0.12f; L(Loop::Heart) = 0.55f, L(Loop::Home) = std::max(L(Loop::Home), 0.12f), muffle = 0.55f; }

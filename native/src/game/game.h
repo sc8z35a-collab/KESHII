@@ -4,13 +4,15 @@
 #include "game/icons.h"
 #include "game/stage.h"
 
+namespace arc { struct Reader; }
+
 enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital, Sum, Chair, Leave };
 enum class View : uint8_t { Bench, Pit, Tank, Desk, Watch };      // Watch: the room at home through a small camera
 enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
-    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90
+    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
@@ -102,6 +104,14 @@ struct Listing {                   // on offer today
     template <class A> void io(A& a) { a(seed)(pattern)(price)(own)(quality)(age)(gone)(sale); }
 };
 
+struct Note {                      // what the small camera saw at night: who, when, where to, and whether it came back by itself
+    enum Goal : uint8_t { Food, Bed, House, Warm, Lost, Away, GOALS };
+    int id = 0, pattern = -1;
+    uint8_t goal = Lost, hour = 0, minute = 0;
+    bool back = false;
+    template <class A> void io(A& a) { a(id)(pattern)(goal)(hour)(minute)(back); }
+};
+
 struct Held {
     enum Mode : uint8_t { None, Coat, Pull, Arm, Stroke };
     int kind = 0;                  // Stage::Pick kinds (10: thing), then 5 white crumbs 6 black crumbs 7 noodles 8 drink 9 new sleeve 11 needle 12 blade 13 kneaded eraser 14 lead
@@ -154,6 +164,7 @@ class Game {
     void suspend();                                        // leaving the foreground: everything is stored
     bool save();
     bool load();
+    bool salvage(arc::Reader& r);                          // what can still be read of an older one
     void newGame();
     void begin();                                          // straight to where it was left, or to the first morning
     void furnish(int level, int residents);                // for the scripted runs: at home, with company
@@ -189,6 +200,10 @@ class Game {
     float auditIn = 24;                                    // days until somebody comes from head office
     std::vector<Abroad> abroad;
     std::vector<Listing> shelf;
+    std::vector<std::unique_ptr<Actor>> lodgers;           // got away, and live behind the crates in the factory
+    std::vector<Note> notes;                               // of last night
+    float outAt = -1, larder = 0;                          // when the current will fail today, seconds into the shift; crumbs the lodgers have put by, ml
+    bool hunt = false;                                     // morning, and somebody is missing
     float suspicion = 0, clock = 0;                        // clock: seconds into the shift
     Gaze look[2] = {restGaze(false), restGaze(true)};      // on the bench and into the pit, as it was left
     int nextId = 1;
@@ -236,6 +251,7 @@ class Game {
     void io(A& a) {
         a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(putties)(leads)(bales)(mikans)(cupsN)(cupsD)(pod)(heater)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
         a(suspicion)(clock)(look)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
+        a(lodgers)(notes)(outAt)(larder)(hunt);
     }
 
     void jump(Phase p) { go(p); }                          // for scripts
@@ -365,6 +381,35 @@ class Game {
     void outOfPocket(Touch& t, Fx& fx);
     void intoPocket(Actor& a, Fx& fx);
     void pocketLife(float dt, Fx& fx);
+  public:
+    // ---- nights.cpp: no current; those behind the crates; the odd ones; who goes out at night, and the morning after
+    struct Outage { float left = 0, k = 1, t = 0; bool risen = false; } dark_;
+    void outage(float dt, Fx& fx);
+    void failNow() { outAt = clock; }                      // for scripts
+    void lodge();
+    void lodgersNight();
+    void lodgersDay(float dt, Fx& fx);
+    void slipOut();
+    void twins(std::unique_ptr<Actor> a, vec3 at, float yaw, Fx& fx);
+    void oddOne(std::unique_ptr<Actor> a, vec3 at, float yaw, Fx& fx);
+    bool nightOut();
+    void missing(float dt, Fx& fx);
+    void treadOn(Fx& fx);
+    void plug(Fx& fx);
+    void begs(float dt, Fx& fx);
+    Phase morning() const { return career.off || hunt ? Phase::Home : Phase::Work; }
+    void drawDen(SceneView& v);
+    void drawGap(SceneView& v);
+    int freed_ = 0, asked_ = 0, cameBack_ = 0, found_ = 0, trodden_ = 0;
+    void drawTrail(SceneView& v);
+    void drawNotes(SceneView& v, float sx, float sy, float sw, float sh, float up);
+    struct Trail { vec3 p; int who; };
+    std::vector<Trail> trail_;
+    float lodgeT_ = 40, lootT_ = 0, spareT_ = 0;
+    int loot_[2] = {};                                     // what is missing this morning: pellets, needles
+    bool replay_ = false;
+    vec2 beam_{0.9f, 0.5f};                                // where the lamp of the phone points
+  private:
     // ---- wiles.cpp
     void step(Actor& a, Step what, Fx& fx);
     Step expected(const Actor& a, float& sure) const;

@@ -105,7 +105,7 @@ bool Eraser::cut(vec3 n, float d, float jag, Severed& out) {
     if (d >= full - 0.6f) return false;
     out = Severed{};
     out.owner = id, out.seed = seed, out.seedF = seedFloat(seed), out.mouldDef = mouldDef, out.grey = grey, out.dirt = dirt, out.tint = look.tint;
-    out.wound = wound, out.nick = nick;
+    out.wound = wound, out.nick = nick, out.dent = dent, out.gash = gash;
     Wound other;
     other.n = -n, other.d = -d, other.jag = jag;
     size_t at = 4;
@@ -313,7 +313,7 @@ float Eraser::bleeding() const {
     for (const Wound& w : wound) if (w.on()) b += w.bleed;
     for (const Nick& n : nick) if (n.r > 0) b += n.bleed * 0.5f;
     for (const Hole& h : hole) b += h.bleed * 0.30f;
-    for (const Gash& g : gash) if (g.half > 0) b += g.bleed * 0.45f;
+    for (const Gash& g : gash) if (g.half > 0) b += g.bleed * (0.25f + 0.055f * g.depth);
     for (const Limb& a : arm) b += a.bleed * 0.6f;
     return b + 0.10f * mouth + 0.06f * eyes;
 }
@@ -349,7 +349,7 @@ void Eraser::restore() {
         a.dirt = a.blood = a.dried = a.sore = a.bleed = a.grey = a.fresh = 0;
         if (!never) a.cut = a.stump = 1, a.healed = 0, a.days = 90;
     }
-    eye = {}, band = {}, germs = virus = sealed = 0, health = {};
+    eye = {}, band = {}, germs = virus = sealed = 0, health = {}, toll = {}, dent = {}, gash = {};
     int coat = sleeve.pattern;
     float fit = sleeve.loose;
     sleeve = {}, sleeve.pattern = coat, sleeve.loose = std::min(fit, 0.25f);
@@ -511,7 +511,7 @@ float Eraser::batter(vec3 at, vec3 in, float joule, float radius) {
     dent[k] = {at, in, std::min(spread, 10.f), std::min(d, 7.f), std::min(set, 5.f)};
     return d;
 }
-static void shapeToGpu(EraserGpu& g, const std::array<Wound, 4>& wound, const std::array<Nick, 6>& nick) {
+static void shapeToGpu(EraserGpu& g, const std::array<Wound, 4>& wound, const std::array<Nick, 6>& nick, const std::array<Dent, 6>& dent, const std::array<Gash, 6>& gash) {
     for (size_t i = 0; i < 4; i++) {
         const Wound& w = wound[i];
         g.cut[i] = {w.n, w.on() ? w.d : 1000.f};
@@ -521,21 +521,21 @@ static void shapeToGpu(EraserGpu& g, const std::array<Wound, 4>& wound, const st
         const Nick& n = nick[i];
         g.bite[i] = {n.c, n.r};
         g.biteI[i] = {n.raw, n.healed, n.grey, n.fresh};
+        g.dent[i] = {dent[i].c, dent[i].r}, g.dentN[i] = {dent[i].n, dent[i].depth};
+        g.gash[i] = {gash[i].c, gash[i].half}, g.gashT[i] = {gash[i].t, gash[i].depth}, g.gashN[i] = {gash[i].n, gash[i].half > 0 ? gash[i].gape() : 0.f}, g.gashI[i] = {1, gash[i].healed, 0, gash[i].fresh};
     }
 }
 void Eraser::toGpu(EraserGpu& g) const {
     g.def0 = mouldDef;
-    shapeToGpu(g, wound, nick);
-    for (size_t i = 0; i < 6; i++) {
-        g.dent[i] = {dent[i].c, dent[i].r}, g.dentN[i] = {dent[i].n, dent[i].depth};
-        g.gash[i] = {gash[i].c, gash[i].half}, g.gashT[i] = {gash[i].t, gash[i].depth}, g.gashN[i] = {gash[i].n, gash[i].half > 0 ? gash[i].gape() : 0.f}, g.gashI[i] = {1, gash[i].healed, 0, gash[i].fresh};
-    }
+    shapeToGpu(g, wound, nick, dent, gash);
     g.skinA = {dirt, wear, mould, rot};
     float pale = sat((1 - blood) * 1.5f + (dead ? 0.5f : 0.f) + 0.4f * ill);
     g.skinB = {pale, 0, 0, std::max({ill * 0.8f, mind.phys[INFECTION] * 0.6f, health.sickness() * 0.75f})};
     g.tint = {look.tint, grey};
     g.seed = seedFloat(seed);
     g.flags = 1u | (dead ? 4u : 0u);
+    if (breed == 2) g.flags |= 2048u;
+    if (breed == 3) g.flags |= 4096u;
     if (const float s = health.sign(&plague::Kind::itch); s > 0.08f) g.flags |= 1024u | uint32_t(s * 15) << 24;           // spots, and how many
     bool s = sleeve.pattern >= 0;
     g.sleeve = {sleeve.shift, sleeve.loose, sleeve.crumple, s ? float(sleeve.pattern) : -1.f};
@@ -545,7 +545,7 @@ void Eraser::toGpu(EraserGpu& g) const {
 }
 void severedToGpu(const Severed& p, EraserGpu& g) {
     g.def0 = p.mouldDef;
-    shapeToGpu(g, p.wound, p.nick);
+    shapeToGpu(g, p.wound, p.nick, p.dent, p.gash);
     g.skinA = {p.dirt, 0, 0, p.rot};
     g.skinB = {0.35f + 0.4f * p.rot, 0, 0, 0};
     g.tint = {p.tint, p.grey};

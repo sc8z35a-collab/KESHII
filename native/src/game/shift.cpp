@@ -26,6 +26,7 @@ int Game::trayCount() const {
 
 void Game::shift(float dt, Fx& fx) {
     clock += dt, shiftT_ += dt;
+    outage(dt, fx), slipOut();
     if (view == View::Pit) {
         pitWork(dt, fx);
         rollers(dt, fx);
@@ -47,9 +48,9 @@ void Game::shift(float dt, Fx& fx) {
     packing(dt, fx);
     rollers(dt, fx);
     watchers(dt, fx);
-    wiles(dt, fx), audit(dt, fx);
-    squatters(dt, fx);
-    factory.dark = bossT_ > 0 || auditT_ > 0 ? 0.35f : 0.12f + 0.2f * factory.age;
+    wiles(dt, fx), begs(dt, fx), audit(dt, fx);
+    lodgersDay(dt, fx), squatters(dt, fx);
+    factory.dark = lerp(0.95f, bossT_ > 0 || auditT_ > 0 ? 0.35f : 0.12f + 0.2f * factory.age, dark_.k);
     factory.tick(dt, ghost_ ? Hand{} : hand_, fx, level_);
     // whoever fell down the shaft
     for (size_t i = 0; i < factory.actors.size(); i++) {
@@ -122,18 +123,20 @@ void Game::line(float dt, Fx& fx) {
         if (beltRun_ > 0.01f || s < -0.10f) factory.phys.bodies[size_t(a.body)].wake();       // the rubber moves under its feet
     }
     bool go = n > 0 && front < -0.017f;
+    const bool dead = dark_.left > 0;                      // no current, no belt
     bool was = beltRun_ > 0.02f;
-    beltRun_ = approach(beltRun_, go || n == 0 ? 0.095f : 0, go ? 5 : 16, dt);
-    if (go && !was) fx.play(Snd::Clank, BELT_END, 0.18f, 0.8f);
+    beltRun_ = approach(beltRun_, !dead && (go || n == 0) ? 0.095f : 0, go ? 5 : 16, dt);
+    if (go && !was && !dead) fx.play(Snd::Clank, BELT_END, 0.18f, 0.8f);
     factory.beltSpeed = beltRun_;
     spawnT_ -= dt;
-    if (n < 14 && spawnT_ <= 0 && (n == 0 || last > START + GAP) && int(factory.actors.size()) < 60) {
+    if (!dead && n < 14 && spawnT_ <= 0 && (n == 0 || last > START + GAP) && int(factory.actors.size()) < 60) {
         spawnT_ = 0.05f;
         std::unique_ptr<Actor> a;
         if (!returning.empty()) a = std::move(returning.front()), returning.erase(returning.begin());
         else a = make(0.6f, 0);
         vec3 at = BELT_END + BELT_DIR * (n == 0 ? START : std::min(START, last - GAP)) + vec3{-0.6f, 0, 0.8f} * rng.range(-0.004f, 0.004f);
         a->place = AT_BELT;
+        if (rng.chance(ODD_ONE) && !a->visits) { oddOne(std::move(a), at, 0.42f, fx); return; }
         Actor& b = factory.spawn(std::move(a), at, 0.42f + rng.range(-0.22f, 0.22f));
         // still warm from the mould
         b.e.mind.phys[WARMTH] = 0.9f;
@@ -338,7 +341,7 @@ void Game::burst(Parcel& p, Fx& fx) {
 void Game::squatters(float dt, Fx& fx) {
     for (auto& up : factory.actors) {
         Actor& a = *up;
-        if (!a.escapee || a.held || a.e.dead || a.air || a.busy > 0) continue;
+        if (!a.escapee || a.held || a.e.dead || a.air || a.busy > 0 || a.lodger) continue;
         vec3 f = factory.foot(a);
         const Mind& m = a.e.mind;
         if (rng.f() < dt * 0.45f && a.goT <= 0) {
@@ -376,8 +379,14 @@ void Game::squatters(float dt, Fx& fx) {
 
 // ------------------------------------------------------------------------------------------- the watchers
 void Game::watchers(float dt, Fx& fx) {
+    if (dark_.left > 0) {                                  // the camera is blind, and nobody finds his way down here
+        factory.misdeeds.clear();
+        flicker_ = 1;
+        return;
+    }
     // the camera pans, stops, pans back
     float to = 0.55f * smooth(-0.35f, 0.35f, std::sin(clock * 0.23f)) - 0.12f;
+    if (const float was = std::sin((clock - dt) * 0.23f), now = std::sin(clock * 0.23f); (was < -0.3f && now >= -0.3f) || (was > 0.3f && now <= 0.3f)) fx.play(Snd::Camera, {-0.25f, 0.34f, -0.5f}, 0.10f, 1.3f);
     camYaw_ = approach(camYaw_, to, 1.6f, dt);
     // old tubes
     flickT_ -= dt;
@@ -440,7 +449,9 @@ void Game::intoPit(std::unique_ptr<Actor> a, bool chute) {
 void Game::pitWork(float dt, Fx& fx) {
     slides(dt, fx);
     carry(dt, fx);
-    pit.dark = 0.62f;
+    pit.dark = lerp(0.95f, 0.62f, dark_.k);
+    const float current = dark_.left > 0 ? 0.f : 1.f;
+    if (!current) ramPull_ = false;
     // ---- the press: whatever lies on the anvil, whoever it is, or as much of him as lies there
     const float want = ramPull_ && !crushed_ ? -0.125f : crushed_ ? 0.12f : 0.34f;
     ramV_ = approach(ramV_, want, ramPull_ ? 5 : 3, dt);
@@ -482,7 +493,7 @@ void Game::pitWork(float dt, Fx& fx) {
         Actor* on = liftFor_ ? pit.find(liftFor_) : nullptr;
         if (on && on->held) on = nullptr;
         lift_ = approach(lift_, 0, 5, dt);
-        if (on && lift_ < 0.03f && inCage(*on)) {
+        if (on && lift_ < 0.03f && inCage(*on) && current > 0) {
             liftT_ += dt;
             if (liftT_ > 0.45f) {
                 bool fit = !on->e.dead && on->e.score() >= GATE_SCORE;
@@ -499,7 +510,7 @@ void Game::pitWork(float dt, Fx& fx) {
         } else if (!on) liftFor_ = 0, liftT_ = 0;
         else if (!slides_.size() && (liftT_ -= dt) < -1.5f) liftFor_ = 0, liftT_ = 0;      // it got away
     } else {
-        lift_ += dt * 0.55f;
+        lift_ += dt * 0.55f * current;
         if (Actor* a = pit.find(inLift_)) {
             phys::Body& b = pit.phys.bodies[size_t(a->body)];
             b.held = true, b.grip = {}, b.holdForce = 3, b.targetQ = axisAngle({0, 1, 0}, yawTo(LIFT, cam.pos)), b.target = LIFT + vec3{0, lift_ * 0.40f - a->e.lo.y * 0.001f, 0} + rotate(b.targetQ, a->e.centre() * 0.001f), b.wake();

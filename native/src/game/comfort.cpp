@@ -155,7 +155,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
                 // beside what it already has, or where it feels safe
                 Thing* mine = nestOf(a);
                 now.at = mine ? phys.bodies[size_t(mine->body)].p + vec3{0.03f, 0, 0} : a.turf.on ? a.turf.at : refuge(a, f);
-                now.at.y = f.y, fx.play(Snd::Cloth, p, 0.35f, 0.8f), next();
+                now.at.y = f.y, fx.play(Snd::Straw, p, 0.35f, 0.9f), next();
                 break;
             }
             if (a.load != t->id) { end(-0.3f); break; }
@@ -170,7 +170,8 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
         case D_NEST: {
             if (!t || t->owner != e.id || t->held || t->holder >= 0) { end(-0.2f); break; }
             const vec3 p = phys.bodies[size_t(t->body)].p;
-            if (w.step == 0) { if (go(p, 0.034f, 0.25f)) next(rng.range(9, 22)), fx.play(Snd::Cloth, p, 0.2f, 0.9f); break; }
+            if (w.step == 0) { if (go(p, 0.034f, 0.25f)) next(rng.range(9, 22)), fx.play(Snd::Straw, p, 0.28f, 1); break; }
+            if (rng.f() < dt / 3.5f) fx.play(Snd::Straw, p, 0.09f, rng.range(0.95f, 1.3f));          // it rustles whenever one turns over in it
             if (!a.lying && a.gait.kind == Gait::None && able(a) && w.t > 1 && w.t < 1.1f && rng.chance(0.5f)) lower(a);
             if (a.order.left <= 0 && e.hands()) act(a, rng.chance(0.5f) ? Act::HandsLap : rng.chance(0.5f) ? Act::Hug : Act::HandOnChest, p, 0.8f, rng.range(2, 4));
             m.phys[CORTISOL] *= std::exp(-0.10f * dt), m.phys[FATIGUE] = std::max(0.f, m.phys[FATIGUE] - 0.03f * dt), m.emo[FEAR] *= std::exp(-0.12f * dt), m.emo[DISTRESS] *= std::exp(-0.12f * dt);
@@ -191,7 +192,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
                 break;
             }
             a.a.chew = std::max(a.a.chew, 0.4f), act(a, Act::Eat, restToWorld(a, {0, 47, 10}), 1.2f, 0.4f);
-            if (rng.f() < dt * 2.2f) fx.play(Snd::Squish, s, 0.14f, rng.range(1.6f, 2));
+            if (rng.f() < dt * 2.2f) fx.play(rng.chance(0.6f) ? Snd::Juice : Snd::Munch, s, 0.16f, rng.range(1.2f, 1.6f));
             if (rng.f() < dt * 3) fluids.spray(restToWorld(a, {0, 45, 9}), {0, 0.2f, 0.3f}, 0.25f, 0.8f, 2, 0.0007f, 1, JUICE);
             if (w.t < a.span) break;
             a.item = a.item == t->id ? -1 : a.item, remove(*this, now.thing);
@@ -334,6 +335,7 @@ void Stage::scorch(Actor& a, float heat, float dt, Fx& fx) {
     m.swoon = 0, m.torment = std::min(m.torment, 0.5f), m.phys[AWAKE] = std::max(m.phys[AWAKE], 0.92f), a.dying = 0, e.blood = std::max(e.blood, 0.62f), m.phys[SHOCK] = std::min(m.phys[SHOCK], 0.4f);
     if (heat < 0.12f) return;
     m.phys[SWEAT] = sat(m.phys[SWEAT] + 0.5f * dt), m.phys[WARMTH] = 1;
+    if (rng.f() < dt * 1.1f * heat) fx.play(Snd::Sizzle, shoulder(a), 0.20f * heat, rng.range(0.85f, 1.1f));
     if ((a.burnT -= dt) <= 0) a.burnT = rng.range(0.7f, 1.3f), feel(a, S_BURN, 0.55f + 0.45f * heat, -1, shoulder(a), rng.chance(0.6f) ? P_BACK : P_BASE);
     a.burnWay -= dt;
     if (a.burnWay <= 0) {                                             // no two moments of it look alike

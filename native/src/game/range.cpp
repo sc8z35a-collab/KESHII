@@ -131,7 +131,10 @@ void Game::shoot(Fx& fx) {
     if (!hit) {
         if (!wall) return;
         if (wall->id == ST_GLASS || wall->id == ST_STOREY) home.tapGlass(at, 0.55f, fx);
-        else fx.play(Snd::Ricochet, at, 0.55f, rng.range(0.9f, 1.15f));
+        else {
+            fx.play(Snd::Ricochet, at, 0.55f, rng.range(0.9f, 1.15f));
+            if (wall->mat == phys::M_METAL) fx.play(Snd::Ping, at, 0.35f, rng.range(0.9f, 1.2f));
+        }
         vec2 uv;
         for (size_t k = 0; k < s.fluids.patches.size(); k++)
             if (std::fabs(dot(s.fluids.patches[k].n, n)) > 0.7f && s.fluids.patches[k].at(at, 0.006f, uv)) { s.fluids.stain(int(k), uv, 0.0014f, 0, {0, 0, 0, 1.6f}); break; }

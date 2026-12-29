@@ -48,6 +48,7 @@ float Game::worth(const Eraser& e, int wish) const {
     }
 }
 bool Game::fits(const Eraser& e) const {
+    if (e.breed) return false;                             // the rules of the firm: whatever is not like the others is scrap
     if (e.dead || e.naked() || e.damage() > DAMAGE_OK || e.mould > 0.4f) return false;
     if (e.pull < (PULL_PASS_N - PULL_BREAK_BASE) / PULL_BREAK_SPAN - 0.02f) return false;
     return career.wish == W_ANY || worth(e, career.wish) >= bar(career.wish) - 0.01f;
@@ -221,6 +222,8 @@ void Game::dawn() {
     do career.wish = uint8_t(rng.chance(0.22f) ? int(W_ANY) : 1 + rng.below(int(WISHES) - 1)); while (career.wish == was && was != W_ANY);
     career.off = day % REST_EVERY == 0, career.extra = false;
     auditIn -= 1;
+    outAt = rng.chance(BLACKOUT) ? rng.range(45, 260) : -1;
+    home.heat_ = rng.chance(HOT_DAY) ? rng.range(0.55f, 1) : 0;
 }
 
 // ---------------------------------------------------------------------------------------------- shown on screen

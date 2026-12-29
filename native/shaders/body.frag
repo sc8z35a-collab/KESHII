@@ -184,6 +184,9 @@ void main() {
     alb = mix(alb, alb * vec3(0.62, 0.52, 0.34), skinA.w * (0.6 + 0.4 * lo));
     s.rough = mix(s.rough, 0.85, max(dirt, mold) * 0.8);
 
+    if ((E.e[I].flags & 4096u) != 0u)                      // or poured out of two pots: a wavy border right through it
+        alb *= mix(vec3(1.0), vec3(0.36, 0.56, 0.74), smoothstep(-0.5, 0.5, rest.x + 3.2 * sin(rest.y * 0.13 + seed * 40.0) + 5.0 * lo - 2.5) * (1.0 - s.eye));
+    if ((E.e[I].flags & 2048u) != 0u && s.eye < 0.5) alb *= vec3(0.56, 0.66, 0.69), s.trans += vec3(0.34, 0.42, 0.44), s.rough *= 0.45;      // came off the line see-through
     // ---- the bruised, bleeding edge of a wound; what lies inside is drawn over this by wound.frag
     if (mis > -1.6 && which >= 0) {
         vec4 wi;                                              // how raw, healed, grey, fresh

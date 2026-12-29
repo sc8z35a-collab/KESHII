@@ -120,6 +120,10 @@ void Game::results(SceneView& v, const Actor& a, vec2 at, float alpha) {
         float cy = y + float(n++) * (s + 16);
         ringed(v, Icon::Pull, x, cy, s, held.force / PULL_PASS_N, held.force >= PULL_PASS_N ? GREEN : AMBER, alpha);
     } else put(Icon::Pull, e.seenPull, e.seenPull >= 0, 0, W_PULL);
+    if (e.breed) {                                         // not like the others: the firm wants it gone
+        const float cy = y + float(n++) * (s + 16);
+        icon(v, Icon::Pit, x, cy, s * 0.8f, fade(RED, alpha));
+    }
     if (e.damage() > 0.01f) {
         float cy = y + float(n++) * (s + 16);
         ringed(v, Icon::Loss, x, cy, s, e.damage() / DAMAGE_OK, e.damage() > DAMAGE_OK ? RED : AMBER, alpha);
@@ -252,9 +256,17 @@ void Game::hud(SceneView& v, float dt) {
             plain(Icon::Rent, sx + sw - 330, ty, 42, ink), digits(MONTH - day % MONTH, sx + sw - 296, ty, 32, MONTH - day % MONTH <= 3 ? vec4{RED.x, RED.y, RED.z, up} : ink, 0, 0);
             plain(Icon::Sun, sx + sw - 190, ty, 42, ink), digits(day, sx + sw - 156, ty, 32, ink, 0, 0);
             if (shelfOpen_) drawShelf(v, sx, sy, sw, sh, up, sum);
+            if (replay_) drawNotes(v, sx, sy, sw, sh, up);
             // goods: three shelves of eight
             const float gap = 12, cw = (sw - 60 - gap * 7) / 8, ch = 186, pic = std::min(104.f, cw * 0.52f), bs = 54;
-            for (int i = 0; i < ITEMS && !shelfOpen_; i++) {
+            if (camera && !notes.empty() && !shelfOpen_ && !replay_) {
+                // what the small camera saw last night
+                const float x = sx + 30 + 7 * (cw + gap), gy = sy + 104 + 2 * (ch + gap);
+                quad(v, 1, x, gy, cw, ch, {0.12f, 0.13f, 0.16f, up}, {26, 0, 0, 0});
+                plain(Icon::Watch, x + cw / 2, gy + ch * 0.42f, 74, {0.95f, 0.95f, 0.95f, up}), plain(Icon::Moon, x + cw * 0.28f, gy + ch * 0.80f, 34, {0.98f, 0.75f, 0.30f, up}), digits(long(notes.size()), x + cw * 0.60f, gy + ch * 0.80f, 32, {0.95f, 0.95f, 0.95f, up}, 1, 0);
+                regions_.push_back({B_REPLAY, x, gy, cw, ch});
+            }
+            for (int i = 0; i < ITEMS && !shelfOpen_ && !replay_; i++) {
                 const float x = sx + 30 + float(i % 8) * (cw + gap), gy = sy + 104 + float(i / 8) * (ch + gap);
                 const bool one = i == I_FEEDER || i == I_HOUSE || i == I_COVER || i == I_CAMERA || i == I_ANNEX || i == I_POD || i == I_HEATER || i >= I_CLEAN;
                 const bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3) || (i == I_COVER && drape) || (i == I_CAMERA && camera) || (i == I_ANNEX && annex) || (i == I_POD && pod) || (i == I_HEATER && heater);
@@ -300,7 +312,7 @@ void Game::hud(SceneView& v, float dt) {
                 regions_.push_back({id, x - 56, cy - 56, 112, 112});
             };
             bag(B_EAT, Icon::Food, noodles, sx + 130), bag(B_SIP, Icon::Drink, drinks, sx + 320);
-            quad(v, 1, sx + sw - 200, cy - 62, 124, 124, {0.12f, 0.13f, 0.16f, up}, {62, 0, 0, 0}), plain(shelfOpen_ ? Icon::Left : Icon::House, sx + sw - 138, cy, 60, {0.95f, 0.95f, 0.95f, up});
+            quad(v, 1, sx + sw - 200, cy - 62, 124, 124, {0.12f, 0.13f, 0.16f, up}, {62, 0, 0, 0}), plain(shelfOpen_ || replay_ ? Icon::Left : Icon::House, sx + sw - 138, cy, 60, {0.95f, 0.95f, 0.95f, up});
             regions_.push_back({B_NEXT, sx + sw - 200, cy - 62, 124, 124});
             return;
         }
@@ -390,6 +402,17 @@ void Game::hud(SceneView& v, float dt) {
             auto bag = [&](int id, Icon i, bool there, long n) { if (there) button(v, id, i, sx, H - 206, 92, false, up), tag(v, n, sx + 42, H - 244, 20, fade(PAPER_, up), 0), sx += 116; };
             bag(B_JAR_WHITE, Icon::Jar, jarWhite >= 0.5f, lround(jarWhite)), bag(B_EAT, Icon::Food, noodles > 0 || cupsN > 0, noodles * CUPS + cupsN), bag(B_COATS, Icon::Coat, !coats.empty(), long(coats.size()));
         }
+        if (vec2 c; pitView && (pit.den.state == 1 || pit.den.state == 2) && !held.kind && project(pit.den.at + vec3{0, 0.03f, 0}, c) && c.x > 0.15f && c.x < aspect() - 0.15f && c.y > 0.1f && c.y < 0.95f) {
+            // seen from near enough, or pointed at by one of them: it can be stopped up, or not
+            const float d = length(pit.den.at - cam.pos);
+            if (d < 0.62f || pit.den.shown > 0) button(v, B_PLUG, Icon::Patch, c.x * 1080 + 104, c.y * 1080 - 84, 84, false, up * 0.9f);
+        }
+        if (lootT_ > 0 && !pitView) {
+            // gone since yesterday
+            float x = W / 2 - 60;
+            const float a = up * sat(lootT_);
+            for (int k = 0; k < 2; k++) if (loot_[k]) icon(v, k ? Icon::Needle : Icon::Gun, x, 118, 40, fade(RED, a)), number(v, -long(loot_[k]), x + 34, 118, 32, fade(RED, a), 0, 0), x += 150;
+        }
         if (pitView) {
             // two hundred yen, and a hose comes down and takes everybody away who is still here; held, not tapped
             float hold = 0;
@@ -454,13 +477,20 @@ void Game::hud(SceneView& v, float dt) {
         // ---- at home
         button(v, B_SPECTATE, Icon::Ghost, ghost_ ? W - M - 8 : W - 196, ghost_ ? H - 82 : 66, ghost_ ? B : 72, false, up * (ghost_ ? 0.45f : 0.7f));
         if (ghost_) return;                                 // only looking on
+        if (hunt) {
+            // morning, and somebody is missing: how many
+            int n = 0;
+            for (auto& a : home.actors) n += a->stray && !a->e.dead;
+            icon(v, Icon::Lens, W / 2 - 34, 132, 54, fade(AMBER, up * (0.75f + 0.25f * std::sin(phaseT_ * 4)))), number(v, n, W / 2 + 6, 132, 46, fade(PAPER_, up), 0);
+            if (!career.off) button(v, B_WORK, Icon::Boot, W - M - 8, H - 454, B, false, up);
+        }
         if (career.off) {
             // a free day; going to work all the same pays better
             icon(v, Icon::Rest, W - 292, 66, 46, fade(AMBER, up));
             button(v, B_WORK, Icon::Boot, W - M - 8, H - 454, B, false, up), tag(v, HOLIDAY_EXTRA, W - M - 74, H - 454, 24, fade(GREEN, up), 2, 3);
         }
         button(v, B_SHOP, Icon::Phone, W - M - 8, H - 330, B, false, up);
-        button(v, B_SLEEP, Icon::Moon, W - M - 8, H - 82, B, false, up);
+        if (!hunt || career.off) button(v, B_SLEEP, Icon::Moon, W - M - 8, H - 82, B, false, up);
         button(v, B_DESK, view == View::Desk ? Icon::Tank : Icon::Jar, W - M - 8, H - 206, B, false, up);
         button(v, B_KNIFE, Icon::Knife, M + 8, H - 330, B, tool == T_KNIFE, up);
         button(v, B_CLOTH, Icon::Cloth, M + 8, H - 206, B, tool == T_CLOTH, up);
@@ -585,11 +615,12 @@ void Game::drawFactory(SceneView& v) {
         PropDraw& d = prop(v, M_SLAB, trs({CHUTE.x, 0.0135f, CHUTE.z}, {}, {0.122f, 0.003f, 0.114f}));
         d.tint = {0.20f, 0.20f, 0.21f, 0}, d.par.y = 0.4f;
     }
+    drawGap(v);
     // the eye under the ceiling
     const vec3 cp{-0.262f, 0.198f, -0.50f};
     quat q = axisAngle({0, 1, 0}, camYaw_) * axisAngle({1, 0, 0}, 0.26f);
     prop(v, M_CAMERA, trs(cp, q)), prop(v, M_CAMARM, trs(cp, axisAngle({0, 1, 0}, 0.1f)));
-    prop(v, M_LED, trs(cp, q)).tint = {1, 0.04f, 0.02f, std::fmod(v.time, 1.6f) < 0.8f ? 1.6f : 0.25f};
+    prop(v, M_LED, trs(cp, q)).tint = {1, 0.04f, 0.02f, dark_.left > 0 ? 0.f : std::fmod(v.time, 1.6f) < 0.8f ? 1.6f : 0.25f};
 }
 void Game::drawPit(SceneView& v) {
     float soiled = pit.fluids.patches[0].bloody();
@@ -604,8 +635,10 @@ void Game::drawPit(SceneView& v) {
     // Green as it is painted: free. While somebody is carried it already tells what the scales make of him.
     bool poor = amber_ > 0, blink = liftState_ && std::fmod(phaseT_, 0.5f) < 0.22f;
     if (const Actor* a = held.kind == 1 ? pit.find(held.id) : nullptr) poor |= a->e.dead || a->e.score() < GATE_SCORE;
-    if (poor || blink || red_ > 0)
+    if (dark_.left > 0) lamp({LIFT.x - 0.092f, 0.200f, LIFT.z + 0.066f}, {0.02f, 0.05f, 0.02f, 0.02f});
+    else if (poor || blink || red_ > 0)
         lamp({LIFT.x - 0.092f, 0.200f, LIFT.z + 0.066f}, red_ > 0 ? vec4{1, 0.05f, 0.02f, 3.0f * sat(red_ * 2)} : blink ? vec4{0.02f, 0.05f, 0.02f, 0.05f} : vec4{1, 0.42f, 0.03f, 3.2f});
+    drawDen(v);
     BoxGpu g;
     g.c = PRESS + vec3{0, ram_ * 0.326f + 0.02f, 0}, g.hx = 0.07f, g.hy = 0.02f, g.hz = 0.06f, g.pad = ram_ * 0.326f;
     v.extraBoxes.push_back(g);
