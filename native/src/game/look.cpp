@@ -237,7 +237,7 @@ void Game::moveOver(int to, Fx& fx) {
     held.at += d, hand_.p += d, toolAt_ += d, wipeLast_ += d, aimAt_ += d, streakA_ += d, streakB_ += d, gunP_ += d, bladeP_ += d, bladeSpot_ += d, bladeGrip_ += d;
     for (Touch& t : touches) {
         t.hit += d;
-        if (t.role == Touch::Part || t.role == Touch::Glass || t.role == Touch::Pod || t.role == Touch::Heat || (t.role == Touch::Grab && !t.lifted)) t.role = Touch::Idle;
+        if (t.role == Touch::Part || t.role == Touch::Glass || t.role == Touch::Pod || t.role == Touch::Heat || t.role == Touch::Cord || (t.role == Touch::Grab && !t.lifted)) t.role = Touch::Idle;
     }
     site_ = to, shown_ = 0, wipePatch_ = -1, viewT_ = 1, ramPull_ = false;
     if (to == FACTORY && !returning.empty()) bringBack();

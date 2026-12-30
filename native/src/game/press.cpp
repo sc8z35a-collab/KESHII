@@ -33,8 +33,8 @@ int Stage::press(vec3 at, vec2 half, float gap, float dt, Fx& fx) {
         const float share = float(in) / float(all), room = top - at.y;
         pressed.push_back(e.id);
         if (!e.dead && gap < room + 0.13f) {                       // the shadow of it is over them
-            if (rng.f() < dt * 3) feel(a, S_PRESS_NEAR, sat(1.3f - (gap - room) / 0.13f), -1, at + vec3{0, gap, 0});
-            if (rng.f() < dt * 1.5f) tell(S_SCREAM, at, 0.9f, 0.6f, e.id, e.id);
+            if (a.e.mind.why.builds(dt * 3)) feel(a, S_PRESS_NEAR, sat(1.3f - (gap - room) / 0.13f), -1, at + vec3{0, gap, 0});
+            if (a.e.mind.why.builds(dt * 1.5f)) tell(S_SCREAM, at, 0.9f, 0.6f, e.id, e.id);
             a.order = {a.lying ? Act::Shield : Act::Brace, vec3{mid.x, at.y + gap, mid.z}, {}, 1.3f, 0.3f};
         }
         if (gap >= room && a.squash <= 0) continue;
@@ -42,7 +42,7 @@ int Stage::press(vec3 at, vec2 half, float gap, float dt, Fx& fx) {
             // held by one end: the plate bites through at its edge as soon as there is no more give in the rubber
             Body& b = phys.bodies[size_t(a.body)];
             b.v *= std::exp(-18 * dt), b.w *= std::exp(-18 * dt), b.wake();
-            if (!e.dead && rng.f() < dt * 14) feel(a, S_PRESSED, sat(0.4f + 0.6f * share), -1, at);
+            if (!e.dead && a.e.mind.why.builds(dt * 14)) feel(a, S_PRESSED, sat(0.4f + 0.6f * share), -1, at);
             fx.haptic(0.6f, 2);
             if (gap > 0.62f * room) continue;
             int k = 0;
@@ -78,16 +78,16 @@ int Stage::press(vec3 at, vec2 half, float gap, float dt, Fx& fx) {
             e.bruise = sat(e.bruise + d);
             if (a.squash > 0.18f) {
                 e.inner = 1, e.mouth = 1, e.eyes = std::max(e.eyes, sat(3 * a.squash - 0.4f)), a.a.gore = 1;
-                if (a.squash < 0.6f) for (int k = 0; k < 5; k++) fluids.emit(restToWorld(a, {rng.range(-2, 2), 49, 9}), body::dirWorld(a.g, {rng.range(-0.35f, 0.35f), rng.range(-0.1f, 0.35f), 1}) * rng.range(0.7f, 1.5f), rng.range(0.0005f, 0.0013f), 0, e.id);
-                const int n = int(d * 1100) + (rng.chance(0.4f) ? 1 : 0);
+                if (a.squash < 0.6f) for (int k = 0; k < 5; k++) fluids.emit(restToWorld(a, {a.e.mind.why.range(-2, 2), 49, 9}), body::dirWorld(a.g, {a.e.mind.why.range(-0.35f, 0.35f), a.e.mind.why.range(-0.1f, 0.35f), 1}) * a.e.mind.why.range(0.7f, 1.5f), a.e.mind.why.range(0.0005f, 0.0013f), 0, e.id);
+                const int n = int(d * 1100) + (a.e.mind.why.due(0.4f) ? 1 : 0);
                 for (int k = 0; k < n && k < 34; k++) {
-                    const float an = rng.range(0, 2 * PI);
-                    const vec3 out{std::cos(an), 0.10f + 0.35f * rng.f(), std::sin(an)};
-                    fluids.emit(vec3{mid.x, at.y, mid.z} + vec3{out.x * 0.018f, 0.006f + 0.02f * rng.f() * (1 - a.squash), out.z * 0.012f}, out * rng.range(0.3f, 1.35f) * (0.4f + a.squash), rng.range(0.0006f, 0.0017f), 0, e.id);
+                    const float an = a.e.mind.why.range(0, 2 * PI);
+                    const vec3 out{std::cos(an), 0.10f + 0.35f * a.e.mind.why.range(0, 1), std::sin(an)};
+                    fluids.emit(vec3{mid.x, at.y, mid.z} + vec3{out.x * 0.018f, 0.006f + 0.02f * a.e.mind.why.range(0, 1) * (1 - a.squash), out.z * 0.012f}, out * a.e.mind.why.range(0.3f, 1.35f) * (0.4f + a.squash), a.e.mind.why.range(0.0006f, 0.0017f), 0, e.id);
                 }
                 if (a.tile < 0) a.tile = tiles->take(e.id, fx);
-                fluids.ooze(a.e.id, a.tile, {rng.range(-15, 15), rng.range(5, 68), 8}, {0, 0, 1}, rng.range(2, 5), 2, {0.14f, 0, 0, 0}, rng.range(0, 6));
-                if (rng.f() < dt * 9) fx.play(rng.chance(0.5f) ? Snd::Squish : Snd::Crunch, mid, 0.5f + 0.4f * a.squash, rng.range(0.75f, 1.05f));
+                fluids.ooze(a.e.id, a.tile, {a.e.mind.why.range(-15, 15), a.e.mind.why.range(5, 68), 8}, {0, 0, 1}, a.e.mind.why.range(2, 5), 2, {0.14f, 0, 0, 0}, a.e.mind.why.range(0, 6));
+                if (a.e.mind.why.builds(dt * 9)) fx.play(rng.chance(0.5f) ? Snd::Squish : Snd::Crunch, mid, 0.5f + 0.4f * a.squash, rng.range(0.75f, 1.05f));
             }
             if (a.squash > 0.52f && !e.dead) e.toll.cause = C_CRUSH, kill(a, fx), tell(S_SEE_DEATH, at, 1.2f, 1, e.id, e.id), tell(S_SEE_CUT, at, 1.2f, 0.8f, e.id, e.id);
         }
@@ -108,7 +108,7 @@ int Stage::press(vec3 at, vec2 half, float gap, float dt, Fx& fx) {
         if (t.held || t.holder >= 0 || t.body < 0 || gap > 0.030f) continue;
         Body& b = phys.bodies[size_t(t.body)];
         if (!under(b.p) || gap > b.h.y * 2.2f) continue;
-        const vec3 out = normalize(vec3{b.p.x - at.x, 0.004f, b.p.z - at.z} + rng.dir() * 0.01f);      // it jumps out from under the edge
+        const vec3 out = normalize(vec3{b.p.x - at.x, 0.004f, b.p.z - at.z} + why.dir() * 0.01f);      // it jumps out from under the edge
         b.wake(), b.v = out * 1.1f + vec3{0, 0.4f, 0}, fx.play(Snd::Clank, b.p, 0.5f, 1.4f);
     }
     for (Fly& f : flies) if (f.state != Fly::Dead && gap < 0.03f && under(f.p)) f.state = Fly::Dead, f.hp = 0, f.p.y = at.y;

@@ -184,7 +184,7 @@ static void showProps(SceneView& s, Renderer& R, bool pit) {
 static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char* out, uint32_t w, uint32_t h) {
     SceneView s;
     const bool pit = strstr(mode, "pit");
-    s.origin = ORIGIN[pit ? PIT : FACTORY];
+    s.origin = ORIGIN[pit ? PIT : !strncmp(mode, "inside", 6) ? HOME : FACTORY];
     s.cam.pos = {0, 0.2f, 0.47f};
     s.cam.look(0, -12 * PI / 180, 0);
     s.cam.tanX = std::tan(27.f * PI / 180);
@@ -202,7 +202,18 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
     if (!strcmp(mode, "props")) s.cam.pos = {0.02f, 0.17f, 0.36f}, s.cam.look(0, -24 * PI / 180, 0), s.cam.tanX = 0.55f;
     if (!strcmp(mode, "props2")) s.cam.pos = {0.13f, 0.23f, 0.42f}, s.cam.look(42 * PI / 180, -17 * PI / 180, 0), s.cam.tanX = 0.45f;
     bool one = !strcmp(mode, "icon"), close = one || !strcmp(mode, "face");      // icon: the launcher picture
-    if (!strcmp(mode, "emote")) emotes(s);
+    if (!strncmp(mode, "inside", 6)) {                         // cut through in every direction: what lies there?
+        const bool top = mode[6] == '2';
+        for (int i = 0; i < 6; i++) {
+            const float zs[6] = {5.2f, 3.2f, 1.2f, -0.8f, -3.4f, -5.2f}, ys[6] = {61, 55.4f, 37, 27, 17, 6};
+            auto e = makeEraser({(float(i) - 2.5f) * (top ? 0.036f : 0.034f), top ? 0.13f - ys[i] * 0.001f : 0.09f, 0.2f}, 0, 3 + uint32_t(i), -1);
+            e.showFace = false, e.g.flags = 16;
+            e.g.cut[0] = top ? vec4{0, 1, 0, ys[i]} : vec4{0, 0, 1, zs[i]};
+            e.g.cutI[0] = {0.15f, 0, 0, 1};
+            s.erasers.push_back(e);
+        }
+        s.cam.pos = top ? vec3{0, 0.42f, 0.24f} : vec3{0, 0.125f, 0.46f}, s.cam.look(0, top ? -75 * PI / 180 : 0, 0), s.cam.tanX = top ? 0.37f : 0.42f, s.lamp = {-0.08f, 0.30f, 0.44f, 0.17f};
+    } else if (!strcmp(mode, "emote")) emotes(s);
     else if (!strcmp(mode, "mien")) miens(s);
     else if (close) {
         // six expressions side by side, held close to the eye
@@ -473,6 +484,8 @@ struct Player {
         else if (what == "press") G.project(PRESS + vec3{0, 0.04f, 0}, p);
         else if (what == "ram") G.project(PRESS + vec3{0.02f, 0.20f, 0}, p);
         else if (what == "lift") G.project(LIFT + vec3{0, 0.04f, 0}, p);
+        else if (what == "plug") G.project(G.plugP_, p);
+        else if (what == "socket") G.project(SOCKET, p);
         else if (what == "heater") G.project(HEATER_AT + vec3{0, 0.05f, 0}, p);
         else if (what == "pod") G.project(G.stage().podP + vec3{0, POD_H.y, 0}, p);
         else if (what == "paper") G.project(SHEET + vec3{0, 0.03f, 0}, p);
@@ -742,6 +755,8 @@ struct Player {
                 else if (x == "annex") G.annex = t > 0;
                 else if (x == "pod") G.pod = t > 0, G.rebuildTank();
                 else if (x == "heater") G.heater = t > 0;
+                else if (x == "mop") G.mop = t > 0;
+                else if (x == "soap") G.soap = t;
                 else if (x == "bales") G.bales = int(t);
                 else if (x == "mikans") G.mikans = int(t);
                 else if (x == "cups") G.cupsN = G.cupsD = int(t);

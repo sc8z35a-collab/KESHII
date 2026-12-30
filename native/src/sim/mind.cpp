@@ -325,13 +325,13 @@ void Mind::birth(uint64_t seed, bool rareQuiet) {
     phys[BLOOD] = 1, phys[PRESSURE] = 0.55f, phys[HEART] = 0.35f, phys[BREATH] = 0.3f, phys[IMMUNITY] = rng.trait(0.7f, 0.12f), phys[WARMTH] = 0.5f;
     phys[AWAKE] = 1, phys[CLOTTING] = rng.trait(0.55f, 0.14f), phys[SKIN] = 1;
     belief[B_SHIP] = 0.45f + 0.35f * trait[OPTIMIST] + 0.15f * trait[PRIDE], belief[B_PIT] = 0.35f * (1 - trait[OPTIMIST]) + 0.1f;
-    belief[B_HAND_KIND] = 0.3f * trait[TRUSTING], belief[B_HAND_CRUEL] = 0.30f + 0.25f * trait[COWARD], belief[B_FAIR] = 0.4f * trait[TRUSTING] + 0.1f;
+    belief[B_HAND_KIND] = 0.25f + 0.25f * trait[TRUSTING], belief[B_HAND_CRUEL] = 0.04f + 0.10f * trait[COWARD], belief[B_FAIR] = 0.4f * trait[TRUSTING] + 0.1f;
     belief[B_RIVALS] = 0.4f + 0.5f * trait[JEALOUS], belief[B_WORTH] = 0.4f + 0.5f * trait[PRIDE], belief[B_INTACT] = 1, belief[B_CLEAN_PLACE] = 0.8f;
     belief[B_CLEANING_SHIPS] = 0.2f * trait[DUTIFUL] + 0.15f * trait[CLEAN];
     // Born knowing what everyone knows: hands hurt, scissors end you, the box is the way out.
-    assoc[C_HAND][O_PAIN] = 0.18f + 0.18f * trait[COWARD], assoc[C_SCISSORS][O_PAIN] = 0.95f, assoc[C_KNIFE][O_PAIN] = 0.9f, assoc[C_PRESS][O_PAIN] = 0.9f;
+    assoc[C_HAND][O_PAIN] = 0.04f + 0.08f * trait[COWARD], assoc[C_SCISSORS][O_PAIN] = 0.95f, assoc[C_KNIFE][O_PAIN] = 0.9f, assoc[C_PRESS][O_PAIN] = 0.9f;
     assoc[C_CHUTE][O_PIT] = 0.85f, assoc[C_BOX][O_SHIP] = 0.75f, assoc[C_GATE][O_SHIP] = 0.6f, assoc[C_TWO_FINGERS][O_PAIN] = 0.45f, assoc[C_SLEEVE][O_SHAME] = 0.5f;
-    assoc[C_LIFTED][O_PAIN] = 0.2f, assoc[C_CLOTH][O_CARE] = 0.25f, assoc[C_CRUMB][O_CARE] = 0.4f, assoc[C_STROKE][O_CARE] = 0.2f;
+    assoc[C_LIFTED][O_PAIN] = 0.08f, assoc[C_CLOTH][O_CARE] = 0.25f, assoc[C_CRUMB][O_CARE] = 0.4f, assoc[C_STROKE][O_CARE] = 0.2f;
     for (auto& n : need) n = rng.range(0.1f, 0.3f);
     need[N_SHIPPING] = 0.6f + 0.35f * trait[GREED];
     need[N_PRIVACY] = 0.35f + 0.3f * trait[TOUCHY];
@@ -372,6 +372,16 @@ Mind::Nerve Mind::nerve() const {
     return Nerve(b);
 }
 void Mind::lift(float x) { emo[DESPAIR] = std::max(0.f, emo[DESPAIR] - x), mood[DESPAIR] = std::max(0.f, mood[DESPAIR] - 1.2f * x); }
+float Mind::dread() const {
+    const float t = std::max(trust, 0.f);
+    return sat((belief[B_HAND_CRUEL] + 0.35f * std::max(expects(C_HAND, O_PAIN) - 0.25f, 0.f) - 0.28f) / 0.50f) * (1 - smooth(0.05f, 0.50f, t)) + 0.5f * std::max(-trust - 0.25f, 0.f);
+}
+Tie Mind::footing() const {
+    static const float NEED[TIES] = {-2, 0.02f, 0.12f, 0.28f, 0.45f, 0.55f, 0.62f};
+    int k = int(hand.tie);
+    while (k > 0 && trust < NEED[k]) k--;
+    return Tie(k);
+}
 float Mind::common() const { return smooth(0.42f, 0.90f, belief[B_HAND_CRUEL]) * sat(0.35f + 0.5f * trait[EMPATHY] + 0.8f * social + 0.25f * trait[GRUDGE] - 0.3f * emo[CONTEMPT]); }
 float Mind::scum() const {
     float s = 0.30f * trait[SELFISH] + 0.28f * trait[DECEIT] + 0.24f * trait[BRAVADO] + 0.22f * trait[DOMINANT] + 0.18f * trait[HUMOUR] + 0.12f * trait[GREED] - 0.45f * trait[EMPATHY] - 0.35f * trait[POLITE];
@@ -488,7 +498,11 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     float despair = emo[DESPAIR];
     float threat = a.threat * (0.70f + 0.75f * trait[COWARD]) * (1 + 0.7f * (a.cue >= 0 ? annals.scar[size_t(a.cue)] : 0.f)) * (1.25f - control) + a.threat * 0.8f * (cuePain + 0.6f * cuePit);
     // A hand means whatever this one has learned that hands mean.
-    if (a.cue == C_HAND || a.cue == C_LIFTED) threat *= std::max(0.05f, 0.45f + 0.9f * belief[B_HAND_CRUEL] - 0.35f * cueCare) * (1.50f - 1.10f * grip) * (1 - 0.75f * std::max(trust, 0.f));      // and the flesh remembers as well
+    if (a.cue == C_HAND || a.cue == C_LIFTED) {
+        // what really hurts or tosses it about frightens anybody; the mere hand only those who have reason to be afraid of it
+        const float real = a.hurt > 0 || e.type == S_THROWN || e.type == S_SHAKE || e.type == S_STRETCH ? 0.75f * (1 - 0.6f * std::max(trust, 0.f)) : 0.f;
+        threat *= std::max(real, 1.35f * dread() * std::max(0.2f, 1 - 0.35f * cueCare)) * (1.50f - 1.10f * grip);      // and the flesh remembers as well
+    }
     if (e.type == S_SQUEEZE || e.type == S_THROWN || e.type == S_TEAR || e.type == S_CUT || e.type == S_SHAKE || e.type == S_RUBBED || e.type == S_PINNED || e.type == S_KNIFE_CUT) grip = std::max(0.f, grip - 0.11f * s);
     if (e.type == S_STROKE || e.type == S_HUSHED || e.type == S_WIPED) grip += 0.05f * s * (1 - grip);
     if (ctx_.place == AT_PIT || ctx_.place == AT_PRESS) threat *= 1.1f;
@@ -593,12 +607,13 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     // What the inspector does is added up. One with a bad past needs far more of it than one that was always treated well.
     {
         const float past = (0.30f + 0.70f * sat(0.5f + 0.5f * trust)) * (1 - 0.55f * belief[B_HAND_CRUEL]) * (0.6f + 0.8f * trait[TRUSTING]);
-        const float up = e.source >= 0 ? 0.f : e.type == S_STROKE ? 0.010f : e.type == S_HUSHED ? 0.012f : e.type == S_WIPED ? 0.010f : e.type == S_COVERED ? 0.008f : e.type == S_GIFT ? 0.10f : 0.f;
-        const float dn = e.source >= 0 ? 0.f : e.type == S_THROWN ? 0.05f : e.type == S_TEAR || e.type == S_CUT || e.type == S_KNIFE_CUT ? 0.22f : e.type == S_SHOT ? 0.10f : e.type == S_PINNED ? 0.18f : e.type == S_PROMISE ? 0.25f
+        const float up = e.source != -1 ? 0.f : e.type == S_STROKE ? 0.010f : e.type == S_HUSHED ? 0.012f : e.type == S_WIPED ? 0.010f : e.type == S_COVERED ? 0.008f : e.type == S_GIFT ? 0.10f : 0.f;
+        const float dn = e.source != -1 ? 0.f : e.type == S_THROWN ? 0.05f : e.type == S_TEAR || e.type == S_CUT || e.type == S_KNIFE_CUT ? 0.22f : e.type == S_SHOT ? 0.10f : e.type == S_PINNED ? 0.18f : e.type == S_PROMISE ? 0.25f
                          : e.type == S_GIFT_TAKEN ? 0.45f : e.type == S_SLEEVE_OFF ? 0.06f : e.type == S_SQUEEZE || e.type == S_SHAKE ? 0.03f : e.type == S_SWEEP || e.type == S_PRESS_NEAR ? 0.10f : 0.f;
         // a friend is forgiven a good deal; and what family does hurts, but does not undo all the years
         static const float LENIENT[TIES] = {1, 1, 0.9f, 0.75f, 0.55f, 0.40f, 0.25f};
         trust = clampf(trust + up * s * past * (1 - std::max(trust, 0.f)) - dn * s * (0.7f + 0.5f * trait[GRUDGE]) * LENIENT[int(hand.tie)], -1, 1);
+        if (up > 0 || dn > 0) handWhy = uint8_t(e.type);
     }
     if (e.type == S_NURSED) emo[FEAR] *= 1 - 0.25f * s, emo[DISTRESS] *= 1 - 0.35f * s, torment *= 1 - 0.3f * s;
     if (e.type == S_WON_FIGHT || e.type == S_FLY_KILLED) add(SWAGGER, s * (0.3f + 0.5f * trait[PRIDE]));
@@ -631,7 +646,7 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
         case S_LIFT_ACCEPT: to(B_SHIP, 0.95f, 0.9f), to(B_PIT, 0.2f, 0.7f), to(B_CLEANING_SHIPS, 1, 0.3f); break;
         case S_LIFT_REJECT: to(B_SHIP, 0.02f, 0.7f), to(B_WORTH, 0.1f, 0.4f); break;
         case S_STROKE: case S_WIPED: case S_ATE_WHITE: case S_SLEEVE_ON: to(B_HAND_KIND, 1, 0.12f), to(B_HAND_CRUEL, 0, 0.08f); break;
-        case S_THROWN: case S_TEAR: case S_CUT: case S_KNIFE_CUT: case S_SQUEEZE: case S_RUBBED: case S_SHOT: case S_PINNED: to(B_HAND_CRUEL, 1, 0.35f), to(B_HAND_KIND, 0, 0.3f); break;
+        case S_THROWN: case S_TEAR: case S_CUT: case S_KNIFE_CUT: case S_SQUEEZE: case S_RUBBED: case S_SHOT: case S_PINNED: if (e.source == -1) to(B_HAND_CRUEL, 1, 0.35f), to(B_HAND_KIND, 0, 0.3f); break;
         case S_PRESS_NEAR: to(B_RECYCLE, 1, 0.6f), to(B_DEATH, 0.9f, 0.5f); break;
         case S_SCISSORS_NEAR: to(B_CUT, 1, 0.6f), to(B_DEATH, 0.95f, 0.5f); break;
         case S_SCISSORS_SEEN: to(B_CUT, 0.6f, 0.3f); break;
@@ -677,6 +692,7 @@ void Mind::tick(const Context& c) {
     // what the inspector has done for it, or to it, moves the same seven steps
     if (const float d = trust - handWas; std::fabs(d) > 1e-6f) {
         d > 0 ? hand.gain(d * 420) : hand.lose(-d * 500);
+        handBy = handAgo < 1.5f && (handBy > 0) == (d > 0) ? handBy + d : d, handAgo = 0;
         if (d > 0.02f) hand.prove(Trust::Shared, 10);
         if (d > 0 && painTotal() > 0.25f) hand.prove(Trust::Nursed, 15);
         if (d > 0 && emo[FEAR] + emo[GRIEF] > 0.5f) hand.prove(Trust::Consoled, 12);
@@ -684,7 +700,21 @@ void Mind::tick(const Context& c) {
     }
     ctx_ = c;
     float dt = clampf(c.dt, 0, 0.1f);
-    clock += dt;
+    clock += dt, handAgo += dt;
+    if ((whyT_ -= dt) <= 0) {                                  // what every decision looks at
+        whyT_ = 0.15f;
+        if (!why.ready()) { uint64_t h = 1469598103934665603ull; for (float x : trait) h = (h ^ uint64_t(x * 65535)) * 1099511628211ull; why.born(h ^ uint64_t(self + 7) * 0x9E3779B97F4A7C15ull); }
+        float s[Reason::N];
+        int n = 0;
+        for (float x : emo) s[n++] = 1.6f * x - 0.25f;
+        for (float x : need) s[n++] = x - 0.4f;
+        for (Phys p : {FATIGUE, SLEEPDEBT, ADRENALINE, CORTISOL, WARMTH, TEARS}) s[n++] = phys[p] - 0.4f;
+        s[n++] = valence(), s[n++] = 2 * arousal() - 0.8f, s[n++] = painTotal(), s[n++] = trust;
+        for (int i = 0; n < Reason::N; i++, n++) s[n] = trait[size_t(i * 5 % TRAIT_COUNT)] - 0.45f;
+        why.state(s, Reason::N, clock);
+    }    // what it believes of the hand and how far it relies on it are one thing seen from two sides
+    belief[B_HAND_CRUEL] = std::max(std::min(belief[B_HAND_CRUEL], 1 - 0.95f * std::max(trust, 0.f)), -0.9f * std::min(trust, 0.f));
+    belief[B_HAND_KIND] = std::min(std::max(belief[B_HAND_KIND], 0.85f * std::max(trust, 0.f)), 1 + 0.9f * std::min(trust, 0.f));
     float awake = phys[AWAKE];
     // Attention: tired, old, sick or bled-out minds take in less at a time.
     float cap = (0.55f + 0.7f * trait[FOCUS]) * (0.4f + 0.6f * awake) * (1 - 0.5f * phys[DEMENTIA]) * (1 - 0.35f * phys[FATIGUE]) * (0.5f + 0.5f * c.blood);
@@ -702,7 +732,7 @@ void Mind::tick(const Context& c) {
     float filth = std::max(c.dirt, c.dirtOnMe) * trait[CLEAN];
     emo[DISGUST] = approach(emo[DISGUST], std::max(emo[DISGUST], 0.55f * filth), 0.25f, dt);
     if (c.place == AT_PIT) emo[DESPAIR] = approach(emo[DESPAIR], std::max(emo[DESPAIR], mood[DESPAIR]), 0.1f, dt);
-    if (c.held) add(FEAR, dt * 0.10f * (belief[B_HAND_CRUEL] - 0.5f * belief[B_HAND_KIND]) * (1 - emo[DESPAIR]));
+    if (c.held) add(FEAR, dt * 0.10f * dread() * (1 - emo[DESPAIR]));
     // anticipation: the nearer the hand, the more it matters what hands have meant so far
     if (c.handDistance < 0.16f && !c.held) {
         float near = 1 - c.handDistance / 0.16f;

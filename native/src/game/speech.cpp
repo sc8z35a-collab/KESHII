@@ -119,13 +119,15 @@ Topic Stage::aboutWhat(Stim s) {
 // ----------------------------------------------------------------------------------------------- a voice
 float Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
     const Look& l = a.e.look;
+    const float can = a.e.speaks();
+    if (can < 0.10f) return a.speaking = 0;                         // no throat, no breath: the mouth moves, and nothing comes
     SoundReq r;
-    r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain * (a.held ? 1.1f : 0.85f), r.who = a.e.id, r.rasp = sat(l.rasp * 0.5f + 0.40f * a.agony.hoarse + 0.18f * a.agony.strain), r.tremble = sat(0.55f * a.e.mind.show(mind::FEAR) + 0.5f * a.e.mind.show(mind::PANIC) + 0.4f * a.e.mind.phys[mind::TEARS] - 0.12f);
+    r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain * (a.held ? 1.1f : 0.85f) * (0.3f + 0.7f * can), r.who = a.e.id, r.rasp = sat(l.rasp * 0.5f + 0.7f * (1 - can) + 0.40f * a.agony.hoarse + 0.18f * a.agony.strain), r.tremble = sat(0.55f * a.e.mind.show(mind::FEAR) + 0.5f * a.e.mind.show(mind::PANIC) + 0.4f * a.e.mind.phys[mind::TEARS] - 0.12f);
     // small throats: a little higher than people, the old ones deeper and rougher again
-    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : rng.range(0.98f, 1.02f)) * (1 + 0.05f * a.agony.strain - 0.05f * a.agony.hoarse);
+    r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : a.e.mind.why.range(0.98f, 1.02f)) * (1 + 0.05f * a.agony.strain - 0.05f * a.agony.hoarse);
     r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
-    a.breath = a.speaking + (a.held || a.place == AT_PRESS ? rng.range(0.5f, 1.5f) : rng.range(0.15f, 0.6f));
+    a.breath = a.speaking + (a.held || a.place == AT_PRESS ? a.e.mind.why.range(0.5f, 1.5f) : a.e.mind.why.range(0.15f, 0.6f));
     voicesUp_ += 1;
     fx.sounds.push_back(r);
     return a.speaking;
@@ -160,13 +162,14 @@ bool Stage::mayTalk(Actor& a, Topic t, float force) {
     const bool small = force < 0.42f;
     if (small) {
         if (a.mute > 0 || quiet_ > 0 || chatter_ < (mine ? 0.5f : 1.f) || voicesUp_ > 1.4f) return false;
-        chatter_ -= mine ? 0.5f : 1.f, quiet_ = rng.range(1.2f, 3.5f), a.mute = mine ? rng.range(4, 8) : rng.range(8, 20);
+        chatter_ -= mine ? 0.5f : 1.f, quiet_ = a.e.mind.why.range(1.2f, 3.5f), a.mute = mine ? a.e.mind.why.range(4, 8) : a.e.mind.why.range(8, 20);
     } else if (a.mute > 0 && force < 0.6f && !mine) return false;
     else a.mute = std::max(a.mute, mine ? 1.2f : 3.f);
     return true;
 }
 float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
     if (v == Voice::None) return 0;
+    if (!a.e.dead && !moved(a, heart::cry(v))) { v = heart::voice(a.heart.feel); if (v == Voice::None) return 0; }
     if (v == Voice::Chew) { fx.play(Snd::Crunch, restToWorld(a, {0, 50, 8}), 0.12f + 0.2f * force, 1.5f); return 0; }
     if (!hasFloor(a, rankOf(v))) return 0;
     if (a.speaking > 0.06f || a.nextClip >= 0) a.cutT = 5;            // not again so soon
@@ -179,20 +182,23 @@ float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
     for (auto& [k, t] : WORDS) if (k == v) return say(a, t, force, fx);
     return a.speaking = 0.6f;
 }
-static const std::pair<Topic, Topic> REPLY[] = {{Topic::Greet, Topic::GreetBack}, {Topic::Chat, Topic::ChatBack}, {Topic::Rumour, Topic::RumourBack}, {Topic::Insult, Topic::InsultBack}, {Topic::Help, Topic::HelpBack},
-    {Topic::Comfort, Topic::HelpBack}, {Topic::Rent, Topic::RentBack}, {Topic::Bully, Topic::Bullied}, {Topic::Threaten, Topic::Disarm}, {Topic::Mine, Topic::InsultBack}, {Topic::Sorry, Topic::SorryBack},
-    {Topic::Mediate, Topic::MediateBack}, {Topic::Command, Topic::CommandBack}, {Topic::StripRob, Topic::StripBack}, {Topic::CaughtThief, Topic::ThiefBack}, {Topic::LastWords, Topic::LastReply}};
+void Stage::expect(Actor& a, int to, Topic t, int clip, float after, float force) {
+    const int odd = clip >= 0 && bank && bank->ready() ? (*bank)[clip].odd : 0;
+    const heart::Hearer h = heart::sense(t, odd).to;
+    if (h != heart::Hearer::One && h != heart::Hearer::Foe && h != heart::Hearer::All) return;
+    spokenTo_++;
+    answers_.push_back({after + a.e.mind.why.range(0.10f, 0.45f), to, a.e.id, t, clampf(force, 0.15f, 0.8f), 0, odd});
+}
 float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to, int rank) {
-    if (t == Topic::Count || !hasFloor(a, rank) || !truth(a, t, to)) return 0;
+    if (t == Topic::Count || !hasFloor(a, rank) || !truth(a, t, to) || !moved(a, heart::words(t))) return 0;
     const int c = fresh(a, audio::SPOKEN, int(t), to);
     if (c < 0 && bank && bank->ready()) return 0;               // nothing it could honestly say about that
     a.rank = rank;
-    a.said = t, a.sound = Voice::None, a.nextClip = -1, lately_[size_t(t)] = rng.range(14, 34), std::rotate(a.spoke.begin(), a.spoke.end() - 1, a.spoke.end()), a.spoke[0] = {t, lived_};
+    a.said = t, a.sound = Voice::None, a.nextClip = -1, lately_[size_t(t)] = a.e.mind.why.range(14, 34), std::rotate(a.spoke.begin(), a.spoke.end() - 1, a.spoke.end()), a.spoke[0] = {t, lived_};
     if (c >= 0) voice(a, c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
     else a.speaking = 1.2f;
     // whoever is spoken to may have something to say to that
-    if (to >= 0)
-        for (auto& [k, r] : REPLY) if (k == t) answers_.push_back({a.speaking + rng.range(0.10f, 0.45f), to, a.e.id, r, clampf(force * rng.range(0.7f, 1.1f), 0.15f, 0.8f)});
+    if (to >= 0 && to != a.e.id && a.talking < 0) expect(a, to, t, c, a.speaking, force);
     return a.speaking;
 }
 // First the name of the one it is about, which is its number, then the rest of the sentence in the same breath.
@@ -202,7 +208,7 @@ int Stage::nameClip(const Actor& a, int name) const {
     return bank->pick(audio::NAME, nameIndex(name), a.e.look.throat & 1, nullptr, r);
 }
 float Stage::call(Actor& a, int name, Topic rest, float force, Fx& fx, int to) {
-    if (!hasFloor(a, 1) || !truth(a, rest, name)) return 0;
+    if (!hasFloor(a, 1) || !truth(a, rest, name) || !moved(a, heart::words(rest))) return 0;
     a.rank = 1;
     const int c = nameClip(a, name);
     if (c < 0) return say(a, rest, force, fx, to);
@@ -211,10 +217,10 @@ float Stage::call(Actor& a, int name, Topic rest, float force, Fx& fx, int to) {
     const float first = voice(a, c, g, fx);
     a.said = rest, a.sound = Voice::None, a.nextClip = -1, a.nextGain = g;
     if (rest == Topic::Count) return first;
-    lately_[size_t(rest)] = rng.range(14, 34);
+    lately_[size_t(rest)] = a.e.mind.why.range(14, 34);
     a.nextClip = fresh(a, audio::SPOKEN, int(rest), name);
     const float all = first + (a.nextClip >= 0 ? (*bank)[a.nextClip].sec : 0.f);
-    if (to >= 0) for (auto& [k, r] : REPLY) if (k == rest) answers_.push_back({all + rng.range(0.10f, 0.45f), to, a.e.id, r, clampf(force * rng.range(0.7f, 1.1f), 0.15f, 0.8f)});
+    if (to >= 0 && to != a.e.id && a.talking < 0) expect(a, to, rest, a.nextClip, all, force);
     return all;
 }
 void Stage::hush(Actor& a, Fx& fx) {

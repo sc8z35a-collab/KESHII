@@ -37,7 +37,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                     break;
                 }
                 talk(a, bond(a, o->e.id) > 0.3f ? Topic::Friend : Topic::Hug, 0.30f, fx, o->e.id);
-                next(rng.range(2.2f, 4.2f)), o->think = std::max(o->think, a.span), feel(*o, S_HUGGED, 1, e.id, s), feel(a, S_HUGGED, 0.8f, o->e.id, shoulder(*o));
+                next(a.e.mind.why.range(2.2f, 4.2f)), o->think = std::max(o->think, a.span), feel(*o, S_HUGGED, 1, e.id, s), feel(a, S_HUGGED, 0.8f, o->e.id, shoulder(*o));
                 break;
             }
             if (flat(foot(*o) - f) > 0.058f || o->e.mind.ordeal.rules()) { end(0.1f); break; }
@@ -60,7 +60,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 const float g = flat(foot(*o) - f);
                 if (g > 0.050f) go(foot(*o), 0.044f, 0.30f + 1.6f * g);
                 else if (o->regardT > 0) look(o->regard);
-                if (g < 0.05f && e.hands() && a.order.left <= 0 && rng.f() < dt * 0.5f) act(a, one({Act::Point, Act::Pat, Act::HandsBehind, Act::ChinRub, Act::Cheer}), rng.chance(0.4f) ? face(*o) : s + rng.dir() * 0.1f, 0.85f, 1.3f);
+                if (g < 0.05f && e.hands() && a.order.left <= 0 && a.e.mind.why.builds(dt * 0.5f)) act(a, one({Act::Point, Act::Pat, Act::HandsBehind, Act::ChinRub, Act::Cheer}), a.e.mind.why.due(0.4f) ? face(*o) : s + a.e.mind.why.dir() * 0.1f, 0.85f, 1.3f);
                 break;
             }
             if (w.step == 0) {
@@ -85,16 +85,16 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             m.relation(o->e.id).shared++, o->e.mind.relation(e.id).shared++, closer(a, *o, 0.055f);
             look(now.at + vec3{0, 0.03f, 0}, 2), o->regard = now.at + vec3{0, 0.03f, 0}, o->regardT = 2;
             if (e.hands()) act(a, one({Act::Point, Act::Pat, Act::ChinRub, Act::Reach}), now.at + vec3{0, 0.03f, 0}, 1.1f, 1.6f), lean(0.2f);
-            if (rng.chance(0.65f)) talk(rng.chance(0.5f) ? a : *o, rng.chance(0.5f) ? Topic::Together : Topic::Explore, 0.32f, fx);
+            if (a.e.mind.why.due(0.65f)) talk(a.e.mind.why.due(0.5f) ? a : *o, a.e.mind.why.due(0.5f) ? Topic::Together : Topic::Explore, 0.32f, fx);
             feel(a, S_PLAYED, 0.5f, o->e.id), feel(*o, S_PLAYED, 0.5f, e.id);
             if (w.step >= 6 + 2 * int(2 * m.trait[VIGOUR])) { a.waitUp = o->waitUp = 0, o->will.finish(o->e.mind, 0.7f), queue(a, D_HUG, o->e.id, -1, true, foot(*o), 0.034f), end(0.9f); break; }
-            now.at = curio(a, now.thing), next(rng.range(1.2f, 2.2f));
+            now.at = curio(a, now.thing), next(a.e.mind.why.range(1.2f, 2.2f));
             break;
         }
         case D_CONSOLE: {
             if (w.step == 0) {
                 if (!go(at, now.reach, haste * 0.8f)) break;
-                talk(a, Topic::Console, 0.30f, fx, o->e.id), next(rng.range(3, 5.5f)), feel(*o, S_CONSOLED, 1, e.id, s), o->regard = face(a), o->regardT = 1.5f;
+                talk(a, Topic::Console, 0.30f, fx, o->e.id), next(a.e.mind.why.range(3, 5.5f)), feel(*o, S_CONSOLED, 1, e.id, s), o->regard = face(a), o->regardT = 1.5f;
                 break;
             }
             if (flat(foot(*o) - f) > 0.065f) { end(0.2f); break; }
@@ -104,13 +104,13 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.t > a.span) {
                 Mind& q = o->e.mind;
                 closer(a, *o, 0.09f), q.emo[GRIEF] *= 0.72f, q.emo[DESPAIR] *= 0.78f, q.emo[LONELY] *= 0.5f, o->loss.t += 20;
-                if (o->speaking <= 0 && rng.chance(0.7f)) talk(*o, Topic::ConsoleBack, 0.32f, fx, e.id);
+                if (o->speaking <= 0 && a.e.mind.why.due(0.7f)) talk(*o, Topic::ConsoleBack, 0.32f, fx, e.id);
                 end(0.9f);
             }
             break;
         }
         case D_TEACH: {
-            if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, a.lore & ~o->lore & ~uint32_t(L_FLYCURE) ? rng.chance(0.5f) ? Topic::Teach : Topic::Lore : Topic::WrongLore, 0.24f, fx, o->e.id), next(3.4f), o->think = 3; break; }
+            if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, a.lore & ~o->lore & ~uint32_t(L_FLYCURE) ? a.e.mind.why.due(0.5f) ? Topic::Teach : Topic::Lore : Topic::WrongLore, 0.24f, fx, o->e.id), next(3.4f), o->think = 3; break; }
             look(std::fmod(w.t, 1.6f) < 0.8f ? face(*o) : restToWorld(a, {0, 34, 17})), o->regard = restToWorld(a, {0, 34, 17}), o->regardT = 0.4f;
             act(a, w.t < 1.2f ? Act::CoverMouth : Act::Scribble, restToWorld(a, {0, 34, 17}), 1.2f, 0.3f), lean(0.14f);
             if (w.t > a.span) {
@@ -128,12 +128,12 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 look(face(*o));
                 if (fresh) call(a, o->e.id, o->dying > 0 ? Topic::DontDie : Topic::FriendHurt, 0.85f, fx);
                 if (!go(at, now.reach, 1)) break;
-                feel(*o, S_HELPED, 0.7f, e.id, s), next(rng.range(1.2f, 1.8f)), closer(a, *o, 0.05f);
+                feel(*o, S_HELPED, 0.7f, e.id, s), next(a.e.mind.why.range(1.2f, 1.8f)), closer(a, *o, 0.05f);
                 break;
             }
             if (w.step == 1) {                                      // takes it by the shoulders, looks it over
                 look(face(*o)), act(a, Act::Grip, shoulder(*o), 1.35f, 0.25f), lean(0.30f), a.order.urge = 1.35f;
-                if (o->body >= 0 && rng.f() < dt * 3) { Body& b = phys.bodies[size_t(o->body)]; b.wake(), b.w += vec3{0, rng.range(-1, 1), rng.range(-1, 1)}; }
+                if (o->body >= 0 && a.e.mind.why.builds(dt * 3)) { Body& b = phys.bodies[size_t(o->body)]; b.wake(), b.w += vec3{0, a.e.mind.why.range(-1, 1), a.e.mind.why.range(-1, 1)}; }
                 if (w.t < a.span) break;
                 if (a.speaking <= 0.1f) talk(a, Topic::DontDie, 0.7f, fx);
                 next();
@@ -159,18 +159,18 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                     look(head);
                     if (!go(at, now.reach, 0.8f)) return;
                     if (k.checks == 0) call(a, o->e.id, Topic::DontDie, 0.8f, fx); else talk(a, Topic::CheckAlive, 0.42f, fx);
-                    next(rng.range(1.4f, 2.4f));
+                    next(a.e.mind.why.range(1.4f, 2.4f));
                     break;
                 case 1: {                                            // shakes it
                     look(head), act(a, Act::Grip, restToWorld(*o, {0, 48, 4}), 1.4f, 0.25f), lean(0.38f + 0.05f * std::sin(w.t * 13));
                     Body& b = phys.bodies[size_t(o->body)];
-                    if (rng.f() < dt * 7) b.wake(), b.w += rotate(b.q, vec3{rng.range(-0.8f, 0.8f), rng.range(-1.6f, 1.6f), 0}), b.v += vec3{rng.range(-0.02f, 0.02f), 0.02f, rng.range(-0.02f, 0.02f)};
-                    if (w.t > a.span) next(rng.range(1.5f, 2.4f));
+                    if (a.e.mind.why.builds(dt * 7)) b.wake(), b.w += rotate(b.q, vec3{a.e.mind.why.range(-0.8f, 0.8f), a.e.mind.why.range(-1.6f, 1.6f), 0}), b.v += vec3{a.e.mind.why.range(-0.02f, 0.02f), 0.02f, a.e.mind.why.range(-0.02f, 0.02f)};
+                    if (w.t > a.span) next(a.e.mind.why.range(1.5f, 2.4f));
                     break;
                 }
                 case 2:                                              // an ear on its chest, and not a breath
                     look(chest), act(a, Act::HoldHand, chest, 1.35f, 0.25f), lean(0.62f, 0.18f), m.phys[BREATH] *= std::exp(-1.5f * dt);
-                    if (w.t > a.span) next(rng.range(1.2f, 1.8f));
+                    if (w.t > a.span) next(a.e.mind.why.range(1.2f, 1.8f));
                     break;
                 case 3:                                              // lifts a lid
                     look(head), act(a, Act::LiftLid, restToWorld(*o, {o->e.look.spacing, 57, 9}), 1.35f, 0.25f), lean(0.45f);
@@ -187,7 +187,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                         end(0);
                     } else {
                         // no. it is asleep, that is all.
-                        talk(a, Topic::CheckAlive, 0.35f, fx), m.add(DISTRESS, 0.15f), end(0.1f), w.tired[D_CHECK] = 0, a.think = rng.range(0.4f, 1.6f);
+                        talk(a, Topic::CheckAlive, 0.35f, fx), m.add(DISTRESS, 0.15f), end(0.1f), w.tired[D_CHECK] = 0, a.think = a.e.mind.why.range(0.4f, 1.6f);
                     }
                 }
             }
@@ -196,7 +196,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
         case D_HAUL: {                                               // it will not leave it lying there
             if (o->body < 0 || o->e.deadDays > 3) { a.loss.path = Loss::Talks, end(0); break; }
             const vec3 v = foot(*o);
-            if (w.step == 0) { look(face(*o)); if (!go(at, now.reach, 0.5f)) break; talk(a, Topic::DragBody, 0.36f, fx), now.at = spot(a, 0.12f, 0.3f), next(rng.range(12, 26)); break; }
+            if (w.step == 0) { look(face(*o)); if (!go(at, now.reach, 0.5f)) break; talk(a, Topic::DragBody, 0.36f, fx), now.at = spot(a, 0.12f, 0.3f), next(a.e.mind.why.range(12, 26)); break; }
             const float gap = flat(v - f);
             if (gap > 0.095f) { w.step = 0; break; }
             const vec3 d = now.at - v;
@@ -207,16 +207,16 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (e.hands()) act(a, Act::StrokeHead, restToWorld(*o, {0, 64, 6}), 1.2f, 3.5f), lean(0.4f);
                 talk(a, Topic::GriefTalk, 0.28f, fx), look(face(*o), 3);
                 m.emo[GRIEF] = sat(m.emo[GRIEF] * 0.93f), end(0.3f), w.tired[D_HAUL] *= 0.5f;
-                a.think = rng.range(3, 6);
+                a.think = a.e.mind.why.range(3, 6);
                 break;
             }
-            act(a, Act::Reach, restToWorld(*o, {0, 50, 0}), 1.4f, 0.3f), lean(0.25f), look(rng.chance(0.02f) ? face(*o) : a.regard, 0.3f);
+            act(a, Act::Reach, restToWorld(*o, {0, 50, 0}), 1.4f, 0.3f), lean(0.25f), look(a.e.mind.why.due(0.02f) ? face(*o) : a.regard, 0.3f);
             if (gap < 0.054f) go(f + normalize(vec3{d.x, 1e-4f, d.z}) * 0.05f, 0.008f, 0.22f);
             Body& q = phys.bodies[size_t(o->body)];
             const vec3 want = normalize(vec3{f.x - q.p.x, 0, f.z - q.p.z} + vec3{1e-5f, 0, 0}) * clampf((gap - 0.034f) * 6, 0, 0.060f);
             q.wake(), q.v.x += (want.x - q.v.x) * sat(12 * dt), q.v.z += (want.z - q.v.z) * sat(12 * dt);
-            if (a.speaking <= 0 && rng.f() < dt * 0.10f) talk(a, rng.chance(0.5f) ? Topic::DragBody : Topic::GriefTalk, 0.28f, fx);
-            if (rng.f() < dt * 0.6f) fx.play(Snd::Rub, v, 0.14f, 0.8f);
+            if (a.speaking <= 0 && a.e.mind.why.builds(dt * 0.10f)) talk(a, a.e.mind.why.due(0.5f) ? Topic::DragBody : Topic::GriefTalk, 0.28f, fx);
+            if (a.e.mind.why.builds(dt * 0.6f)) fx.play(Snd::Rub, v, 0.14f, 0.8f);
             break;
         }
         case D_VOW: {
@@ -241,19 +241,19 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
         case D_STRIPROB: case D_HUMILIATE: {
             const bool mean = now.deed == D_HUMILIATE;
             if (o->e.naked()) { end(w.step ? 0.6f : 0); break; }
-            if (w.step == 0) { if (go(at, now.reach, haste + 0.35f)) next(rng.range(1.3f, 2.6f)), talk(a, mean ? Topic::Cruel : Topic::StripRob, 0.6f, fx, -1), o->think = std::min(o->think, 0.3f); break; }
+            if (w.step == 0) { if (go(at, now.reach, haste + 0.35f)) next(a.e.mind.why.range(1.3f, 2.6f)), talk(a, mean ? Topic::Cruel : Topic::StripRob, 0.6f, fx, -1), o->think = std::min(o->think, 0.3f); break; }
             if (w.step == 1) {
                 // both hold on to the same piece of cloth and pull
                 const vec3 hem = restToWorld(*o, {0, 16, 9});
                 const vec3 d = normalize(vec3{f.x - foot(*o).x, 0, f.z - foot(*o).z} + vec3{1e-4f, 0, 0});
-                if (flat(foot(*o) - f) > 0.066f) { w.step = 0, w.t = 0; if (rng.chance(0.4f)) end(-0.3f); break; }
+                if (flat(foot(*o) - f) > 0.066f) { w.step = 0, w.t = 0; if (a.e.mind.why.due(0.4f)) end(-0.3f); break; }
                 look(hem), act(a, Act::Grip, hem, 1.4f, 0.25f), lean(-0.12f + 0.10f * std::sin(w.t * 10), 0.06f * std::sin(w.t * 7));
                 o->tug = std::max(o->tug, 0.5f + 0.4f * sat(w.t / a.span));
                 o->e.sleeve.shift = std::max(-24.f, o->e.sleeve.shift - dt * 7 * might(a)), o->e.sleeve.crumple = sat(o->e.sleeve.crumple + 0.3f * dt);
-                if (rng.f() < dt * 5) { Body &x = phys.bodies[size_t(o->body)], &y = phys.bodies[size_t(a.body)]; x.wake(), y.wake(), x.v += d * rng.range(0.02f, 0.07f), y.v -= d * rng.range(0, 0.04f), x.w += vec3{0, rng.range(-1.6f, 1.6f), 0}; }
-                if (rng.f() < dt * 1.6f) fx.play(Snd::Cloth, hem, 0.28f, rng.range(1.1f, 1.4f));
-                if (o->speaking <= 0 && rng.f() < dt * 1.2f) talk(*o, Topic::StripBack, 0.7f, fx, -1);
-                if (o->e.hands() && !o->e.mind.out() && rng.f() < dt * 0.55f * chance(*o, a)) {       // it gets one in the face for that
+                if (a.e.mind.why.builds(dt * 5)) { Body &x = phys.bodies[size_t(o->body)], &y = phys.bodies[size_t(a.body)]; x.wake(), y.wake(), x.v += d * a.e.mind.why.range(0.02f, 0.07f), y.v -= d * a.e.mind.why.range(0, 0.04f), x.w += vec3{0, a.e.mind.why.range(-1.6f, 1.6f), 0}; }
+                if (a.e.mind.why.builds(dt * 1.6f)) fx.play(Snd::Cloth, hem, 0.28f, rng.range(1.1f, 1.4f));
+                if (o->speaking <= 0 && a.e.mind.why.builds(dt * 1.2f)) talk(*o, Topic::StripBack, 0.7f, fx, -1);
+                if (o->e.hands() && !o->e.mind.out() && a.e.mind.why.builds(dt * 0.55f * chance(*o, a))) {       // it gets one in the face for that
                     feel(a, S_PUNCHED, 0.5f, o->e.id, shoulder(*o), P_FACE), knock(a, d * 0.0055f, s, 0.4f), fx.play(Snd::Slap, s, 0.4f, 1.1f), act(*o, Act::Push, s, 1.3f, 0.5f);
                     end(-0.6f);
                     break;
@@ -263,7 +263,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 r.like = clampf(r.like - 0.45f, -1, 1);
                 o->lastFoe = e.id, o->foeT = 60, o->tale = {mean ? S_HUMILIATED : S_ROBBED, e.id, -0.9f, 0};
                 if (!mean && might(a) < 0.45f) {                     // not strong enough for the whole of it: a piece then
-                    o->e.sleeve.lost += rng.range(4, 7), o->e.sleeve.torn = sat(o->e.sleeve.torn + 0.2f), o->e.sleeve.shift = 0, a.rag = o->e.sleeve.pattern;
+                    o->e.sleeve.lost += a.e.mind.why.range(4, 7), o->e.sleeve.torn = sat(o->e.sleeve.torn + 0.2f), o->e.sleeve.shift = 0, a.rag = o->e.sleeve.pattern, a.ragOf = o->e.id;
                     fx.play(Snd::Rip, hem, 0.6f, 1.3f), feel(*o, S_ROBBED, 0.7f, e.id, s), knock(a, d * 0.0030f, s, 0.2f), next(0.8f), now.thing = 1;
                     break;
                 }
@@ -277,8 +277,8 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                     dress(a, coat, fx);
                 } else if (l && l->body >= 0) {                      // away with it, as far as it goes
                     Body& b = phys.bodies[size_t(l->body)];
-                    const vec3 out = normalize(vec3{d.x, 0, d.z} + rng.dir() * 0.5f);
-                    b.v = vec3{out.x, 0, out.z} * 0.75f + vec3{0, 1.0f, 0}, b.w = rng.dir() * 14, act(a, Act::Cheer, s, 1.3f, 0.5f);
+                    const vec3 out = normalize(vec3{d.x, 0, d.z} + a.e.mind.why.dir() * 0.5f);
+                    b.v = vec3{out.x, 0, out.z} * 0.75f + vec3{0, 1.0f, 0}, b.w = a.e.mind.why.dir() * 14, act(a, Act::Cheer, s, 1.3f, 0.5f);
                 }
                 next(mean ? 3.2f : 1.0f);
                 break;
@@ -298,7 +298,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
         case D_GOUGE: {
             const float x0 = now.thing == 1 ? -1.f : 1.f;
             if (w.step == 0) {
-                if (now.thing < 0) now.thing = o->e.eye[0].gone ? 1 : o->e.eye[1].gone ? 0 : rng.below(2);
+                if (now.thing < 0) now.thing = o->e.eye[0].gone ? 1 : o->e.eye[1].gone ? 0 : a.e.mind.why.turn(2);
                 if (go(at, now.reach, haste + 0.3f)) talk(a, Topic::Cruel, 0.5f, fx, -1), next(clampf(2.2f / clampf(might(a), 0.5f, 1.4f), 1.5f, 3.4f)), a.gloat = 1;
                 break;
             }
@@ -309,10 +309,10 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 a.order = {Act::Grip, socket, 1.45f, 0.25f, restToWorld(*o, {-x0 * 6, 64, 9}), true}, lean(0.42f + 0.05f * std::sin(w.t * 15), 0.05f * std::sin(w.t * 9));
                 o->order = {}, act(*o, std::fmod(w.t, 0.9f) < 0.5f ? Act::PushAway : Act::Flail, s, 1.45f, 0.25f);
                 Body& b = phys.bodies[size_t(o->body)];
-                if (rng.f() < dt * 8) b.wake(), b.w += rotate(b.q, rng.dir() * rng.range(1, 2.6f));
+                if (a.e.mind.why.builds(dt * 8)) b.wake(), b.w += rotate(b.q, a.e.mind.why.dir() * a.e.mind.why.range(1, 2.6f));
                 o->e.eye[size_t(now.thing)].hurt = sat(o->e.eye[size_t(now.thing)].hurt + 0.7f * dt), o->e.mind.add(PANIC, 0.8f * dt), o->e.mind.add(FEAR, 0.8f * dt);
-                if (o->speaking <= 0.05f) rng.chance(0.5f) ? cry(*o, Voice::Scream, 0.95f, fx) : talk(*o, Topic::Plead, 0.95f, fx);
-                if (length(socket - s) > 0.075f || (!o->e.mind.out() && rng.f() < dt * 0.35f * chance(*o, a))) {      // throws it off
+                if (o->speaking <= 0.05f) a.e.mind.why.due(0.5f) ? cry(*o, Voice::Scream, 0.95f, fx) : talk(*o, Topic::Plead, 0.95f, fx);
+                if (length(socket - s) > 0.075f || (!o->e.mind.out() && a.e.mind.why.builds(dt * 0.35f * chance(*o, a)))) {      // throws it off
                     knock(a, normalize(s - socket + vec3{0, 0.01f, 0}) * 0.0070f, s, 0.6f), feel(a, S_PUSHED, 0.7f, o->e.id, socket), end(-0.6f);
                     break;
                 }
@@ -336,22 +336,22 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.t > 0.62f * a.span) {
                 fx.play(Snd::Splat, q, 0.7f, 1.4f), fx.play(Snd::Squish, q, 0.6f, 1.2f), fx.haptic(0.4f, 1);
                 fluids.spray(q, {0, 1, 0}, 0.7f, 1.4f, 40, 0.0010f, 0, -1);
-                fluids.soil(q, {0, 1, 0}, 0.02f, 0.0075f, 2, {0.35f, 0, 0.1f, 0}, rng.range(0, 6));
+                fluids.soil(q, {0, 1, 0}, 0.02f, 0.0075f, 2, {0.35f, 0, 0.1f, 0}, a.e.mind.why.range(0, 6));
                 removeBody(ball->body), std::erase_if(things, [&](const Thing& t) { return &t == ball; });
                 a.sole = 1, a.gloat = 1, cry(a, Voice::Laugh, 0.7f, fx), act(a, Act::HoldSides, s, 1.2f, 1.6f), end(1);
             }
             break;
         }
         case D_LOOT: {
-            if (w.step == 0) { if (go(at, now.reach, haste * 0.8f)) talk(a, Topic::Loot, 0.35f, fx, -1), next(rng.range(1.2f, 2.0f)); break; }
+            if (w.step == 0) { if (go(at, now.reach, haste * 0.8f)) talk(a, Topic::Loot, 0.35f, fx, -1), next(a.e.mind.why.range(1.2f, 2.0f)); break; }
             const vec3 q = restToWorld(*o, {5 * std::sin(w.t * 3), 26 + 9 * std::sin(w.t * 2.1f), 9});
             look(q), act(a, Act::Scratch, q, 1.25f, 0.25f), lean(0.42f);
-            if (rng.f() < dt * 2) fx.play(Snd::Cloth, q, 0.12f, 1.5f);
+            if (a.e.mind.why.builds(dt * 2)) fx.play(Snd::Cloth, q, 0.12f, 1.5f);
             if (w.t < a.span) break;
             float got = 0;
             if (worth(o->purse, 3) > 0.05f) got += pay(*o, a, 99);
             if (o->putty > 0) a.putty += o->putty, got += 0.6f, o->putty = 0;
-            if (o->rag >= 0 && a.rag < 0) a.rag = o->rag, o->rag = -1, got += 0.2f;
+            if (o->rag >= 0 && a.rag < 0) a.rag = o->rag, a.ragOf = o->e.id, o->rag = -1, got += 0.2f;
             if (o->ammo > 0 || o->leads > 0) a.ammo += o->ammo, a.leads += o->leads, got += 0.5f, o->ammo = o->leads = 0;
             if (Thing* t = o->item >= 0 ? thing(o->item) : nullptr; t && a.item < 0 && e.hands() && (o->gifted != t->id || o->e.dead || o->e.mind.out())) {
                 o->item = -1, t->holder = e.id, t->side = e.arm[0].usable() ? 0 : 1, a.item = t->id, got += 1, feel(a, t->kind == Thing::Blade ? S_GOT_BLADE : S_ARMED, 0.8f);
@@ -383,7 +383,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             // the needle stays where it is; it is the hand that has to come off it
             const float force = might(a) * (bond(a, o->e.id) > 0.4f ? 1.25f : 1.f);
             look(hand), act(a, Act::Grip, hand, 1.45f, 0.25f), lean(-0.18f + 0.10f * std::sin(w.t * 5), 0.04f * std::sin(w.t * 9));
-            if (rng.f() < dt * 0.9f) cry(a, Voice::Effort, 0.5f, fx), feel(*o, S_WOUND_THROB, 0.5f, e.id, hand, now.thing ? P_ARM_R : P_ARM_L);
+            if (a.e.mind.why.builds(dt * 0.9f)) cry(a, Voice::Effort, 0.5f, fx), feel(*o, S_WOUND_THROB, 0.5f, e.id, hand, now.thing ? P_ARM_R : P_ARM_L);
             if (force > 1.0f) o->freed += dt * 0.16f * (force - 0.8f);
             for (Limb& l : e.arm) if (l.usable()) l.blood = sat(l.blood + 0.05f * dt), l.sore = sat(l.sore + 0.04f * dt);
             if (now.thing == 0 && o->freed > 0.5f) {
@@ -416,7 +416,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (!t || t->kind != Thing::Gun || (t->rounds <= 0 && a.ammo <= 0)) { end(-0.2f); break; }
             const vec3 q = restToWorld(*o, {0, 46, 0});
             look(q);
-            if (w.step == 0) { talk(a, Topic::GunOut, 0.5f, fx, -1), next(rng.range(0.7f, 1.3f)), feel(*o, S_GUN_DRAWN, 1, e.id, s), o->think = 0; tell(S_GUN_DRAWN, s, 0.3f, 0.5f, e.id, e.id); break; }
+            if (w.step == 0) { talk(a, Topic::GunOut, 0.5f, fx, -1), next(a.e.mind.why.range(0.7f, 1.3f)), feel(*o, S_GUN_DRAWN, 1, e.id, s), o->think = 0; tell(S_GUN_DRAWN, s, 0.3f, 0.5f, e.id, e.id); break; }
             if (t->rounds <= 0) {                                    // thirty go in, and that is quickly done
                 act(a, Act::Reload, s, 1.35f, 0.25f), lean(0.10f);
                 a.peckT -= dt;
@@ -429,7 +429,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (length(q - s) > 0.42f || flat(q - s) < 0.02f) { end(-0.1f); break; }
             if (w.t > a.span) {
                 shoot(a, *o, fx);
-                m.emo[RAGE] *= 0.94f, w.step++, w.t = 0, a.span = rng.range(0.55f, 1.0f);              // one at a time
+                m.emo[RAGE] *= 0.94f, w.step++, w.t = 0, a.span = a.e.mind.why.range(0.55f, 1.0f);              // one at a time
                 if (o->e.dead || beaten(*o) || w.step > 8) { if (!o->e.dead) feel(a, S_WON_FIGHT, 0.7f, o->e.id), a.gloat = 1; end(0.8f); }
             }
             break;
@@ -439,7 +439,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.step == 0) { talk(a, Topic::Lead, 0.3f, fx), next(4.2f), a.peckT = 0.3f; break; }
             act(a, Act::Scribble, s, 1.2f, 0.25f), lean(0.24f), look(restToWorld(a, {0, 34, 17}));
             a.peckT -= dt;
-            if (a.peckT <= 0) a.peckT = rng.range(0.10f, 0.22f), fx.play(Snd::Snip, s, 0.10f, rng.range(1.7f, 2.1f));       // snap, snap, seventy times
+            if (a.peckT <= 0) a.peckT = a.e.mind.why.range(0.10f, 0.22f), fx.play(Snd::Snip, s, 0.10f, rng.range(1.7f, 2.1f));       // snap, snap, seventy times
             if (w.t > a.span) {
                 a.leads--, a.ammo += 70;
                 bool has = a.item >= 0 && thing(a.item) && thing(a.item)->kind == Thing::Gun;
@@ -455,17 +455,17 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             }
             break;
         case D_INVENT:
-            if (w.step == 0) { talk(a, Topic::Study, 0.24f, fx), next(rng.range(6, 9)); break; }
+            if (w.step == 0) { talk(a, Topic::Study, 0.24f, fx), next(a.e.mind.why.range(6, 9)); break; }
             act(a, w.t < 0.4f * a.span ? Act::ChinRub : Act::Scribble, s, 1.1f, 0.25f), lean(0.16f), look(restToWorld(a, {0, 34, 17}));
             if (w.t > a.span) {
-                if (rng.f() < 0.35f + 0.5f * m.trait[CLEVER]) {
+                if (a.e.mind.why.due(0.35f + 0.5f * m.trait[CLEVER])) {
                     a.lore |= L_GUN, talk(a, Topic::Invent, 0.65f, fx), act(a, Act::Cheer, s, 1.3f, 1.6f), feel(a, S_FORESEEN, 0.8f), m.add(JOY, 0.3f), m.add(HOPE, 0.2f);
                     queue(a, D_ASKLEAD, -1, -1, true), end(1);
                 } else act(a, Act::ClawHead, s, 1.1f, 1.2f), end(-0.1f);
             }
             break;
         case D_ASKLEAD:
-            if (w.step == 0) { a.wants = a.wants ? a.wants : 1 + rng.below(3), talk(a, Topic::LeadAsk, 0.5f, fx), next(3.5f); break; }
+            if (w.step == 0) { a.wants = a.wants ? a.wants : 1 + a.e.mind.why.turn(3), talk(a, Topic::LeadAsk, 0.5f, fx), next(3.5f); break; }
             look(eye), act(a, std::fmod(w.t, 2.2f) < 1.3f ? Act::Beckon : Act::MoneyRub, eye, 1.15f, 0.3f), lean(-0.08f);
             if (w.t > a.span) end(0.3f);
             break;
@@ -474,17 +474,17 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
         case D_SEEKHAND:
             if (!hand_.there || hand_.tool != 0 || length(hand_.p - s) > 0.34f) { end(0.1f); break; }
             look(hand_.p);
-            if (w.step == 0) { if (go(vec3{hand_.p.x, f.y, hand_.p.z}, 0.032f, 0.35f)) talk(a, Topic::Trust, 0.32f, fx), next(rng.range(3, 6)); break; }
+            if (w.step == 0) { if (go(vec3{hand_.p.x, f.y, hand_.p.z}, 0.032f, 0.35f)) talk(a, Topic::Trust, 0.32f, fx), next(a.e.mind.why.range(3, 6)); break; }
             act(a, std::fmod(w.t, 3.f) < 1.6f ? Act::HoldHand : Act::Wave, hand_.p, 1.1f, 0.3f), lean(0.12f, 0.06f * std::sin(w.t * 2));
             if (w.t > a.span) m.trust = clampf(m.trust + 0.004f, -1, 1), end(0.5f);
             break;
         case D_APPEAL: {
             const bool giant = hand_.there && length(hand_.p - s) < 0.4f;
             look(w.t < 0.8f && boxR > 0 ? boxAt : giant ? hand_.p : eye);
-            if (w.step == 0) { talk(a, a.passed || rng.chance(0.5f) ? Topic::Appeal : Topic::BoxWish, 0.55f, fx), next(rng.range(2.5f, 4.5f)); break; }
-            if (a.order.left <= 0.05f) act(a, one({Act::Cheer, Act::Wave, Act::Point, Act::ChestThump, Act::Clasp}), rng.chance(0.4f) && boxR > 0 ? boxAt : eye, 1.2f, rng.range(0.7f, 1.2f)), lean(-0.08f, 0.06f * std::sin(w.t * 7));
+            if (w.step == 0) { talk(a, a.passed || a.e.mind.why.due(0.5f) ? Topic::Appeal : Topic::BoxWish, 0.55f, fx), next(a.e.mind.why.range(2.5f, 4.5f)); break; }
+            if (a.order.left <= 0.05f) act(a, one({Act::Cheer, Act::Wave, Act::Point, Act::ChestThump, Act::Clasp}), a.e.mind.why.due(0.4f) && boxR > 0 ? boxAt : eye, 1.2f, a.e.mind.why.range(0.7f, 1.2f)), lean(-0.08f, 0.06f * std::sin(w.t * 7));
             // hops, to be seen above the others
-            if (!a.lying && !a.air && a.gait.kind == Gait::None && rng.f() < dt * 1.3f) { Body& b = phys.bodies[size_t(a.body)]; b.wake(), b.v += vec3{0, rng.range(0.28f, 0.45f), 0}; }
+            if (!a.lying && !a.air && a.gait.kind == Gait::None && a.e.mind.why.builds(dt * 1.3f)) { Body& b = phys.bodies[size_t(a.body)]; b.wake(), b.v += vec3{0, a.e.mind.why.range(0.28f, 0.45f), 0}; }
             if (w.t > a.span) end(0.3f);
             break;
         }
@@ -500,7 +500,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                         a.peckT = 1.6f, talk(a, Topic::BoxWar, 0.75f, fx, k->e.id);
                         const vec3 d = normalize(vec3{foot(*k).x - f.x, 0, foot(*k).z - f.z} + vec3{1e-4f, 0, 0});
                         act(a, Act::Push, shoulder(*k), 1.4f, 0.5f), knock(*k, d * 0.0075f, shoulder(*k), 0.5f), feel(*k, S_PUSHED, 0.8f, e.id, s), fx.play(Snd::Slap, s, 0.35f, 1.1f);
-                        if (k->e.hands() && rng.chance(0.55f)) queue(*k, D_FIGHT, e.id, -1, true, f, 0.034f), k->will.drop();
+                        if (k->e.hands() && k->e.mind.why.due(0.55f)) queue(*k, D_FIGHT, e.id, -1, true, f, 0.034f), k->will.drop();
                         break;
                     }
                 a.peckT = std::max(0.f, a.peckT - dt);
@@ -514,7 +514,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.t < a.span) break;
             Body& b = phys.bodies[size_t(a.body)];
             stopGait(a), b.wake();
-            if (rng.f() < 0.10f + 0.85f * m.trait[AGILE] + 0.10f * m.trait[VIGOUR]) {
+            if (a.e.mind.why.due(0.10f + 0.85f * m.trait[AGILE] + 0.10f * m.trait[VIGOUR])) {
                 boarding = e.id, talk(a, Topic::BoxIn, 0.6f, fx), feel(a, S_BOXED, 0.8f), end(1);
             } else {
                 b.v += normalize(vec3{f.x - boxAt.x, 0, f.z - boxAt.z} + vec3{1e-4f, 0, 0}) * 0.25f + vec3{0, 0.30f, 0}, a.gait.daze = 0.6f, feel(a, S_FALL, 0.5f);
@@ -542,15 +542,15 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
         queue(w, D_PANT), queue(w, D_SORRY, l.e.id, -1, false, there, 0.07f);
         if (l.e.exposed() > 0.05f) queue(w, w.putty > 0 ? D_PUTTY : w.e.naked() ? D_LICKWOUND : D_DRESS, l.e.id, -1, false, there, 0.038f);
         queue(w, D_STROLL, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
-    } else if (m.trait[CRUEL] > 0.62f && rng.f() < m.trait[CRUEL] && w.e.hands()) {
+    } else if (m.trait[CRUEL] > 0.62f && w.e.mind.why.due(m.trait[CRUEL]) && w.e.hands()) {
         // off with it to a place where nobody looks on, and there it goes on
-        if (site == HOME && storeyOf(there) >= 0 && l.lying && w.lastHaul != l.e.id && rng.f() < 0.55f * m.trait[CRUEL]) w.lastHaul = l.e.id, queue(w, D_HAULOFF, l.e.id, -1, false, there, 0.040f);
-        else if (!bare && rng.chance(0.6f)) queue(w, D_HUMILIATE, l.e.id, -1, false, there, 0.034f);
-        if (l.e.sees() > 0 && l.lying && rng.f() < 0.5f * m.trait[CRUEL]) queue(w, D_GOUGE, l.e.id, -1, false, there, 0.034f);
+        if (site == HOME && storeyOf(there) >= 0 && l.lying && w.lastHaul != l.e.id && w.e.mind.why.due(0.55f * m.trait[CRUEL])) w.lastHaul = l.e.id, queue(w, D_HAULOFF, l.e.id, -1, false, there, 0.040f);
+        else if (!bare && w.e.mind.why.due(0.6f)) queue(w, D_HUMILIATE, l.e.id, -1, false, there, 0.034f);
+        if (l.e.sees() > 0 && l.lying && w.e.mind.why.due(0.5f * m.trait[CRUEL])) queue(w, D_GOUGE, l.e.id, -1, false, there, 0.034f);
         queue(w, D_LOOT, l.e.id, -1, false, there, 0.038f), queue(w, D_STRUT);
     } else if (scum > 0.42f) {
         if (worth(l.purse, 3) > 0.1f || l.item >= 0 || l.putty > 0 || l.ammo > 0) queue(w, D_LOOT, l.e.id, -1, false, there, 0.038f);
-        else if (!bare && w.e.hands() && rng.chance(0.3f)) queue(w, D_STRIPROB, l.e.id, -1, false, there, 0.034f);
+        else if (!bare && w.e.hands() && w.e.mind.why.due(0.3f)) queue(w, D_STRIPROB, l.e.id, -1, false, there, 0.034f);
         queue(w, D_STRUT), queue(w, D_PANT);
         if (hurt && w.e.hands()) queue(w, w.putty > 0 ? D_PUTTY : w.e.naked() ? D_LICKWOUND : D_DRESS);
         queue(w, D_STROLL, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
@@ -565,7 +565,7 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
         queue(l, D_CHECKUP);
         if (bleeding && l.e.hands()) queue(l, l.putty > 0 ? D_PUTTY : l.e.naked() ? D_LICKWOUND : D_DRESS);
         Actor* pal = dearest(l, 0.08f);
-        if (pal && way(foot(l), foot(*pal)) < 0.6f && rng.chance(0.75f)) queue(l, D_TELLON, pal->e.id, w.e.id, false, foot(*pal), 0.08f);
+        if (pal && way(foot(l), foot(*pal)) < 0.6f && w.e.mind.why.due(0.75f)) queue(l, D_TELLON, pal->e.id, w.e.id, false, foot(*pal), 0.08f);
         else if (q.trait[TEARFUL] > 0.45f || q.weeper) queue(l, D_SOB);
         if (q.trait[GRUDGE] > 0.6f && l.vow == -1 && q.relation(w.e.id).like < -0.55f) l.vow = w.e.id;
         queue(l, q.trait[GRUDGE] > 0.6f ? D_PLOT : D_STROLL, -1, -1, false, spot(l, 0.05f, 0.15f), 0.025f);
@@ -576,7 +576,7 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
         if (k.get() == &w || k.get() == &l || k->e.dead || k->held || length(foot(*k) - there) > 0.32f) continue;
         k->e.mind.relation(w.e.id).respect = sat(k->e.mind.relation(w.e.id).respect + 0.06f);
         if (std::fabs(k->tale.charge) < 0.5f) k->tale = {S_PUNCHED, w.e.id, -0.55f, 0};
-        if (!said && k->speaking <= 0 && rng.chance(0.35f)) said++, answers_.push_back({rng.range(0.9f, 2.2f), k->e.id, -1, Topic::WatchFight, 0.35f});
+        if (!said && k->speaking <= 0 && k->e.mind.why.due(0.35f)) said++, answers_.push_back({k->e.mind.why.range(0.9f, 2.2f), k->e.id, -1, Topic::WatchFight, 0.35f});
     }
     (void)fx;
 }
@@ -599,18 +599,18 @@ void Stage::passing(Actor& a, float dt, Fx& fx) {
     m.phys[ADRENALINE] *= std::exp(-0.4f * dt), m.phys[HEART] = std::max(m.phys[HEART] - 0.05f * dt, 0.05f), m.phys[SHOCK] = sat(m.phys[SHOCK] + 0.05f * dt);
     e.blood = std::max(e.blood, rules::BLOOD_FATAL + 0.002f);
     // somebody has stopped the blood in time, and there is nothing else that is killing it
-    if (bl < 0.035f && a.dying > 1.5f && e.doom(nullptr, rules::BLOOD_FATAL + 0.09f) < 0.96f) {
+    if (bl < 0.035f && a.dying > 1.5f && e.organs.oxygen > 0.3f && e.leak < 0.3f && e.doom(nullptr, rules::BLOOD_FATAL + 0.09f) < 0.96f) {
         a.dying = 0, a.lantern = 0, a.farewell = false, e.blood = std::max(e.blood, rules::BLOOD_FATAL + 0.09f), e.toll.cause = 0;
         e.toll.worn = std::min(e.toll.worn + 0.16f, 1.5f);          // nobody comes back from there as often as he likes
         feel(a, S_RESCUED, 0.9f, a.struckBy), talk(a, Topic::HelpBack, 0.3f, fx);
         return;
     }
     Actor* pal = dearest(a, 0.15f);
-    if (pal && rng.f() < dt * 0.8f) feel(*pal, S_FRIEND_DYING, sat(0.4f + bond(*pal, e.id)), e.id, restToWorld(a, {0, 50, 8}));
+    if (pal && a.e.mind.why.builds(dt * 0.8f)) feel(*pal, S_FRIEND_DYING, sat(0.4f + bond(*pal, e.id)), e.id, restToWorld(a, {0, 50, 8}));
     if (a.order.left <= 0.05f && e.hands()) {
         if (pal && length(foot(*pal) - foot(a)) < 0.08f) act(a, Act::HoldHand, restToWorld(*pal, {0, 34, 9}), 1.5f, 1), a.regard = restToWorld(*pal, {0, 55, 8}), a.regardT = 1;
         else if (pal && length(foot(*pal) - foot(a)) < 0.6f) act(a, Act::ReachNothing, restToWorld(*pal, {0, 50, 8}), 1.5f, 1), a.regard = restToWorld(*pal, {0, 55, 8}), a.regardT = 1;
-        else act(a, rng.chance(0.5f) ? Act::PressWound : Act::ReachNothing, sorest(a), 1.4f, 1.2f);
+        else act(a, a.e.mind.why.due(0.5f) ? Act::PressWound : Act::ReachNothing, sorest(a), 1.4f, 1.2f);
     }
     if (!a.farewell && a.dying < 5.5f && a.speaking <= 0.1f && m.phys[AWAKE] > 0.12f) {
         a.farewell = true;
@@ -667,7 +667,7 @@ void Stage::grieve(Actor& a, float dt, Fx& fx) {
             {Loss::ForOthers, -0.15f + 0.8f * m.trait[EMPATHY] + 0.4f * m.trait[RESILIENT] + 0.3f * m.social},
             {Loss::Talks, 0.05f + 0.5f * m.trait[TALKATIVE] + 0.4f * m.trait[SUPERSTITIOUS] + 0.4f * m.phys[DEMENTIA]}};
         float top = -1;
-        for (const Way& w : ways) if (const float s = w.w + 0.35f * rng.f(); s > top) top = s, l.path = w.p;
+        for (const Way& w : ways) if (const float s = w.w + 0.35f * a.e.mind.why.range(0, 1); s > top) top = s, l.path = w.p;
         switch (l.path) {
             case Loss::Vengeance: l.path = Loss::Open, l.t = -1e4f, a.vow = l.killer, queue(a, D_VOW, -1, l.killer, true); break;          // the vow itself settles it
             case Loss::Hauls: if (d) queue(a, D_HAUL, d->e.id, -1, true, foot(*d), 0.040f); break;
@@ -678,10 +678,10 @@ void Stage::grieve(Actor& a, float dt, Fx& fx) {
         // nobody left at all
         bool other = false;
         for (const Relation& r : m.relations) if (r.id != l.who && r.bond > 0.2f) if (Actor* o = find(r.id); o && !o->e.dead) other = true;
-        if (!other && l.depth > 0.35f) queue(a, D_SOB), answers_.push_back({rng.range(5, 9), e.id, -1, Topic::AllAlone, 0.32f}), m.add(LONELY, 0.7f), m.add(DESPAIR, 0.3f * l.depth);
+        if (!other && l.depth > 0.35f) queue(a, D_SOB), answers_.push_back({a.e.mind.why.range(5, 9), e.id, -1, Topic::AllAlone, 0.32f}), m.add(LONELY, 0.7f), m.add(DESPAIR, 0.3f * l.depth);
         return;
     }
-    if (a.speaking <= 0 && !a.held && rng.f() < dt * 0.035f) {
+    if (a.speaking <= 0 && !a.held && a.e.mind.why.builds(dt * 0.035f)) {
         if (l.path == Loss::Talks) { if (d && length(foot(*d) - foot(a)) < 0.12f) a.regard = restToWorld(*d, {0, 55, 8}), a.regardT = 3; talk(a, Topic::GriefTalk, 0.26f, fx); }
         else if (l.path == Loss::Keeps && a.relic) talk(a, Topic::Keepsake, 0.26f, fx);
         else if (l.path == Loss::Empty) talk(a, Topic::GriefNumb, 0.2f, fx);

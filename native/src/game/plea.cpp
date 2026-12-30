@@ -20,14 +20,14 @@ bool Stage::implore(Actor& a, float x, bool strike, Fx& fx) {
     auto T = [&](Trait t) { return m.trait[t]; };
     const bool beg = pleads(a);
     Topic t = Topic::HumanOw;
-    if (strike) t = x > 0.85f && rng.chance(0.55f) ? Topic::Writhe : Topic::HumanOw;
+    if (strike) t = x > 0.85f && a.e.mind.why.due(0.55f) ? Topic::Writhe : Topic::HumanOw;
     else {
         struct K { Topic t; float w; };
         const K k[] = {{Topic::HumanStop, beg ? 1.1f : 0.f}, {Topic::HumanSorry, beg ? 0.45f + 0.5f * T(COWARD) + 0.3f * T(POLITE) : 0.f}, {Topic::HumanSwear, beg ? 0.40f + 0.4f * T(COWARD) + 0.3f * T(DECEIT) : 0.f},
                        {Topic::HumanWhy, 0.7f}, {Topic::HumanOw, 0.35f + 0.6f * x}, {Topic::Writhe, m.ordeal.rules() ? 0.6f : 0.f}, {Topic::Hate, beg ? 0.f : 0.5f * T(GRUDGE) + 0.4f * T(TEMPER)}};
         float sum = 0;
         for (const K& q : k) sum += q.t == w.said ? 0.f : q.w;
-        float pick = rng.f() * sum;
+        float pick = a.e.mind.why.range(0, 1) * sum;
         for (const K& q : k) if (q.t != w.said && q.w > 0 && (pick -= q.w) <= 0) { t = q.t; break; }
     }
     a.breath = 0;
@@ -37,10 +37,10 @@ bool Stage::implore(Actor& a, float x, bool strike, Fx& fx) {
     if (force > 0.8f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * force, a.e.id, a.e.id);
     outcries_++;
     if (t == Topic::HumanStop || t == Topic::HumanSorry || t == Topic::HumanSwear) {
-        implored_++, a.wear = anyOf({Mien::Begging, Mien::Begging, Mien::Bawling, Mien::Howl}), a.wearT = 1.8f, w.thrash = std::max(w.thrash, 1.2f);
+        implored_++, a.wear = anyOf(a, {Mien::Begging, Mien::Begging, Mien::Bawling, Mien::Howl}), a.wearT = 1.8f, w.thrash = std::max(w.thrash, 1.2f);
         const vec3 to = hand_.there ? hand_.p : shoulder(a) + a.g.r2 * 0.1f;
         a.regard = to, a.regardT = 2;
-        if (a.e.hands()) act(a, a.held ? anyOf({Act::ReachOut, Act::Clasp, Act::Beg}) : anyOf({Act::ReachOut, Act::Supplicate, Act::Clasp, Act::Grovel, Act::Beg}), to, 1.6f, rng.range(1.0f, 1.8f));
+        if (a.e.hands()) act(a, a.held ? anyOf(a, {Act::ReachOut, Act::Clasp, Act::Beg}) : anyOf(a, {Act::ReachOut, Act::Supplicate, Act::Clasp, Act::Grovel, Act::Beg}), to, 1.6f, a.e.mind.why.range(1.0f, 1.8f));
         if (t == Topic::HumanSwear) swear(a);
     }
     return true;
@@ -62,9 +62,9 @@ void Stage::swear(Actor& a) {
     if (m.misdeed > 0.05f) what |= Oath::Steal;
     if (!what || a.wriggle > 0.1f || a.bolted || a.escapee || a.climbs) what |= Oath::Flee;
     const bool again = o.left > 0;
-    o.what |= what, o.left = rng.range(300, 900);
+    o.what |= what, o.left = a.e.mind.why.range(300, 900);
     // fear keeps many a promise that honesty would not
-    if (!again) o.firm = sat(0.56f + 0.50f * T(DUTIFUL) + 0.30f * T(COWARD) + 0.25f * m.belief[B_HAND_CRUEL] + 0.15f * T(TRUSTING) + 0.10f * T(LOYAL) - 0.45f * T(DECEIT) - 0.30f * T(STUBBORN) - 0.20f * T(GRUDGE) - 0.20f * T(BRAVADO) + rng.range(-0.15f, 0.15f));
+    if (!again) o.firm = sat(0.56f + 0.50f * T(DUTIFUL) + 0.30f * T(COWARD) + 0.25f * m.belief[B_HAND_CRUEL] + 0.15f * T(TRUSTING) + 0.10f * T(LOYAL) - 0.45f * T(DECEIT) - 0.30f * T(STUBBORN) - 0.20f * T(GRUDGE) - 0.20f * T(BRAVADO) + a.e.mind.why.range(-0.15f, 0.15f));
     else o.firm = sat(o.firm + 0.08f);
     sworn_++;
 }
@@ -72,7 +72,7 @@ void Stage::swear(Actor& a) {
 bool Stage::holds(Actor& a, Deed d, int who) {
     const int sin = breach(d) & a.oath.what;
     if (!sin || (sin == Oath::Harm && a.foeT > 0 && a.lastFoe == who)) return false;
-    return rng.f() < 1.25f * a.oath.firm - 0.12f;
+    return a.e.mind.why.due(1.25f * a.oath.firm - 0.12f);
 }
 // What it has sworn not to do looks less inviting, the more it means to keep its word.
 void Stage::minds(Actor& a, std::vector<Offer>& menu) {
@@ -96,7 +96,7 @@ void Stage::oaths(Actor& a, float dt, Fx& fx) {
         bool wants = (o.what & Oath::Harm) && a.e.mind.emo[ANGER] > 0.35f;
         wants |= (o.what & Oath::Flee) && a.e.mind.need[N_FREEDOM] > 0.55f;
         wants |= (o.what & Oath::Steal) && a.e.mind.need[N_FOOD] > 0.55f;
-        o.quiet = wants ? rng.range(50, 140) : rng.range(8, 20);
-        if (wants && talk(a, Topic::SwearKept, 0.35f, fx) && a.e.hands() && a.order.left <= 0.05f) act(a, anyOf({Act::Crossed, Act::HandsBehind, Act::BiteFist, Act::Facepalm}), shoulder(a), 0.9f, 2);
+        o.quiet = wants ? a.e.mind.why.range(50, 140) : a.e.mind.why.range(8, 20);
+        if (wants && talk(a, Topic::SwearKept, 0.35f, fx) && a.e.hands() && a.order.left <= 0.05f) act(a, anyOf(a, {Act::Crossed, Act::HandsBehind, Act::BiteFist, Act::Facepalm}), shoulder(a), 0.9f, 2);
     }
 }

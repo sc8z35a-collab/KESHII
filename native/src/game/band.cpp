@@ -247,7 +247,7 @@ void Stage::crewDeed(Crew& c, Actor& a, int deed, int index, Fx& fx) {
             if (give < 0.02f) { m.add(SHAME, 0.05f); break; }
             const bool black = a.purse.x < a.purse.y;
             (black ? a.purse.y : a.purse.x) -= give, offered_++;
-            crumbs.push_back({c.centre + vec3{rng.range(-0.01f, 0.01f), 0.001f, rng.range(-0.01f, 0.01f)}, give, black, 0, -1});
+            crumbs.push_back({c.centre + vec3{a.e.mind.why.range(-0.01f, 0.01f), 0.001f, a.e.mind.why.range(-0.01f, 0.01f)}, give, black, 0, -1});
             fx.play(Snd::SetDown, c.centre, 0.12f, 1.4f), m.add(HOPE, 0.1f);
             break;
         }
@@ -258,7 +258,7 @@ void Stage::crewDeed(Crew& c, Actor& a, int deed, int index, Fx& fx) {
             if (nerve < 0.55f && worth(sub->purse, 3) > 0.05f) {
                 pay(*sub, *lead, 0.5f * worth(sub->purse, 3)), act(*sub, Act::Beg, eyesOf(*lead), 1.2f, 2), feel(*sub, S_ROBBED, 0.6f, c.lead, shoulder(*lead)), extorted_++;
                 for (int id : c.cast) if (Actor* k = find(id)) pay(*lead, *k, 0.1f * worth(lead->purse, 3));                // the share of those who stood by
-            } else if (nerve > 0.75f) sub->think = 0, queue(*sub, rng.chance(0.6f) ? D_SHOVE : D_GLARE, c.lead, -1, true, foot(*lead), 0.04f);
+            } else if (nerve > 0.75f) sub->think = 0, queue(*sub, a.e.mind.why.due(0.6f) ? D_SHOVE : D_GLARE, c.lead, -1, true, foot(*lead), 0.04f);
             else queue(*sub, D_FLEE, c.lead, -1, true, refuge(*sub, shoulder(*lead)), 0.03f);
             break;
         }
@@ -302,7 +302,7 @@ void Stage::crewDeed(Crew& c, Actor& a, int deed, int index, Fx& fx) {
             float side = 0;
             for (int id : c.cast) if (const Actor* o = find(id); o && o != sub) { const Relation *x = o->e.mind.knows(sub->e.id), *y = o->e.mind.knows(c.lead); side += (x ? x->respect + 0.5f * x->like : 0.f) - (y ? y->respect + 0.5f * y->like : 0.f); }
             const float p = sat(0.5f * chance(*sub, *lead) + 0.25f + 0.18f * side + 0.2f * (sub->e.mind.trait[DOMINANT] - lead->e.mind.trait[STUBBORN]));
-            if (rng.f() < p) { saying(*lead, Move::Rally, R_::Yield, 0.45f, fx, sub->e.id), act(*lead, Act::Shrug, eyesOf(*sub), 1.1f, 2), lead->wear = Mien::Resigned, lead->wearT = 3, lead->e.mind.add(SHAME, 0.3f), enthrone(c, *sub); }
+            if (a.e.mind.why.due(p)) { saying(*lead, Move::Rally, R_::Yield, 0.45f, fx, sub->e.id), act(*lead, Act::Shrug, eyesOf(*sub), 1.1f, 2), lead->wear = Mien::Resigned, lead->wearT = 3, lead->e.mind.add(SHAME, 0.3f), enthrone(c, *sub); }
             else if (strikes(*lead, *sub)) queue(*lead, D_FIGHT, sub->e.id, -1, true, foot(*sub), 0.034f), sub->merit = 0;
             else saying(*sub, Move::Rally, R_::Yield, 0.4f, fx, c.lead), sub->e.mind.add(SHAME, 0.3f), act(*sub, Act::HandsBehind, eyesOf(*lead), 1, 2), sub->merit = 0;
             break;
@@ -316,7 +316,7 @@ void Stage::crewDeed(Crew& c, Actor& a, int deed, int index, Fx& fx) {
             const Relation* r = q.knows(c.lead);
             const std::array<float, Crew::KINDS> fit{q.trait[SOCIAL], 0.5f * q.trait[EMPATHY] + 0.5f * q.emo[LONELY] + 0.3f * q.trait[LOYAL], q.trait[SUPERSTITIOUS] + 0.3f * q.emo[FEAR], 0.5f * q.trait[BRAVADO] + 0.5f * q.trait[TEMPER] + 0.2f * q.trait[COWARD]};
             const float yes = 0.15f + 0.6f * fit[c.kind] + 0.5f * (r ? r->like + 0.4f * r->respect : 0.f) + 0.25f * q.social - 0.35f * q.trait[DOMINANT];
-            if (rng.f() < yes) sub->gang = c.lead, sub->crewRank = 1, saying(*sub, Move::Rally, R_::Join, 0.5f, fx, c.lead), feel(*sub, S_GANG, 1, c.lead, shoulder(*lead)), act(*sub, Act::FistPump, eyesOf(*lead), 1.1f, 1.4f), joined_++, warm(*sub, *lead, 0.08f);
+            if (a.e.mind.why.due(yes)) sub->gang = c.lead, sub->crewRank = 1, saying(*sub, Move::Rally, R_::Join, 0.5f, fx, c.lead), feel(*sub, S_GANG, 1, c.lead, shoulder(*lead)), act(*sub, Act::FistPump, eyesOf(*lead), 1.1f, 1.4f), joined_++, warm(*sub, *lead, 0.08f);
             else saying(*sub, Move::Rally, R_::Refuse, 0.4f, fx, c.lead), act(*sub, Act::ShooAway, eyesOf(*lead), 1.1f, 1.5f), lead->e.mind.relation(sub->e.id).like -= 0.04f;
             break;
         }
@@ -358,8 +358,8 @@ void Stage::crewThink(Crew& c, Fx& fx) {
     }
     for (auto& a : actors) if (a->gang != c.lead && spare(*a) && a->e.id != c.lead && way(foot(*a), foot(*lead)) < 0.6f) {
         const Relation* r = m.knows(a->e.id);
-        if (a->gang < 0 && (!r || r->like > -0.1f) && (!out || rng.chance(0.4f))) out = a.get();
-        if ((!r || r->like < 0.25f) && worth(a->purse, 3) > 0.1f && (!prey || rng.chance(0.4f))) prey = a.get();
+        if (a->gang < 0 && (!r || r->like > -0.1f) && (!out || a->e.mind.why.due(0.4f))) out = a.get();
+        if ((!r || r->like < 0.25f) && worth(a->purse, 3) > 0.1f && (!prey || a->e.mind.why.due(0.4f))) prey = a.get();
     }
     std::array<float, Crew::DOINGS> v;
     v.fill(-1);
@@ -376,12 +376,12 @@ void Stage::crewThink(Crew& c, Fx& fx) {
     int pick = -1;
     float top = 0.2f;
     for (int i = 1; i < Crew::DOINGS; i++) if (v[size_t(i)] > 0) {
-        const float x = v[size_t(i)] + 0.45f * rng.f() - (c.lately[0] == i ? 0.9f : c.lately[1] == i ? 0.45f : c.lately[2] == i ? 0.2f : 0.f);
+        const float x = v[size_t(i)] + 0.45f * why.range(0, 1) - (c.lately[0] == i ? 0.9f : c.lately[1] == i ? 0.45f : c.lately[2] == i ? 0.2f : 0.f);
         if (x > top) top = x, pick = i;
     }
-    c.wait = rng.range(9, 24);
+    c.wait = why.range(9, 24);
     if (pick < 0) return;
-    Actor* sub = pick == Crew::Honour ? best : pick == Crew::Challenge ? rebel : pick == Crew::Expel ? traitor : pick == Crew::Recruit ? out : pick == Crew::Scold ? rowdy : pick == Crew::Shakedown ? prey : pick == Crew::Embrace ? (low ? low : in.size() > 1 ? in[1 + size_t(rng.below(int(in.size()) - 1))] : nullptr) : nullptr;
+    Actor* sub = pick == Crew::Honour ? best : pick == Crew::Challenge ? rebel : pick == Crew::Expel ? traitor : pick == Crew::Recruit ? out : pick == Crew::Scold ? rowdy : pick == Crew::Shakedown ? prey : pick == Crew::Embrace ? (low ? low : in.size() > 1 ? in[1 + size_t(why.turn(int(in.size()) - 1))] : nullptr) : nullptr;
     crewOpen(c, Crew::Doing(pick), sub ? sub->e.id : -1);
     (void)fx;
 }
@@ -401,13 +401,13 @@ void Stage::crewing(float dt, Fx& fx) {
             const Actor* face = find(q.id == c->lead ? (c->subject >= 0 && c->subject != q.id ? c->subject : c->cast.empty() ? -1 : c->cast[size_t(q.beat) % c->cast.size()]) : c->lead);
             const Mind& m = a->e.mind;
             const vec3 to = face ? eyesOf(*face) : c->centre + vec3{0, 0.05f, 0};
-            const int pick = m.trait[SOCIAL] + m.trait[VIGOUR] > 1.1f ? rng.below(2) : rng.below(3);
+            const int pick = m.trait[SOCIAL] + m.trait[VIGOUR] > 1.1f ? why.turn(2) : why.turn(3);
             const float fire = 0.8f + 0.25f * m.trait[VIGOUR] + 0.15f * m.trait[DRAMA];
-            if (a->e.hands()) act(*a, b.act[pick], to, b.urge * fire, b.sec * rng.range(0.85f, 1.2f));
+            if (a->e.hands()) act(*a, b.act[pick], to, b.urge * fire, b.sec * why.range(0.85f, 1.2f));
             a->order.lean = {b.bend * fire, 0, 0}, a->regard = to, a->regardT = b.sec, a->think = std::max(a->think, b.sec);
             if (b.wear != Mien::Calm) a->wear = b.wear, a->wearT = b.sec + 0.4f;
             if (b.hop > 0 && !a->air) { phys::Body& p = phys.bodies[size_t(a->body)]; p.wake(), p.v += vec3{0, b.hop * fire, 0}; }
-            if (b.say >= 0 && (b.who == Lead || b.who == Subject || b.who == Deputy || q.index < 2 || rng.chance(0.35f))) saying(*a, Move::Rally, b.say, 0.5f, fx, face ? face->e.id : -1);
+            if (b.say >= 0 && (b.who == Lead || b.who == Subject || b.who == Deputy || q.index < 2 || why.due(0.35f))) saying(*a, Move::Rally, b.say, 0.5f, fx, face ? face->e.id : -1);
             if (b.deed) crewDeed(*c, *a, b.deed, q.index, fx);
             crewBeats_++;
             break;
@@ -420,7 +420,7 @@ void Stage::crewing(float dt, Fx& fx) {
         for (const Script& k : scripts()) if (k.doing == c.doing) s = &k;
         Actor* lead = find(c.lead);
         c.t += dt;
-        auto stop = [&] { c.doing = Crew::Nothing, c.wait = rng.range(10, 26), c.beat = -1; };
+        auto stop = [&] { c.doing = Crew::Nothing, c.wait = why.range(10, 26), c.beat = -1; };
         if (!s || !lead || lead->e.dead || lead->held) { stop(); continue; }
         if (c.beat < 0) {                                          // not before most of them are there
             int there = 0;
@@ -437,21 +437,21 @@ void Stage::crewing(float dt, Fx& fx) {
             case Lead: cue(c.lead, 0, 0); break;
             case Deputy: cue(c.cast.empty() ? c.lead : c.cast[0], 0, 0); break;
             case Subject: cue(c.subject >= 0 ? c.subject : c.lead, 0, 0); break;
-            case Rest: for (int i = 0; i < int(c.cast.size()); i++) if (c.cast[size_t(i)] != c.subject) cue(c.cast[size_t(i)], rng.range(0, 0.4f), i); break;
+            case Rest: for (int i = 0; i < int(c.cast.size()); i++) if (c.cast[size_t(i)] != c.subject) cue(c.cast[size_t(i)], why.range(0, 0.4f), i); break;
             case Row: cue(c.lead, 0, 0); for (int i = 0; i < int(c.cast.size()); i++) cue(c.cast[size_t(i)], 0.8f * float(i + 1), i + 1); took = 0.8f * float(c.cast.size()); break;
-            case All: cue(c.lead, 0, 0); for (int i = 0; i < int(c.cast.size()); i++) cue(c.cast[size_t(i)], rng.range(0.03f, 0.35f), i); break;
+            case All: cue(c.lead, 0, 0); for (int i = 0; i < int(c.cast.size()); i++) cue(c.cast[size_t(i)], why.range(0.03f, 0.35f), i); break;
         }
         c.t = -took;
         if (++c.beat < int(s->beats.size())) continue;
         c.unity = sat(c.unity + (c.doing == Crew::Challenge || c.doing == Crew::Expel ? -0.1f : 0.03f));
-        if (c.doing == Crew::Trek && !c.settled && rng.chance(0.5f)) c.home = c.centre, c.settled = true;      // here it is good to be
+        if (c.doing == Crew::Trek && !c.settled && why.due(0.5f)) c.home = c.centre, c.settled = true;      // here it is good to be
         for (int id : c.cast) if (Actor* a = find(id)) { closer(*a, *lead, 0.012f); a->e.mind.emo[LONELY] *= 0.6f, a->e.mind.need[N_COMPANY] *= 0.6f; }
         stop();
     }
 }
 // A few who like each other and belong to nobody put their heads together: somebody ought to lead.
 void Stage::assemble() {
-    if (line() || crews.size() >= 5 || rng.f() > 0.07f) return;
+    if (line() || crews.size() >= 5 || why.range(0, 1) > 0.07f) return;
     for (auto& up : actors) {
         Actor& a = *up;
         if (a.gang >= 0 || !spare(a) || a.e.mind.trait[SOCIAL] + a.e.mind.trait[DOMINANT] + 0.5f * a.e.mind.trait[SUPERSTITIOUS] < 1.0f) continue;
@@ -472,10 +472,10 @@ void Stage::belong(Actor& a, float dt, Fx& fx) {
     Crew* c = crewOf(a);
     if (!c || !spare(a) || a.will.busy || a.order.left > 0) return;
     Actor* lead = find(c->lead);
-    if (!lead || lead == &a || length(shoulder(*lead) - shoulder(a)) > 0.12f || rng.f() > dt * 0.05f) return;
+    if (!lead || lead == &a || length(shoulder(*lead) - shoulder(a)) > 0.12f || a.e.mind.why.range(0, 1) > dt * 0.05f) return;
     a.regard = eyesOf(*lead), a.regardT = 1.5f;
     act(a, c->kind == Crew::Yankee ? Act::Salute : c->kind == Crew::Faith ? Act::Clasp : c->kind == Crew::Family ? Act::HoldHand : Act::Wave, eyesOf(*lead), 1, 1.4f), a.order.lean = {c->kind == Crew::Yankee || c->kind == Crew::Faith ? 0.3f : 0.1f, 0, 0};
-    if (rng.chance(0.4f)) saying(a, Move::Rally, c->kind == Crew::Yankee ? R_::YankeeYes : c->kind == Crew::Faith ? R_::FaithYes : R_::HerdYes, 0.35f, fx, lead->e.id);
+    if (a.e.mind.why.due(0.4f)) saying(a, Move::Rally, c->kind == Crew::Yankee ? R_::YankeeYes : c->kind == Crew::Faith ? R_::FaithYes : R_::HerdYes, 0.35f, fx, lead->e.id);
 }
 
 // ------------------------------------------------------------------------------------------------- when one of them is in trouble
@@ -505,7 +505,7 @@ void Stage::muster(float dt, Fx& fx) {
             const Mind& m = k->e.mind;
             const Crew* c = crewOf(*k);
             const Relation* r = m.knows(v.e.id);
-            const float x = 0.4f * m.trait[DOMINANT] + 0.35f * m.trait[DUTIFUL] + 0.35f * m.trait[EMPATHY] + 0.3f * m.trait[CLEVER] + 0.5f * k->drill + (c && c->lead == k->e.id ? 0.4f : 0.f) + 0.4f * (r ? r->like + r->bond : 0.f) - 0.9f * m.show(PANIC) - 0.4f * m.trait[COWARD] - 0.3f * m.trait[SELFISH] + 0.35f * rng.f();
+            const float x = 0.4f * m.trait[DOMINANT] + 0.35f * m.trait[DUTIFUL] + 0.35f * m.trait[EMPATHY] + 0.3f * m.trait[CLEVER] + 0.5f * k->drill + (c && c->lead == k->e.id ? 0.4f : 0.f) + 0.4f * (r ? r->like + r->bond : 0.f) - 0.9f * m.show(PANIC) - 0.4f * m.trait[COWARD] - 0.3f * m.trait[SELFISH] + 0.35f * k->e.mind.why.range(0, 1);
             if (x > top) top = x, boss = k.get();
         }
         if (!boss || near < 2) continue;
@@ -572,7 +572,7 @@ void Stage::muster(float dt, Fx& fx) {
                 const bool hands = k->e.hands() > 0;
                 if (!hands && (task == Team::Press || task == Team::Cloth || task == Team::Carry || task == Team::Food)) continue;
                 const float d = flat(foot(*k) - at);
-                float x = -1.5f * d + 0.4f * k->drill + 0.2f * rng.f();
+                float x = -1.5f * d + 0.4f * k->drill + 0.2f * k->e.mind.why.range(0, 1);
                 if (task == Team::Press || task == Team::Hand) x += 0.5f * m.trait[EMPATHY];
                 if (task == Team::Shield || task == Team::Distract) x += 0.7f * m.trait[BRAVADO] - 0.8f * m.trait[COWARD];
                 if (task == Team::Carry) x += 0.6f * might(*k);
@@ -585,11 +585,11 @@ void Stage::muster(float dt, Fx& fx) {
                 boss->regard = eyesOf(*who), boss->regardT = 1.4f;
                 // the sign that goes with it: at him, then what he is to do
                 static const Act SIGN[Team::TASKS] = {Act::PressWound, Act::Rip, Act::Haul, Act::ArmOverBrow, Act::Beckon, Act::Shield, Act::Wave, Act::PalmsOut, Act::HoldHand, Act::Eat};
-                act(*boss, rng.chance(0.45f) ? Act::Point : SIGN[task], rng.chance(0.5f) ? eyesOf(*who) : shoulder(*v), 1.35f, 1.3f), boss->order.lean = {0.14f, 0, 0}, boss->wear = Mien::Roar, boss->wearT = 1.2f;
+                act(*boss, why.due(0.45f) ? Act::Point : SIGN[task], why.due(0.5f) ? eyesOf(*who) : shoulder(*v), 1.35f, 1.3f), boss->order.lean = {0.14f, 0, 0}, boss->wear = Mien::Roar, boss->wearT = 1.2f;
                 saying(*boss, Move::Order, task, 0.7f, fx, who->e.id);
                 aside(*who), feel(*who, S_ORDERED, 0.5f, t.boss, shoulder(*boss));
                 who->regard = eyesOf(*boss), who->regardT = 1.0f;
-                t.hands.push_back({who->e.id, uint8_t(task), 0, t.t}), t.wait = rng.range(0.9f, 1.6f) * (1.2f - 0.5f * boss->drill), orders_[task]++;
+                t.hands.push_back({who->e.id, uint8_t(task), 0, t.t}), t.wait = why.range(0.9f, 1.6f) * (1.2f - 0.5f * boss->drill), orders_[task]++;
             } else t.wait = 0.8f;
         }
         // the one in charge does not stand about either
@@ -605,7 +605,7 @@ void Stage::muster(float dt, Fx& fx) {
                 if (since < 0.7f) continue;
                 const Relation *r = m.knows(t.boss), *q = m.knows(t.victim);
                 const float yes = 0.60f + 0.18f * std::min(t.need, 1.6f) + 0.35f * m.trait[DUTIFUL] + 0.3f * m.trait[EMPATHY] + 0.4f * a->drill + 0.35f * (r ? r->respect + 0.5f * r->like : 0.f) + 0.4f * (q ? q->like + q->bond : 0.f) - 0.35f * m.trait[SELFISH] - 0.3f * m.trait[STUBBORN] - (h.task == Team::Shield || h.task == Team::Distract ? 0.5f * m.trait[COWARD] : 0.f) + (a->gang >= 0 && a->gang == boss->gang ? 0.2f : 0.f);
-                if (rng.f() > yes) { h.state = 4, act(*a, fitting(*a, {Act::Shrug, Act::PalmsOut, Act::Rigid}), eyesOf(*boss), 1.1f, 1.4f), refusals_++; m.add(SHAME, 0.05f); continue; }
+                if (why.range(0, 1) > yes) { h.state = 4, act(*a, fitting(*a, {Act::Shrug, Act::PalmsOut, Act::Rigid}), eyesOf(*boss), 1.1f, 1.4f), refusals_++; m.add(SHAME, 0.05f); continue; }
                 act(*a, fitting(*a, {Act::ThumbUp, Act::Salute, Act::FistPump}), eyesOf(*boss), 1.2f, 0.8f), saying(*a, Move::Ack, h.task, 0.5f, fx, t.boss);
                 h.state = 1, h.t = t.t;
                 continue;
@@ -640,7 +640,7 @@ void Stage::muster(float dt, Fx& fx) {
                 case Team::Watch:
                     if (a->will.busy) break;
                     a->think = 1;
-                    if (a->order.left <= 0) { const vec3 out = normalize(foot(*a) - at + vec3{1e-3f, 0, 0}); a->regard = shoulder(*a) + out * 0.4f + vec3{rng.range(-0.2f, 0.2f), 0.03f, rng.range(-0.2f, 0.2f)}, a->regardT = 1.8f, act(*a, rng.chance(0.6f) ? Act::Telescope : Act::ArmOverBrow, a->regard, 1.1f, 1.8f); }
+                    if (a->order.left <= 0) { const vec3 out = normalize(foot(*a) - at + vec3{1e-3f, 0, 0}); a->regard = shoulder(*a) + out * 0.4f + vec3{why.range(-0.2f, 0.2f), 0.03f, why.range(-0.2f, 0.2f)}, a->regardT = 1.8f, act(*a, why.due(0.6f) ? Act::Telescope : Act::ArmOverBrow, a->regard, 1.1f, 1.8f); }
                     if (threat_ && hand_.there && length(hand_.p - shoulder(*v)) < 0.45f && a->speaking <= 0) talk(*a, Topic::WarnHand, 0.8f, fx), act(*a, Act::Point, hand_.p, 1.4f, 1.4f), h.state = 3;       // that was the point of it
                     if (since > 25) h.state = 3;
                     break;
@@ -652,7 +652,7 @@ void Stage::muster(float dt, Fx& fx) {
                     break;
                 case Team::Distract:                               // hops about right before the hand
                     a->think = 1;
-                    if (a->order.left <= 0) { act(*a, fitting(*a, {Act::WaveBoth, Act::Akanbe, Act::ArmsWide, Act::Dance}), hand_.there ? hand_.p : eye, 1.4f, 1.4f); if (!a->air) { phys::Body& b = phys.bodies[size_t(a->body)]; b.wake(), b.v += vec3{0, 0.35f, 0}; } a->regard = hand_.there ? hand_.p : eye, a->regardT = 1.5f; if (rng.chance(0.4f)) saying(*a, Move::Ack, O_::Distract, 0.7f, fx); }
+                    if (a->order.left <= 0) { act(*a, fitting(*a, {Act::WaveBoth, Act::Akanbe, Act::ArmsWide, Act::Dance}), hand_.there ? hand_.p : eye, 1.4f, 1.4f); if (!a->air) { phys::Body& b = phys.bodies[size_t(a->body)]; b.wake(), b.v += vec3{0, 0.35f, 0}; } a->regard = hand_.there ? hand_.p : eye, a->regardT = 1.5f; if (why.due(0.4f)) saying(*a, Move::Ack, O_::Distract, 0.7f, fx); }
                     if (since > 8 || !hand_.there) h.state = 3;
                     break;
                 case Team::Back:

@@ -14,7 +14,7 @@ struct Clip {
     float sec = 0;
     uint16_t id = 0;
     uint8_t kind = 0, family = 255, who = 0, head = 0;   // head: which of the shared stream headers comes before it
-    uint8_t need = 0, spare = 0;   // what must be so for this sentence to be true (Claim in topics.h)
+    uint8_t need = 0, odd = 0;     // what must be so for this sentence to be true (Claim in topics.h); the feeling it needs, if not that of its situation (moods.h)
     float gain() const { return 1; }
 };
 static_assert(sizeof(Clip) == 20);

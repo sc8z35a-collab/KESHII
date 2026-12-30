@@ -42,6 +42,7 @@ struct FrameGpu {
     uvec4 skyTex;
     vec4 skyA, skyB, cloud, cloud2;
     uint64_t stains;
+    uint64_t anat;
 };
 static_assert(sizeof(RectLightGpu) == 80 && sizeof(BoxGpu) == 64);
 static_assert(offsetof(FrameGpu, rect) == 192 + 16 * 6 && offsetof(FrameGpu, envL) == 288 + 480 + 128 + 144 && offsetof(FrameGpu, sunDir) == 1040 + 32 + 48 + 48 && offsetof(FrameGpu, stains) == 1168 + 128 + 192 + 96);

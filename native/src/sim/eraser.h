@@ -3,6 +3,7 @@
 #include <array>
 
 #include "game/rules.h"
+#include "sim/anatomy.h"
 #include "sim/plague.h"
 #include "sim/body.h"
 #include "sim/mind.h"
@@ -38,7 +39,8 @@ struct Gash {                  // laid open by an edge without losing anything: 
     float gape() const { return std::min(0.22f + 0.17f * depth, 1.9f) * (1 - 0.85f * healed); }      // half the width, mm
 };
 // What it dies of, one bit each. Usually there is more than one.
-enum Cause : uint16_t { C_BLOOD = 1, C_LOSS = 2, C_AGE = 4, C_SPENT = 8, C_GRIEF = 16, C_DAZE = 32, C_BRAIN = 64, C_FOLLY = 128, C_SEPSIS = 256, C_WORN = 512, C_CRUSH = 1024 };
+enum Cause : uint16_t { C_BLOOD = 1, C_LOSS = 2, C_AGE = 4, C_SPENT = 8, C_GRIEF = 16, C_DAZE = 32, C_BRAIN = 64, C_FOLLY = 128, C_SEPSIS = 256, C_WORN = 512, C_CRUSH = 1024,
+                        C_HEART = 2048, C_BREATH = 4096, C_POISON = 8192 };
 struct Toll {                  // what adds up, see fate.cpp
     float brain = 0;           // lasting harm to the head; 1 is the end
     float daze = 0;            // concussion: wears off within minutes, unless there is another blow
@@ -56,7 +58,10 @@ struct Limb {
     float healed = 0, grey = 0, fresh = 1, bleed = 0, days = 90;
     float len = 1;
     float dirt = 0, blood = 0, dried = 0, sore = 0;
-    bool usable() const { return cut > 0.999f; }
+    float harm = 0;            // done to the arm itself by a pellet or a blade
+    float nerve = 1;           // how much of what it is told gets there, see Eraser::innards
+    bool usable() const { return cut > 0.999f && nerve > 0.3f; }
+    bool whole() const { return cut > 0.999f; }
 };
 struct Sleeve {
     int pattern = -1;          // -1: naked
@@ -114,6 +119,10 @@ struct Eraser {
     float blood = 1;           // share left
     float inner = 0;           // bleeding inside, it has to come up some time
     float mouth = 0, eyes = 0; // blood running from there, 0..1
+    anat::Body organs;         // what it has inside, and what of that still works
+    float leak = 0;            // bleeding inside, out of what has been opened there
+    float pool = 0;            // ml that have run out into belly and chest that way
+    uint64_t struck = 0;       // organs that have been hurt since somebody last looked
     float volume = 1;          // share of the body left
     int breed = 0;             // 1 one of twins 2 see-through 3 two colours
     float fatalLoss = 0.3f;
@@ -137,7 +146,9 @@ struct Eraser {
     float damage() const { return 1 - volume; }
     bool naked() const { return sleeve.pattern < 0; }
     int hands() const { return int(arm[0].usable()) + int(arm[1].usable()); }
-    int sees() const { return int(!eye[0].gone) + int(!eye[1].gone); }
+    int sees() const { return organs.works(anat::O_SIGHT) < 0.3f ? 0 : int(!eye[0].gone) + int(!eye[1].gone); }
+    bool hears() const { return organs.hears() > 0.25f; }
+    float speaks() const { return organs.speaks(); }
     float sick() const { return std::max({ill, virus, sat(1.4f * mind.phys[mind::INFECTION] - 0.2f), health.sickness()}); }
     // How well it can defend itself: fed, warm, rested, calm, whole, clean, young.
     float strength() const; // }
@@ -156,7 +167,10 @@ struct Eraser {
     bool cut(vec3 n, float d, float jag, struct Severed& piece);
     bool severArm(int side, float at, struct Severed& piece);
     bool gouge(vec3 at, float r, bool raw);          // a bite or a shaving
-    bool pierce(vec3 at, vec3 n, float bleed);       // a hole too small to change its shape
+    // A hole too small to change its shape. way: where it goes on inside, how deep, how thick; whatever lies there is hurt.
+    bool pierce(vec3 at, vec3 n, float bleed, vec3 way = {}, float depth = 0, float radius = 0);
+    float injure(const anat::Hit& h, bool inside);   // what comes of it; returns how much more it bleeds
+    void innards(float dt);                          // heart, breath, nerves: once per tick, after the mind
     void slash(vec3 at, vec3 n, vec3 along, float half, float depth);
     // A blow with so much energy (joules) by something of that radius (mm): returns how deep it went in, mm.
     float batter(vec3 at, vec3 in, float joule, float radius);
@@ -190,10 +204,11 @@ struct Eraser {
     void toGpu(EraserGpu& g) const;                  // everything that does not move from frame to frame
     mind::Context context(mind::Place place) const;
 
+    float cutInside_ = 0;                            // what the cut that is being made opens inside
     template <class A>
     void io(A& a) {
         a(id)(seed)(mind)(shape)(tough)(pull)(pure)(mouldDef)(look)(wound)(nick)(hole)(hits)(arm)(eye)(band)(dent)(gash)(toll)(germs)(virus)(health)(sealed)(sleeve)(dirt)(wear)(mould)(rot)(grey)(bruise)(crack)(blood)(inner)(mouth)(eyes)(volume)(fatalLoss)(dead)(deadDays);
-        a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi)(breed);
+        a(age)(life)(healthy)(fedDays)(black)(months)(ill)(demented)(joined)(seenShape)(seenTough)(seenPull)(lo)(hi)(breed)(organs)(leak)(pool);
     }
 };
 

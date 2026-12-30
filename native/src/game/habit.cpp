@@ -19,7 +19,7 @@ Act Stage::fitting(const Actor& a, const std::vector<std::pair<Act, float>>& l) 
     Act best = Act::Count;
     float top = -1e9f;
     for (auto& [k, fit] : l) {
-        float s = fit + 0.55f * ways(a.e, k) + 0.12f * rng.f();
+        float s = fit + 0.55f * ways(a.e, k) + 0.12f * a.e.mind.why.range(0, 1);
         for (const Actor::Did& d : a.did) if (d.act == k) s -= 1.1f * std::exp(-float(lived_ - d.at) / 28);
         // two side by side do not move like one
         for (auto& o : actors) if (o.get() != &a && !o->hidden && o->order.left > 0 && o->order.act == k && length(foot(*o) - foot(a)) < 0.20f) s -= 0.4f;
@@ -28,6 +28,12 @@ Act Stage::fitting(const Actor& a, const std::vector<std::pair<Act, float>>& l) 
     return best;
 }
 void Stage::act(Actor& a, Act k, vec3 at, float urge, float secs) {
+    // the hands say what the heart says
+    if (!a.e.dead && !a.heart.allows(heart::hand(k))) {
+        std::vector<std::pair<Act, float>> own;
+        for (int i = 0; i < heart::gestures(a.heart.feel); i++) own.push_back({heart::gesture(a.heart.feel, i), 0.f});
+        k = fitting(a, own);
+    }
     if (a.did[0].act != k || lived_ - a.did[0].at > 3) {
         std::rotate(a.did.begin(), a.did.end() - 1, a.did.end());
         a.did[0] = {k, lived_};
@@ -81,11 +87,11 @@ void Stage::fidget(Actor& a, Fx& fx) {
     const float fear = std::max(m.show(FEAR), m.show(PANIC)), hot = std::max(m.show(ANGER), m.show(RAGE)), sad = std::max(m.emo[SADNESS], m.emo[GRIEF]), bored = m.emo[BOREDOM], tired = m.phys[FATIGUE];
     // the fearful look about them all the time, the dull ones hardly ever
     const float stir = 0.25f + 0.9f * fear + 0.35f * hot + 0.4f * bored + 0.3f * m.trait[JUMPY] + 0.35f * m.arousal();
-    a.idle = clampf(-std::log(std::max(rng.f(), 0.02f)) * 2.4f / stir, 0.7f, 11);
-    if (m.emo[DESPAIR] > 0.6f || m.traffic.flow() == Flow::Dissociated) { a.regard = foot(a) + vec3{0, 0.004f, 0} + a.g.r2 * 0.05f, a.regardT = a.idle; if (rng.chance(0.25f)) cry(a, Voice::Sigh, 0.15f, fx); return; }
+    a.idle = clampf(-std::log(std::max(a.e.mind.why.range(0, 1), 0.02f)) * 2.4f / stir, 0.7f, 11);
+    if (m.emo[DESPAIR] > 0.6f || m.traffic.flow() == Flow::Dissociated) { a.regard = foot(a) + vec3{0, 0.004f, 0} + a.g.r2 * 0.05f, a.regardT = a.idle; if (a.e.mind.why.due(0.25f)) cry(a, Voice::Sigh, 0.15f, fx); return; }
     vec3 at;
     const bool caught = attention(a, at);
-    if (caught) a.regard = at, a.regardT = std::min(a.idle, (0.7f + 1.5f * m.trait[FOCUS] + 0.8f * m.trait[CURIOUS]) * rng.range(0.7f, 1.4f));
+    if (caught) a.regard = at, a.regardT = std::min(a.idle, (0.7f + 1.5f * m.trait[FOCUS] + 0.8f * m.trait[CURIOUS]) * a.e.mind.why.range(0.7f, 1.4f));
     else a.regard = sad > 0.35f || tired > 0.6f ? foot(a) + a.g.r2 * 0.04f : shoulder(a) + a.g.r2 * 0.3f + a.g.r0 * (0.12f * noise1(float(lived_) * 0.13f, uint32_t(e.id))) + vec3{0, 0.02f, 0}, a.regardT = a.idle;      // lost in thought
     const bool stands = !a.lying && !a.air && !a.held && a.gait.kind == Gait::None && a.guide.kind == Guide::None && a.place != AT_BOX && a.place != AT_TRAY;
     // a weight that has rested on one corner too long is shifted
@@ -104,7 +110,7 @@ void Stage::fidget(Actor& a, Fx& fx) {
             break;
         }
     }
-    if (!e.hands() || a.order.left > 0 || rng.f() > 0.30f + 0.5f * stir) return;
+    if (!e.hands() || a.order.left > 0 || a.e.mind.why.range(0, 1) > 0.30f + 0.5f * stir) return;
     std::vector<std::pair<Act, float>> w;
     w.reserve(48);
     auto may = [&](Act k, float f) { if (f > 0.25f) w.push_back({k, f}); };
@@ -123,7 +129,7 @@ void Stage::fidget(Actor& a, Fx& fx) {
     if (w.empty()) return;
     const Act k = fitting(a, w);
     const float side = ways(e, Act::Count) < 0.8f ? 1.f : -1.f;                      // most are right-handed
-    act(a, k, restToWorld(a, {-side * (7 + 7 * ways(e, k)), 24 + 24 * ways(e, k), 9}), 0.62f, (0.9f + 1.6f * m.trait[PATIENT] + 0.8f * bored) * rng.range(0.75f, 1.3f));
+    act(a, k, restToWorld(a, {-side * (7 + 7 * ways(e, k)), 24 + 24 * ways(e, k), 9}), 0.62f, (0.9f + 1.6f * m.trait[PATIENT] + 0.8f * bored) * a.e.mind.why.range(0.75f, 1.3f));
 }
 // The next recording of a sentence, never one that has just been heard.
 // Out of those that are true; whatever was heard not long ago stays away for hours of talk, not minutes.
@@ -133,6 +139,12 @@ int Stage::fresh(const Actor& a, int kind, int id, int to) {
     a.e.mind.persona(w);
     const int c = bank->choose(audio::Kind(kind), id, a.e.look.throat & 1, w, rng, [&](int i) {
         if (const uint8_t n = (*bank)[i].need; n && !holds(a, Claim(n), to)) return 0.f;
+        if (kind == audio::SPOKEN) {
+            const moods::Mood& md = heart::mood(Topic(id), (*bank)[i].odd);
+            if (!a.heart.allows(md.feel)) return 0.f;
+            if (md.cold && (!callous(a) || a.heart.worry > 0.15f || a.heart.feel == heart::Feel::Worried || a.heart.feel == heart::Feel::Grief)) return 0.f;      // "better him than me": only from one who means it
+            if (to < 0 && heart::Hearer(md.to) == heart::Hearer::Human && md.act != uint8_t(heart::Speech::Aside) && !a.held && !hand_.there) return 0.f;      // to him, and he is not there
+        }
         for (size_t k = heard_.size(); k-- > 0;) if (heard_[k] == i) {
             const size_t ago = heard_.size() - k;
             return ago < 60 ? 0.0005f : ago < 200 ? 0.02f : 0.2f;

@@ -15,7 +15,7 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
     if (L < 0.026f) return via;
     const bool fresh = flat(via - a.wayTo) > 0.025f || std::fabs(via.y - a.wayTo.y) > 0.02f;
     if (!fresh && a.wayT > 0 && flat(a.wayAt - f) > 0.016f) return a.wayAt;
-    a.wayTo = via, a.wayT = rng.range(0.28f, 0.45f), a.wayAt = via;
+    a.wayTo = via, a.wayT = a.e.mind.why.range(0.28f, 0.45f), a.wayAt = via;
 
     constexpr int N = 72;
     static thread_local std::array<float, N * N> cost, best;
@@ -130,7 +130,7 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
     if (k > 0 && flat(to - f) < 0.022f) to = at(trail[size_t(std::max(k - 2, 0))]);
     to.y = via.y;
     // somebody is in the only way there is: he is asked to make room
-    if (a.will.stuck > 0.7f && rng.chance(0.35f))
+    if (a.will.stuck > 0.7f && a.e.mind.why.due(0.35f))
         for (auto& o : actors)
             if (o.get() != &a && o->e.id != target && !o->e.dead && !o->held && !o->lying && !o->pinned && o->talking < 0 && flat(foot(*o) - f) < 0.055f && std::fabs(foot(*o).y - f.y) < 0.03f && dot(foot(*o) - f, to - f) > 0) {
                 if (!o->will.busy || o->will.now.deed <= will::D_CHAT || o->will.now.deed == will::D_WATCH) queue(*o, will::D_WANDER, -1, -1, true, spot(*o, 0.04f, 0.10f), 0.015f), o->will.drop(), o->think = 1;

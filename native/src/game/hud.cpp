@@ -79,14 +79,10 @@ void Game::button(SceneView& v, int id, Icon i, float cx, float cy, float size, 
 }
 void Game::picture(SceneView& v, int item, float x, float y, float size, float alpha) {
     if (item >= I_PUTTY) {                                 // drawn, not photographed
-        static const Icon WHERE[4] = {Icon::House, Icon::Carton, Icon::Pit, Icon::Tank};
         const vec4 ink{0.10f, 0.11f, 0.14f, alpha};
-        if (item < I_CLEAN) {
-            static const Icon WHAT[] = {Icon::Putty, Icon::Lead, Icon::Bale, Icon::Mikan, Icon::Pod, Icon::Heater};
-            const vec4 col = item == I_BALE ? vec4{0.62f, 0.44f, 0.12f, alpha} : item == I_MIKAN ? vec4{0.88f, 0.40f, 0.02f, alpha} : item == I_HEATER ? vec4{0.70f, 0.10f, 0.04f, alpha} : ink;
-            quad(v, 0, x, y, size, size, col, {0, 0, 0, 0}, uiTex_, cell(int(WHAT[item - I_PUTTY])));
-        }
-        else quad(v, 0, x - size * 0.04f, y - size * 0.02f, size * 0.80f, size * 0.80f, ink, {0, 0, 0, 0}, uiTex_, cell(int(WHERE[item - I_CLEAN]))), quad(v, 0, x + size * 0.46f, y + size * 0.44f, size * 0.62f, size * 0.62f, {0.10f, 0.42f, 0.72f, alpha}, {0, 0, 0, 0}, uiTex_, cell(int(Icon::Broom)));
+        static const Icon WHAT[] = {Icon::Putty, Icon::Lead, Icon::Bale, Icon::Mikan, Icon::Pod, Icon::Heater, Icon::Broom, Icon::Soap};
+        const vec4 col = item == I_BALE ? vec4{0.62f, 0.44f, 0.12f, alpha} : item == I_MIKAN ? vec4{0.88f, 0.40f, 0.02f, alpha} : item == I_HEATER ? vec4{0.70f, 0.10f, 0.04f, alpha} : item == I_SOAP || item == I_MOP ? vec4{0.10f, 0.42f, 0.72f, alpha} : ink;
+        quad(v, 0, x, y, size, size, col, {0, 0, 0, 0}, uiTex_, cell(int(WHAT[item - I_PUTTY])));
         return;
     }
     // the order of tools/pack_shop.py
@@ -135,17 +131,78 @@ void Game::results(SceneView& v, const Actor& a, vec2 at, float alpha) {
 }
 
 // How far they have come with each other: seven steps, and how much of the next one is done.
+static vec4 warmth(float t) {                              // red: it hates him; white: a stranger; rose, then gold: they are close
+    const vec4 A[5] = {{0.95f, 0.16f, 0.12f, 1}, {0.93f, 0.92f, 0.90f, 1}, {1.00f, 0.66f, 0.70f, 1}, {1.00f, 0.42f, 0.52f, 1}, {1.00f, 0.72f, 0.22f, 1}};
+    const float x = t < 0 ? 1 + std::max(t, -1.f) : 1 + 3 * std::min(t, 1.f);
+    const int k = std::min(int(x), 3);
+    const float f = x - float(k);
+    return {lerp(A[k].x, A[k + 1].x, f), lerp(A[k].y, A[k + 1].y, f), lerp(A[k].z, A[k + 1].z, f), 1};
+}
+// What has just moved it: his hand, food, the cloth, a blade ...
+static Icon reason(uint8_t why) {
+    using namespace mind;
+    if (why >= 128) switch (Care(why - 128)) {
+        case Care::Feed: return Icon::Food;
+        case Care::Dress: return Icon::Coat;
+        case Care::Wipe: return Icon::Cloth;
+        case Care::Bandage: return Icon::Medic;
+        case Care::Free: return Icon::Leave;
+        default: return Icon::Finger;
+    }
+    switch (Stim(why)) {
+        case S_CUT: case S_TEAR: return Icon::Scissors;
+        case S_KNIFE_CUT: return Icon::Knife;
+        case S_SHOT: return Icon::Gun;
+        case S_PINNED: return Icon::Board;
+        case S_SLEEVE_OFF: return Icon::Coat;
+        case S_BURN: return Icon::Heater;
+        case S_GIFT: case S_GIFT_TAKEN: return Icon::Mikan;
+        case S_WIPED: return Icon::Cloth;
+        case S_PRESS_NEAR: return Icon::Pit;
+        case S_SWEEP: return Icon::Broom;
+        case S_THROWN: return Icon::Drop;
+        case S_PROMISE: return Icon::Carton;
+        default: return Icon::Finger;
+    }
+}
+// The meter over its head: a heart, how much of a hundred it trusts him, the seven steps from stranger to companion for life; and when
+// something has just moved it, by how much, which way and what it was.
 void Game::steps(SceneView& v, const Actor& a, vec2 at, float alpha) {
-    const Trust& t = a.e.mind.hand;
-    const float x = at.x * 1080, y = at.y * 1080, d = 26, r = 17;
-    const int n = int(t.tie);
-    const vec4 c = n >= 6 ? AMBER : n >= 5 ? vec4{1.00f, 0.50f, 0.55f, 1} : n >= 4 ? GREEN : PAPER_;
-    quad(v, 1, x - 3.5f * d - 8, y - r * 0.5f - 7, 7 * d + 16, r + 14, {0.02f, 0.02f, 0.02f, 0.45f * alpha}, {(r + 14) / 2, 0, 0, 0});
+    const mind::Mind& m = a.e.mind;
+    const int n = int(m.footing());
+    const vec4 c = warmth(m.trust);
+    const bool moved = m.handAgo < 3.5f && std::fabs(m.handBy) > 0.004f;
+    const float d = 22, r = 13, w = 286, h = 62, x = at.x * 1080, y = at.y * 1080 - 14;
+    quad(v, 1, x - w / 2, y - h / 2, w, h, {0.02f, 0.02f, 0.02f, 0.60f * alpha}, {h / 2, 0, 0, 0});
+    quad(v, 1, x - 1.5f, y + h / 2, 3, 22, fade(c, 0.7f * alpha), {1.5f, 0, 0, 0});       // whose it is
+    icon(v, Icon::Kin, x - w / 2 + 34, y, 44 * (moved ? 1 + 0.12f * std::sin(m.handAgo * 9) * std::exp(-m.handAgo) : 1), fade(c, alpha));
+    const float px = x - w / 2 + 74;
+    number(v, std::labs(lround(100 * m.trust)), px, y - 10, 32, fade(c, alpha), 0, m.trust < -0.005f ? 12 : 8);
     for (int i = 0; i < 7; i++) {
-        const float cx = x + (float(i) - 3) * d, s = i >= 5 ? r + 3 : r;
-        if (i <= n) quad(v, 1, cx - s / 2, y - s / 2, s, s, fade(c, alpha), {s / 2, 0, 0, 0});
-        else quad(v, 1, cx - s / 2, y - s / 2, s, s, fade(PAPER_, 0.35f * alpha), {s / 2, 1.6f, 0, 0});
-        if (i == n + 1 && t.next() > 0.03f) quad(v, 2, cx - s / 2 - 2, y - s / 2 - 2, s + 4, s + 4, fade(c, alpha), {t.next(), 3.5f, 0, 0});
+        const float cx = px + 6 + float(i) * d, s = i == n ? r + 3 : r;
+        if (i <= n) quad(v, 1, cx - s / 2, y + 18 - s / 2, s, s, fade(c, alpha), {s / 2, 0, 0, 0});
+        else quad(v, 1, cx - s / 2, y + 18 - s / 2, s, s, fade(PAPER_, 0.40f * alpha), {s / 2, 1.6f, 0, 0});
+    }
+    if (moved) {
+        const float k = alpha * sat((3.5f - m.handAgo) * 2), ax = x + w / 2 - 26;
+        const vec4 q = m.handBy > 0 ? GREEN : RED;
+        icon(v, reason(m.handWhy), ax - 40, y, 38, fade(q, k)), icon(v, Icon::Up, ax, y + (m.handBy > 0 ? -1 : 1) * 4 * sat(1 - m.handAgo), 30, fade(q, k), m.handBy > 0 ? 0.f : PI);
+    }
+}
+void Game::hearts(SceneView& v, float alpha) {
+    if (!atHome() || held.kind == 1) return;
+    int n = 0;
+    for (auto& a : home.actors) {
+        if (a->e.dead || a->hidden || a->e.id == shown_ || n >= 14) continue;
+        const float d = length(home.shoulder(*a) - cam.pos);
+        vec2 q;
+        if (d > 1.3f || !project(home.restToWorld(*a, {0, 84, 0}), q) || q.x < 0.02f || q.x > aspect() - 0.02f || q.y < 0.03f || q.y > 0.95f) continue;
+        const mind::Mind& m = a->e.mind;
+        const float x = q.x * 1080, y = q.y * 1080, s = clampf(15 / d, 20, 40), k = alpha * smooth(1.3f, 1.0f, d);
+        if (m.handAgo < 3.5f && std::fabs(m.handBy) > 0.004f) { steps(v, *a, q, k); continue; }
+        quad(v, 1, x - s * 0.72f, y - s * 0.72f, s * 1.44f, s * 1.44f, {0.02f, 0.02f, 0.02f, 0.42f * k}, {s * 0.72f, 0, 0, 0});
+        quad(v, 2, x - s * 0.72f, y - s * 0.72f, s * 1.44f, s * 1.44f, fade(warmth(m.trust), 0.9f * k), {sat(std::fabs(m.trust)), s * 0.11f, 0, 0});
+        icon(v, Icon::Kin, x, y + s * 0.03f, s * 0.72f, fade(warmth(m.trust), k)), n++;
     }
 }
 
@@ -271,8 +328,8 @@ void Game::hud(SceneView& v, float dt) {
             }
             for (int i = 0; i < ITEMS && !shelfOpen_ && !replay_; i++) {
                 const float x = sx + 30 + float(i % 8) * (cw + gap), gy = sy + 104 + float(i / 8) * (ch + gap);
-                const bool one = i == I_FEEDER || i == I_HOUSE || i == I_COVER || i == I_CAMERA || i == I_ANNEX || i == I_POD || i == I_HEATER || i >= I_CLEAN;
-                const bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3) || (i == I_COVER && drape) || (i == I_CAMERA && camera) || (i == I_ANNEX && annex) || (i == I_POD && pod) || (i == I_HEATER && heater);
+                const bool one = i == I_FEEDER || i == I_HOUSE || i == I_COVER || i == I_CAMERA || i == I_ANNEX || i == I_POD || i == I_HEATER || i == I_MOP;
+                const bool gone = (i == I_FEEDER && feeder) || (i == I_HOUSE && house >= 3) || (i == I_COVER && drape) || (i == I_CAMERA && camera) || (i == I_ANNEX && annex) || (i == I_POD && pod) || (i == I_HEATER && heater) || (i == I_MOP && mop);
                 quad(v, 1, x, gy, cw, ch, {1, 1, 1, up}, {26, 0, 0, 0});
                 picture(v, i, x + 6, gy + 8, pic, up * (gone ? 0.25f : 1.f));
                 const float rx = x + pic + (cw - pic) * 0.5f;
@@ -393,6 +450,7 @@ void Game::hud(SceneView& v, float dt) {
     }
     if (shown_ && !ghost_) if (Actor* a = stage().find(shown_); a && !a->e.dead && !a->hidden && a->e.holds({0, a->e.look.faceY + 50, 0}))
         if (vec2 q; project(stage().restToWorld(*a, {0, 84, 0}), q) && q.x > 0.1f && q.x < aspect() - 0.1f) steps(v, *a, {q.x, clampf(q.y, 0.10f, 0.94f)}, up * sat(held.kind == 1 ? 1.f : shownT_ * 2));
+    if (!ghost_ && settled()) hearts(v, up);
     if (ghost_) return;                                     // only looking on
     const Touch* hand = held.kind ? finger(held.finger) : nullptr;
     const int over = hand ? buttonAt(hand->p) : 0;
@@ -401,6 +459,26 @@ void Game::hud(SceneView& v, float dt) {
     if (atHome()) button(v, B_KNIFE, Icon::Knife, X, row(0), B, tool == T_KNIFE, up);
     else button(v, B_SCISSORS, Icon::Scissors, X, row(0), B, tool == T_SCISSORS, up);
     button(v, B_CLOTH, Icon::Cloth, X, row(1), B, tool == T_CLOTH, up);
+    // the mop beside it once he owns one; round both how much is left in the bottle
+    if (mop) button(v, B_MOP, Icon::Broom, X + 122, row(0), B, tool == T_MOP, up);
+    if (soap > 0) for (int k = 0; k < 1 + int(mop); k++) {
+        const float cx = k ? X + 122 : X, cy = k ? row(0) : row(1);
+        quad(v, 2, cx - 60, cy - 60, 120, 120, fade({0.35f, 0.72f, 1.00f, 1}, up), {sat(std::fmod(soap - 0.01f, rules::SOAP_ML) / rules::SOAP_ML), 7, 0, 0});
+        if (!k) icon(v, Icon::Soap, cx + 44, cy + 40, 34, fade({0.45f, 0.78f, 1.00f, 1}, up)), soap > rules::SOAP_ML ? tag(v, long(std::ceil(soap / rules::SOAP_ML)), cx + 58, cy + 22, 20, fade(PAPER_, up), 0) : void();
+    }
+    // the heater without current: where its plug lies, and where it goes
+    if (heater && atHome() && !plugged && length(HEATER_AT - cam.pos) < 1.6f) {
+        vec2 a, b;
+        const float k = up * (plugAsk_ > 0 ? 1.f : 0.75f), beat = 0.5f + 0.5f * std::sin(phaseT_ * 5);
+        const bool p = project(plugP_ + vec3{0, 0.012f, 0}, a), s = project(SOCKET, b);
+        if (s) quad(v, 2, b.x * 1080 - 34 - 6 * beat, b.y * 1080 - 34 - 6 * beat, 68 + 12 * beat, 68 + 12 * beat, fade(AMBER, k), {1, 6, 0, 0}), icon(v, Icon::Socket, b.x * 1080, b.y * 1080 - 74, 46, fade(AMBER, k));
+        if (p) icon(v, Icon::Plug, a.x * 1080, a.y * 1080 - 44, 46, fade(PAPER_, k), PI);
+        if (p && s) for (int i = 1; i < 5; i++) {              // dots that run from one to the other
+            const float t = std::fmod(float(i) / 4 + phaseT_ * 0.45f, 1.f);
+            const vec2 q = lerp(a, b, t);
+            quad(v, 1, q.x * 1080 - 5, q.y * 1080 - 5, 10, 10, fade(AMBER, k * std::sin(PI * t)), {5, 0, 0, 0});
+        }
+    }
     gunButton(X, row(2));
     // what can be thrown away finds the bin at the edge of the screen, wherever the bin itself may stand; everybody else a pocket
     const bool waste = atHome() && (held.kind == 2 || held.kind == 3 || held.kind == 10 || (carried && carried->e.dead));
@@ -655,6 +733,15 @@ void Game::drawTools(SceneView& v) {
     drawBlade(v);
     if (!toolOn_ || paused) {
         // held items from the shop
+    } else if (tool == T_MOP) {
+        // a flat head with a cloth on it, on a joint, and the pole that leads to his hands
+        const vec3 n = toolN_, side = std::fabs(n.y) > 0.7f ? normalize(vec3{cam.right.x, 0, cam.right.z}) : normalize(cam.right - n * dot(cam.right, n)), z = normalize(cross(side, n)), c = toolAt_ + n * 0.004f;
+        PropDraw& cl = prop(v, M_CLOTH, place(c - n * 0.0025f, {{side * 2.35f, n * 1.6f, z * 1.25f}}));
+        cl.kind = 1, cl.par = {sat(clothBlood_ * 0.12f), sat(0.10f + clothDirt_), 0.6f, 0};
+        prop(v, M_SLAB, place(c + n * 0.009f, {{side * 0.150f, n * 0.008f, z * 0.046f}})).tint = {0.10f, 0.28f, 0.52f, 0};
+        const vec3 joint = c + n * 0.018f, grip = cam.pos + cam.right * 0.16f - cam.up * 0.24f + cam.fwd * 0.10f, pole = normalize(grip - joint);
+        prop(v, M_ROD, trs(joint - n * 0.006f, fromTo({0, 1, 0}, pole), {0.0085f, 0.020f, 0.0085f})).tint = {0.10f, 0.28f, 0.52f, 0};
+        prop(v, M_ROD, trs(joint, fromTo({0, 1, 0}, pole), {0.0062f, std::max(0.1f, length(grip - joint)), 0.0062f})).tint = {0.66f, 0.67f, 0.68f, 0};
     } else if (tool == T_CLOTH) {
         vec3 n = toolN_, side = std::fabs(n.y) > 0.7f ? vec3{1, 0, 0} : cam.right;
         vec3 z = normalize(cross(side, n));

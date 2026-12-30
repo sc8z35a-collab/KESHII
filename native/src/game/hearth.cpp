@@ -34,7 +34,9 @@ void Game::untie(Actor& a, Fx& fx) {
 }
 // The heater and the little room, every frame at home.
 void Game::hearth(float dt, Fx& fx) {
-    heatA_ = approach(heatA_, heater && heatOn ? 1.f : 0.f, heatOn ? 0.55f : 0.35f, dt);
+    cord(dt, fx);
+    heatA_ = approach(heatA_, heater && heatOn && plugged ? 1.f : 0.f, heatOn && plugged ? 0.55f : 0.35f, dt);
+    home.stoveP = HEATER_AT + rotate(HEAT_Q, {0, 0, 0.02f}), home.stoveN = rotate(HEAT_Q, {0, 0, 1}), home.stove = heatA_;
     if (heatA_ > 0.3f && rng.f() < dt * 0.5f) fx.play(Snd::Clank, HEATER_AT, 0.05f, 2.2f);
     if (Actor* a = onHeater()) {
         if (a->held || !heater) { untie(*a, fx); return; }
@@ -43,9 +45,118 @@ void Game::hearth(float dt, Fx& fx) {
         b.held = true, b.through = true, b.mask = 1, b.grip = {}, b.targetQ = HEAT_Q, b.target = HEATER_AT + rotate(HEAT_Q, vec3{0, 0.014f, 0.0215f} + a->e.centre() * 0.001f);
         b.holdForce = 6, b.holdTorque = 0.3f, b.holdRate = 50, b.holdRateQ = 36, b.wake();
         home.scorch(*a, heatA_, dt, fx);
-        if (heatA_ > 0.3f) a->e.mind.trust = std::max(-1.f, a->e.mind.trust - 0.02f * dt), a->e.mind.belief[B_HAND_CRUEL] = sat(a->e.mind.belief[B_HAND_CRUEL] + 0.02f * dt);
+        if (heatA_ > 0.3f) a->e.mind.handWhy = S_BURN, a->agony.byHand = 12, a->agony.by = -1, a->e.mind.trust = std::max(-1.f, a->e.mind.trust - 0.02f * dt), a->e.mind.belief[B_HAND_CRUEL] = sat(a->e.mind.belief[B_HAND_CRUEL] + 0.02f * dt);
     }
-    for (Touch& t : touches) if (t.role == Touch::Heat && t.up && !t.lost && t.travel < 0.02f) heatOn = !heatOn, fx.play(Snd::Click, HEATER_AT, 0.7f, 0.8f), fx.haptic(0.4f, 1);
+    for (Touch& t : touches) if (t.role == Touch::Heat && t.up && !t.lost && t.travel < 0.02f) {      // its switch; without current it only clicks, and shows where the plug goes
+        if (plugged) heatOn = !heatOn; else heatOn = true, plugAsk_ = 5;
+        fx.play(Snd::Click, HEATER_AT, 0.7f, 0.8f), fx.haptic(0.4f, 1);
+    }
+}
+// ------------------------------------------------------------------------------------------------- its cord
+// Twenty-two points with weight, held at the same distance from each other; the first hangs on the heater, the last is the plug. It can be
+// taken with the finger and pushed into the socket, or tapped: then it goes in, or comes out, by itself.
+constexpr float LINK = 0.0145f, CORD_R = 0.0015f;
+static vec3 cordRoot() { return HEATER_AT + rotate(HEAT_Q, vec3{-0.030f, 0.010f, -0.010f}); }
+bool Game::overPlug(vec3 o, vec3 d, float* t) const {
+    if (!heater || !atHome()) return false;
+    const float a = phys::rayBox(o, d, {plugged ? SOCKET + vec3{0, 0.006f, 0} : plugP_, {}, {0.016f, 0.016f, 0.016f}}), b = phys::rayBox(o, d, {STRIP_AT + vec3{0, 0.009f, 0}, {}, {0.022f, 0.013f, 0.042f}});
+    const float k = a > 0 && (b <= 0 || a < b) ? a : b;
+    if (t) *t = k;
+    return k > 0;
+}
+void Game::plugIn(bool in, Fx& fx) {
+    if (in == plugged) return;
+    plugged = in, plugT_ = 0, plugAsk_ = 0;
+    if (in) heatOn = true, plugP_ = SOCKET;                 // whoever plugs it in wants it warm
+    fx.play(Snd::Latch, SOCKET, 0.55f, in ? 1.5f : 1.8f), fx.play(Snd::Click, SOCKET, 0.5f, in ? 0.9f : 1.2f), fx.haptic(0.6f, 1);
+}
+void Game::cord(float dt, Fx& fx) {
+    if (!heater) { cordThere_ = false; return; }
+    if (plugP_.y < DESK_Y - 0.5f || len2(plugP_) < 1e-8f) plugP_ = STRIP_AT + vec3{0.075f, 0.007f, 0.050f}, plugAsk_ = 9;      // new: it lies ready before the strip, and says so
+    const vec3 root = cordRoot();
+    if (!cordThere_) {
+        for (int i = 0; i < LINKS; i++) cord_[i] = lerp(root, plugged ? SOCKET + vec3{0, 0.012f, 0} : plugP_, float(i) / (LINKS - 1)) + vec3{0, 0.004f, 0.05f * std::sin(PI * float(i) / (LINKS - 1))}, cordV_[i] = {};
+        cordThere_ = true;
+    }
+    plugAsk_ = std::max(0.f, plugAsk_ - dt);
+    bool lifted = false;
+    for (Touch& t : touches) {
+        if (t.role != Touch::Cord) continue;
+        const bool far = length(t.p - t.p0) > 0.012f;
+        if (t.up) {
+            if (t.lost) continue;
+            if (!far && !t.lifted) {                       // tapped: it finds its way
+                if (plugged) plugIn(false, fx), plugP_ = STRIP_AT + vec3{0.075f, 0.007f, 0.050f}; else plugT_ = 0.35f;
+            } else if (t.lifted && length(plugP_ - SOCKET) < 0.055f) plugT_ = 0.20f;       // let go close by: it goes in
+            continue;
+        }
+        if (!far && !t.lifted) continue;
+        if (!t.lifted) { t.lifted = true, fx.haptic(0.35f, 1); if (plugged) plugIn(false, fx); }
+        // the finger holds it a little above the table; near the socket it is drawn in
+        vec3 o, d;
+        ray(t.p, o, d);
+        if (const float k = (d.y < -0.01f ? (DESK_Y + 0.028f - o.y) / d.y : -1.f); k > 0) {
+            vec3 at = o + d * k;
+            const vec3 e = at - root;
+            if (const float l = length(e); l > LINK * (LINKS - 2)) at = root + e * (LINK * (LINKS - 2) / l);          // no longer than it is
+            vec2 q;                                        // a finger is broad: what counts is also how near it is to the socket in the picture
+            const float near = std::max(smooth(0.050f, 0.016f, length(vec3{at.x - SOCKET.x, 0, at.z - SOCKET.z})), project(SOCKET, q) ? smooth(0.10f, 0.045f, length(t.p - q)) : 0.f);
+            at = lerp(at, SOCKET + vec3{0, 0.010f, 0}, near);
+            plugP_ = lerp(plugP_, at, 1 - std::exp(-22 * dt)), lifted = true, plugAsk_ = std::max(plugAsk_, 0.3f);
+            if (near > 0.97f && length(plugP_ - SOCKET) < 0.014f) t.role = Touch::Idle, plugIn(true, fx);
+        }
+    }
+    if (plugT_ > 0) {                                      // by itself, in an arc
+        plugT_ -= dt, lifted = true;
+        const float k = sat(1 - plugT_ / 0.35f);
+        plugP_ = lerp(plugP_, SOCKET + vec3{0, 0.030f * (1 - k), 0}, 1 - std::exp(-16 * dt));
+        if (plugT_ <= 0) plugIn(true, fx);
+    }
+    const vec3 end = plugged ? SOCKET + vec3{0, 0.021f, 0} : plugP_ + vec3{0, 0.004f, 0.010f};
+    // the chain itself: weight, stiffness, equal links, and nothing below the table while it is over the table
+    const auto floor = [&](vec3 p) { return std::fabs(p.x) < 0.75f && std::fabs(p.z) < 0.465f ? DESK_Y + CORD_R : DESK_Y - 0.5f; };
+    const float h = std::min(dt, 1 / 60.f) / 4;
+    for (int n = 0; n < 4; n++) {
+        vec3 was[LINKS];
+        for (int i = 0; i < LINKS; i++) was[i] = cord_[i], cordV_[i].y -= 9.81f * h, cordV_[i] *= std::exp(-5 * h), cord_[i] += cordV_[i] * h;
+        for (int k = 0; k < 10; k++) {
+            cord_[0] = root, cord_[1] = root + rotate(HEAT_Q, vec3{-LINK, 0, -LINK * 0.3f}), cord_[LINKS - 1] = end, cord_[LINKS - 2] = end + (plugged ? vec3{0, LINK * 0.8f, LINK * 0.5f} : vec3{0, 0, LINK});
+            auto apart = [&](int a, int b, float l, float s) {
+                const vec3 e = cord_[b] - cord_[a];
+                const float m = length(e);
+                if (m < 1e-6f) return;
+                const vec3 c = e * (0.5f * s * (m - l) / m);
+                cord_[a] += c, cord_[b] -= c;
+            };
+            for (int i = 0; i + 1 < LINKS; i++) apart(i, i + 1, LINK, 1);
+            for (int i = 0; i + 2 < LINKS; i++) if (length(cord_[i + 2] - cord_[i]) < LINK * 1.75f) apart(i, i + 2, LINK * 1.75f, 0.35f);       // it does not kink
+            for (vec3& p : cord_) {
+                p.y = std::max(p.y, floor(p));
+                const vec3 q = rotate(conj(HEAT_Q), p - HEATER_AT);
+                if (std::fabs(q.x) < 0.026f && q.y < 0.10f && std::fabs(q.z) < 0.012f) p += rotate(HEAT_Q, {0, 0, q.z < 0 ? -0.013f - q.z : 0.013f - q.z});       // round the heater, not through it
+                if (std::fabs(p.x - STRIP_AT.x) < 0.017f && std::fabs(p.z - STRIP_AT.z) < 0.034f) p.y = std::max(p.y, DESK_Y + 0.0165f);
+            }
+        }
+        for (int i = 0; i < LINKS; i++) {
+            cordV_[i] = (cord_[i] - was[i]) / h;
+            if (cord_[i].y < floor(cord_[i]) + 0.0004f) cordV_[i] *= std::exp(-30 * h);        // it lies: it slides hardly at all
+            if (const float v = length(cordV_[i]); v > 2) cordV_[i] *= 2 / v;
+        }
+    }
+    if (!plugged && !lifted) plugP_.y = approach(plugP_.y, DESK_Y + 0.0065f, 14, dt);
+}
+static void drawCord(SceneView& v, const std::function<PropDraw&(const mat4&)>& rod, const vec3* p, int n) {
+    (void)v;
+    for (int i = 0; i + 1 < n; i++) {
+        const vec3 a = p[std::max(i - 1, 0)], b = p[i], c = p[i + 1], d = p[std::min(i + 2, n - 1)];
+        vec3 was = b;
+        for (int k = 1; k <= 3; k++) {                     // rounded between its points
+            const float t = float(k) / 3;
+            const vec3 q = (b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * (t * t) + (b * 3 - a - c * 3 + d) * (t * t * t)) * 0.5f, e = q - was;
+            if (const float l = length(e); l > 1e-6f) rod(trs(was, fromTo({0, 1, 0}, e / l), {CORD_R, l * 1.04f, CORD_R})).tint = {0.035f, 0.035f, 0.038f, 0};
+            was = q;
+        }
+    }
 }
 // ------------------------------------------------------------------------------------------------- the little room in his hand
 float Game::overPod(vec3 o, vec3 d) const {
@@ -149,6 +260,23 @@ void Game::drawHearth(SceneView& v) {
         p.skipBox = int(v.extraBoxes.size());
         v.extraBoxes.push_back(g);
         prop(v, M_HEATBAR, trs(HEATER_AT, HEAT_Q)).tint = {0.25f + 1.0f * heatA_, 0.10f + 0.20f * heatA_ * heatA_, 0.06f + 0.03f * heatA_, 0.02f + 1.0f * heatA_ * (0.95f + 0.05f * std::sin(phaseT_ * 31))};
+        const auto rod = [&](const mat4& m) -> PropDraw& { return prop(v, M_ROD, m); };
+        const auto box = [&](vec3 c, vec3 size, vec4 tint, quat q = {}) { prop(v, M_SLAB, trs(c, q, size)).tint = tint; };
+        if (cordThere_) drawCord(v, rod, cord_, LINKS);
+        // the plug, and the strip with its two sockets, one of them still free; its own cord runs off behind the table
+        const vec3 pl = plugged ? SOCKET + vec3{0, 0.0075f, 0} : plugP_;
+        const quat pq = plugged ? quat{} : axisAngle({1, 0, 0}, -PI / 2);
+        box(pl, {0.0150f, 0.0120f, 0.0090f}, {0.045f, 0.045f, 0.048f, 0}, pq), box(pl + rotate(pq, {0, 0.0075f, 0}), {0.0070f, 0.0050f, 0.0062f}, {0.045f, 0.045f, 0.048f, 0}, pq);
+        for (float x : {-0.0035f, 0.0035f}) box(pl + rotate(pq, {x, -0.0100f, 0}), {0.0010f, 0.0090f, 0.0036f}, {0.62f, 0.50f, 0.26f, 0}, pq);
+        box(STRIP_AT + vec3{0, 0.0080f, 0}, {0.0320f, 0.0155f, 0.0640f}, {0.80f, 0.80f, 0.77f, 0});
+        for (float z : {-0.015f, 0.015f}) {
+            const vec3 c = STRIP_AT + vec3{0, 0.0159f, z};
+            box(c, {0.0220f, 0.0006f, 0.0220f}, {0.70f, 0.70f, 0.67f, 0});
+            for (float x : {-0.0035f, 0.0035f}) box(c + vec3{x, 0.0002f, 0}, {0.0014f, 0.0006f, 0.0050f}, {0.01f, 0.01f, 0.01f, 0});
+        }
+        box(STRIP_AT + vec3{0, 0.0162f, 0}, {0.0060f, 0.0008f, 0.0026f}, {1.0f, 0.10f, 0.03f, 0.8f});
+        static const vec3 LEAD[] = {STRIP_AT + vec3{0, 0.007f, -0.030f}, STRIP_AT + vec3{-0.004f, 0.0025f, -0.060f}, {-0.470f, DESK_Y + 0.0016f, -0.090f}, {-0.520f, DESK_Y + 0.0016f, -0.250f}, {-0.560f, DESK_Y + 0.0016f, -0.400f}, {-0.566f, DESK_Y + 0.0010f, -0.462f}, {-0.567f, DESK_Y - 0.030f, -0.474f}, {-0.568f, DESK_Y - 0.250f, -0.480f}, {-0.570f, DESK_Y - 0.700f, -0.490f}};
+        drawCord(v, rod, LEAD, int(std::size(LEAD)));
         if (const Actor* a = onHeater()) for (const vec3& k : ROPES) if (a->e.holds({0, k.y, 0})) prop(v, M_ROPE, trs(HEATER_AT + rotate(HEAT_Q, vec3{0, 0.014f + 0.001f * k.y, 0.0215f}), HEAT_Q));
     }
 }

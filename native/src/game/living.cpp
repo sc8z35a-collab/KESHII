@@ -34,6 +34,12 @@ void Game::rebuildTank() {
         if (!h) f.rides = home.houseBody_, f.c1 = f.c, f.c0 = f.c - vec3{0, tp.h() * 0.5f, 0};
         home.phys.statics.push_back(f);
     }
+    if (heater) {                                          // it stands there, for them as well; and so does the strip its cord goes to
+        phys::Static f;
+        f.c = HEATER_AT + vec3{0, 0.052f, 0}, f.r = toMat(axisAngle({0, 1, 0}, 0.38f)), f.h = {0.030f, 0.052f, 0.009f}, f.mat = phys::M_METAL, f.id = ST_WALL, home.phys.statics.push_back(f);
+        phys::Static g;
+        g.c = STRIP_AT + vec3{0, 0.008f, 0}, g.h = {0.016f, 0.008f, 0.032f}, g.mat = phys::M_PLASTIC, g.id = ST_FLOOR, home.phys.statics.push_back(g);
+    }
     boardStatics(home);
     if (!grown) return;
     // a bigger house: nobody is left standing over a hole or inside a wall
@@ -41,7 +47,7 @@ void Game::rebuildTank() {
         if (a->body < 0 || a->held || home.houseOf(home.foot(*a)) != 0) continue;
         const vec3 f = home.foot(*a);
         const int k = tp.storey(f.y);
-        if ((k && f.z < -tp.d / 2 + TankPlan::HOLE_D + 0.012f) || (feeder && !k && length(f - dispenserAt(tp)) < 0.045f)) home.putAt(*a, freeSpot(k, a->e.id), rng.range(-1, 1));
+        if ((k && f.z < -tp.d / 2 + TankPlan::HOLE_D + 0.012f) || (feeder && !k && length(f - dispenserAt(tp)) < 0.045f)) home.putAt(*a, freeSpot(k, a->e.id), a->e.mind.why.range(-1, 1));
     }
     toys(house);
 }
@@ -53,7 +59,7 @@ void Game::toys(int level) {
     const int at = std::clamp(level, 0, 3);
     for (int k = 0; k < 2; k++)
         for (int n = have[k]; n < (k ? BLOCKS[at] : BALLS[at]); n++) {
-            vec3 at = freeSpot(rng.below(home.plan().floors)) + vec3{0, 0.012f, 0};
+            vec3 at = freeSpot(why.turn(home.plan().floors)) + vec3{0, 0.012f, 0};
             home.put(k ? Thing::Block : Thing::Ball, at);
         }
 }
@@ -78,7 +84,7 @@ void Game::moveIn(std::unique_ptr<Actor> a) {
     const bool full = living(0) >= HOUSE_CAP[house];
     vec3 best = freeSpot(-1, 0, full && annex && living(1) < ANNEX_CAP ? 1 : 0);
     if (a->fused >= 0) if (const Actor* o = home.find(a->fused)) best = home.foot(*o) + rotate(home.phys.bodies[size_t(o->body)].q, a->fuseAt);
-    if (homeCount() >= roomFor()) best = {rng.range(-0.3f, -0.18f), DESK_Y, rng.range(0.18f, 0.36f)};       // no room: it has to live on the desk
+    if (homeCount() >= roomFor()) best = {why.range(-0.3f, -0.18f), DESK_Y, why.range(0.18f, 0.36f)};       // no room: it has to live on the desk
     a->place = AT_HOME, a->homeOwned = true, a->escapee = a->passed = a->lodger = false, a->slot = -1, a->order = {};
     a->e.joined = day;
     Actor& b = home.spawn(std::move(a), best + vec3{0, 0.001f, 0}, rng.range(-0.7f, 0.7f));
@@ -89,7 +95,7 @@ void Game::furnish(int level, int residents) {
     house = std::clamp(level, 0, 3), feeder = true, feederWhite = 300, feederBlack = 120, jarWhite = 60, jarBlack = 25;
     needles = 9, mount = true, blades = 2, drape = true, noodles = 2, drinks = 2;
     rebuildTank();
-    for (int i = 0; i < residents; i++) moveIn(make(rng.range(0.55f, 0.9f), rng.range(60, 900)));
+    for (int i = 0; i < residents; i++) moveIn(make(why.range(0.55f, 0.9f), why.range(60, 900)));
     go(Phase::Home);
 }
 
@@ -108,7 +114,7 @@ void Game::doors(float dt, Fx& fx) {
             c.seat = std::min(1.f, c.seat + dt / 0.45f);
             if (int(was * 6) != int(c.seat * 6)) fx.haptic(0.16f + 0.34f * c.seat), fx.play(Snd::Click, clasp, 0.10f + 0.12f * c.seat, 0.7f + 0.3f * c.seat);
             // a hungry hand lets go too soon: it feels like a click, and is none
-            if (const float k = unsteady(); k > 0.4f && was < 0.82f && c.seat >= 0.82f && rng.chance(0.5f * k)) c.seat = 0.80f, latching_ = false, fx.play(Snd::Latch, clasp, 0.45f, 0.8f), fx.haptic(0.5f, 1);
+            if (const float k = unsteady(); k > 0.4f && was < 0.82f && c.seat >= 0.82f && why.due(0.5f * k)) c.seat = 0.80f, latching_ = false, fx.play(Snd::Latch, clasp, 0.45f, 0.8f), fx.haptic(0.5f, 1);
             if (c.seat >= 1) c.latched = true, fx.play(Snd::Latch, clasp, 1, 1), fx.haptic(1, 1);
         } else if (!c.latched && !c.door) {
             c.seat = std::max(0.f, c.seat - dt * 0.25f);
@@ -117,13 +123,13 @@ void Game::doors(float dt, Fx& fx) {
                 if (a->e.dead || a->held || a->hidden || a->lying || home.houseOf(home.foot(*a)) != h || a->e.mind.phys[AWAKE] < 0.4f) continue;
                 const Mind& m = a->e.mind;
                 const float near = sat(1.4f - (tp.d / 2 - home.foot(*a).z) / 0.045f) * sat(1.6f - std::fabs(home.foot(*a).x - tp.x0) / 0.09f);
-                if (rng.f() < dt * near * (0.03f + 0.10f * m.trait[CURIOUS] + 0.12f * m.belief[B_ESCAPE]) * (0.4f + 0.6f * float(a->e.hands() > 0)) * (a->lore & L_LATCH ? 2.5f : 1.f)) {
+                if (a->e.mind.why.builds(dt * near * (0.03f + 0.10f * m.trait[CURIOUS] + 0.12f * m.belief[B_ESCAPE]) * (0.4f + 0.6f * float(a->e.hands() > 0)) * (a->lore & L_LATCH ? 2.5f : 1.f))) {
                     a->regard = clasp, a->regardT = 2;
                     if (noticed(*a, h, fx)) home.openDoor(true, fx, h);
                     break;
                 }
             }
-            if (h == 0 && length(home.shakeA) > 9 && rng.f() < dt * 1.5f) home.openDoor(true, fx);
+            if (h == 0 && length(home.shakeA) > 9 && why.builds(dt * 1.5f)) home.openDoor(true, fx);
         }
     }
     // the hatch the inspector's hand goes in through while it feeds or wipes

@@ -65,12 +65,12 @@ int Annals::find(const Trace& t, uint32_t within) const {
     }
     return -1;
 }
-int Annals::recall(uint32_t now, int place, int who, int what, Rng& rng, float least) const {
+int Annals::recall(uint32_t now, int place, int who, int what, const Reason& why, float least) const {
     int best = -1;
     float top = least;
     // a long life has more to go through than one thought: the recent past, and as much again from all the rest
     const size_t n = log.size(), near = std::min<size_t>(n, 1500), far = n - near, step = std::max<size_t>(1, far / 1500);
-    size_t shift = far ? size_t(rng.below(int(step))) : 0;
+    size_t shift = far ? size_t(why.turn(int(step))) : 0;
     for (size_t q = 0; q < near + far / step; q++) {
         const size_t k = q < near ? n - 1 - q : shift + (q - near) * step;
         if (k >= n) break;
@@ -80,7 +80,7 @@ int Annals::recall(uint32_t now, int place, int who, int what, Rng& rng, float l
         if (what && t.what != what) continue;
         const float age = float(now > t.at ? now - t.at : 0) / 1000;
         float s = float(t.weight) * (0.55f + 0.45f / (1 + 0.25f * age)) * (t.src == Trace::Own ? 1.f : t.src == Trace::Saw ? 0.8f : 0.6f) * (1 + 0.05f * float(std::min<int>(t.times, 8)));
-        s *= (0.55f + 0.9f * rng.f()) / (1 + 0.22f * float(t.recalls));
+        s *= (0.55f + 0.9f * why.lean(uint32_t(k) * 0x9E3779B1u + t.at)) / (1 + 0.22f * float(t.recalls));
         if (s > top) top = s, best = int(k);
     }
     return best;

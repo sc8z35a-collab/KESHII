@@ -31,9 +31,31 @@ float hang(float r, float water) { return 2 * 3.14159f * r * tension(water) * 0.
 using namespace fluid;
 
 static const Wetting RUBBER{1.60f, 1.15f}, PAPER{1.15f, 0.35f}, PLATE{1.25f, 0.75f}, GLASS{0.95f, 0.55f};
-constexpr float G = 9.81f, EDGE = 0.0011f;               // the rim a drop hangs from is this round
+constexpr float G = 9.81f, EDGE = 0.0005f;               // the rim a drop hangs from is this round
 static const vec3 DOWN{0, -1, 0};
 
+bool Form::onto(vec3& p, vec3& n, float& off) const {
+    off = 0;
+    // in a hollow it follows the hollow
+    for (int i = 0; nick && i < 6; i++) if (nick[i].r > 0.8f) {
+        const vec3 d = p - nick[i].c;
+        const float l = std::max(length(d), 1e-3f), in = nick[i].r - l;
+        if (in > 0.02f || (in > -0.6f && dot(n, d) < -0.6f * l)) off = std::max(off, std::fabs(in)), p = nick[i].c + d * (nick[i].r / l), n = d * (-1 / l);
+    }
+    static const vec3 M[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    static const float D[6] = {15, 15, 70, 0, 8, 8};
+    bool turned = false;
+    for (int turn = 0; turn < 4; turn++) {
+        float worst = 0.012f;
+        vec3 m;
+        auto test = [&](vec3 q, float d) { if (const float v = dot(q, p) - d; v > worst) worst = v, m = q; };
+        for (int i = 0; i < 6; i++) test(M[i], D[i]);
+        for (int i = 0; wound && i < 4; i++) if (wound[i].on()) test(wound[i].n, wound[i].d);
+        if (worst <= 0.012f) break;
+        off = std::max(off, worst), p = p - m * worst, turned |= dot(m, n) < 0.98f, n = m;
+    }
+    return turned;
+}
 float Fluids::Rill::radius() const { return std::cbrt(V * 1e-9f * 3 / (4 * 3.14159f)); }
 
 // A little liquid at a place on a surface: joins what is there already.
@@ -59,8 +81,17 @@ void Fluids::well(const Target& t, vec3 rest, vec3 n, float mm3, float water) {
     place(q, t), seep(q);
 }
 void Fluids::place(Rill& q, const Target& t) const {
+    if (skin) { q.n = q.rn, q.p = skin(q.which, q.rest, q.n); if (len2(q.n) > 0.5f) return; }
     const vec3 l = (q.rest - t.lo) * 0.001f - t.box.h;
     q.p = t.box.c + t.box.r * l, q.n = t.box.r * q.rn;
+}
+// As many drops as so much liquid makes: one that hangs from an edge never gets heavier than its surface can carry.
+void Fluids::fall(const Rill& q, float mm3, int owner) {
+    const float one = hang(EDGE, q.water) * 1e9f;
+    const int n = std::clamp(int(std::ceil(mm3 / one)), 1, 12);
+    const float r = std::cbrt(mm3 / float(n) * 1e-9f * 3 / (4 * 3.14159f));
+    for (int i = 0; i < n; i++) drops.push_back({q.p + DOWN * (0.001f + 0.0022f * float(i)), rng.dir() * 0.01f, r, 0, uint8_t(q.water > 0.5f), -1, owner, rng.f(), -1});
+    shed_ += mm3;
 }
 // It has come to rest: what was a bead is a stain now, of the same volume.
 void Fluids::settle(const Rill& q) {
@@ -167,11 +198,27 @@ void Fluids::run(float dt) {
         if (q.on == Rill::Body) {
             for (const Target& t : *now_) if (t.id == q.which) body = &t;
             if (!body) { gone(); continue; }
+            if (body->e) {                                 // where it was may have been cut away under it: then nothing holds it up
+                const Form f{body->e->wound.data(), body->e->nick.data(), body->lo, body->box.h * 1000.f};
+                vec3 r = q.rest, n = q.rn;
+                float off;
+                f.onto(r, n, off);
+                if (off > 1.2f) { place(q, *body), fall(q, q.V, body->id), gone(); continue; }
+                q.rest = r, q.rn = n;
+            }
             place(q, *body);
         } else if (q.on == Rill::Thing) {
             if (!world || q.which >= int(world->bodies.size()) || !world->bodies[size_t(q.which)].on) { gone(); continue; }
             const phys::Body& k = world->bodies[size_t(q.which)];
-            if (!q.rim) q.p = k.point(q.rest), q.n = rotate(k.q, q.rn);
+            if (Form f; form && form(q.which, f)) {
+                const vec3 mid = f.lo + f.half;
+                vec3 r = q.rest * 1000.f + mid, n = q.rn;
+                float off;
+                f.onto(r, n, off);
+                if (off > 1.2f) { fall(q, q.V, -1), gone(); continue; }
+                q.rest = (r - mid) * 0.001f, q.rn = n;
+            }
+            q.p = k.point(q.rest), q.n = rotate(k.q, q.rn);
         } else if (q.on == Rill::Patch && q.which >= int(patches.size())) { gone(); continue; }
         else if (q.on == Rill::Solid && (!world || q.which >= int(world->statics.size()) || !world->statics[size_t(q.which)].on)) { drops.push_back({q.p, {}, q.radius(), 0, uint8_t(q.water > 0.5f), -1, -1, q.seed, -1}), gone(); continue; }
         else if (q.on == Rill::Solid) {
@@ -197,11 +244,10 @@ void Fluids::run(float dt) {
             const float most = hang(EDGE, q.water) * 1e9f;
             if (q.V >= most) {
                 const float falls = 0.85f * q.V;           // some of it always stays behind
-                drops.push_back({q.p + DOWN * 0.001f, {}, std::cbrt(falls * 1e-9f * 3 / (4 * 3.14159f)), 0, uint8_t(q.water > 0.5f), -1, body ? body->id : -1, rng.f(), -1});
-                shed_ += falls, q.V -= falls, q.still = 0;
+                fall(q, falls, body ? body->id : -1), q.V -= falls, q.still = 0;
             }
             if ((q.on == Rill::Body || q.on == Rill::Solid) && dot(q.n, DOWN) > 0.2f) q.rim = slope < 0.3f;
-            if (q.still > 14) { settle(q), gone(); continue; }          // dries where it hangs
+            if (q.still > 5) { settle(q), gone(); continue; }           // too little to fall: it is drawn back over the edge and dries there
             i++;
             continue;
         }
@@ -233,6 +279,17 @@ void Fluids::run(float dt) {
         if (q.on == Rill::Body) {
             const vec3 l{dot(dir, body->box.r.c[0]), dot(dir, body->box.r.c[1]), dot(dir, body->box.r.c[2])};
             q.rest += l * (ds * 1000);
+            if (body->e) {
+                const Form f{body->e->wound.data(), body->e->nick.data(), body->lo, body->box.h * 1000.f};
+                const vec3 was = q.rn;
+                float off;
+                if (f.onto(q.rest, q.rn, off)) {
+                    const vec3 world_ = body->box.r * q.rn, down = DOWN - world_ * dot(DOWN, world_);
+                    const vec3 dl{dot(down, body->box.r.c[0]), dot(down, body->box.r.c[1]), dot(down, body->box.r.c[2])};
+                    if (dot(world_, DOWN) < 0.30f && dot(dl, was) < 0.02f) { const vec3 nn = q.rn; q.rn = was, mark(q, from), q.rn = nn, q.U *= 0.7f; }     // round the corner and on
+                    else out = true, outDir = world_, q.rn = was;
+                }
+            } else {
             const vec3 lo = body->lo, hi = body->lo + body->box.h * 2000.f;
             for (int k = 0; k < 3; k++) {
                 if (std::fabs(q.rn[k]) > 0.5f || (q.rest[k] >= lo[k] && q.rest[k] <= hi[k])) continue;
@@ -245,8 +302,8 @@ void Fluids::run(float dt) {
                 else out = true, outDir = world_;
                 break;
             }
+            }
             place(q, *body);
-            if (!out && body->e && !body->e->holds(q.rest * 0.97f)) out = true;                    // here a piece is missing
         } else if (q.on == Rill::Patch) {
             const ::Patch& s = patches[size_t(q.which)];
             q.p += dir * ds;
@@ -255,8 +312,22 @@ void Fluids::run(float dt) {
         } else {
             const phys::Box b = boxOf(*world, q.on, q.which);
             q.p += dir * ds;
+            Form f;
+            const bool cut = q.on == Rill::Thing && form && form(q.which, f);
+            if (cut) {
+                const phys::Body& k = world->bodies[size_t(q.which)];
+                const vec3 mid = f.lo + f.half, was = q.n;
+                vec3 r = k.local(q.p) * 1000.f + mid, n = rotate(conj(k.q), q.n);
+                float off;
+                const bool turned = f.onto(r, n, off);
+                q.p = k.point((r - mid) * 0.001f);
+                if (turned) {
+                    const vec3 nn = rotate(k.q, n), down = DOWN - nn * dot(DOWN, nn);
+                    if (dot(nn, DOWN) < 0.30f && dot(down, was) < 0.02f) mark(q, from), q.n = nn, q.U *= 0.7f; else out = true, outDir = nn;
+                }
+            }
             const vec3 r = q.p - b.c;
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k < 3 && !cut; k++) {
                 const float l = dot(r, b.r.c[k]);
                 if (std::fabs(l) <= b.h[k] + 1e-5f || std::fabs(dot(q.n, b.r.c[k])) > 0.5f) continue;
                 const vec3 nn = b.r.c[k] * (l > 0 ? 1.f : -1.f);
@@ -331,20 +402,39 @@ float Fluids::moving() const {
     for (const Drop& d : drops) if (d.kind < 2) v += 4.18879f * d.r * d.r * d.r * 1e9f;
     return v;
 }
-void Fluids::beads(std::vector<Strand>& out, const std::function<vec3(int, vec3, vec3&)>& skin) const {
+int Fluids::hovering() const {
+    int k = 0;
+    for (const Rill& q : rills) {
+        Form f;
+        vec3 r, n = q.rn;
+        float off = 0;
+        if (q.on == Rill::Body) { for (const Target& t : *now_) if (t.id == q.which && t.e) f = {t.e->wound.data(), t.e->nick.data(), t.lo, t.box.h * 1000.f}, r = q.rest, f.onto(r, n, off); }
+        else if (q.on == Rill::Thing && form && form(q.which, f)) r = q.rest * 1000.f + f.lo + f.half, f.onto(r, n, off);
+        k += off > 1.2f;
+    }
+    return k;
+}
+// A bead on a surface is a low cap that meets it at the contact angle, not a ball that lies there; it draws a tail when it runs. One that
+// hangs from an edge is a drop with a neck, longer the heavier it gets.
+void Fluids::beads(std::vector<Strand>& out) const {
     for (const Streak& s : streaks) {
         vec3 a = s.a, b = s.b, n = s.n;
         if (s.body >= 0) { const phys::Body& k = world->bodies[size_t(s.body)]; a = k.point(s.a), b = k.point(s.b), n = rotate(k.q, s.n); }
         const float dry = sat(s.t / 200), r = s.r * (1 - 0.35f * dry);
-        out.push_back({a - n * (r * 0.72f), r, b - n * (r * 0.72f), r, s.water > 0.5f ? 1.f : 0.f, s.seed});     // sunk in: only its back shows
+        out.push_back({a - n * (r * 0.90f), r, b - n * (r * 0.90f), r, s.water > 0.5f ? 1.f : 0.f, s.seed});     // sunk in: only its back shows
     }
     for (const Rill& q : rills) {
         if (q.V < 0.05f) continue;
-        vec3 p = q.p, n = q.n;
-        if (q.on == Rill::Body) p = skin(q.which, q.rest, n = q.rn);
-        const float look = q.water > 0.5f ? (q.amber ? 1.25f : 1.f) : 0.f, r = q.radius();
-        if (q.rim) { const float s = sat(q.V / (hang(EDGE, q.water) * 1e9f)); out.push_back({p + DOWN * (r * (0.2f + 0.9f * s)), r * 0.96f, p, r * lerp(0.85f, 0.45f, s), look, q.seed}); continue; }
-        const vec3 tang = DOWN - n * dot(DOWN, n), up = length(tang) > 0.05f ? normalize(tang) * -1.f : vec3{};
-        out.push_back({p - n * (r * 0.25f), r, p + up * (r * (0.8f + std::min(q.U * 14, 2.2f))) - n * (r * 0.35f), r * 0.55f, look, q.seed});
+        const vec3 p = q.p, n = q.n;
+        const float look = q.water > 0.5f ? (q.amber ? 1.25f : 1.f) : 0.f;
+        const vec3 tang = DOWN - n * dot(DOWN, n), down = length(tang) > 0.05f ? normalize(tang) : vec3{};
+        if (q.rim) {
+            const float s = sat(q.V / (hang(EDGE, q.water) * 1e9f)), r = q.radius() * lerp(0.75f, 0.92f, s), l = r * lerp(0.1f, 1.5f, s * s);
+            out.push_back({p + DOWN * l - n * (r * 0.55f * (1 - s)), r, p - n * (r * 0.5f), r * lerp(0.9f, 0.34f, s), look, q.seed});
+            continue;
+        }
+        const Wetting& w = wetting(q);
+        const float th = 0.42f * (w.adv + w.rec), D = footprint(q.V * 1e-9f, th), R = 0.5f * D / std::sin(th), deep = R * std::cos(th), tail = D * std::min(0.25f + q.U * 16, 2.6f);
+        out.push_back({p - n * deep, R, p - down * tail - n * (deep * 1.02f), R * 0.80f, look, q.seed});
     }
 }

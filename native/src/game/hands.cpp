@@ -221,9 +221,9 @@ void Game::partMove(Touch& t, vec2 d, float dt, Fx& fx) {
                 p.shake = 1, p.bulgeTo = -0.7f, p.knock = std::min(p.knock, 0.25f);
                 p.whole -= 0.035f, p.wait += 1.2f;
                 fx.play(Snd::Knock, t.hit, 0.6f, 0.9f), fx.haptic(0.35f, 1);
-                if (rng.chance(0.18f)) p.wild = true;
+                if (why.due(0.18f)) p.wild = true;
             } else if (t.t > 0.7f && p.wild) {              // a hand laid on it calms them down
-                if (rng.f() < dt * 0.9f) p.wild = false, fx.play(Snd::Swish, t.hit, 0.3f, 0.7f);
+                if (why.builds(dt * 0.9f)) p.wild = false, fx.play(Snd::Swish, t.hit, 0.3f, 0.7f);
             }
             if (d.x > 0.004f && p.whole < 0.95f) p.whole = std::min(1.f, p.whole + d.x * 0.7f), fx.play(Snd::Tape, t.hit, 0.3f, 1);
             break;
@@ -304,32 +304,8 @@ bool Game::wrest(Touch& t, Actor& w, Fx& fx) {
     if (wrestT_ < 1.1f + 0.9f * w.e.mind.trait[VIGOUR]) return false;
     wrestT_ = 0, w.gifted = -1;
     s.severArm(w, k->side, 0.90f, 1, fx), fx.play(Snd::Rip, hand, 0.9f, 1.1f), fx.haptic(1, 2);
-    w.e.mind.trust = clampf(w.e.mind.trust - 0.6f, -1, 1), w.e.mind.belief[B_HAND_CRUEL] = sat(w.e.mind.belief[B_HAND_CRUEL] + 0.3f);
+    w.e.mind.handWhy = S_TEAR, w.e.mind.trust = clampf(w.e.mind.trust - 0.6f, -1, 1), w.e.mind.belief[B_HAND_CRUEL] = sat(w.e.mind.belief[B_HAND_CRUEL] + 0.3f);
     return true;
-}
-// They came while nobody was in. Blood, dirt, the dead, whatever lay about: all of it is gone; only the living are left.
-void Game::cleanUp(int where) {
-    Stage& s = where == 1 ? factory : where == 2 ? pit : home;
-    const bool house = s.site == HOME, tank = where == 3;
-    auto here = [&](vec3 p) { return !house || (home.storeyOf(p) >= 0) == tank; };
-    for (size_t i = 0; i < s.fluids.patches.size(); i++) {
-        Patch& p = s.fluids.patches[i];
-        if (house && (i == 4) == tank) continue;
-        std::memset(p.wet, 0, sizeof p.wet), std::memset(p.dried, 0, sizeof p.dried), std::memset(p.grime, 0, sizeof p.grime);
-        if (house) for (int k = 0; k < 3; k++) s.fluids.stain(int(i), {0.5f, 0.5f}, 1.2f * std::max(p.w, p.h), 8, {1, 1, 1, 1});
-    }
-    if (!tank) s.fluids.spots.clear();
-    if (!tank && R) R->resetFilm(s.site == PIT ? 2 : house ? 0 : 1);
-    s.fluids.drops.clear(), s.fluids.rills.clear(), s.fluids.streaks.clear(), s.flies.clear();
-    std::vector<int> dead;
-    for (auto& a : s.actors) if (a->e.dead && !a->held && here(s.foot(*a))) dead.push_back(a->e.id);
-    for (int id : dead) if (auto a = s.take(id)) tiles.drop(a->tile);
-    std::erase_if(s.bits, [&](Bit& b) { if (b.held || b.body < 0 || !here(s.phys.bodies[size_t(b.body)].p)) return false; s.removeBody(b.body), tiles.drop(b.tile); return true; });
-    std::erase_if(s.loose, [&](Loose& l) { if (l.held || l.keeper >= 0 || l.body < 0 || !here(s.phys.bodies[size_t(l.body)].p)) return false; s.removeBody(l.body); return true; });
-    std::erase_if(s.things, [&](Thing& t) { if (t.kind != Thing::Eyeball || t.held || t.holder >= 0 || t.body < 0 || !here(s.phys.bodies[size_t(t.body)].p)) return false; s.removeBody(t.body); return true; });
-    std::erase_if(s.crumbs, [&](const Crumbs& c) { return c.food != 0 && here(c.p); });
-    if (!tank) s.age *= house ? 0.15f : 0.35f;
-    for (auto& a : s.actors) if (!a->e.dead && here(s.foot(*a))) a->sole = 0, s.feel(*a, S_CLEANED_PLACE, 0.8f);
 }
 // Something handed out by an icon: crumbs, food, a new sleeve.
 void Game::takeOut(Touch& t, int kind, Fx& fx) {
@@ -467,8 +443,8 @@ void Game::carry(float dt, Fx& fx) {
         if (a->wriggle > 0.45f) {
             const float k = smooth(0.45f, 1, a->wriggle);
             b.target.y -= 0.011f * k, b.grip.y = lerp(b.grip.y, held.grip.y + 0.010f, 0.3f * k);
-            if (rng.f() < dt * (2 + 9 * k)) fx.haptic(0.10f + 0.30f * k, 0);
-            if (rng.f() < dt * 2.5f * k) fx.play(Snd::Squish, at, 0.2f + 0.2f * k, rng.range(1.2f, 1.5f));
+            if (why.builds(dt * (2 + 9 * k))) fx.haptic(0.10f + 0.30f * k, 0);
+            if (why.builds(dt * 2.5f * k)) fx.play(Snd::Squish, at, 0.2f + 0.2f * k, rng.range(1.2f, 1.5f));
         }
         if (a->wriggle >= 1) {
             fx.play(Snd::Squish, at, 0.6f, 1.3f), fx.play(Snd::Swish, at, 0.3f, 1.4f), fx.haptic(0.8f, 1);
@@ -518,19 +494,19 @@ void Game::rubbing(Actor& a, float dt, Fx& fx) {
     if (e.volume != before) s.refit(a), s.phys.bodies[size_t(a.body)].held = true;
     // graphite is on the right half of the sheet
     bool black = paper && f.x > SHEET.x;
-    int n = int(dist * 90) + (rng.f() < std::fmod(dist * 90, 1.f) ? 1 : 0);
+    int n = int(dist * 90) + (a.e.mind.why.due(std::fmod(dist * 90, 1.f)) ? 1 : 0);
     for (int i = 0; i < n; i++)
-        s.fluids.emit(f + vec3{rng.range(-0.012f, 0.012f), 0.001f, rng.range(-0.006f, 0.006f)}, held.vel * rng.range(-0.1f, 0.45f) + vec3{rng.range(-0.1f, 0.1f), rng.range(0.05f, 0.35f), rng.range(-0.1f, 0.1f)}, rng.range(0.0005f, 0.0010f), black ? 3 : 2, e.id);
+        s.fluids.emit(f + vec3{a.e.mind.why.range(-0.012f, 0.012f), 0.001f, a.e.mind.why.range(-0.006f, 0.006f)}, held.vel * a.e.mind.why.range(-0.1f, 0.45f) + vec3{a.e.mind.why.range(-0.1f, 0.1f), a.e.mind.why.range(0.05f, 0.35f), a.e.mind.why.range(-0.1f, 0.1f)}, a.e.mind.why.range(0.0005f, 0.0010f), black ? 3 : 2, e.id);
     Crumbs* heap = nullptr;
     for (Crumbs& c : s.crumbs) if (c.black == black && !c.food && length(c.p - vec3{f.x, ground, f.z}) < 0.05f) heap = &c;
     if (!heap) s.crumbs.push_back({{f.x, ground, f.z}, 0.021f, black, 0}), heap = &s.crumbs.back(), heap->rubbed = true;
     heap->ml += ml;
     heap->p = lerp(heap->p, vec3{f.x, ground, f.z}, 0.02f);
-    if (rng.f() < dt * 3) s.feel(a, S_RUBBED, sat(0.35f + v * 0.5f), -1, f, P_BASE);
-    if (rng.f() < dt * 14) fx.play(Snd::Rub, f, 0.25f + 0.25f * sat(v), rng.range(0.9f, 1.15f));
+    if (a.e.mind.why.builds(dt * 3)) s.feel(a, S_RUBBED, sat(0.35f + v * 0.5f), -1, f, P_BASE);
+    if (a.e.mind.why.builds(dt * 14)) fx.play(Snd::Rub, f, 0.25f + 0.25f * sat(v), rng.range(0.9f, 1.15f));
     fx.haptic(0.22f);
-    if (e.bleeding() > 0.05f && rng.f() < dt * 12) s.fluids.shed(e.id, f, {0, 1, 0}, 0.01f, 0.010f, 1, {0.02f, 0, 0.03f, 0}, std::atan2(held.vel.z, held.vel.x), 0.35f);
-    if (s.site == FACTORY && !a.escapee && rng.f() < dt * 0.5f) s.misdeeds.push_back({4, 0.25f, f});
+    if (e.bleeding() > 0.05f && a.e.mind.why.builds(dt * 12)) s.fluids.shed(e.id, f, {0, 1, 0}, 0.01f, 0.010f, 1, {0.02f, 0, 0.03f, 0}, std::atan2(held.vel.z, held.vel.x), 0.35f);
+    if (s.site == FACTORY && !a.escapee && a.e.mind.why.builds(dt * 0.5f)) s.misdeeds.push_back({4, 0.25f, f});
     e.dirt = sat(e.dirt + (black ? 0.05f : 0.f) * dt), e.wear = sat(e.wear + 0.01f * dt);
     if (e.dead && !a.order.left) a.order = {};
 }
@@ -621,7 +597,7 @@ void Game::twoHands(float dt, Fx& fx) {
         if (held.force > hold) {
             held.breakT += dt;
             if (held.breakT > 0.10f) {
-                s.severArm(*a, held.side, rng.range(0.06f, 0.35f), 0, fx);
+                s.severArm(*a, held.side, why.range(0.06f, 0.35f), 0, fx);
                 held.second = -1, held.mode = Held::None, g->role = Touch::Idle;
             }
         } else held.breakT = 0;
@@ -640,7 +616,7 @@ void Game::twoHands(float dt, Fx& fx) {
     if (held.force >= PULL_PASS_N && k < 1) {
         held.holdT += dt;
         if (held.holdT > 0.5f && e.seenPull < 0) {
-            e.seenPull = sat(e.pull + 0.02f * rng.normal());
+            e.seenPull = sat(e.pull + 0.02f * why.normal());
             step(*a, G_PULL, fx);
             fx.play(Snd::Accept, held.at, 0.35f, 1.3f), fx.haptic(0.6f, 1);
             s.feel(*a, S_SHIP_HINT, 0.7f);
@@ -656,8 +632,8 @@ void Game::tear(Actor& a, float violence, Fx& fx) {
     Stage& s = stage();
     Eraser& e = a.e;
     e.seenPull = std::min(e.seenPull < 0 ? 1.f : e.seenPull, sat(std::min(e.pull, (PULL_PASS_N - PULL_BREAK_BASE) / PULL_BREAK_SPAN - 0.01f)));
-    float share = clampf(rng.range(0.035f, 0.085f) + 0.26f * violence * violence, 0.03f, 0.40f);
-    vec3 n = normalize(vec3{rng.chance(0.5f) ? rng.range(0.35f, 0.9f) : rng.range(-0.9f, -0.35f), -rng.range(0.55f, 1.1f), rng.range(-0.25f, 0.25f)});
+    float share = clampf(a.e.mind.why.range(0.035f, 0.085f) + 0.26f * violence * violence, 0.03f, 0.40f);
+    vec3 n = normalize(vec3{a.e.mind.why.due(0.5f) ? a.e.mind.why.range(0.35f, 0.9f) : a.e.mind.why.range(-0.9f, -0.35f), -a.e.mind.why.range(0.55f, 1.1f), a.e.mind.why.range(-0.25f, 0.25f)});
     // slide the plane inward until the wanted share lies beyond it
     float lo = -60, hi = 60;
     for (int i = 0; i < 18; i++) {
@@ -772,7 +748,7 @@ void Game::give(int thing, Actor& w, Fx& fx) {
     if (!k) return;
     Mind& m = w.e.mind;
     auto thank = [&](int kind, float first) {              // the first of its kind means the most
-        m.trust = clampf(m.trust + (w.gifts & (1u << kind) ? first * 0.15f : first) * (1 - std::max(m.trust, 0.f)), -1, 1), w.gifts |= 1u << kind;
+        m.handWhy = S_GIFT, m.trust = clampf(m.trust + (w.gifts & (1u << kind) ? first * 0.15f : first) * (1 - std::max(m.trust, 0.f)), -1, 1), w.gifts |= 1u << kind;
         m.belief[B_HAND_KIND] = sat(m.belief[B_HAND_KIND] + 0.5f * first), w.regard = cam.pos, w.regardT = 2.5f, w.think = 0.6f;
     };
     if (k->kind == Thing::Putty || (k->kind == Thing::Lead && (w.wants > 0 || w.item >= 0 || (w.lore & 1u)))) {
@@ -826,7 +802,7 @@ void Game::release(vec2 v, Fx& fx) {
             Actor* w = k.kind == 1 ? s.find(k.id) : nullptr;
             if (w && w->e.naked() && !w->e.dead) {
                 Sleeve n;
-                n.pattern = h.pattern, n.loose = rng.range(0.05f, 0.25f);
+                n.pattern = h.pattern, n.loose = why.range(0.05f, 0.25f);
                 s.dress(*w, n, fx), s.tended(*w, Care::Dress, 1, fx), fx.haptic(0.4f, 1), shown_ = w->e.id, shownT_ = 4;
                 held = {};
                 return;
@@ -988,7 +964,7 @@ void Game::release(vec2 v, Fx& fx) {
         step(*a, G_THROW, fx);
         phys::Body& body = s.phys.bodies[size_t(a->body)];
         drop(vel, fx);
-        body.w = cam.right * (-1.7f * k * (0.5f + rng.f())) + vec3{0, rng.range(-3, 3), rng.range(-3, 3)};
+        body.w = cam.right * (-1.7f * k * (0.5f + why.range(0, 1))) + vec3{0, why.range(-3, 3), why.range(-3, 3)};
         a->thrown = 2.5f;
         s.feel(*a, S_THROWN, sat(0.35f + k * 0.13f), -1, h.at);
         s.tell(S_SEE_THROWN, h.at, 0.7f, 0.7f, a->e.id, a->e.id);
@@ -1139,7 +1115,7 @@ void Game::poke(Touch& t, Fx& fx) {
     if (!b.held) b.impulse(d * 0.004f, t.hit);
     vec3 r = s.worldToRest(*a, t.hit);
     s.feel(*a, S_POKE, 0.7f, -1, t.hit, r.y > 44 ? P_FACE : P_BELLY);
-    if (a->sly > 0.05f && rng.chance(0.6f)) unmask(*a, fx);
+    if (a->sly > 0.05f && why.due(0.6f)) unmask(*a, fx);
     if (!a->e.dead) a->a.pulse = std::min(1.f, a->a.pulse + 0.3f);
     if (a->tile >= 0 && r.y > 40) s.fluids.onBody(a->tile, r, {0, 0, 1}, 2, 8, {0.3f, 0.5f, 0, 0});     // wipes a tear away
     shown_ = a->e.id, shownT_ = 3;
@@ -1176,6 +1152,27 @@ bool Game::wipes(vec3 o, vec3 d, vec3& at, vec3& n, int& solid) const {
     }
     return any;
 }
+// Crumbs of rubber, bullets, scraps, whatever lies loose is pushed along before the mop, and so is one of them that does not get out of the way.
+// It is a push like any other: so many newtons at most, along the way the head moves, against the weight and the friction of what lies there.
+void Game::sweepAlong(vec3 at, vec3 n, vec3 v, float dt, Fx& fx) {
+    Stage& s = stage();
+    const vec3 way = v - n * dot(v, n);
+    const float speed = length(way);
+    if (speed < 0.02f) return;
+    const vec3 f = way / speed, side = cross(n, f);
+    float moved = 0;
+    for (phys::Body& b : s.phys.bodies) {
+        if (b.held || b.invM <= 0 || b.through) continue;
+        const vec3 e = b.p - at;
+        const float r = std::max({b.h.x, b.h.y, b.h.z});
+        if (std::fabs(dot(e, n)) > r + 0.030f || std::fabs(dot(e, side)) > 0.078f + r || std::fabs(dot(e, f)) > 0.030f + r) continue;
+        const float slow = std::min(speed, 1.2f) - dot(b.v, f);
+        if (slow <= 0) continue;
+        b.v += f * std::min(slow, 2.2f * b.invM * dt), b.wake(), moved += 1;
+    }
+    for (Crumbs& c : s.crumbs) if (const vec3 e = c.p - at; std::fabs(dot(e, n)) < 0.02f && std::fabs(dot(e, side)) < 0.080f && std::fabs(dot(e, f)) < 0.026f) c.p += f * (std::min(speed, 1.2f) * dt);
+    if (moved > 0 && why.builds(dt * 6)) fx.play(Snd::Sweep, at, 0.12f, rng.range(0.9f, 1.2f));
+}
 void Game::useTool(Touch& t, float dt, Fx& fx) {
     Stage& s = stage();
     vec3 o, d;
@@ -1196,7 +1193,8 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
     if (k.kind == 1 && k.t < best - 0.01f) {               // washing one of them
         Actor* a = s.find(k.id);
         toolAt_ = k.p, toolN_ = -d;
-        if (a && speed > 0.1f) {
+        if (a && speed > 0.1f && tool != T_MOP) {
+            if (soap > 0) soap = std::max(0.f, soap - 2 * dt), a->e.mould = std::max(0.f, a->e.mould - 0.12f * dt), a->e.dirt = std::max(0.f, a->e.dirt - 0.4f * dt);
             a->e.dirt = std::max(0.f, a->e.dirt - 0.25f * dt), a->e.mould = std::max(0.f, a->e.mould - 0.05f * dt);
             vec3 r = s.worldToRest(*a, k.p);
             if (a->tile >= 0) s.fluids.onBody(a->tile, r, std::fabs(r.x) > 14 ? vec3{sgn(r.x), 0, 0} : vec3{0, 0, sgn(r.z)}, 7, 8, {0.25f, 0.5f, 0.03f, 0.1f});
@@ -1204,8 +1202,8 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
             // mould that is still young comes off for good; old mould has roots, and the cloth only keeps it down
             a->e.mould = std::max(a->e.mould < 0.35f ? 0.f : 0.30f, a->e.mould - dt * (a->e.mould < 0.35f ? 0.07f : 0.015f));
             for (float& g : a->e.sleeve.germs) g *= std::exp(-dt * 0.8f);
-            if (rng.f() < dt * 2.2f) s.feel(*a, S_WIPED, 0.7f, -1, k.p), s.tended(*a, Care::Wipe, 1, fx), shown_ = a->e.id, shownT_ = 3;
-            if (rng.f() < dt * 6) fx.play(Snd::Wipe, k.p, 0.2f, 1.3f);
+            if (why.builds(dt * 2.2f)) s.feel(*a, S_WIPED, 0.7f, -1, k.p), s.tended(*a, Care::Wipe, 1, fx), shown_ = a->e.id, shownT_ = 3;
+            if (why.builds(dt * 6)) fx.play(Snd::Wipe, k.p, 0.2f, 1.3f);
         }
         wipePatch_ = -1;
         return;
@@ -1216,15 +1214,21 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
     if (wipePatch_ == side) {
         const float len = length(toolAt_ - wipeLast_);
         if (len > 0.003f) {
-            const float clean = 1 - 0.55f * sat(clothBlood_ * 0.06f), off = s.fluids.rub(solid, wipeLast_, toolAt_, n, 0.034f, clean);
-            s.cleanse(toolAt_, 0.040f, 1 - 0.5f * sat(clothBlood_ * 0.06f));
-            clothBlood_ += off * 0.35f, clothDirt_ = sat(clothDirt_ + off * 0.02f);
+            // the mop is broad and carries more; what comes out of the bottle dissolves what has dried on, mould and all
+            const bool wide = tool == T_MOP && !s.phys.statics[size_t(solid)].anchor;
+            const float r = wide ? 0.080f : 0.034f, big = wide ? 4.f : 1.f, foam = soap > 0 ? 1.f : 0.f;
+            const float clean = 1 - 0.55f * (1 - 0.7f * foam) * sat(clothBlood_ * 0.06f / big);
+            const float wet = s.fluids.soak(wipeLast_, toolAt_, n, r), off = s.fluids.rub(solid, wipeLast_, toolAt_, n, r, clean, foam) + wet * 0.004f;
+            s.cleanse(toolAt_, r + 0.006f, 1 - 0.5f * (1 - foam) * sat(clothBlood_ * 0.06f / big));
+            if (foam > 0) soap = std::max(0.f, soap - SOAP_PER_M * len * (wide ? 2.f : 1.f)), s.age = std::max(0.f, s.age - 0.004f * len * r / 0.034f);
+            if (wide) sweepAlong(toolAt_, n, (toolAt_ - wipeLast_) / std::max(dt, 1e-3f), dt, fx);
+            clothBlood_ += off * 0.35f / big, clothDirt_ = sat(clothDirt_ + off * 0.02f / big);
             wipeT_ = 0.2f;
             if (off > 0.02f) {
                 fx.haptic(0.10f);
-                if (rng.f() < 0.25f) s.tell(S_CLEANED_PLACE, toolAt_, 0.6f, sat(0.25f + off));
+                if (why.due(0.25f)) s.tell(S_CLEANED_PLACE, toolAt_, 0.6f, sat(0.25f + off));
             }
-            if (rng.f() < 0.2f + len * 6) fx.play(Snd::Wipe, toolAt_, 0.16f + 0.2f * sat(off * 4), rng.range(0.85f, 1.2f));
+            if (why.due(0.2f + len * 6)) fx.play(Snd::Wipe, toolAt_, 0.16f + 0.2f * sat(off * 4), rng.range(0.85f, 1.2f));
             wipeLast_ = toolAt_;
         }
     } else wipePatch_ = side, wipeLast_ = toolAt_;

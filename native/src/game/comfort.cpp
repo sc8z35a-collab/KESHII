@@ -120,7 +120,7 @@ void Stage::vessels(float dt) {
         podWas_ = podP, podWasQ_ = podQ, podP = b.p, podQ = b.q;
         podRough = approach(podRough, sat(length(podA) / 14 + 0.10f * length(b.w) + (podUpright() ? 0.f : 0.5f)), 12, dt);
         fluids.pull[3] = vec3{0, -g, 0} - podA, fluids.stand[3] = {};
-        if (podRough > 0.25f) for (auto& a : actors) if (!a->e.dead && !a->held && inPod(boxOf(*a).c) && rng.f() < dt * 4 * podRough) feel(*a, S_SHAKE, sat(podRough));
+        if (podRough > 0.25f) for (auto& a : actors) if (!a->e.dead && !a->held && inPod(boxOf(*a).c) && a->e.mind.why.builds(dt * 4 * podRough)) feel(*a, S_SHAKE, sat(podRough));
     }
     // ---- heaps and cups: no bodies, but points with friction. They stay behind when the floor is pulled away, and run off a slope
     for (Crumbs& c : crumbs) {
@@ -197,7 +197,7 @@ void Stage::baleGone(Thing& t, int thief, vec3 at, Fx& fx) {
         const Mind& m = a->e.mind;
         feel(*a, S_BALE_LOST, 1, thief, at), a->regard = thief < 0 ? eye : at, a->regardT = 3;
         // every one of them takes it in its own way
-        const Act how = m.trait[TEMPER] > 0.62f ? Act::ShakeFist : m.trait[COWARD] > 0.62f ? Act::Supplicate : m.trait[TEARFUL] > 0.55f ? Act::HeadInHands : m.trait[STUBBORN] > 0.6f ? Act::Cling : rng.chance(0.5f) ? Act::Beg : Act::ReachNothing;
+        const Act how = m.trait[TEMPER] > 0.62f ? Act::ShakeFist : m.trait[COWARD] > 0.62f ? Act::Supplicate : m.trait[TEARFUL] > 0.55f ? Act::HeadInHands : m.trait[STUBBORN] > 0.6f ? Act::Cling : why.due(0.5f) ? Act::Beg : Act::ReachNothing;
         if (a->e.hands()) act(*a, how, at, 1.4f, 2.4f);
         a->wear = m.trait[TEMPER] > 0.62f ? Mien::Furious : m.trait[TEARFUL] > 0.55f ? Mien::Weeping : m.trait[COWARD] > 0.62f ? Mien::Begging : Mien::Despair, a->wearT = 2.6f;
         say(*a, Topic::BaleLost, 0.8f, fx, thief);
@@ -208,7 +208,7 @@ void Stage::mikanGone(Actor& a, vec3 at, Fx& fx) {
     const Mind& m = a.e.mind;
     feel(a, S_MIKAN_LOST, 1, -1, at), a.regard = at, a.regardT = 3, a.wants_ = 0;
     if (a.e.hands()) act(a, m.trait[TEMPER] > 0.6f ? Act::ShakeFist : m.trait[TEARFUL] > 0.5f ? Act::WipeTears : Act::ReachNothing, at, 1.3f, 2.2f);
-    a.wear = m.trait[TEMPER] > 0.6f ? Mien::Indignant : rng.chance(0.5f) ? Mien::Forlorn : Mien::Weeping, a.wearT = 2.5f;
+    a.wear = m.trait[TEMPER] > 0.6f ? Mien::Indignant : a.e.mind.why.due(0.5f) ? Mien::Forlorn : Mien::Weeping, a.wearT = 2.5f;
     say(a, Topic::MikanTaken, 0.7f, fx);
 }
 void Stage::spew(Actor& a, float how, Fx& fx) {
@@ -227,6 +227,23 @@ static void remove(Stage& s, int id) {
     std::erase_if(s.things, [&](const Thing& q) { return q.id == id; });
 }
 
+// The glow of the heater: strongest before its bars, and gone a hand's breadth or two further on. Whoever is cold or naked, wet or has lost
+// blood, cools down; before it, everybody gets warm again, skin and all.
+float Stage::glow(vec3 p) const {
+    if (site != HOME || stove < 0.05f) return 0;
+    const vec3 e = p - stoveP;
+    const float d = length(vec3{e.x, 0, e.z}), face = d > 1e-3f ? dot(e, stoveN) / d : 1;
+    return stove * smooth(0.36f, 0.07f, d) * lerp(0.35f, 1.f, sat(0.5f + face)) * smooth(0.25f, 0.10f, std::fabs(e.y));
+}
+void Stage::warmth(Actor& a, float dt) {
+    Eraser& e = a.e;
+    if (e.dead) return;
+    float& w = e.mind.phys[WARMTH];
+    const float g = glow(foot(a)), wet = std::max(e.sleeve.wet, 0.f);
+    const float to = 0.50f + 0.40f * heat_ - (e.naked() ? 0.20f : 0.f) - 0.16f * wet - 0.30f * sat(1 - e.blood) - (site == PIT ? 0.12f : 0.f) + 0.75f * g;
+    w = sat(approach(w, sat(to), g > 0.1f ? 1 / 14.f : 1 / 70.f, dt));
+    if (g > 0.1f) e.sleeve.wet = std::max(0.f, wet - 0.02f * g * dt), e.mind.phys[CORTISOL] *= std::exp(-0.03f * g * dt);
+}
 // What the straw, the fruit and a full bladder make possible.
 void Stage::sweets(Actor& a, std::vector<Offer>& out) {
     if (site != HOME || a.e.dead) return;
@@ -249,7 +266,14 @@ void Stage::sweets(Actor& a, std::vector<Offer>& out) {
             offer(D_BALE, p, 0.036f, o ? 0.35f + 0.4f * m.trait[GREED] : nest ? 0.5f : 1.1f, -1, t.id, guarded ? chance(a, *o) : 1, guarded ? 0.4f : 0.1f);
         }
     }
-    if (a.bladder > 0.55f) offer(D_PEE, a.bladder > 0.9f ? f : refuge(a, f), 0.03f, a.bladder);
+    if (a.bladder > 0.40f && a.urge >= 0 && e.organs.feelsBelow() > 0.3f && e.organs.works(anat::O_URETHRA) > 0.4f) offer(D_PEE, a.bladder > 0.9f ? f : refuge(a, f), 0.03f, a.bladder);
+    // ---- cold, and there is something warm: to its place before the bars, each beside the others
+    if (stove > 0.3f && m.phys[WARMTH] < 0.52f) {
+        const float side = 0.030f * (float(e.id % 7) - 3);
+        vec3 at = stoveP + stoveN * (0.090f + 0.012f * float(e.id % 3)) + normalize(cross(vec3{0, 1, 0}, stoveN)) * side;
+        at.y = f.y;
+        if (std::fabs(stoveP.y - f.y) < 0.05f) offer(D_WARM, at, 0.024f, sat(1.9f * (0.62f - m.phys[WARMTH])));
+    }
     // ---- held out to it, and not given
     if (hand_.there && hand_.holding)
         if (Thing* t = thing(hand_.holding); t && t->kind == Thing::Mikan && length(hand_.p - s) < 0.17f && hands) {
@@ -298,7 +322,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (!go(now.at, 0.030f, 0.32f) && w.t < 16) break;
             a.load = -1, t->holder = -1, t->owner = e.id;
             if (phys::Body& b = phys.bodies[size_t(t->body)]; true) b.held = false, b.mask = 1, b.wake();
-            a.strawT = rng.range(150, 420), a.turf.on = true, a.turf.at = f, a.turf.had = 0, a.turf.site = site;
+            a.strawT = a.e.mind.why.range(150, 420), a.turf.on = true, a.turf.at = f, a.turf.had = 0, a.turf.site = site;
             feel(a, S_BALE_GOT, 1, -1, p), talk(a, Topic::BaleJoy, 0.45f, fx), a.wear = Mien::Beam, a.wearT = 2.5f, act(a, Act::Hug, p, 1.1f, 2);
             end(1), queue(a, D_NEST, -1, t->id, true, p, 0.034f);
             break;
@@ -306,14 +330,24 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
         case D_NEST: {
             if (!t || t->owner != e.id || t->held || t->holder >= 0) { end(-0.2f); break; }
             const vec3 p = phys.bodies[size_t(t->body)].p;
-            if (w.step == 0) { if (go(p, 0.034f, 0.25f)) next(rng.range(9, 22)), fx.play(Snd::Straw, p, 0.28f, 1); break; }
-            if (rng.f() < dt / 3.5f) fx.play(Snd::Straw, p, 0.09f, rng.range(0.95f, 1.3f));          // it rustles whenever one turns over in it
-            if (!a.lying && a.gait.kind == Gait::None && able(a) && w.t > 1 && w.t < 1.1f && rng.chance(0.5f)) lower(a);
-            if (a.order.left <= 0 && e.hands()) act(a, rng.chance(0.5f) ? Act::HandsLap : rng.chance(0.5f) ? Act::Hug : Act::HandOnChest, p, 0.8f, rng.range(2, 4));
+            if (w.step == 0) { if (go(p, 0.034f, 0.25f)) next(a.e.mind.why.range(9, 22)), fx.play(Snd::Straw, p, 0.28f, 1); break; }
+            if (a.e.mind.why.builds(dt / 3.5f)) fx.play(Snd::Straw, p, 0.09f, rng.range(0.95f, 1.3f));          // it rustles whenever one turns over in it
+            if (!a.lying && a.gait.kind == Gait::None && able(a) && w.t > 1 && w.t < 1.1f && a.e.mind.why.due(0.5f)) lower(a);
+            if (a.order.left <= 0 && e.hands()) act(a, a.e.mind.why.due(0.5f) ? Act::HandsLap : a.e.mind.why.due(0.5f) ? Act::Hug : Act::HandOnChest, p, 0.8f, a.e.mind.why.range(2, 4));
             m.phys[CORTISOL] *= std::exp(-0.10f * dt), m.phys[FATIGUE] = std::max(0.f, m.phys[FATIGUE] - 0.03f * dt), m.emo[FEAR] *= std::exp(-0.12f * dt), m.emo[DISTRESS] *= std::exp(-0.12f * dt);
-            if (rng.f() < dt / 4) feel(a, S_NEST, 0.7f, -1, p);
-            if (rng.f() < dt / 14) talk(a, rng.chance(0.6f) ? Topic::BaleJoy : Topic::BaleMine, 0.25f, fx);
+            if (a.e.mind.why.builds(dt / 4)) feel(a, S_NEST, 0.7f, -1, p);
+            if (a.e.mind.why.builds(dt / 14)) talk(a, a.e.mind.why.due(0.6f) ? Topic::BaleJoy : Topic::BaleMine, 0.25f, fx);
             if (w.t > a.span) end(0.6f);
+            break;
+        }
+        case D_WARM: {                                                // hands held out to the bars, then rubbed, then in the lap; it stays till it is warm through
+            if (stove < 0.15f) { end(-0.1f); break; }
+            if (w.step == 0) { if (go(now.at, 0.026f, 0.3f)) next(10 + 45 * sat(0.8f - m.phys[WARMTH])); break; }
+            look(stoveP + vec3{0, 0.03f, 0}, 0.5f);
+            if (a.order.left <= 0 && e.hands()) act(a, m.phys[WARMTH] < 0.4f ? (int(w.t / 4) & 1 ? Act::RubHands : Act::HugSelf) : m.phys[WARMTH] < 0.62f ? Act::PalmsOut : Act::HandsLap, stoveP, 0.9f, 3.5f);
+            m.add(JOY, 0.03f * dt), m.add(RELIEF, 0.05f * dt), m.emo[LONELY] *= std::exp(-0.03f * dt);
+            for (auto& k : actors) if (k.get() != &a && !k->e.dead && k->will.busy && k->will.now.deed == D_WARM && length(foot(*k) - f) < 0.12f) closer(a, *k, 0.0015f * dt);      // side by side in the warmth
+            if (m.phys[WARMTH] > 0.74f || w.t > a.span) end(0.6f);
             break;
         }
         case D_FEAST: {
@@ -321,15 +355,15 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             vec3 p = phys.bodies[size_t(t->body)].p;
             if (w.step == 0) {
                 look(p);
-                if (rng.f() < dt * 0.3f) talk(a, Topic::MikanWant, 0.45f, fx);
+                if (a.e.mind.why.builds(dt * 0.3f)) talk(a, Topic::MikanWant, 0.45f, fx);
                 if (!go(p, 0.036f, 0.6f + 0.35f * m.trait[GREED])) break;
                 if (a.item < 0) t->holder = e.id, t->side = e.arm[0].usable() ? 0 : 1, a.item = t->id;
-                next(rng.range(2.4f, 3.6f));
+                next(a.e.mind.why.range(2.4f, 3.6f));
                 break;
             }
             a.a.chew = std::max(a.a.chew, 0.4f), act(a, Act::Eat, restToWorld(a, {0, 47, 10}), 1.2f, 0.4f);
-            if (rng.f() < dt * 2.2f) fx.play(rng.chance(0.6f) ? Snd::Juice : Snd::Munch, s, 0.16f, rng.range(1.2f, 1.6f));
-            if (rng.f() < dt * 3) fluids.spray(restToWorld(a, {0, 45, 9}), {0, 0.2f, 0.3f}, 0.25f, 0.8f, 2, 0.0007f, 1, JUICE);
+            if (a.e.mind.why.builds(dt * 2.2f)) fx.play(rng.chance(0.6f) ? Snd::Juice : Snd::Munch, s, 0.16f, rng.range(1.2f, 1.6f));
+            if (a.e.mind.why.builds(dt * 3)) fluids.spray(restToWorld(a, {0, 45, 9}), {0, 0.2f, 0.3f}, 0.25f, 0.8f, 2, 0.0007f, 1, JUICE);
             if (w.t < a.span) break;
             a.item = a.item == t->id ? -1 : a.item, remove(*this, now.thing);
             a.belly = std::min(a.belly + 0.16f, 1.3f), a.bladder = sat(a.bladder + 0.06f);
@@ -355,9 +389,9 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (e.hands()) act(a, Act::HoldSleeve, hem, 0.9f, 0.3f), a.order.lean = {-0.10f, 0.03f * std::sin(w.t * 2.3f), 0};
             if (!e.naked()) e.sleeve.shift = approach(e.sleeve.shift, w.t < a.span - 0.4f ? 4.f : 0.f, 6, dt);
             if (peep && m.trait[SHAMEFUL] > 0.45f) {               // somebody is watching
-                if (rng.f() < dt * 0.6f) saying(a, Move::Wind, says::Wind::DontLook, 0.5f, fx, near->e.id), a.regard = restToWorld(*near, {0, 55, 8}), a.regardT = 1.2f, a.wear = Mien::Indignant, a.wearT = 1.4f;
+                if (a.e.mind.why.builds(dt * 0.6f)) saying(a, Move::Wind, says::Wind::DontLook, 0.5f, fx, near->e.id), a.regard = restToWorld(*near, {0, 55, 8}), a.regardT = 1.2f, a.wear = Mien::Indignant, a.wearT = 1.4f;
                 if (near->e.mind.trait[POLITE] > 0.5f) near->regard = shoulder(*near) + (shoulder(*near) - s), near->regardT = 1.5f;
-            } else if (a.wearT <= 0) look(rng.chance(0.5f) ? f - vec3{0, 0.02f, 0} : s + vec3{0, 0.08f, 0.02f}), a.wear = w.t > 0.8f ? Mien::Relieved : Mien::HeldBreath, a.wearT = 1.2f;
+            } else if (a.wearT <= 0) look(a.e.mind.why.due(0.5f) ? f - vec3{0, 0.02f, 0} : s + vec3{0, 0.08f, 0.02f}), a.wear = w.t > 0.8f ? Mien::Relieved : Mien::HeldBreath, a.wearT = 1.2f;
             if (w.t < a.span - 0.5f) {
                 // strong at first, then less, then a few last drops
                 const float flow = smooth(0, 0.25f, w.t) * (0.25f + 0.75f * sat(a.bladder * 1.4f)) * (w.t > a.span - 1.3f ? 0.5f + 0.5f * std::sin(w.t * 14) : 1.f);
@@ -385,7 +419,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (o->grabT[side] <= 0) feel(*o, S_HELD_FAST, 1, e.id, hand, side ? P_ARM_R : P_ARM_L), talk(*o, Topic::Unhand, 0.7f, fx);
             o->grabT[side] = 0.3f, m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.02f * dt);
             // now and then one tears itself loose
-            if (rng.f() < dt * 0.10f * std::max(0.1f, might(*o) * 3 - might(a))) knock(a, normalize(s - hand + vec3{0, 0.01f, 0}) * 0.005f, s, 0.5f), o->grabT[side] = 0, end(-0.6f);
+            if (a.e.mind.why.builds(dt * 0.10f * std::max(0.1f, might(*o) * 3 - might(a)))) knock(a, normalize(s - hand + vec3{0, 0.01f, 0}) * 0.005f, s, 0.5f), o->grabT[side] = 0, end(-0.6f);
             else if (w.t > 9) end(0.7f);
             break;
         }
@@ -413,11 +447,11 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             phys::Body& q = phys.bodies[size_t(o->body)];
             const vec3 want = normalize(vec3{f.x - q.p.x, 0, f.z - q.p.z} + vec3{1e-5f, 0, 0}) * clampf((gap - 0.034f) * 6, 0, 0.070f);
             q.wake(), q.v.x += (want.x - q.v.x) * sat(12 * dt), q.v.z += (want.z - q.v.z) * sat(12 * dt);
-            if (!o->e.mind.out() && o->order.left <= 0.05f && o->e.hands()) act(*o, rng.chance(0.5f) ? Act::ClawFloor : Act::PushAway, s, 1.4f, 0.8f), o->think = std::max(o->think, 0.6f);
-            if (rng.f() < dt * 0.35f) talk(*o, Topic::Unhand, 0.7f, fx);
-            if (rng.f() < dt * 0.8f) fx.play(Snd::Rub, v, 0.16f, 0.8f);
+            if (!o->e.mind.out() && o->order.left <= 0.05f && o->e.hands()) act(*o, a.e.mind.why.due(0.5f) ? Act::ClawFloor : Act::PushAway, s, 1.4f, 0.8f), o->think = std::max(o->think, 0.6f);
+            if (a.e.mind.why.builds(dt * 0.35f)) talk(*o, Topic::Unhand, 0.7f, fx);
+            if (a.e.mind.why.builds(dt * 0.8f)) fx.play(Snd::Rub, v, 0.16f, 0.8f);
             // a trail on the floor, if it bleeds
-            if (o->e.bleeding() > 0.05f && rng.f() < dt * 14) fluids.shed(o->e.id, v, {0, 1, 0}, 0.006f, 0.006f, 0, {0.05f, 0, 0.01f, 0});
+            if (o->e.bleeding() > 0.05f && a.e.mind.why.builds(dt * 14)) fluids.shed(o->e.id, v, {0, 1, 0}, 0.006f, 0.006f, 0, {0.05f, 0, 0.01f, 0});
             break;
         }
         default: return false;
@@ -441,20 +475,20 @@ void Stage::cosy(Actor& a, float dt, Fx& fx) {
     if (a.wants_ > 0) {                                               // it was so near
         const Thing* t = hand_.there && hand_.holding ? thing(hand_.holding) : nullptr;
         const bool there = t && t->kind == Thing::Mikan;
-        if (there && length(hand_.p - shoulder(a)) < 0.17f) { if (a.speaking <= 0 && rng.f() < dt * 0.35f) say(a, Topic::MikanWant, 0.5f, fx); }
+        if (there && length(hand_.p - shoulder(a)) < 0.17f) { if (a.speaking <= 0 && a.e.mind.why.builds(dt * 0.35f)) say(a, Topic::MikanWant, 0.5f, fx); }
         else if (a.wants_ > 1.2f) mikanGone(a, there ? hand_.p : eye, fx);
         else a.wants_ = std::max(0.f, a.wants_ - dt);
     }
     if (a.grabT[0] > 0 && a.grabT[1] > 0 && !m.out()) {               // both arms held: it can only throw itself about
         a.will.drop(), a.think = std::max(a.think, 0.3f);
-        if (phys::Body& b = phys.bodies[size_t(a.body)]; rng.f() < dt * 6) b.wake(), b.w += rotate(b.q, rng.dir()) * rng.range(0.6f, 2);
-        if (a.wearT <= 0) a.wear = rng.chance(0.5f) ? Mien::Teeth : Mien::Terror, a.wearT = 1;
+        if (phys::Body& b = phys.bodies[size_t(a.body)]; a.e.mind.why.builds(dt * 6)) b.wake(), b.w += rotate(b.q, a.e.mind.why.dir()) * a.e.mind.why.range(0.6f, 2);
+        if (a.wearT <= 0) a.wear = a.e.mind.why.due(0.5f) ? Mien::Teeth : Mien::Terror, a.wearT = 1;
     }
     if (inPod(foot(a)) && !a.held && podRough < 0.25f) {              // nobody can get at it in here
         m.phys[CORTISOL] *= std::exp(-0.05f * dt), m.need[N_PRIVACY] *= std::exp(-0.3f * dt), m.need[N_SAFETY] *= std::exp(-0.2f * dt);
-        if (rng.f() < dt / 9) feel(a, S_NEST, 0.4f);
-        if (podRough < 0.05f && podUpright() && rng.f() < dt / 40) talk(a, Topic::PodJoy, 0.3f, fx);
-        for (auto& o : actors) if (o.get() != &a && !o->e.dead && inPod(foot(*o)) && rng.f() < dt / 8) closer(a, *o, 0.02f);
+        if (a.e.mind.why.builds(dt / 9)) feel(a, S_NEST, 0.4f);
+        if (podRough < 0.05f && podUpright() && a.e.mind.why.builds(dt / 40)) talk(a, Topic::PodJoy, 0.3f, fx);
+        for (auto& o : actors) if (o.get() != &a && !o->e.dead && inPod(foot(*o)) && o->e.mind.why.builds(dt / 8)) closer(a, *o, 0.02f);
     }
     a.kinT = std::max(0.f, a.kinT - dt);
     a.burn = std::max(0.f, a.burn - dt / 900);
@@ -470,20 +504,20 @@ void Stage::scorch(Actor& a, float heat, float dt, Fx& fx) {
     m.swoon = 0, m.torment = std::min(m.torment, 0.5f), m.phys[AWAKE] = std::max(m.phys[AWAKE], 0.92f), a.dying = 0, e.blood = std::max(e.blood, 0.62f), m.phys[SHOCK] = std::min(m.phys[SHOCK], 0.4f);
     if (heat < 0.12f) return;
     m.phys[SWEAT] = sat(m.phys[SWEAT] + 0.5f * dt), m.phys[WARMTH] = 1;
-    if (rng.f() < dt * 1.1f * heat) fx.play(Snd::Sizzle, shoulder(a), 0.20f * heat, rng.range(0.85f, 1.1f));
-    if ((a.burnT -= dt) <= 0) a.burnT = rng.range(0.7f, 1.3f), feel(a, S_BURN, 0.55f + 0.45f * heat, -1, shoulder(a), rng.chance(0.6f) ? P_BACK : P_BASE);
+    if (a.e.mind.why.builds(dt * 1.1f * heat)) fx.play(Snd::Sizzle, shoulder(a), 0.20f * heat, rng.range(0.85f, 1.1f));
+    if ((a.burnT -= dt) <= 0) a.burnT = a.e.mind.why.range(0.7f, 1.3f), feel(a, S_BURN, 0.55f + 0.45f * heat, -1, shoulder(a), a.e.mind.why.due(0.6f) ? P_BACK : P_BASE);
     a.burnWay -= dt;
     if (a.burnWay <= 0) {                                             // no two moments of it look alike
         static const Mien FACE[] = {Mien::Scream, Mien::Howl, Mien::AgonyShut, Mien::AgonyWide, Mien::Contorted, Mien::Teeth, Mien::Groan, Mien::HeldBreath, Mien::Grimace, Mien::Begging, Mien::Despair, Mien::Weeping, Mien::Horror, Mien::Panic, Mien::Hollow, Mien::Choking, Mien::OneEye, Mien::Ouch, Mien::Terror, Mien::RolledEyes, Mien::Shivering, Mien::Furious, Mien::Roar, Mien::Cower};
         static const Act WAY[] = {Act::Flail, Act::ClawHead, Act::ReachNothing, Act::Convulse, Act::ArmsToHeaven, Act::FrozenHands, Act::Supplicate, Act::PushAway, Act::DragCheeks, Act::BiteFingers, Act::ShakeFist, Act::ClutchThroat, Act::ArmOverBrow, Act::ShakeHand, Act::Beg, Act::CoverEyes, Act::HugSelf, Act::ClaspOverhead, Act::RubSpot, Act::Rigid, Act::WipeBrow, Act::GripBelly};
-        a.burnWay = rng.range(0.8f, 2.1f);
-        a.wear = FACE[rng.below(int(std::size(FACE)))], a.wearT = a.burnWay + 0.2f;
-        if (e.hands()) act(a, WAY[rng.below(int(std::size(WAY)))], rng.chance(0.5f) ? eye : shoulder(a) + rng.dir() * 0.05f, 1.5f, a.burnWay);
-        a.order.lean = {rng.range(-0.1f, 0.35f), rng.range(-0.25f, 0.25f), rng.range(-0.3f, 0.3f)};
+        a.burnWay = a.e.mind.why.range(0.8f, 2.1f);
+        a.wear = FACE[a.e.mind.why.turn(int(std::size(FACE)))], a.wearT = a.burnWay + 0.2f;
+        if (e.hands()) act(a, WAY[a.e.mind.why.turn(int(std::size(WAY)))], a.e.mind.why.due(0.5f) ? eye : shoulder(a) + a.e.mind.why.dir() * 0.05f, 1.5f, a.burnWay);
+        a.order.lean = {a.e.mind.why.range(-0.1f, 0.35f), a.e.mind.why.range(-0.25f, 0.25f), a.e.mind.why.range(-0.3f, 0.3f)};
         // whom it trusts it calls by name
         if (a.speaking <= 0.1f) {
             Actor* pal = dearest(a, 0.10f);
-            const float k = rng.f();
+            const float k = a.e.mind.why.range(0, 1);
             if (pal && k < 0.30f) call(a, pal->e.id, Topic::HotHelp, 1, fx, pal->e.id), feel(*pal, S_SCREAM, 1, e.id, shoulder(a)), pal->regard = shoulder(a), pal->regardT = 3;
             else if (k < 0.62f) say(a, Topic::Hot, 1.1f, fx);
             else if (k < 0.85f) say(a, Topic::HotBeg, 0.9f, fx);
@@ -491,7 +525,7 @@ void Stage::scorch(Actor& a, float heat, float dt, Fx& fx) {
         }
         for (auto& up : actors) {
             Actor& o = *up;
-            if (&o == &a || o.e.dead || o.held || !rng.chance(0.12f)) continue;
+            if (&o == &a || o.e.dead || o.held || !o.e.mind.why.due(0.12f)) continue;
             feel(o, S_SEE_TORN, 0.5f, e.id, shoulder(a)), o.regard = shoulder(a), o.regardT = 2.5f;
             const bool care = bond(o, e.id) > 0.15f || o.e.mind.trait[EMPATHY] + o.e.mind.social > 0.8f;
             if (care) { talk(o, Topic::HotSee, 0.6f, fx); if (o.e.hands() && storeyOf(foot(o)) >= 0) queue(o, D_WALL, -1, -1, true, {foot(o).x, foot(o).y, planAt(foot(o)).d / 2}, 0.034f); }
@@ -499,12 +533,12 @@ void Stage::scorch(Actor& a, float heat, float dt, Fx& fx) {
     }
     // the surface goes brown and glossy, and sweats
     if (a.tile < 0) a.tile = tiles->take(e.id, fx);
-    if (a.tile >= 0 && rng.f() < dt * 1.1f * heat) {
-        const bool back = rng.chance(0.7f);
-        fluids.onBody(a.tile, {rng.range(-13, 13), rng.range(4, 60), back ? -8.f : 8.f}, {0, 0, back ? -1.f : 1.f}, rng.range(2.5f, 5), 2, {0, 0.10f, 0.05f, back ? 0.16f : 0.05f}, rng.range(0, 6));
+    if (a.tile >= 0 && a.e.mind.why.builds(dt * 1.1f * heat)) {
+        const bool back = a.e.mind.why.due(0.7f);
+        fluids.onBody(a.tile, {a.e.mind.why.range(-13, 13), a.e.mind.why.range(4, 60), back ? -8.f : 8.f}, {0, 0, back ? -1.f : 1.f}, a.e.mind.why.range(2.5f, 5), 2, {0, 0.10f, 0.05f, back ? 0.16f : 0.05f}, a.e.mind.why.range(0, 6));
     }
-    if (rng.f() < dt * 2.5f * heat) fluids.emit(restToWorld(a, {rng.range(-14, 14), rng.range(10, 60), 9}), {0, -0.05f, 0.05f}, 0.0006f, 1, e.id);
-    if (rng.f() < dt * 0.5f * heat) fx.play(Snd::Steam, shoulder(a), 0.14f, rng.range(1.5f, 1.9f));
+    if (a.e.mind.why.builds(dt * 2.5f * heat)) fluids.emit(restToWorld(a, {a.e.mind.why.range(-14, 14), a.e.mind.why.range(10, 60), 9}), {0, -0.05f, 0.05f}, 0.0006f, 1, e.id);
+    if (a.e.mind.why.builds(dt * 0.5f * heat)) fx.play(Snd::Steam, shoulder(a), 0.14f, rng.range(1.5f, 1.9f));
 }
 
 // ---------------------------------------------------------------------------------------------------- the seven steps

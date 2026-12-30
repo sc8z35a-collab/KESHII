@@ -5,6 +5,7 @@
 #include <sstream>
 
 #include "render/shaders.h"
+#include "sim/anatomy.h"
 
 using namespace gfx;
 
@@ -540,14 +541,14 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
     if (sunAt_ >= 0.5f) key = s.sunCol;
     F->keyCol = lum(key) > 1e-6f ? key / lum(key) : vec3{1, 1, 1};
     F->keySoft = lerp(0.24f, 0.02f, smooth(0.4f, 0.6f, sunAt_));
+    // ---- the eye settles on how bright it is around it and where it looks
+    const float amb = 0.282095f * (0.6f * lum(here[0].xyz()) + 0.4f * lum(now[0].xyz())), sun = F->sunOn * lum(s.sunCol) * (es == TOWN ? 0.30f : 0.f) + 0.25f * sunAt_ * lum(s.sunCol);
+    const float level = std::max(amb * 1.6f + std::min(el, 3.f) * 0.35f + sun, 1e-4f), want = clampf(1.30f / std::pow(level, 0.86f), 0.02f, 9.f);
+    exp_ = exp_ <= 0 || s.dt > 0.2f ? want : exp_ * std::exp(std::log(want / exp_) * (1 - std::exp(-s.dt * (want < exp_ ? 2.6f : 1.4f))));
+    F->exposure = s.exposure * lerp(1.f, exp_, s.adapt);
     if (s.lamp.w > 0) F->ptPos[0] = {s.lamp.x, s.lamp.y, s.lamp.z, 0.05f}, F->ptCol[0] = vec4{1.0f, 0.95f, 0.88f, 0} * (s.lamp.w * std::max(0.08f, 1.6f / std::max(exp_, 0.02f))), F->nPoint = 1;
     for (const auto& g : s.glows) if (F->nPoint < 4) F->ptPos[F->nPoint] = {g.p, g.r}, F->ptCol[F->nPoint++] = {g.col, 0};
     for (const Lamp& b : bulbs) if (F->nPoint < 4 && b.e > 1e-5f) F->ptPos[F->nPoint] = {b.l->c - s.origin, std::max(b.l->hx, 0.02f)}, F->ptCol[F->nPoint++] = {b.l->col * lit.g[b.l->group].xyz() * (b.l->rad * PI), 0}, el += b.e;
-    // ---- the eye settles on how bright it is around it and where it looks
-    const float amb = 0.282095f * (0.6f * lum(here[0].xyz()) + 0.4f * lum(now[0].xyz())), sun = F->sunOn * lum(s.sunCol) * (es == TOWN ? 0.30f : 0.f) + 0.25f * sunAt_ * lum(s.sunCol);
-    const float level = std::max(amb * 1.6f + std::min(el, 3.f) * 0.35f + sun, 1e-4f), want = clampf(0.80f / std::pow(level, 0.86f), 0.02f, 7.f);
-    exp_ = exp_ <= 0 || s.dt > 0.2f ? want : exp_ * std::exp(std::log(want / exp_) * (1 - std::exp(-s.dt * (want < exp_ ? 2.6f : 1.4f))));
-    F->exposure = s.exposure * lerp(1.f, exp_, s.adapt);
 }
 
 void Renderer::planPipelines(VkFormat out) {
@@ -727,6 +728,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     world_.prepare(s);
     std::vector<uvec4> table;
     F->nStain = s.unstained ? 0 : stains_.table(table);
+    F->anat = d_->push(&anat::table(), sizeof(anat::TableGpu));
     F->stains = F->nStain ? d_->push(table.data(), table.size() * sizeof(uvec4)) : fa;
 
     // ---- occluder boxes: one per eraser, then the scene's extras

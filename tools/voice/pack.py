@@ -7,7 +7,7 @@ from scipy import signal as sg
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..', 'native', 'src')
 sys.path.insert(0, HERE)
 from lines import T, NUMBERS, NEED, need
-import talk
+import talk, feel
 
 VSR = 32000
 SHOUT = {'HumanOw', 'HumanStop', 'HumanWhy', 'HumanSwear', 'HumanSorry', 'Writhe', 'StripWail', 'BareDefend', 'Halved', 'TearYou', 'Pinned2', 'Hot', 'HotHelp', 'BaleLost', 'BloodSee', 'PanicBig', 'WarnHand', 'WarnGun', 'Shot', 'CaughtThief', 'EyeGouge', 'EyeLost', 'DontDie', 'GriefNo', 'BoxWar', 'Retreat', 'Vacuum', 'Vow', 'Found', 'Rescue', 'Revenge', 'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
@@ -105,6 +105,14 @@ def topics():
             if a in seen: f.write(f'namespace {m} = {seen[a]};\n'); continue
             seen[a] = m; f.write(f'namespace {m} {{ enum : int {{ {", ".join(a)} }}; }}\n')
         f.write('}  // namespace says\n')
+    with open(os.path.join(ROOT, 'audio', 'moods.h'), 'w') as f:
+        base, kinds = feel.topics(), feel.kinds()
+        f.write('// Written by tools/voice/pack.py from tools/voice/feel.py: what a sentence comes out of (bits in the order of heart::Feel), what it\n// does (heart::Speech) and to whom it is said: 0 somebody 1 himself 2 all 3 the human 4 the one it fights with. FEELS is by situation;\n// ODD holds the sentences that differ from the rest of theirs, Clip::odd says which. cold: only from one who does not care.\n#pragma once\n#include <cstdint>\n\nnamespace moods {\nstruct Mood { uint32_t feel; uint8_t act, to, cold; };\n')
+        for name, v in (('FEELS', [base[k] for k in T]), ('ODD', [(0, 0, 0, 0)] + kinds)):
+            f.write(f'inline constexpr Mood {name}[] = {{\n')
+            for i in range(0, len(v), 8): f.write('    ' + ', '.join('{%s}' % ', '.join(map(str, x)) for x in v[i:i + 8]) + ',\n')
+            f.write('};\n')
+        f.write('}  // namespace moods\n')
 
 
 if __name__ == '__main__':
@@ -152,6 +160,7 @@ if __name__ == '__main__':
     with ProcessPoolExecutor(4) as p: got = list(p.map(one, jobs, chunksize=8))
     clips = [c for c in got if c]
     needs = [need(list(T.values())[j[1]][3][int(os.path.basename(j[4]).split('_')[1])][1]) if j[0] == 2 else 0 for j, c in zip(jobs, got) if c]
+    odd = feel.odd(); odds = [odd.get((list(T)[j[1]], list(T.values())[j[1]][3][int(os.path.basename(j[4]).split('_')[1])][1]), 0) if j[0] == 2 else 0 for j, c in zip(jobs, got) if c]
     if len(sys.argv) > 5:                                              # what every clip says, to read a conversation
         spoken_ = lambda j: text.get(j[4]) or (T[list(T)[j[1]]][3][int(os.path.basename(j[4]).split('_')[1])][1] if j[0] == 2 else f'<{NUMBERS[j[1]]}>' if j[0] == 5 else f'({names("Voice")[j[1]]})' if j[0] == 3 else '')
         open(sys.argv[5], 'w').write('\n'.join(spoken_(j) for j, c in zip(jobs, got) if c))
@@ -160,8 +169,8 @@ if __name__ == '__main__':
     for h, _ in cut: heads.setdefault(h, len(heads))
     assert len(heads) < 256
     shared = struct.pack('<I', len(heads)) + b''.join(struct.pack('<I', len(h)) + h for h in heads); pos = 8 + 20 * len(clips) + len(shared)
-    for (kind, id_, fam, who, sec, _), (h, data), nd in zip(clips, cut, needs):
-        idx += struct.pack('<IIfHBBBBBB', pos, len(data), sec, id_, kind, fam, who, heads[h], nd, 0); parts.append(data); pos += len(data)
+    for (kind, id_, fam, who, sec, _), (h, data), nd, od in zip(clips, cut, needs, odds):
+        idx += struct.pack('<IIfHBBBBBB', pos, len(data), sec, id_, kind, fam, who, heads[h], nd, od); parts.append(data); pos += len(data)
     os.makedirs(out, exist_ok=True); data = head + idx + shared + b''.join(parts); size = 90 << 20
     for i in range(9):                                                 # a repository takes no file above 100 MB: sounds.pack, sounds1.pack, ...
         p = f'{out}/sounds{i or ""}.pack'

@@ -27,17 +27,17 @@ void Stage::breakWind(Actor& a, float force, Fx& fx) {
     const Mind& m = a.e.mind;
     auto T = [&](Trait t) { return m.trait[t]; };
     const bool company = among(a, 0.13f), pressed_ = a.unclench > 1.2f;
-    const float r = rng.f(), sly = company ? 0.10f + 0.22f * T(DECEIT) + 0.12f * T(POLITE) : 0.03f;
-    a.windK = pressed_ ? (r < 0.62f ? 2 : 1) : r < sly ? 3 : force > 0.85f ? 1 : r > 0.80f ? 2 : 0;
+    // what it sounds like is a matter of pressure and of how hard it was held back: squeezed out it squeaks, let go in company it hisses
+    a.windK = pressed_ ? (a.unclench < 3.2f ? 2 : 1) : company && 0.55f * T(DECEIT) + 0.6f * T(POLITE) + 0.4f * T(SHAMEFUL) - 0.4f * T(HUMOUR) > 0.62f ? 3 : force > 0.85f ? 1 : force < 0.60f ? 2 : 0;
     a.windP = clampf(force, 0.35f, 1.5f);
     a.windAt = a.windT = a.windK == 1 ? 1.25f : a.windK == 3 ? 1.1f : 0.42f;
-    a.gas = std::max(0.f, a.gas - 0.55f * force), a.gasMax = rng.range(0.55f, 1.05f), a.clench = a.unclench = 0;
+    a.gas = std::max(0.f, a.gas - 0.55f * force), a.gasMax = a.e.mind.why.range(0.55f, 1.05f), a.clench = a.unclench = 0;
     winds[a.windK]++;
     const vec3 at = restToWorld(a, {0, 6, -9});
-    const float pitch = clampf(1.15f * a.e.look.voice * rng.range(0.86f, 1.16f) * (1.25f - 0.28f * a.windP), 0.6f, 1.7f), loud = a.windK == 3 ? 0.035f : 0.34f + 0.26f * a.windP;
+    const float pitch = clampf(1.15f * a.e.look.voice * a.e.mind.why.range(0.86f, 1.16f) * (1.25f - 0.28f * a.windP), 0.6f, 1.7f), loud = a.windK == 3 ? 0.035f : 0.34f + 0.26f * a.windP;
     fx.play(a.windK == 1 ? Snd::FartLong : a.windK == 2 ? Snd::FartSqueak : Snd::Fart, at, loud, pitch);
     // now and then it does not stop at one
-    if (a.windK == 0 && rng.chance(0.3f)) a.gas += 0.35f * a.gasMax, a.gasMax = a.gas + 0.02f;
+    if (a.windK == 0 && a.belly > 0.75f) a.gas += 0.35f * a.gasMax, a.gasMax = a.gas + 0.02f;
     if (a.windK != 3) happen(Happening::Fart, a.e.id, at);
     if (a.held) fx.haptic(0.12f + 0.2f * a.windP);
     whiffs_.push_back({at, a.windP * (a.windK == 3 ? 1.75f : 1.f) * (0.65f + 0.55f * a.belly), 0, a.e.id, ++whiffId_, a.windK != 3});
@@ -50,28 +50,29 @@ void Stage::breakWind(Actor& a, float force, Fx& fx) {
     v[3] = company ? 0.7f * T(DECEIT) + 0.3f * T(COWARD) + 0.2f * T(PRIDE) - 0.25f : -1;
     v[4] = 0.75f * T(HUMOUR) + 0.3f * m.emo[JOY] - 0.4f * T(SHAMEFUL);
     int best = 0;
-    for (int i = 0; i < 5; i++) if ((v[size_t(i)] += 0.35f * rng.f()) > v[size_t(best)]) best = i;
-    a.airs = int8_t(best), a.blush = a.windAt + rng.range(0.15f, 0.5f);
+    for (int i = 1; i < 5; i++) if (v[size_t(i)] > v[size_t(best)]) best = i;
+    a.airs = int8_t(best), a.blush = a.windAt + a.e.mind.why.range(0.15f, 0.5f);
 }
 
 void Stage::makeWater(Actor& a, float flow, float dt, Fx& fx) {
     const vec3 at = restToWorld(a, {0, 2.5f, 8.2f}), out = body::dirWorld(a.g, normalize(vec3{0, 0.05f, 1}));
     const vec3 base = phys.bodies[size_t(a.body)].v;
     const float sp = 0.10f + 0.20f * flow;                        // the head of pressure above the hole: v = root of 2 p / rho
-    for (float want = 70 * dt; want > 0 && rng.f() < want; want -= 1) {
+    for (float want = 70 * dt; want > 0 && a.e.mind.why.due(want); want -= 1) {
         int link = -1;
         if (!fluids.drops.empty() && fluids.drops.back().owner == JUICE && fluids.drops.back().age < 0.04f && fluids.drops.back().stream == a.e.id * 31 + 7) link = int(fluids.drops.size()) - 1;
-        fluids.emit(at + rng.dir() * 0.0003f, base + out * (sp * rng.range(0.93f, 1.05f)) + rng.dir() * 0.008f, 0.0006f + 0.0003f * flow, 1, JUICE, link, a.e.id * 31 + 7);
+        fluids.emit(at + a.e.mind.why.dir() * 0.0003f, base + out * (sp * a.e.mind.why.range(0.93f, 1.05f)) + a.e.mind.why.dir() * 0.008f, 0.0006f + 0.0003f * flow, 1, JUICE, link, a.e.id * 31 + 7);
     }
     if ((a.runs -= dt) <= 0) a.runs = 0.72f, fx.play(flow > 0.25f ? Snd::Pee : Snd::PeeDrip, at, 0.16f + 0.16f * flow, rng.range(0.95f, 1.12f));
     // warm: it steams where it lands
-    if (rng.f() < dt * 7) {
+    if (a.e.mind.why.builds(dt * 7)) {
         const vec3 q = at + out * (sp * 0.06f);
         fluids.puff(Puff::Steam, {q.x + rng.range(-0.004f, 0.004f), foot(a).y + 0.004f, q.z + rng.range(-0.004f, 0.004f)}, {0, 0.05f, 0}, 0.005f, rng.range(1.1f, 2.1f), 0.24f);
     }
 }
 
 void Stage::gut(Actor& a, float dt, Fx& fx) {
+    warmth(a, dt);
     Eraser& e = a.e;
     Mind& m = e.mind;
     if (e.dead || a.hidden || a.dying > 0) return;
@@ -81,17 +82,18 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
     const float fear = std::max(m.emo[PANIC], m.emo[FEAR]);
     const bool asleep = a.will.nap > 0 || m.phys[AWAKE] < 0.3f, free_ = !a.held && !a.air && a.squash <= 0 && !m.out();
     // ---- wind
-    a.gas += dt * (0.0042f + 0.0075f * a.belly + 0.0030f * fear + 0.0035f * sat((eatenWhite[e.id] + eatenBlack[e.id] + 2 * eatenJunk[e.id]) * 1.5f));
+    const anat::Body& in = e.organs;
+    a.gas += dt * (0.0012f + 0.0026f * a.belly + 0.0008f * fear + 0.0014f * sat((eatenWhite[e.id] + eatenBlack[e.id] + 2 * eatenJunk[e.id]) * 1.5f)) * in.works(anat::O_COLON);
     if (a.windT > 0) {
         a.windT -= dt;
         const float u = 1 - a.windT / a.windAt, k = a.windP * std::sin(PI * sat(u)) * (a.windK == 3 ? 0.15f : 1.f);
         // the jet pushes back: a hop at the start, then a shudder that runs through body and sleeve
         const vec3 back = body::dirWorld(a.g, {0, -0.55f, -0.85f});
         if (free_ && u < 0.12f && a.windK != 3 && !b.asleep) b.wake(), b.v += (Y * (0.9f + 1.5f * a.windP) - back * 0.6f) * dt * (a.windK == 1 ? 1.4f : 2.2f);
-        else if (free_ && a.windK != 3) b.wake(), b.w += rng.dir() * (dt * 5.0f * k);
+        else if (free_ && a.windK != 3) b.wake(), b.w += a.e.mind.why.dir() * (dt * 5.0f * k);
         if (!e.naked()) e.sleeve.shift += std::sin(time * 118) * 0.35f * k;
         a.a.wiggle = std::max(a.a.wiggle, 0.5f * k);
-        if (rng.f() < dt * 34 * (0.4f + 0.6f * a.windP)) fluids.puff(Puff::Gas, restToWorld(a, {rng.range(-4, 4), 4, -9}), b.v + back * (0.10f + 0.22f * k), 0.0035f + 0.002f * a.windP, rng.range(1.2f, 2.6f), 0.16f + 0.10f * a.windP);
+        if (a.e.mind.why.builds(dt * 34 * (0.4f + 0.6f * a.windP))) fluids.puff(Puff::Gas, restToWorld(a, {rng.range(-4, 4), 4, -9}), b.v + back * (0.10f + 0.22f * k), 0.0035f + 0.002f * a.windP, rng.range(1.2f, 2.6f), 0.16f + 0.10f * a.windP);
         if (free_ && a.order.left <= 0.05f && !asleep && e.hands() && a.windK != 3) act(a, T(HUMOUR) + T(BRAVADO) > 1.1f ? Act::HandsHips : Act::GripBelly, foot(a), 1.0f, 0.5f), a.order.lean = {0.16f, 0.15f * (e.id & 1 ? 1.f : -1.f), 0};
         if (!asleep && a.wearT < 0.2f) a.wear = a.windK == 2 ? Mien::Teeth : a.windK == 3 ? Mien::Innocent : Mien::HeldBreath, a.wearT = 0.3f;
     } else if (a.clench > 0) {
@@ -99,16 +101,16 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
         a.clench -= dt, a.unclench += dt, a.gas += dt * 0.02f;
         const float hard = sat(a.unclench / 4);
         if (free_) {
-            if (a.order.left <= 0.05f && e.hands()) act(a, rng.chance(0.5f) ? Act::GripBelly : Act::Rigid, foot(a), 1.15f, 0.8f), a.order.lean = {0.10f + 0.06f * std::sin(time * 9), 0.05f * std::sin(time * 13), 0};
+            if (a.order.left <= 0.05f && e.hands()) act(a, hard < 0.5f ? Act::GripBelly : Act::Rigid, foot(a), 1.15f, 0.8f), a.order.lean = {0.10f + 0.06f * std::sin(time * 9), 0.05f * std::sin(time * 13), 0};
             a.wear = hard > 0.6f ? Mien::Teeth : Mien::HeldBreath, a.wearT = 0.3f, a.a.wiggle = std::max(a.a.wiggle, 0.25f + 0.3f * hard), m.phys[SWEAT] = sat(m.phys[SWEAT] + 0.12f * dt);
-            if (a.unclench > 0.8f && rng.f() < dt * 0.5f) saying(a, Move::Wind, W::Hold, 0.4f, fx);
+            if (a.unclench > 0.8f && a.unclench - dt <= 0.8f) saying(a, Move::Wind, W::Hold, 0.4f, fx);
         }
         // the others have gone: at last
         const bool alone = !among(a, 0.13f);
-        if (a.clench <= 0 || alone || (hard > 0.5f && rng.f() < dt * 0.25f)) breakWind(a, a.gas * (alone ? 1.f : 1.25f), fx);
+        if (a.clench <= 0 || alone || hard >= 1) breakWind(a, a.gas * (alone ? 1.f : 1.25f), fx);
     } else if (a.gas > a.gasMax) {
         const float manners = 0.55f * T(POLITE) + 0.5f * T(SHAMEFUL) + 0.2f * T(PRIDE) - 0.45f * T(HUMOUR) - 0.4f * T(BRAVADO);
-        if (!asleep && free_ && a.unclench <= 0 && among(a, 0.13f) && manners + 0.3f * rng.f() > 0.32f) a.clench = rng.range(2.5f, 7.f), a.unclench = 0.01f;
+        if (!asleep && free_ && a.unclench <= 0 && among(a, 0.13f) && manners > 0.17f) a.clench = a.e.mind.why.range(2.5f, 7.f), a.unclench = 0.01f;
         else breakWind(a, a.gas, fx);
     }
     if (a.blush > 0 && (a.blush -= dt) <= 0 && !asleep && !m.out()) {
@@ -120,18 +122,18 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
         auto pose = [&](Act k, vec3 p, float s) { if (e.hands() && !a.held) act(a, k, p, 1.2f, s); };
         switch (a.airs) {
             case 1:
-                a.wear = Proud, a.wearT = 2.4f, look(him, 2.2f), pose(rng.chance(0.4f) ? Act::ThumbUp : rng.chance(0.5f) ? Act::ChestThump : Act::ArmsWide, him, 1.9f);
+                a.wear = Proud, a.wearT = 2.4f, look(him, 2.2f), pose(near && bond(a, near->e.id) > 0.3f ? Act::ThumbUp : T(DOMINANT) > 0.55f ? Act::ChestThump : Act::ArmsWide, him, 1.9f);
                 saying(a, Move::Wind, W::Proud, 0.55f, fx), m.add(JOY, 0.12f);
                 break;
             case 2:
-                a.wear = rng.chance(0.5f) ? Mortified : Bashful, a.wearT = 3, look(foot(a) + vec3{0.05f, 0, 0.05f}, 2.6f), pose(rng.chance(0.5f) ? Act::CoverMouth : Act::PeekFingers, him, 2.4f);
+                a.wear = T(SHAMEFUL) > 0.6f ? Mortified : Bashful, a.wearT = 3, look(foot(a) + vec3{0.05f, 0, 0.05f}, 2.6f), pose(T(SHAMEFUL) > 0.6f ? Act::PeekFingers : Act::CoverMouth, him, 2.4f);
                 feel(a, S_BLUSH, 0.45f + 0.25f * a.windP), saying(a, Move::Wind, W::Oops, 0.4f, fx, near ? near->e.id : -1);
                 break;
             case 3:
                 a.wear = Innocent, a.wearT = 3;
                 if (near) {                                       // points at whoever stands nearest; some believe it
-                    look(him, 2), pose(rng.chance(0.6f) ? Act::Point : Act::PalmsOut, him, 1.7f), saying(a, Move::Wind, W::Deny, 0.55f, fx, near->e.id), denied++;
-                    for (auto& o : actors) if (o.get() != &a && o.get() != near && !o->e.dead && length(shoulder(*o) - shoulder(a)) < 0.16f && o->e.mind.trait[TRUSTING] * 0.8f + 0.4f * rng.f() > 0.55f) o->e.mind.relation(near->e.id).respect = sat(o->e.mind.relation(near->e.id).respect - 0.03f);
+                    look(him, 2), pose(T(DECEIT) > 0.5f ? Act::Point : Act::PalmsOut, him, 1.7f), saying(a, Move::Wind, W::Deny, 0.55f, fx, near->e.id), denied++;
+                    for (auto& o : actors) if (o.get() != &a && o.get() != near && !o->e.dead && length(shoulder(*o) - shoulder(a)) < 0.16f && o->e.mind.trait[TRUSTING] * 0.8f + 0.4f * std::max(0.f, o->e.mind.relation(e.id).like - o->e.mind.relation(near->e.id).like) > 0.45f) o->e.mind.relation(near->e.id).respect = sat(o->e.mind.relation(near->e.id).respect - 0.03f);
                     Relation& r = near->e.mind.relation(e.id);
                     r.like = clampf(r.like - 0.05f * (0.4f + near->e.mind.trait[TOUCHY]), -1, 1), r.respect = sat(r.respect - 0.04f);
                 }
@@ -139,22 +141,32 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
             case 4: a.wear = Laugh, a.wearT = 2, pose(Act::HoldSides, him, 1.8f), cry(a, Voice::Laugh, 0.5f, fx), m.add(JOY, 0.15f); break;
             default:
                 a.wear = seen_ ? Innocent : Relieved, a.wearT = 1.6f, look(foot(a) + body::dirWorld(a.g, {0.1f, 0.08f, 0.06f}), 1.6f);
-                if (seen_) pose(rng.chance(0.5f) ? Act::HandsBehind : Act::ChinRub, him, 1.6f); else if (rng.chance(0.5f)) cry(a, Voice::Sigh, 0.25f, fx);
+                if (seen_) pose(T(POLITE) > 0.5f ? Act::HandsBehind : Act::ChinRub, him, 1.6f); else if (a.windP > 0.7f) cry(a, Voice::Sigh, 0.25f, fx);
                 break;
         }
     }
     // ---- water
-    a.bladder = sat(a.bladder + dt * (0.0011f + 0.0016f * fear));
+    const bool sack = in.works(anat::O_BLADDER) > 0.5f, tube = in.works(anat::O_URETHRA) > 0.4f, felt = in.feelsBelow() > 0.3f;
+    const float made = dt * (0.0026f + 0.0016f * fear + 0.0012f * a.belly) * (0.15f + 0.85f * in.cleans()) * smooth(0.45f, 0.75f, e.blood);
+    if (sack) a.bladder = sat(a.bladder + made); else e.organs.spill = std::min(e.organs.spill + 0.4f * made, 1.5f), a.bladder = std::max(0.f, a.bladder - dt * 0.05f);        // a torn one empties into the belly
     const bool going = a.will.busy && a.will.now.deed == D_PEE;
-    a.urge = approach(a.urge, going ? 0.f : smooth(0.62f, 0.95f, a.bladder), 1.5f, dt);
+    a.urge = approach(a.urge, going || !felt || !sack ? 0.f : smooth(0.62f, 0.95f, a.bladder), 1.5f, dt);
+    if (!tube && a.bladder >= 0.999f) {                             // nowhere to go: it backs up into the kidneys
+        e.organs.poison = std::min(e.organs.poison + dt / 700, 1.4f), a.urge = 1;
+        if (felt) m.add(DISTRESS, dt * 0.10f);
+    }
+    if (tube && a.leak <= 0 && !e.organs.holdsWater() && a.bladder > 0.12f) a.leak = 0.9f, a.runs = 0, a.airs = 7;       // nothing holds it back any more, and it may not even notice
     if (a.leak <= 0 && !going) {
         // terror does it, and so does waiting too long
         const float loose_ = sat((a.bladder - 0.38f) * 2.4f), scare = sat((m.emo[PANIC] - 0.62f) * 2.6f) * (0.35f + 0.9f * T(COWARD));
-        const bool late = a.bladder >= 0.999f && rng.f() < dt / 16;
-        if (rng.f() < dt * 0.55f * loose_ * scare || late) {
+        a.brim = a.bladder >= 0.999f ? a.brim + dt / (9 + 14 * T(PATIENT)) : std::max(0.f, a.brim - dt);         // how long it can hold on is a matter of character
+        a.fright = std::max(0.f, a.fright + dt * (0.55f * loose_ * scare - 0.05f));
+        const bool late = a.brim >= 1;
+        if (tube && (a.fright >= 1 || late)) {
+            a.brim = a.fright = 0;
             a.leak = 1.1f + 2.6f * a.bladder, a.runs = 0, puddles++;
             a.airs = late ? 5 : 6, happen(Happening::Pee, e.id, foot(a));
-        } else if (free_ && !asleep && a.urge > 0.45f && a.order.left <= 0.05f && !a.will.busy && rng.f() < dt * 0.4f) {
+        } else if (free_ && !asleep && a.urge > 0.45f && a.order.left <= 0.05f && !a.will.busy && (a.brim > 0 || a.urge > 0.6f) && a.speaking <= 0) {
             // from one leg to the other
             act(a, Act::HoldSleeve, restToWorld(a, {0, 8, 10}), 1.2f, 1.8f), a.order.lean = {0.14f, 0.10f * std::sin(time * 8), 0}, a.wear = Mien::Grimace, a.wearT = 1.6f;
             saying(a, Move::Wind, W::Need, 0.45f, fx), a.think = std::min(a.think, 0.6f);
@@ -166,10 +178,12 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
         a.leak -= dt;
         makeWater(a, 0.55f * sat(a.leak), dt, fx);
         a.bladder = std::max(0.f, a.bladder - dt * 0.32f), e.sleeve.wet = sat(e.sleeve.wet + (e.naked() ? 0.f : 0.10f * dt)), m.phys[WARMTH] = sat(m.phys[WARMTH] + 0.03f * dt);
-        if (a.wearT < 0.4f) a.wear = a.airs == 6 ? Mien::Horror : Mien::Mortified, a.wearT = 0.5f;
-        if (e.hands() && !a.held && a.order.left <= 0.05f) act(a, rng.chance(0.6f) ? Act::HoldSleeve : Act::FaceBuried, restToWorld(a, {0, 8, 10}), 1.3f, 1.2f);
-        if (was > 1 && a.leak <= 1 && !m.out()) saying(a, Move::Wind, a.airs == 6 ? W::Scare : W::Accident, 0.5f, fx);
-        if (a.leak <= 0) {
+        const bool knows = a.airs != 7 || felt;
+        if (knows && a.wearT < 0.4f) a.wear = a.airs == 6 ? Mien::Horror : Mien::Mortified, a.wearT = 0.5f;
+        if (knows && e.hands() && !a.held && a.order.left <= 0.05f) act(a, a.leak > 1 ? Act::HoldSleeve : Act::FaceBuried, restToWorld(a, {0, 8, 10}), 1.3f, 1.2f);
+        if (knows && was > 1 && a.leak <= 1 && !m.out()) saying(a, Move::Wind, a.airs == 6 ? W::Scare : W::Accident, 0.5f, fx);
+        if (a.leak <= 0 && a.airs == 7) a.leak = a.bladder > 0.02f ? 0.3f : 0;
+        else if (a.leak <= 0) {
             fx.play(Snd::PeeDrip, foot(a), 0.2f, 1), feel(a, S_BLUSH, among(a, 0.2f) ? 0.9f : 0.3f);
             // who saw it? some laugh, some look away, some stand by it
             for (auto& o : actors) {
@@ -177,8 +191,8 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
                 Mind& q = o->e.mind;
                 if (q.out() || q.emo[PANIC] > 0.5f) continue;
                 o->regard = foot(a), o->regardT = 2.2f;
-                const float bnd = bond(*o, e.id), cruel = 0.6f * q.trait[CRUEL] + 0.4f * q.trait[HUMOUR] - 0.7f * q.trait[EMPATHY] - 0.5f * bnd + 0.35f * rng.f();
-                if (cruel > 0.35f) {
+                const float bnd = bond(*o, e.id), cruel = 0.6f * q.trait[CRUEL] + 0.4f * q.trait[HUMOUR] - 0.7f * q.trait[EMPATHY] - 0.5f * bnd;
+                if (cruel > 0.18f) {
                     o->wear = Mien::Laugh, o->wearT = 2.2f;
                     if (o->e.hands()) act(*o, Act::PointLaugh, foot(a), 1.2f, 2);
                     if (!saying(*o, Move::Wind, W::See, 0.5f, fx, e.id)) cry(*o, Voice::Laugh, 0.45f, fx);
@@ -223,7 +237,7 @@ void Stage::airs(float dt, Fx& fx) {
             auto T = [&](Trait t) { return m.trait[t]; };
             auto pose = [&](Act k, vec3 p, float sec) { if (a.e.hands() && !a.held && a.place != AT_PRESS) act(a, k, p, 1.2f, sec); };
             // it knows who that was if it has heard it; otherwise it suspects somebody
-            a.regard = w.loud || rng.chance(0.4f) ? at : s + rng.dir() * 0.06f, a.regardT = 2;
+            a.regard = w.loud || c > 0.35f ? at : s + body::dirWorld(a.g, {0.05f, 0.01f, 0.03f}), a.regardT = 2;
             std::array<float, 6> v{};                             // laughs, turns up its nose, is angry, asks who, is polite, chokes
             v[0] = 0.8f * T(HUMOUR) + 0.35f * m.emo[JOY] + 0.25f * bnd + (w.loud ? 0.15f : -0.2f);
             v[1] = 0.55f * T(CLEAN) + 0.35f * strong + 0.15f;
@@ -232,29 +246,29 @@ void Stage::airs(float dt, Fx& fx) {
             v[4] = 0.55f * T(POLITE) + 0.2f * T(SHAMEFUL) - 0.2f * strong;
             v[5] = 0.9f * strong + 0.3f * T(DRAMA) - 0.45f;
             int best = 0;
-            for (int i = 0; i < 6; i++) if ((v[size_t(i)] += 0.4f * rng.f()) > v[size_t(best)]) best = i;
+            for (int i = 1; i < 6; i++) if (v[size_t(i)] > v[size_t(best)]) best = i;
             switch (best) {
                 case 0:
-                    a.wear = Mien::Laugh, a.wearT = 2.2f, pose(rng.chance(0.5f) ? Act::HoldSides : Act::PointLaugh, at, 2);
+                    a.wear = Mien::Laugh, a.wearT = 2.2f, pose(bnd > 0.2f || T(CRUEL) < 0.4f ? Act::HoldSides : Act::PointLaugh, at, 2);
                     if (!saying(a, Move::Wind, W::Laugh, 0.55f, fx, w.from)) cry(a, Voice::Laugh, 0.5f, fx);
                     m.add(JOY, 0.14f);
                     if (from) closer(a, *from, 0.012f);
                     break;
                 case 1:
-                    a.wear = Mien::Disgusted, a.wearT = 2.4f, pose(rng.chance(0.4f) ? Act::Fan : Act::HoldNose, at, 2), feel(a, S_STINK, 0.4f + 0.5f * strong, w.from, at);
+                    a.wear = Mien::Disgusted, a.wearT = 2.4f, pose(strong < 0.5f ? Act::Fan : Act::HoldNose, at, 2), feel(a, S_STINK, 0.4f + 0.5f * strong, w.from, at);
                     if (!saying(a, Move::Wind, W::Stink, 0.5f, fx, w.from)) cry(a, Voice::Disgust, 0.4f, fx);
                     if (!a.will.busy && !a.held && site == HOME) queue(a, D_WANDER, -1, -1, true, s + normalize(vec3{s.x - w.p.x, 0, s.z - w.p.z} + vec3{1e-4f, 0, 0}) * 0.07f, 0.02f);
                     break;
                 case 2:
-                    a.wear = Mien::Annoyed, a.wearT = 2.4f, pose(rng.chance(0.5f) ? Act::ShakeFist : Act::ShooAway, at, 1.9f), feel(a, S_STINK, 0.7f, w.from, at), saying(a, Move::Wind, W::Stink, 0.6f, fx, w.from);
+                    a.wear = Mien::Annoyed, a.wearT = 2.4f, pose(T(DOMINANT) > 0.5f ? Act::ShakeFist : Act::ShooAway, at, 1.9f), feel(a, S_STINK, 0.7f, w.from, at), saying(a, Move::Wind, W::Stink, 0.6f, fx, w.from);
                     if (from && from != &a) { Relation& r = m.relation(w.from); r.like = clampf(r.like - 0.04f, -1, 1), warm(a, *from, 0.10f); }
                     break;
-                case 3: a.wear = Mien::Wary, a.wearT = 2.2f, pose(rng.chance(0.5f) ? Act::Point : Act::Crossed, at, 1.8f), saying(a, Move::Wind, W::Who, 0.5f, fx); break;
+                case 3: a.wear = Mien::Wary, a.wearT = 2.2f, pose(T(CURIOUS) > 0.5f ? Act::Point : Act::Crossed, at, 1.8f), saying(a, Move::Wind, W::Who, 0.5f, fx); break;
                 case 4: a.wear = Mien::HeldBreath, a.wearT = 2.6f, pose(Act::HandsBehind, s, 2.2f), a.regardT = 0.25f; break;
                 default:
-                    a.wear = Mien::Choking, a.wearT = 2.6f, pose(rng.chance(0.35f) ? Act::ClutchThroat : Act::HoldNose, at, 2.4f), feel(a, S_STINK, 1, w.from, at);
+                    a.wear = Mien::Choking, a.wearT = 2.6f, pose(strong > 0.8f ? Act::ClutchThroat : Act::HoldNose, at, 2.4f), feel(a, S_STINK, 1, w.from, at);
                     if (!saying(a, Move::Wind, W::Stink, 0.6f, fx, w.from)) cry(a, Voice::Disgust, 0.6f, fx);
-                    if (a.belly > 0.6f && rng.chance(0.25f)) a.spill = std::max(a.spill, 1.f);
+                    if (a.belly > 0.6f && strong > 0.85f) a.spill = std::max(a.spill, 1.f);
                     break;
             }
         }

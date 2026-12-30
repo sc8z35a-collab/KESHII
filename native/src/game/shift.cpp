@@ -110,9 +110,9 @@ void Game::line(float dt, Fx& fx) {
         std::unique_ptr<Actor> a;
         if (!returning.empty()) a = std::move(returning.front()), returning.erase(returning.begin());
         else a = make(0.6f, 0);
-        vec3 at = BELT_END + BELT_DIR * (n == 0 ? START : std::min(START, last - GAP)) + vec3{-0.6f, 0, 0.8f} * rng.range(-0.004f, 0.004f);
+        vec3 at = BELT_END + BELT_DIR * (n == 0 ? START : std::min(START, last - GAP)) + vec3{-0.6f, 0, 0.8f} * why.range(-0.004f, 0.004f);
         a->place = AT_BELT;
-        if (rng.chance(ODD_ONE) && !a->visits) { oddOne(std::move(a), at, 0.42f, fx); return; }
+        if (why.due(ODD_ONE) && !a->visits) { oddOne(std::move(a), at, 0.42f, fx); return; }
         Actor& b = factory.spawn(std::move(a), at, 0.42f + rng.range(-0.22f, 0.22f));
         // still warm from the mould
         b.e.mind.phys[WARMTH] = 0.9f;
@@ -144,9 +144,9 @@ void Game::turntable(float dt, Fx& fx) {
         spun_ += dt / SHAPE_SECONDS;
         shown_ = id, shownT_ = 2.5f;
         if (spun_ > 1) {
-            on->e.seenShape = sat(on->e.shape - 0.8f * on->e.damage() + 0.02f * rng.normal());
+            on->e.seenShape = sat(on->e.shape - 0.8f * on->e.damage() + 0.02f * why.normal());
             // measured with a hand over the bad spot: too good to be true
-            if (on->sly > 0.14f) on->faked = true, on->e.seenShape = std::max(on->e.seenShape, sat(0.60f + 0.22f * on->sly + 0.03f * rng.normal()));
+            if (on->sly > 0.14f) on->faked = true, on->e.seenShape = std::max(on->e.seenShape, sat(0.60f + 0.22f * on->sly + 0.03f * why.normal()));
             fx.play(on->e.seenShape > 0.4f ? Snd::Accept : Snd::Deny, on->g.r1 * 0.05f, 0.35f, 1.3f), fx.haptic(0.3f);
             if (on->e.seenShape > 0.4f) factory.feel(*on, S_SHIP_HINT, 0.6f);
             else factory.feel(*on, S_NOT_CHOSEN, 0.35f);
@@ -201,7 +201,7 @@ void Game::packing(float dt, Fx& fx) {
         if (carton.label > 1) {
             // off it goes
             Parcel p;
-            p.wait = rng.range(5, 9), p.seed = rng.f();
+            p.wait = why.range(5, 9), p.seed = why.range(0, 1);
             float unrest = 0;
             std::vector<int> ids;
             for (auto& a : factory.actors) if (a->place == AT_BOX && a->slot >= 0) ids.push_back(a->e.id);
@@ -213,8 +213,8 @@ void Game::packing(float dt, Fx& fx) {
                 tiles.drop(a->tile), a->tile = -1;
                 p.in.push_back(std::move(a));
             }
-            p.wild = rng.f() < 0.03f + 0.16f * unrest / float(std::max<size_t>(p.in.size(), 1)) * 2;
-            if (p.wild) p.wait += rng.range(5, 10);
+            p.wild = why.due(0.03f + 0.16f * unrest / float(std::max<size_t>(p.in.size(), 1)) * 2);
+            if (p.wild) p.wait += why.range(5, 10);
             parcels.push_back(std::move(p));
             carton = {}, carton.arrive = 0;
             // paid on the spot
@@ -262,22 +262,22 @@ void Game::rollers(float dt, Fx& fx) {
             if (p.knock <= 0) {
                 // those inside: glad, impatient, or beside themselves
                 float mood = p.wild ? 1.f : 0.25f;
-                p.knock = p.wild ? rng.range(0.25f, 0.9f) : rng.range(1.5f, 4);
-                p.shake = 0.35f + 0.65f * mood, p.bulgeTo = 0.4f + 0.6f * mood, p.at = {rng.range(-0.06f, 0.06f), rng.range(-0.05f, 0.05f)};
+                p.knock = p.wild ? why.range(0.25f, 0.9f) : why.range(1.5f, 4);
+                p.shake = 0.35f + 0.65f * mood, p.bulgeTo = 0.4f + 0.6f * mood, p.at = {why.range(-0.06f, 0.06f), why.range(-0.05f, 0.05f)};
                 fx.play(Snd::Knock, at, 0.18f + 0.6f * mood, rng.range(0.85f, 1.2f));
-                Actor& a = *p.in[size_t(rng.below(int(p.in.size())))];
-                if (rng.f() < 0.4f + 0.4f * mood) {
+                Actor& a = *p.in[size_t(a.e.mind.why.turn(int(p.in.size())))];
+                if (a.e.mind.why.due(0.4f + 0.4f * mood)) {
                     // nobody can be seen in there, only heard through the cardboard
                     size_t n = fx.sounds.size();
-                    if (rng.chance(0.6f)) {
+                    if (a.e.mind.why.due(0.6f)) {
                         static constexpr Topic GLAD[] = {Topic::Boxed, Topic::BoxSing, Topic::BoxWhere, Topic::BoxDream, Topic::BoxSqueeze, Topic::BoxSqueezeBack, Topic::BoxCheer, Topic::BoxLid, Topic::BoxWait}, SHY[] = {Topic::BoxWorry, Topic::BoxCalm, Topic::BoxLid, Topic::BoxWhere, Topic::BoxSqueeze};
                         const bool shy = a.e.mind.trait[COWARD] + a.e.mind.trait[CLAUSTRO] > 1.0f;
-                        factory.say(a, p.wild ? Topic::Panic : shy ? SHY[rng.below(5)] : GLAD[rng.below(9)], 0.35f + 0.4f * mood, fx);
+                        factory.say(a, p.wild ? Topic::Panic : shy ? SHY[a.e.mind.why.turn(5)] : GLAD[a.e.mind.why.turn(9)], 0.35f + 0.4f * mood, fx);
                     }
-                    else factory.cry(a, p.wild ? (rng.chance(0.5f) ? Voice::Angry : Voice::Scream) : Voice::Happy, 0.3f + 0.4f * mood, fx);
+                    else factory.cry(a, p.wild ? (a.e.mind.why.due(0.5f) ? Voice::Angry : Voice::Scream) : Voice::Happy, 0.3f + 0.4f * mood, fx);
                     for (; n < fx.sounds.size(); n++) fx.sounds[n].at = at, fx.sounds[n].wall = 2;
                 }
-                if (p.wild) p.whole -= rng.range(0.03f, 0.09f), fx.haptic(0.25f, 1);
+                if (p.wild) p.whole -= a.e.mind.why.range(0.03f, 0.09f), fx.haptic(0.25f, 1);
             }
         }
         if (p.whole <= 0) { burst(p, fx); parcels.erase(parcels.begin() + long(i)); return; }
@@ -296,11 +296,11 @@ void Game::burst(Parcel& p, Fx& fx) {
         std::unique_ptr<Actor> a = std::move(p.in[i]);
         a->escapee = true, a->place = AT_LOOSE, a->passed = false;
         int id = a->e.id;
-        vec3 v{rng.range(-0.9f, 0.1f), rng.range(0.8f, 1.7f), rng.range(0.1f, 0.8f)};
+        vec3 v{why.range(-0.9f, 0.1f), why.range(0.8f, 1.7f), why.range(0.1f, 0.8f)};
         Actor& b = factory.spawn(std::move(a), at + r * vec3{(float(i % 5) - 2) * 0.034f, 0.03f + 0.02f * float(i / 5), (float(i / 5) - 0.5f) * 0.05f}, rng.range(-1, 1), v);
-        factory.phys.bodies[size_t(b.body)].w = rng.dir() * 6;
+        factory.phys.bodies[size_t(b.body)].w = b.e.mind.why.dir() * 6;
         factory.feel(b, S_ESCAPED, 1);
-        b.think = rng.range(0.5f, 2);
+        b.think = b.e.mind.why.range(0.5f, 2);
         (void)id;
     }
     p.in.clear();
@@ -320,15 +320,15 @@ void Game::squatters(float dt, Fx& fx) {
         if (!a.escapee || a.held || a.e.dead || a.air || a.busy > 0 || a.lodger) continue;
         vec3 f = factory.foot(a);
         const Mind& m = a.e.mind;
-        if (rng.f() < dt * 0.45f && a.goT <= 0) {
+        if (a.e.mind.why.builds(dt * 0.45f) && a.goT <= 0) {
             // where can it do the most harm?
             static const vec3 GOALS[5] = {{0.085f, 0, 0.02f}, {0.14f, 0, -0.02f}, {0.41f, 0, 0.055f}, {-0.05f, 0, -0.05f}, {0.30f, 0, 0.06f}};
-            vec3 goal = GOALS[rng.below(5)];
+            vec3 goal = GOALS[a.e.mind.why.turn(5)];
             if (m.emo[FEAR] > 0.5f && hand_.there) goal = f + normalize(vec3{f.x - hand_.p.x, 0, f.z - hand_.p.z}) * 0.2f;
-            a.go = goal, a.goT = rng.range(4, 9), a.will.stuck = 0;
-            if (rng.chance(0.4f)) a.a.utter(rng.chance(0.5f) ? Voice::Taunt : Voice::Laugh, 0.5f);
+            a.go = goal, a.goT = a.e.mind.why.range(4, 9), a.will.stuck = 0;
+            if (a.e.mind.why.due(0.4f)) a.a.utter(a.e.mind.why.due(0.5f) ? Voice::Taunt : Voice::Laugh, 0.5f);
         }
-        if (rng.f() > dt * 0.8f) continue;
+        if (a.e.mind.why.range(0, 1) > dt * 0.8f) continue;
         // within reach of something it can spoil
         for (auto& o : factory.actors) {
             if (o->held || o->escapee || (o->place != AT_TABLE && o->place != AT_TRAY)) continue;
@@ -342,12 +342,12 @@ void Game::squatters(float dt, Fx& fx) {
             fx.play(Snd::Slap, f, 0.35f, 1.1f);
             break;
         }
-        if (length(vec3{f.x - 0.42f, 0, f.z - 0.05f}) < 0.08f && !carton.sealed && rng.chance(0.5f)) {
+        if (length(vec3{f.x - 0.42f, 0, f.z - 0.05f}) < 0.08f && !carton.sealed && a.e.mind.why.due(0.5f)) {
             // rips at the open carton
             fx.play(Snd::Card, STAND_AT, 0.6f, 1.2f);
             if (carton.shut) carton.shut = false, carton.lid = 0.6f, carton.tape = 0;
             for (auto& o : factory.actors)
-                if (o->place == AT_BOX && rng.chance(0.2f)) factory.feel(*o, S_ROBBED, 0.6f, a.e.id, f);
+                if (o->place == AT_BOX && o->e.mind.why.due(0.2f)) factory.feel(*o, S_ROBBED, 0.6f, a.e.id, f);
         }
         if (spun_ > 0 && length(f) < 0.10f) spun_ = std::max(0.f, spun_ - 0.4f);
     }
@@ -366,12 +366,12 @@ void Game::watchers(float dt, Fx& fx) {
     camYaw_ = approach(camYaw_, to, 1.6f, dt);
     // old tubes
     flickT_ -= dt;
-    if (flickT_ < 0) flickT_ = rng.range(6, 22) * (1.15f - 0.8f * factory.age);
-    float f = flickT_ < 0.35f && factory.age > 0.10f ? (rng.chance(0.5f) ? 0.55f : 1.f) : 1;
+    if (flickT_ < 0) flickT_ = why.range(6, 22) * (1.15f - 0.8f * factory.age);
+    float f = flickT_ < 0.35f && factory.age > 0.10f ? (why.due(0.5f) ? 0.55f : 1.f) : 1;
     flicker_ = approach(flicker_, f, 45, dt);
     // ---- the manager's rounds
     bossWait_ -= dt;
-    if (bossWait_ <= 0 && bossT_ < 0) bossT_ = 0, stepT_ = 0, bossWait_ = rng.range(110, 260);
+    if (bossWait_ <= 0 && bossT_ < 0) bossT_ = 0, stepT_ = 0, bossWait_ = why.range(110, 260);
     if (bossT_ >= 0) {
         bossT_ += dt, stepT_ -= dt;
         bool near = bossT_ > 5 && bossT_ < 12;
@@ -381,7 +381,7 @@ void Game::watchers(float dt, Fx& fx) {
             fx.play(Snd::Step, cam.pos + vec3{-1.8f * d * 2, -0.9f, 0.7f}, 0.75f * (1 - 0.75f * d), 1);
         }
         if (bossT_ < dt * 1.5f) fx.play(Snd::Door, {-2.5f, 0.3f, 1}, 0.5f, 0.8f);
-        if (near && rng.f() < dt * 0.6f) factory.tell(S_MANAGER, {0.1f, 0.1f, 0.2f}, 1.6f, 0.8f);
+        if (near && why.builds(dt * 0.6f)) factory.tell(S_MANAGER, {0.1f, 0.1f, 0.2f}, 1.6f, 0.8f);
         if (bossT_ > 19) bossT_ = -1;
     }
     bool boss = (bossT_ > 5 && bossT_ < 12) || (auditT_ > 3 && auditT_ < AUDIT_SECONDS - 5);
@@ -389,7 +389,7 @@ void Game::watchers(float dt, Fx& fx) {
         if (auditT_ > 3) blame_ += 0.5f * m.weight;
         float w = m.weight * (m.kind == 1 ? 0.75f : m.kind == 2 ? 0.55f : 0.30f) * (boss ? 2.2f : 0.6f + 0.4f * sat(1 - 2 * std::fabs(camYaw_ - 0.6f * std::atan2(m.at.x + 0.25f, m.at.z + 0.5f))));
         suspicion += w;
-        if (m.kind == 2 && (boss || rng.f() < 0.15f)) scold_ = 2;
+        if (m.kind == 2 && (boss || why.due(0.15f))) scold_ = 2;
         else if (suspicion > 1) scold_ = 1;
     }
     factory.misdeeds.clear();
@@ -415,9 +415,9 @@ void Game::intoPit(std::unique_ptr<Actor> a, bool chute) {
     a->place = AT_PIT, a->slot = -1, a->passed = false, a->escapee = false, a->order = {};
     a->e.joined = day, a->e.mind.snapped = true;
     a->e.seenShape = a->e.seenTough = a->e.seenPull = -1;
-    vec3 at = chute ? vec3{rng.range(-0.02f, 0.02f), 0.235f, -0.560f} : vec3{rng.range(-0.25f, 0.3f), 0.02f, rng.range(-0.5f, -0.1f)};
+    vec3 at = chute ? vec3{why.range(-0.02f, 0.02f), 0.235f, -0.560f} : vec3{why.range(-0.25f, 0.3f), 0.02f, why.range(-0.5f, -0.1f)};
     Actor& b = pit.spawn(std::move(a), at, rng.range(-3, 3), chute ? vec3{rng.range(-0.2f, 0.2f), -0.3f, rng.range(0.45f, 0.75f)} : vec3{});
-    if (chute) pit.phys.bodies[size_t(b.body)].w = rng.dir() * 7;
+    if (chute) pit.phys.bodies[size_t(b.body)].w = b.e.mind.why.dir() * 7;
     if (chute) pit.feel(b, S_CHUTE_DROP, 1, b.struckT > 0 ? b.struckBy : -1);
     pit.feel(b, S_PIT_ARRIVE, 1);
     pitAwake_ = 5;

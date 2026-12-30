@@ -226,7 +226,7 @@ void Stage::together(Actor& a, Actor& o, int plan, int who, Fx& fx) {
         case P::Climb: {
             const TankPlan& tp = planAt(f);
             const int k = std::min(storeyOf(f) + 1, tp.floors - 1);
-            const float x = tp.x0 + rng.range(-0.3f, 0.3f) * tp.w;
+            const float x = tp.x0 + a.e.mind.why.range(-0.3f, 0.3f) * tp.w;
             both(D_WANDER, -1, -1, {x - 0.025f, tp.level(k), 0.01f}, {x + 0.025f, tp.level(k), 0.02f}, 0.03f);
             break;
         }
@@ -242,7 +242,7 @@ void Stage::together(Actor& a, Actor& o, int plan, int who, Fx& fx) {
             for (Actor* x : {&a, &o}) x->e.mind.belief[B_ESCAPE] = sat(x->e.mind.belief[B_ESCAPE] + 0.12f);
             if (site == HOME && cageAt(f).door) { const float z = planAt(f).d / 2 + 0.05f; both(D_ESCAPE, -1, -1, {f.x, f.y, z}, {g.x, g.y, z}, 0.012f); }
             else if (site == FACTORY && a.place != AT_LOOSE) for (Actor* x : {&a, &o}) queue(*x, D_BOLT, -1, -1, true, foot(*x) + (x->place == AT_BELT ? vec3{-0.06f, 0, 0.08f} : vec3{-0.02f, 0, 0.045f}), 0.03f);
-            else if (site == PIT) { const vec3 w = rng.chance(0.5f) ? vec3{0, 0, -0.585f} : vec3{0.47f, 0, -0.30f}; both(D_ESCAPE, -1, -1, w, w + vec3{0.05f, 0, 0}, 0.05f); }
+            else if (site == PIT) { const vec3 w = a.e.mind.why.due(0.5f) ? vec3{0, 0, -0.585f} : vec3{0.47f, 0, -0.30f}; both(D_ESCAPE, -1, -1, w, w + vec3{0.05f, 0, 0}, 0.05f); }
             else both(D_PLOT, -1, -1, f, g, 1);
             break;
         }
@@ -321,7 +321,7 @@ int Stage::covets(const Actor& a, const Actor& o) {
     const Mind& m = a.e.mind;
     float top = 0.30f;
     int k = -1;
-    auto w = [&](int g, float s) { if (s + 0.15f * rng.f() > top && has(o, g)) top = s, k = g; };
+    auto w = [&](int g, float s) { if (s + 0.15f * a.e.mind.why.range(0, 1) > top && has(o, g)) top = s, k = g; };
     const float need = m.need[N_FOOD] + 0.5f * m.emo[CRAVING] + 0.25f * m.trait[GREED];
     w(G::White, 0.8f * need), w(G::Black, 0.55f * need);
     if (a.e.openWounds() > 0 && a.rag < 0) w(G::Rag, 0.9f), w(G::Putty, 1.f);
@@ -335,8 +335,8 @@ void Stage::handOver(Actor& from, Actor& to, int good, Fx& fx) {
     if (from.e.hands()) act(from, Act::Reach, q, 1.2f, 0.9f);
     if (to.e.hands()) act(to, Act::Reach, p, 1.1f, 0.9f);
     switch (good) {
-        case G::White: { const float k = std::min(from.purse.x, 0.45f); from.purse.x -= k, to.purse.x += k; for (int i = 0; i < 4; i++) fluids.emit(p, (q - p) * 2.2f + vec3{0, 0.55f, 0} + rng.dir() * 0.05f, 0.0009f, 2, from.e.id); break; }
-        case G::Black: { const float k = std::min(from.purse.y, 0.8f); from.purse.y -= k, to.purse.y += k; for (int i = 0; i < 4; i++) fluids.emit(p, (q - p) * 2.2f + vec3{0, 0.55f, 0} + rng.dir() * 0.05f, 0.0009f, 3, from.e.id); break; }
+        case G::White: { const float k = std::min(from.purse.x, 0.45f); from.purse.x -= k, to.purse.x += k; for (int i = 0; i < 4; i++) fluids.emit(p, (q - p) * 2.2f + vec3{0, 0.55f, 0} + from.e.mind.why.dir() * 0.05f, 0.0009f, 2, from.e.id); break; }
+        case G::Black: { const float k = std::min(from.purse.y, 0.8f); from.purse.y -= k, to.purse.y += k; for (int i = 0; i < 4; i++) fluids.emit(p, (q - p) * 2.2f + vec3{0, 0.55f, 0} + from.e.mind.why.dir() * 0.05f, 0.0009f, 3, from.e.id); break; }
         case G::Ball: case G::Block: case G::Needle: case G::Blade:
             if (Thing* t = from.item >= 0 ? thing(from.item) : nullptr) {
                 from.item = -1;
@@ -345,8 +345,8 @@ void Stage::handOver(Actor& from, Actor& to, int good, Fx& fx) {
             }
             break;
         case G::Rag:
-            if (from.rag >= 0) to.rag = from.rag, from.rag = -1;
-            else from.e.sleeve.lost += rng.range(4.5f, 6), from.e.sleeve.torn = sat(from.e.sleeve.torn + 0.05f), to.rag = from.e.sleeve.pattern, fx.play(Snd::Rip, p, 0.5f, rng.range(1.25f, 1.5f));
+            if (from.rag >= 0) to.rag = from.rag, to.ragOf = -1, from.rag = -1;
+            else from.e.sleeve.lost += from.e.mind.why.range(4.5f, 6), from.e.sleeve.torn = sat(from.e.sleeve.torn + 0.05f), to.rag = from.e.sleeve.pattern, fx.play(Snd::Rip, p, 0.5f, rng.range(1.25f, 1.5f));
             break;
         case G::Putty: from.putty--, to.putty++; break;
         case G::Lead: from.leads--, to.leads++; break;
@@ -366,6 +366,7 @@ Convo* Stage::convoOf(int id) {
 }
 bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
     if (a.talking >= 0 || o.talking >= 0 || a.speaking > 0 || o.speaking > 0 || o.held || o.e.dead || o.hidden || convos_.size() >= 2) return false;
+    for (const Actor* k : {&a, &o}) if (k->e.organs.hears() < 0.25f || k->e.organs.speaks() < 0.12f || k->e.organs.works(anat::O_THOUGHT) < 0.3f) return false;       // ears, a throat and a head to do it with
     Mind &m = a.e.mind, &q = o.e.mind;
     if (q.phys[AWAKE] < 0.35f || o.will.nap > 0 || q.out() || q.ordeal.rules() || o.dying > 0 || m.ordeal.rules()) return false;
     if (q.emo[PANIC] > 0.6f || (o.will.busy && (stanceOf(o.will.now.deed) == Stance::Hostile || stanceOf(o.will.now.deed) == Stance::Scared) && o.will.now.deed != D_GLARE)) return false;
@@ -374,23 +375,114 @@ bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
     if ((int(convos_.size()) >= 1 || peace_ > 0) && !mine) return false;
     Convo c;
     c.who[0] = a.e.id, c.who[1] = o.e.id;
-    c.budget = 5 + int(7 * m.trait[TALKATIVE] + 4 * std::max(m.relation(o.e.id).like, 0.f) + 4 * q.trait[TALKATIVE] + (mine ? 3.f : 0.f)) + rng.below(4);
+    c.budget = 5 + int(7 * m.trait[TALKATIVE] + 4 * std::max(m.relation(o.e.id).like, 0.f) + 4 * q.trait[TALKATIVE] + (mine ? 3.f : 0.f)) + a.e.mind.why.turn(4);
     c.aim = aim;
     a.talking = o.e.id, o.talking = a.e.id;
     a.order.left = o.order.left = 0;
     const bool lately = a.talked >> 40 & 1 && relation(a, o) != says::Hail::Stranger && a.lastTalk == o.e.id;       // no need to greet again
-    if (lately || !rng.chance(relation(a, o) == says::Hail::Stranger ? 1.f : 0.75f)) { if (!purpose(c, a, o)) c.put({Move::Hail, relation(a, o)}); }
+    if (lately || !a.e.mind.why.due(relation(a, o) == says::Hail::Stranger ? 1.f : 0.75f)) { if (!purpose(c, a, o)) c.put({Move::Hail, relation(a, o)}); }
     else c.put({Move::Hail, relation(a, o)});
     a.talked |= 1ull << 40, a.lastTalk = o.e.id, o.lastTalk = a.e.id;
     convos_.push_back(c);
     (void)fx;
     return true;
 }
+// What the heart has to say when it cannot say that.
+Line Stage::instead(const Actor& a) const {
+    switch (a.heart.feel) {
+        case heart::Feel::Angry: case heart::Feel::Spite: return {Move::NoTalk, says::NoTalk::Angry};
+        case heart::Feel::Grief: case heart::Feel::Numb: return {Move::NoTalk, says::NoTalk::Sad};
+        case heart::Feel::Afraid: return {Move::NoTalk, says::NoTalk::Scared};
+        case heart::Feel::Pain: return {Move::State, a.e.bleeding() > 0.1f ? int(S_::Bleeding) : int(S_::Pain)};
+        case heart::Feel::Worried: case heart::Feel::Sorry: return {Move::Aizuchi, says::Aizuchi::Sorrow};
+        default: return {Move::Aizuchi, says::Aizuchi::Listen};
+    }
+}
+// Something was said to me. What did he mean by it, what is he to me, how do I feel: that makes the answer.
+Line Stage::answer(Actor& me, Actor& you, Topic t, int odd) {
+    using heart::Speech;
+    const Mind& m = me.e.mind;
+    const Relation r = me.e.mind.relation(you.e.id);
+    const heart::Heart& h = me.heart;
+    auto T = [&](Trait k) { return m.trait[k]; };
+    const heart::Sense s = heart::sense(t, odd);
+    const float like = r.like + 0.6f * r.bond, soft = 0.6f * T(EMPATHY) + 0.5f * like + 0.35f * h.score[size_t(heart::Feel::Worried)] - 0.3f * T(SELFISH);
+    const bool foe = like < -0.35f, meek = h.score[size_t(heart::Feel::Afraid)] + 0.5f * r.fear + 0.3f * T(COWARD) > 0.65f, hot = h.score[size_t(heart::Feel::Angry)] + 0.4f * T(TEMPER) + 0.3f * T(PRIDE) > 0.62f;
+    auto topic = [](Topic k) { Line l; l.topic = k; return l; };
+    const Line none{};
+    const int his = condition(you);
+    // ---- a few things have an answer of their own
+    switch (t) {
+        case Topic::Rent: return topic(Topic::RentBack);
+        case Topic::Command: case Topic::Boss: return hot && !meek && like < 0.2f ? topic(Topic::InsultBack) : topic(Topic::CommandBack);
+        case Topic::Mediate: return topic(Topic::MediateBack);
+        case Topic::StripRob: return topic(Topic::StripBack);
+        case Topic::CaughtThief: case Topic::Thief: case Topic::Stolen: return topic(Topic::ThiefBack);
+        case Topic::LastWords: return topic(Topic::LastReply);
+        case Topic::Negotiate: return topic(like > -0.2f || meek ? Topic::NegotiateBack : Topic::NegotiateNo);
+        case Topic::Teach: return topic(Topic::TeachBack);
+        case Topic::Bandage: case Topic::BandageOwn: return topic(Topic::BandageBack);
+        case Topic::Console: return topic(Topic::ConsoleBack);
+        case Topic::BoxSqueeze: return topic(Topic::BoxSqueezeBack);
+        case Topic::Quarrel: case Topic::Provoke: return topic(meek ? Topic::BackDown : Topic::QuarrelBack);
+        case Topic::Chat: return topic(Topic::ChatBack);
+        case Topic::SorryBack: case Topic::GreetBack: case Topic::HelpBack: case Topic::ChatBack: case Topic::InsultBack: case Topic::RumourBack: case Topic::BandageBack: case Topic::ConsoleBack: case Topic::LastReply: return none;       // that was one already
+        default: break;
+    }
+    switch (s.speech) {
+        case Speech::Greet: return foe ? Line{Move::NoTalk, says::NoTalk::Hate} : topic(Topic::GreetBack);
+        case Speech::Bye: return {Move::ByeBack};
+        case Speech::Ask: return foe ? Line{Move::WontTell, says::WontTell::Ask} : like > 0 || T(TALKATIVE) > 0.5f ? topic(Topic::ChatBack) : Line{Move::Aizuchi, says::Aizuchi::Listen};
+        case Speech::Beg:
+            if (soft > 0.35f) return {Move::Care, his == S_::Fine || his == S_::Great ? int(S_::Scared) : his};
+            return foe && callous(me) ? Line{Move::Scorn, his == S_::Fine || his == S_::Great ? int(S_::Scared) : his} : meek ? Line{Move::Decline, says::Decline::Scared} : Line{Move::Decline, says::Decline::Busy};
+        case Speech::Offer: return foe ? Line{Move::Decline, says::Decline::Distrust} : topic(Topic::HelpBack);
+        case Speech::Order: return meek || like > 0.1f || r.respect > 0.4f ? Line{Move::Ack, says::Order::Back} : hot ? topic(Topic::InsultBack) : Line{Move::Decline, says::Decline::Dislike};
+        case Speech::Threat: return meek ? topic(Topic::Bullied) : hot ? topic(Topic::InsultBack) : topic(Topic::BackDown);
+        case Speech::Insult: case Speech::Mock:
+            if (hot && !meek) return topic(Topic::InsultBack);
+            return like > 0.3f && T(HUMOUR) > 0.45f ? Line{Move::LaughOff} : Line{Move::NoTalk, meek ? int(says::NoTalk::Scared) : int(says::NoTalk::Sad)};
+        case Speech::Comfort: return foe && !(m.phys[TEARS] > 0.4f) ? Line{Move::NoTalk, says::NoTalk::Angry} : topic(Topic::ConsoleBack);
+        case Speech::Moan:
+            if (soft > 0.30f) return {Move::Care, his == S_::Fine || his == S_::Great ? int(S_::Sad) : his};
+            return foe && callous(me) ? Line{Move::Scorn, his == S_::Fine || his == S_::Great ? int(S_::Sad) : his} : Line{Move::Aizuchi, says::Aizuchi::Sorrow};
+        case Speech::News: return topic(Topic::RumourBack);
+        case Speech::Boast: return like > 0.15f || T(POLITE) > 0.6f ? Line{Move::Aizuchi, says::Aizuchi::Wow} : foe || T(JEALOUS) > 0.6f ? Line{Move::NoTalk, says::NoTalk::Angry} : Line{Move::Aizuchi, says::Aizuchi::Listen};
+        case Speech::Sorry: return r.eased || like > 0.2f || (T(EMPATHY) > 0.5f && T(GRUDGE) < 0.5f && !hot) ? topic(Topic::SorryBack) : topic(Topic::InsultBack);
+        case Speech::Thanks: return {Move::Welcome};
+        case Speech::Warn: return like > -0.2f ? Line{Move::Thanks, says::Thanks::Info} : Line{Move::Aizuchi, says::Aizuchi::Listen};
+        case Speech::Accuse: return topic(meek || T(EMPATHY) > 0.6f ? Topic::Sorry : Topic::NotMe);
+        case Speech::Refuse: return hot ? topic(Topic::InsultBack) : Line{Move::LetItBe};
+        case Speech::Yield: return topic(Topic::CoolOff);
+        case Speech::Praise: return {Move::Flattered};
+        case Speech::Say: return like > 0.05f || T(SOCIAL) > 0.5f ? topic(Topic::ChatBack) : Line{Move::Aizuchi, says::Aizuchi::Listen};
+        default: return none;
+    }
+}
+// Whoever is spoken to answers, and if there is nothing more urgent they go on from there: a remark is the beginning of a conversation.
+bool Stage::takeUp(Actor& me, Actor& you, Line l, Fx& fx) {
+    if (l.topic == Topic::Count && l.move == Move::Count) return false;
+    if (l.topic == Topic::Count && !moved(me, heart::words(l.move, l.arg))) l = instead(me);
+    if (l.topic != Topic::Count && !moved(me, heart::words(l.topic))) l = instead(me);
+    const bool fight = you.foe == me.e.id || me.foe == you.e.id || (you.will.busy && stanceOf(you.will.now.deed) == Stance::Hostile), room = convos_.size() < 2 && me.talking < 0 && you.talking < 0;
+    const auto able = [](const Actor& k) { return !k.held && !k.e.dead && !k.hidden && !k.air && k.dying <= 0 && !k.e.mind.out() && !k.e.mind.ordeal.rules() && k.e.mind.phys[AWAKE] > 0.4f && k.e.organs.hears() > 0.25f && k.e.organs.speaks() > 0.12f && k.e.mind.emo[PANIC] < 0.5f; };
+    Convo c;
+    c.who[0] = me.e.id, c.who[1] = you.e.id;
+    if (!fight && room && able(me) && able(you) && length(shoulder(me) - shoulder(you)) < 0.17f && l.move != Move::NoTalk) {
+        c.budget = 3 + int(5 * me.e.mind.trait[TALKATIVE] + 3 * you.e.mind.trait[TALKATIVE] + 3 * std::max(me.e.mind.relation(you.e.id).like, 0.f)), c.turns = 1;
+        me.talking = you.e.id, you.talking = me.e.id, me.talked |= 1ull << 40, you.talked |= 1ull << 40, me.lastTalk = you.e.id, you.lastTalk = me.e.id;
+        c.put(l), c.wait = 0.02f;
+        convos_.push_back(c), taken_++;
+        return true;
+    }
+    utter(c, me, you, l, fx);
+    return true;
+}
 void Stage::part(Convo& c, float outcome) {
     if (c.over) return;
     // whoever has talked is no stranger any more
     if (c.turns >= 2) if (Actor *x = find(c.who[0]), *y = find(c.who[1]); x && y) for (int k = 0; k < 2; k++, std::swap(x, y)) { Relation& r = x->e.mind.relation(y->e.id); r.known = std::max(r.known, 0.16f); }
-    c.over = true, peace_ = std::max(peace_, rng.range(1.0f, 4.0f));
+    c.over = true, peace_ = std::max(peace_, why.range(1.0f, 4.0f));
     for (int k : c.who)
         if (Actor* a = find(k)) {
             a->talking = -1, a->mute = std::max(a->mute, 4.f);
@@ -415,7 +507,7 @@ int Stage::tale(const Actor& me, const Actor& you) {
         bool all = true;
         for (int j = 0; j < int(says::TALE_LINES[i]); j++) all &= sayable(j % 2 ? you : me, {Move::Tale, i * 8 + j});
         if (!all) continue;
-        if (const float w = rng.f() + (k == 16 ? 1.2f : k ? 0.45f : 0.f); w > top) top = w, best = i;
+        if (const float w = me.e.mind.why.range(0, 1) + (k == 16 ? 1.2f : k ? 0.45f : 0.f); w > top) top = w, best = i;
     }
     return best;
 }
@@ -438,7 +530,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
         if (me.talked >> aim & 1) w *= 0.62f;                     // they have been over that already today
         const float old = l.topic == Topic::Count ? stale(me, you.e.id, int(l.move), l.arg) : 0;
         if (c.aim != aim && l.move != Move::Remind && l.move != Move::PaidBack) w *= 1 - 0.75f * old;      // and nobody likes to hear the same thing again
-        w += 0.42f * rng.f() * rng.f() + 0.14f * rng.f() + (c.aim == aim ? 1.f : 0.f);
+        w += 0.42f * me.e.mind.why.range(0, 1) * me.e.mind.why.range(0, 1) + 0.14f * me.e.mind.why.range(0, 1) + (c.aim == aim ? 1.f : 0.f);
         if (w > best.w) best = {w, aim, l, plan, who, thg};
     };
     const float hate = std::max(-r.like, 0.f), kind = T(EMPATHY) + 0.6f * std::max(r.like, 0.f) + 0.6f * r.bond - 0.5f * T(SELFISH);
@@ -486,7 +578,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
         const uint16_t key = uint16_t(kind * 1000 + about % 1000);
         for (uint16_t g : me.gossip) if (g == key) return;
         for (uint16_t g : you.gossip) if (g == key) w *= 0.3f;
-        for (const Pact& p : me.pacts) if (p.kind == Pact::Secret && p.about == about && p.what == kind) { if (p.to == you.e.id || honest(me, p.to) > 0.35f + 0.5f * rng.f()) return; }      // it has given its word
+        for (const Pact& p : me.pacts) if (p.kind == Pact::Secret && p.about == about && p.what == kind) { if (p.to == you.e.id || honest(me, p.to) > 0.35f + 0.5f * me.e.mind.why.range(0, 1)) return; }      // it has given its word
         want(w, AIM_NEWS, {Move::News, kind, about}, -1, about);
     };
     const float chatty = 0.20f + 0.35f * T(TALKATIVE) + 0.15f * E(BOREDOM);
@@ -513,13 +605,13 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
     }
     // a slander, made up on the spot
     if (T(DECEIT) > 0.6f)
-        for (const Relation& q : m.relations) if (q.like < -0.4f && q.id != you.e.id && find(q.id)) { gossip(rng.chance(0.5f) ? N_::Thief : N_::Traitor, q.id, 0.5f * T(DECEIT), true); if (best.who == q.id && best.aim == AIM_NEWS) c.lied = !knowing(me, best.l.arg, q.id); break; }
+        for (const Relation& q : m.relations) if (q.like < -0.4f && q.id != you.e.id && find(q.id)) { gossip(me.e.mind.why.due(0.5f) ? N_::Thief : N_::Traitor, q.id, 0.5f * T(DECEIT), true); if (best.who == q.id && best.aim == AIM_NEWS) c.lied = !knowing(me, best.l.arg, q.id); break; }
     // ---- warnings
     if (kind > 0.25f) {
         namespace W = says::Warn;
-        if (site == PIT) want(0.25f * kind + 0.15f, AIM_WARN, {Move::Warn, rng.chance(0.5f) ? W::Press : rng.chance(0.5f) ? W::Drain : W::Fly});
+        if (site == PIT) want(0.25f * kind + 0.15f, AIM_WARN, {Move::Warn, me.e.mind.why.due(0.5f) ? W::Press : me.e.mind.why.due(0.5f) ? W::Drain : W::Fly});
         else if (site == HOME && storeyOf(foot(me)) > 0) want(0.22f * kind, AIM_WARN, {Move::Warn, W::Hole});
-        else if (site == FACTORY) want(0.25f * kind + 0.2f * m.belief[B_HAND_CRUEL], AIM_WARN, {Move::Warn, rng.chance(0.6f) ? W::Hand : W::Scissors});
+        else if (site == FACTORY) want(0.25f * kind + 0.2f * m.belief[B_HAND_CRUEL], AIM_WARN, {Move::Warn, me.e.mind.why.due(0.6f) ? W::Hand : W::Scissors});
         if (you.e.exposed() > 0.1f) want(0.35f * kind + 0.2f, AIM_WARN, {Move::Warn, W::Rot});
         if (int(flies.size()) > 1) want(0.3f * kind, AIM_WARN, {Move::Warn, W::Fly});
         for (auto& x : actors) if (Thing* t = x->item >= 0 ? thing(x->item) : nullptr; t && t->sharp() && x.get() != &me && x.get() != &you && knowing(me, N_::Armed, x->e.id)) want(0.5f * kind + 0.2f, AIM_WARN, {Move::Warn, W::Armed, x->e.id}, -1, x->e.id);
@@ -553,7 +645,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you) {
     }
     // ---- things in general
     {
-        const int k = site == PIT ? std::initializer_list<int>{3, 7, 8, 9, 10, 12, 13, 0}.begin()[rng.below(8)] : site == HOME ? std::initializer_list<int>{0, 5, 6, 7, 8, 12, 13, 9}.begin()[rng.below(8)] : std::initializer_list<int>{0, 1, 2, 3, 4, 8, 11, 1}.begin()[rng.below(8)];
+        const int k = site == PIT ? std::initializer_list<int>{3, 7, 8, 9, 10, 12, 13, 0}.begin()[me.e.mind.why.turn(8)] : site == HOME ? std::initializer_list<int>{0, 5, 6, 7, 8, 12, 13, 9}.begin()[me.e.mind.why.turn(8)] : std::initializer_list<int>{0, 1, 2, 3, 4, 8, 11, 1}.begin()[me.e.mind.why.turn(8)];
         want(0.18f + 0.18f * T(CURIOUS) + 0.18f * T(TALKATIVE) + 0.15f * std::max(r.like, 0.f) - 0.4f * hate, AIM_VIEW, {Move::AskView, k});
         if (m.arousal() < 0.4f && you.e.mind.arousal() < 0.4f && hate < 0.1f) if (const int tl = tale(me, you); tl >= 0) want(0.30f + 0.35f * r.bond + 0.25f * std::max(r.like, 0.f) + 0.2f * E(LONELY) + 0.15f * T(CURIOUS), AIM_TALE, {Move::Tale, tl * 8});
         if (r.bond > 0.45f) want(0.25f + 0.35f * r.bond + 0.2f * E(FEAR), AIM_PROMISE, {Move::Promise, r.bond > 0.65f ? says::Promise::Stay : says::Promise::Help});
@@ -595,14 +687,14 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         const int s = condition(me);
         const bool closed = warm < -0.25f || (T(PRIDE) > 0.65f && r.bond < 0.3f) || T(TOUCHY) > 0.75f;
         switch (asked) {
-            case A::Wound: return closed ? rng.chance(0.5f) ? int(S_::Private) : int(S_::Fine) : s == S_::Bleeding || s == S_::Pain || s == S_::Scared ? s : me.e.bleeding() > 0.05f ? int(S_::Bleeding) : int(S_::Pain);
+            case A::Wound: return closed ? me.e.mind.why.due(0.5f) ? int(S_::Private) : int(S_::Fine) : s == S_::Bleeding || s == S_::Pain || s == S_::Scared ? s : me.e.bleeding() > 0.05f ? int(S_::Bleeding) : int(S_::Pain);
             case A::Crying: return closed ? int(S_::Private) : s == S_::Grief || s == S_::Pain || s == S_::Scared || s == S_::Bleeding || s == S_::Lonely ? s : int(S_::Sad);
             case A::Angry: return closed ? int(S_::Private) : int(S_::Angry);
             case A::Shaking: return closed ? int(S_::Fine) : s == S_::Bleeding || s == S_::Pain || s == S_::Sick || s == S_::Grief ? s : int(S_::Scared);
             case A::Naked: return closed ? int(S_::Private) : int(S_::Ashamed);
             case A::Alone: return closed ? int(S_::Fine) : s == S_::Grief || s == S_::Sad ? s : int(S_::Lonely);
             case A::Sick: return closed ? int(S_::Fine) : int(S_::Sick);
-            default: return closed && s != S_::Fine && s != S_::Great ? rng.chance(0.5f) ? int(S_::Fine) : int(S_::Private) : s;
+            default: return closed && s != S_::Fine && s != S_::Great ? me.e.mind.why.due(0.5f) ? int(S_::Fine) : int(S_::Private) : s;
         }
     };
 
@@ -614,13 +706,13 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             if (E(GRIEF) > 0.65f || E(DESPAIR) > 0.65f) { put(Move::NoTalk, says::NoTalk::Sad); break; }
             if (std::max(E(ANGER), E(RAGE)) > 0.65f && warm < 0.4f) { put(Move::NoTalk, says::NoTalk::Angry); break; }
             if (std::max(E(FEAR), E(PANIC)) > 0.65f) { put(Move::NoTalk, says::NoTalk::Scared); break; }
-            if (r.known > 0.12f && rng.chance(0.25f + 0.25f * T(TALKATIVE)) && purpose(c, me, you)) break;      // it has been waiting for somebody to tell this to
+            if (r.known > 0.12f && me.e.mind.why.due(0.25f + 0.25f * T(TALKATIVE)) && purpose(c, me, you)) break;      // it has been waiting for somebody to tell this to
             // some begin with who they are, some with how the other one looks
-            if (!r.named && rng.chance(0.10f + 0.25f * T(SOCIAL))) { put(Move::MyName, 0, me.e.id); if (rng.chance(0.4f)) put(Move::AskName), c.done |= 1u << AIM_NAME; break; }
-            if (r.known > 0.12f && condition(you) != S_::Fine && condition(you) != S_::Great && T(EMPATHY) > 0.45f && rng.chance(0.35f)) { put(Move::AskState, says::AskState::General), c.done |= 1u << AIM_STATE; break; }
+            if (!r.named && me.e.mind.why.due(0.10f + 0.25f * T(SOCIAL))) { put(Move::MyName, 0, me.e.id); if (me.e.mind.why.due(0.4f)) put(Move::AskName), c.done |= 1u << AIM_NAME; break; }
+            if (r.known > 0.12f && condition(you) != S_::Fine && condition(you) != S_::Great && T(EMPATHY) > 0.45f && me.e.mind.why.due(0.35f)) { put(Move::AskState, says::AskState::General), c.done |= 1u << AIM_STATE; break; }
             put(Move::HailBack, l.arg == says::Hail::Stranger ? int(says::Hail::Stranger) : relation(me, you));
-            if (!r.named && rng.chance(0.45f)) put(Move::AskName), c.done |= 1u << AIM_NAME;
-            else if (rng.chance(0.4f)) c.carry = true;
+            if (!r.named && me.e.mind.why.due(0.45f)) put(Move::AskName), c.done |= 1u << AIM_NAME;
+            else if (me.e.mind.why.due(0.4f)) c.carry = true;
             break;
         }
         case Move::HailBack:
@@ -630,29 +722,29 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         case Move::NoTalk: put(l.arg == says::NoTalk::Sad ? Move::Aizuchi : l.arg == says::NoTalk::Scared ? Move::Aizuchi : Move::LetItBe, l.arg == says::NoTalk::Sad ? int(says::Aizuchi::Sorrow) : l.arg == says::NoTalk::Scared ? int(says::Aizuchi::Wow) : 0); if (l.arg == says::NoTalk::Angry || l.arg == says::NoTalk::Hate || l.arg == says::NoTalk::Busy) c.n = 0, put(Move::Bye, says::Bye::Cold); c.bye = true; break;
         case Move::AskName:
             if (warm < -0.4f) { put(Move::WontTell, says::WontTell::Ask); break; }
-            if (!r.named && !(c.named & 1 << c.side(you.e.id)) && T(TOUCHY) + T(DOMINANT) > 1.1f && rng.chance(0.4f)) { put(Move::AskName); break; }      // "you first"
+            if (!r.named && !(c.named & 1 << c.side(you.e.id)) && T(TOUCHY) + T(DOMINANT) > 1.1f && me.e.mind.why.due(0.4f)) { put(Move::AskName); break; }      // "you first"
             put(Move::MyName, 0, me.e.id);
-            if (!r.named && !(c.named & 1 << c.side(you.e.id)) && rng.chance(0.3f + 0.4f * T(POLITE))) put(Move::AskName);
-            else if (rng.chance(0.55f)) c.carry = true;
+            if (!r.named && !(c.named & 1 << c.side(you.e.id)) && me.e.mind.why.due(0.3f + 0.4f * T(POLITE))) put(Move::AskName);
+            else if (me.e.mind.why.due(0.55f)) c.carry = true;
             break;
         case Move::MyName:
-            if (!(c.named & 1 << c.side(me.e.id)) && rng.chance(0.4f + 0.4f * T(POLITE))) { put(Move::MyName, 0, me.e.id), c.carry = rng.chance(0.6f); break; }
-            if (rng.chance(0.45f)) { onward(); break; }               // straight to what it has on its mind
-            put(Move::Aizuchi, rng.chance(0.5f) ? says::Aizuchi::Yes : says::Aizuchi::Listen), c.carry = true;
+            if (!(c.named & 1 << c.side(me.e.id)) && me.e.mind.why.due(0.4f + 0.4f * T(POLITE))) { put(Move::MyName, 0, me.e.id), c.carry = me.e.mind.why.due(0.6f); break; }
+            if (me.e.mind.why.due(0.45f)) { onward(); break; }               // straight to what it has on its mind
+            put(Move::Aizuchi, me.e.mind.why.due(0.5f) ? says::Aizuchi::Yes : says::Aizuchi::Listen), c.carry = true;
             break;
 
         // ---- how are you
         case Move::AskState: {
             const int s = truth(l.arg);
             put(Move::State, s);
-            if (l.arg == says::AskState::General && warm > 0 && rng.chance(0.55f) && !(c.done >> AIMS & 1)) put(Move::AndYou), c.done |= 1u << AIMS;
+            if (l.arg == says::AskState::General && warm > 0 && me.e.mind.why.due(0.55f) && !(c.done >> AIMS & 1)) put(Move::AndYou), c.done |= 1u << AIMS;
             break;
         }
         case Move::AndYou: put(Move::State, truth(says::AskState::General)); break;
         case Move::State: {
             const bool bad = l.arg != S_::Fine && l.arg != S_::Great && l.arg != S_::High;
             if (l.arg == S_::Private) { warm > 0.2f ? put(Move::Care, l.arg) : warm < -0.3f ? put(Move::Scorn, l.arg) : put(Move::LetItBe); break; }
-            if (warm + 0.25f * rng.normal() < -0.12f) { put(Move::Scorn, l.arg); break; }
+            if (warm + 0.25f * me.e.mind.why.normal() < -0.12f) { put(Move::Scorn, l.arg); break; }
             put(Move::Care, l.arg);
             if (!bad) break;
             int who = -1, why = 0;
@@ -687,9 +779,9 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
                 else put(Move::Past, id, namedPast(id) ? who : -1), c.person = who;
             } else if (l.arg == A::Who) {
                 if (who < 0) put(Move::DontKnow, says::DontKnow::Who);
-                else if (m.relation(who).fear > 0.5f && r.bond < 0.5f && !rng.chance(T(BRAVADO))) put(Move::WontTell, says::WontTell::Afraid);
+                else if (m.relation(who).fear > 0.5f && r.bond < 0.5f && !me.e.mind.why.due(T(BRAVADO))) put(Move::WontTell, says::WontTell::Afraid);
                 else put(Move::Past, id, who), c.person = who;
-            } else put(Move::When, when <= 0 ? rng.chance(0.4f) ? says::When::Now : says::When::Today : when < 8 ? says::When::Before : says::When::Old);
+            } else put(Move::When, when <= 0 ? me.e.mind.why.due(0.4f) ? says::When::Now : says::When::Today : when < 8 ? says::When::Before : says::When::Old);
             break;
         }
         case Move::When: if (c.teller == you.e.id) { recount(c, me, you, l, warm); break; } put(Move::Aizuchi, warm > 0.1f ? says::Aizuchi::Sorrow : says::Aizuchi::Listen), c.carry = true; break;
@@ -711,7 +803,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
                 break;
             }
             put(Move::Care, k == X::LostFriend || k == X::SawDeath ? S_::Grief : k < X::BetrayedThem ? S_::Pain : S_::Sad);
-            if (rng.chance(0.3f) && !(c.done >> (AIMS + 2) & 1)) put(Move::AskPast, says::AskPast::When), c.done |= 1u << (AIMS + 2);
+            if (me.e.mind.why.due(0.3f) && !(c.done >> (AIMS + 2) & 1)) put(Move::AskPast, says::AskPast::When), c.done |= 1u << (AIMS + 2);
             break;
         }
 
@@ -725,12 +817,12 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             int how = SHOCK;
             if (l.about == me.e.id) how = sort == 0 ? DOUBT : COLD;
             else if (faith < 0.24f && sort != 1) how = DOUBT;
-            else if (sort == 0) how = like > 0.30f ? SIDE : like < -0.15f || T(TEMPER) > 0.6f ? AGAINST : rng.chance(0.55f) ? SHOCK : AGAINST;
-            else if (sort == 1) how = like > 0.25f ? SIDE : like < -0.15f || T(JEALOUS) > 0.6f ? AGAINST : rng.chance(0.5f) ? SHOCK : COLD;
-            else how = like > 0.20f || T(EMPATHY) > 0.6f ? SIDE : like < -0.25f || T(CRUEL) > 0.7f ? AGAINST : rng.chance(0.5f) ? SHOCK : COLD;
+            else if (sort == 0) how = like > 0.30f ? SIDE : like < -0.15f || T(TEMPER) > 0.6f ? AGAINST : me.e.mind.why.due(0.55f) ? SHOCK : AGAINST;
+            else if (sort == 1) how = like > 0.25f ? SIDE : like < -0.15f || T(JEALOUS) > 0.6f ? AGAINST : me.e.mind.why.due(0.5f) ? SHOCK : COLD;
+            else how = like > 0.20f || T(EMPATHY) > 0.6f ? SIDE : like < -0.25f || T(CRUEL) > 0.7f ? AGAINST : me.e.mind.why.due(0.5f) ? SHOCK : COLD;
             if (E(BOREDOM) > 0.6f && how == SHOCK && T(EMPATHY) < 0.35f) how = COLD;
             put(Move::React, l.arg * 5 + how);
-            if (sort != 1 && how != COLD && how != DOUBT && r.bond + 0.5f * r.like > 0.25f && rng.chance(0.5f)) put(Move::Promise, says::Promise::Secret);       // between the two of us
+            if (sort != 1 && how != COLD && how != DOUBT && r.bond + 0.5f * r.like > 0.25f && me.e.mind.why.due(0.5f)) put(Move::Promise, says::Promise::Secret);       // between the two of us
             break;
         }
         case Move::React: {
@@ -770,10 +862,10 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         }
         case Move::Where: {                                       // off it goes, or there is more to say first
             c.going = true;
-            const float r1 = rng.f();
+            const float r1 = me.e.mind.why.range(0, 1);
             int who = -1;
             if (r1 < 0.16f && r.bond > 0.1f && feasible(me, you, P::Stroll, who) && !(c.done >> AIM_PLAN & 1)) put(Move::Thanks, says::Thanks::Info), put(Move::Propose, P::Stroll), c.plan = P::Stroll, c.person = -1, c.done |= 1u << AIM_PLAN;       // "come with me"
-            else if (r1 < 0.34f) put(Move::Aizuchi, says::Aizuchi::Wow), put(Move::Thanks, says::Thanks::Info), c.carry = rng.chance(0.4f);
+            else if (r1 < 0.34f) put(Move::Aizuchi, says::Aizuchi::Wow), put(Move::Thanks, says::Thanks::Info), c.carry = me.e.mind.why.due(0.4f);
             else if (r1 < 0.46f && warm > 0) put(Move::Praise, T(POLITE) > 0.5f ? says::Praise::Kind : says::Praise::Smart);
             else if (r1 < 0.56f && T(GREED) < 0.6f && warm > -0.1f) put(Move::Thanks, says::Thanks::Info), put(Move::Promise, says::Promise::Pay);
             else if (r1 < 0.72f) put(Move::Thanks, says::Thanks::Info), c.carry = true;
@@ -789,12 +881,12 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         // ---- a plan
         case Move::Propose: case Move::Urge: case Move::Counter: {
             int why = 0, who = -1;
-            float s = keen(me, you, l.arg, l.about, why) + (l.move == Move::Urge ? 0.10f + 0.12f * r.fear : 0.f) + 0.12f * rng.normal();
-            if (c.turns < 2 && rng.chance(0.2f)) s -= 0.05f;
+            float s = keen(me, you, l.arg, l.about, why) + (l.move == Move::Urge ? 0.10f + 0.12f * r.fear : 0.f) + 0.12f * me.e.mind.why.normal();
+            if (c.turns < 2 && me.e.mind.why.due(0.2f)) s -= 0.05f;
             c.plan = l.arg, c.person = l.about;
             if (s > 0.36f) { put(Move::Agree, l.arg, l.about); break; }
             // something else instead
-            if (l.move == Move::Propose && warm > 0.05f && rng.chance(0.5f)) {
+            if (l.move == Move::Propose && warm > 0.05f && me.e.mind.why.due(0.5f)) {
                 int best = -1, w2 = 0;
                 float top = 0.40f;
                 for (int k = 0; k < int(says::ARGS[int(Move::Propose)]); k++) { int w = -1, y = 0; if (k == l.arg || k == P::Attack || k == P::Rob || k == P::Rescue || !feasible(me, you, k, w)) continue; const float v = keen(me, you, k, w, y); if (v > top) top = v, best = k, w2 = w; }
@@ -806,8 +898,8 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         }
         case Move::Agree: put(Move::Aizuchi, says::Aizuchi::Yes), c.bye = true; break;
         case Move::Decline:
-            if (!c.urged && (l.arg == says::Decline::Tired || l.arg == says::Decline::Scared || l.arg == says::Decline::Busy || l.arg == says::Decline::Dull || l.arg == says::Decline::Hopeless || l.arg == says::Decline::Forbidden) && rng.f() < 0.25f + 0.5f * T(STUBBORN)) { c.urged = true, put(Move::Urge, c.plan, c.person); break; }
-            put(Move::LetItBe), c.carry = warm > 0 && rng.chance(0.4f), c.bye = !c.carry;
+            if (!c.urged && (l.arg == says::Decline::Tired || l.arg == says::Decline::Scared || l.arg == says::Decline::Busy || l.arg == says::Decline::Dull || l.arg == says::Decline::Hopeless || l.arg == says::Decline::Forbidden) && me.e.mind.why.due(0.25f + 0.5f * T(STUBBORN))) { c.urged = true, put(Move::Urge, c.plan, c.person); break; }
+            put(Move::LetItBe), c.carry = warm > 0 && me.e.mind.why.due(0.4f), c.bye = !c.carry;
             break;
         case Move::LetItBe: c.bye ? void() : onward(); break;
 
@@ -816,7 +908,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             const bool got = has(me, l.arg);
             c.thing = l.arg;
             if (!got) { put(Move::Lack, l.arg); break; }
-            const float give = 0.45f * r.like + 0.8f * r.bond + 0.45f * T(EMPATHY) + 0.35f * m.social - 0.55f * T(GREED) - 0.35f * T(SELFISH) + 0.45f * r.fear * T(COWARD) - (l.arg == G::Place ? 0.35f : 0.f) - (l.arg == G::Rag ? 0.2f + 0.3f * T(SHAMEFUL) : 0.f) + 0.12f * rng.normal();
+            const float give = 0.45f * r.like + 0.8f * r.bond + 0.45f * T(EMPATHY) + 0.35f * m.social - 0.55f * T(GREED) - 0.35f * T(SELFISH) + 0.45f * r.fear * T(COWARD) - (l.arg == G::Place ? 0.35f : 0.f) - (l.arg == G::Rag ? 0.2f + 0.3f * T(SHAMEFUL) : 0.f) + 0.12f * me.e.mind.why.normal();
             if (give > 0.10f) { put(Move::Give, l.arg); break; }
             if (const int g = covets(me, you); g >= 0 && g != l.arg && r.like > -0.4f) { put(Move::Trade, g), c.price = g; break; }
             put(Move::Deny, l.arg);
@@ -830,7 +922,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         case Move::Trade: {
             if (!has(me, l.arg)) { put(Move::Lack, l.arg); break; }
             // crumbs for something that keeps one alive is cheap
-            const float ok = 0.74f + 0.4f * m.need[N_FOOD] - 0.5f * T(GREED) + 0.3f * std::max(r.like, 0.f) - (l.arg == G::Place ? 0.3f : 0.f) + 0.12f * rng.normal();
+            const float ok = 0.74f + 0.4f * m.need[N_FOOD] - 0.5f * T(GREED) + 0.3f * std::max(r.like, 0.f) - (l.arg == G::Place ? 0.3f : 0.f) + 0.12f * me.e.mind.why.normal();
             put(ok > 0.42f ? Move::Deal : Move::NoDeal);
             break;
         }
@@ -841,7 +933,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         // ---- danger
         case Move::Warn: {
             const Relation* x = l.about >= 0 ? m.knows(l.about) : nullptr;
-            const bool scoff = (x && x->like > 0.35f) || faith < 0.22f || T(BRAVADO) - 0.6f * T(COWARD) - 0.3f * r.respect + 0.15f * rng.normal() > 0.45f;
+            const bool scoff = (x && x->like > 0.35f) || faith < 0.22f || T(BRAVADO) - 0.6f * T(COWARD) - 0.3f * r.respect + 0.15f * me.e.mind.why.normal() > 0.45f;
             put(scoff ? Move::Scoff : Move::Heed, l.arg, scoff ? -1 : l.about);
             break;
         }
@@ -851,7 +943,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         // ---- guilt
         case Move::Accuse: {
             // it knows quite well whether it did
-            const float honest = 0.5f * T(EMPATHY) + 0.35f * T(POLITE) + 0.5f * me.guilt + 0.35f * r.like + 0.5f * r.fear - 0.6f * T(DECEIT) - 0.3f * T(PRIDE) + 0.25f + 0.12f * rng.normal();
+            const float honest = 0.5f * T(EMPATHY) + 0.35f * T(POLITE) + 0.5f * me.guilt + 0.35f * r.like + 0.5f * r.fear - 0.6f * T(DECEIT) - 0.3f * T(PRIDE) + 0.25f + 0.12f * me.e.mind.why.normal();
             c.crime = l.arg;
             if (honest > 0.42f) put(Move::Admit, l.arg);
             else if (honest > 0.22f) put(Move::Excuse, l.arg);
@@ -863,13 +955,13 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             break;
         }
         case Move::Admit: case Move::Excuse: {
-            const float s = 0.30f + 0.5f * r.like + 0.6f * r.bond + 0.4f * T(EMPATHY) - 0.55f * T(GRUDGE) - 0.4f * E(ANGER) + (l.move == Move::Admit ? 0.22f : 0.f) + 0.12f * rng.normal();
+            const float s = 0.30f + 0.5f * r.like + 0.6f * r.bond + 0.4f * T(EMPATHY) - 0.55f * T(GRUDGE) - 0.4f * E(ANGER) + (l.move == Move::Admit ? 0.22f : 0.f) + 0.12f * me.e.mind.why.normal();
             put(s > 0.18f ? Move::Forgive : Move::NoForgive);
             break;
         }
-        case Move::DenyIt: put(faith + 0.15f * rng.normal() > 0.62f ? Move::Forgive : Move::NoForgive); break;
+        case Move::DenyIt: put(faith + 0.15f * me.e.mind.why.normal() > 0.62f ? Move::Forgive : Move::NoForgive); break;
         case Move::Blame:
-            if (faith + 0.2f * rng.normal() > 0.48f) put(Move::Aizuchi, says::Aizuchi::Wow), c.blamed = true, c.carry = false, c.bye = true;
+            if (faith + 0.2f * me.e.mind.why.normal() > 0.48f) put(Move::Aizuchi, says::Aizuchi::Wow), c.blamed = true, c.carry = false, c.bye = true;
             else put(Move::NoForgive);
             break;
         case Move::Forgive: put(Move::Promise, says::Promise::Help); break;
@@ -894,7 +986,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             const int k = l.arg / 3, theirs = l.arg % 3;
             const float g = opinion(me, k);
             const int mine = g > 0.12f ? 0 : g < -0.12f ? 1 : 2;
-            if (mine == theirs || (theirs == 2 && rng.chance(0.6f))) put(Move::Same);
+            if (mine == theirs || (theirs == 2 && me.e.mind.why.due(0.6f))) put(Move::Same);
             else {
                 put(Move::Differ);
                 if (!(c.view >> c.side(me.e.id) & 1)) put(Move::View, k * 3 + mine), c.view |= 1 << c.side(me.e.id);
@@ -911,12 +1003,12 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             else put(warm > 0 ? Move::LaughOff : Move::Bye, warm > 0 ? 0 : says::Bye::Cold);
             break;
         case Move::LaughOff: onward(); break;
-        case Move::Praise: put(Move::Flattered, l.arg); if (warm > 0.2f && rng.chance(0.4f)) put(Move::Thanks, says::Thanks::Company); break;
+        case Move::Praise: put(Move::Flattered, l.arg); if (warm > 0.2f && me.e.mind.why.due(0.4f)) put(Move::Thanks, says::Thanks::Company); break;
         case Move::Flattered: onward(); break;
         case Move::Thanks:
-            if (rng.chance(l.arg == says::Thanks::Company ? 0.6f : 0.35f)) onward();
-            else if (rng.chance(0.2f)) put(Move::Aizuchi, says::Aizuchi::Yes), c.carry = true;
-            else put(Move::Welcome), c.carry = rng.chance(0.35f);
+            if (me.e.mind.why.due(l.arg == says::Thanks::Company ? 0.6f : 0.35f)) onward();
+            else if (me.e.mind.why.due(0.2f)) put(Move::Aizuchi, says::Aizuchi::Yes), c.carry = true;
+            else put(Move::Welcome), c.carry = me.e.mind.why.due(0.35f);
             break;
         case Move::Welcome: onward(); break;
         case Move::Bye: square(), put(Move::ByeBack), c.bye = true; break;
@@ -1072,8 +1164,8 @@ void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
     if (onLine) onLine(a, o, l);
     // ---- the face
     using enum Mien;
-    auto wear = [&](std::initializer_list<Mien> k) { a.wear = *(k.begin() + rng.below(int(k.size()))), a.wearT = 0.6f + (a.speaking > 0 ? a.speaking : 1.5f) + (a.nextClip >= 0 ? 1.5f : 0.f); };
-    auto hands = [&](std::initializer_list<Act> k, float p, float secs = 1.5f, vec3 at = {}) { if (a.e.hands() && rng.chance(p)) act(a, *(k.begin() + rng.below(int(k.size()))), len2(at) > 0 ? at : face, 0.95f, secs); };
+    auto wear = [&](std::initializer_list<Mien> k) { a.wear = anyOf(a, k), a.wearT = 0.6f + (a.speaking > 0 ? a.speaking : 1.5f) + (a.nextClip >= 0 ? 1.5f : 0.f); };
+    auto hands = [&](std::initializer_list<Act> k, float p, float secs = 1.5f, vec3 at = {}) { if (a.e.hands() && a.e.mind.why.due(p)) act(a, anyOf(a, k), len2(at) > 0 ? at : face, 0.95f, secs); };
     Actor* third = l.about >= 0 ? find(l.about) : nullptr;
     const vec3 there = third && third != &a ? restToWorld(*third, {0, 45, 0}) : face;
     a.order.lean = {};
@@ -1185,25 +1277,25 @@ void Stage::dialogue(float dt, Fx& fx) {
         quiet_ = std::max(quiet_, 1.f);                           // the others keep it down
         // ---- does it still hold?
         Actor* broken = nullptr;
-        int why = -1;
+        int cause = -1;
         for (Actor* k : {a, b}) {
             const Mind& m = k->e.mind;
             namespace B = says::BreakOff;
-            if (k->held || k->e.dead || k->hidden || m.out() || m.ordeal.rules() || k->dying > 0 || k->air || k->place == AT_GATE || k->place == AT_PRESS) broken = k, why = k->held ? int(B::Hand) : -2;
-            else if (k->struckT > 0 && k->struckBy >= 0 && k->struckBy != a->e.id && k->struckBy != b->e.id) broken = k, why = -2;
-            else if (m.emo[PANIC] > 0.55f) broken = k, why = B::Panic;
-            else if (threat_ && length(hand_.p - shoulder(*k)) < 0.12f) broken = k, why = B::Hand;
-            else if (m.ordeal.tier() >= 2) broken = k, why = B::Hurt;
+            if (k->held || k->e.dead || k->hidden || m.out() || m.ordeal.rules() || k->dying > 0 || k->air || k->place == AT_GATE || k->place == AT_PRESS) broken = k, cause = k->held ? int(B::Hand) : -2;
+            else if (k->struckT > 0 && k->struckBy >= 0 && k->struckBy != a->e.id && k->struckBy != b->e.id) broken = k, cause = -2;
+            else if (m.emo[PANIC] > 0.55f) broken = k, cause = B::Panic;
+            else if (menaced(*k) && length(hand_.p - shoulder(*k)) < 0.12f) broken = k, cause = B::Hand;
+            else if (m.ordeal.tier() >= 2) broken = k, cause = B::Hurt;
         }
-        if (!broken && length(shoulder(*a) - shoulder(*b)) > 0.19f) broken = a, why = -2;
-        if (!broken && rng.f() < dt * 0.10f)
-            for (auto& x : actors) if (Actor* v = victimOf(*x); v && v != a && v != b && x.get() != a && x.get() != b && x->will.step > 0 && length(shoulder(*x) - shoulder(*a)) < 0.22f) { broken = rng.chance(0.5f) ? a : b, why = says::BreakOff::Fight; break; }
+        if (!broken && length(shoulder(*a) - shoulder(*b)) > 0.19f) broken = a, cause = -2;
+        if (!broken && why.builds(dt * 0.10f))
+            for (auto& x : actors) if (Actor* v = victimOf(*x); v && v != a && v != b && x.get() != a && x.get() != b && x->will.step > 0 && length(shoulder(*x) - shoulder(*a)) < 0.22f) { broken = x->e.mind.why.due(0.5f) ? a : b, cause = says::BreakOff::Fight; break; }
         if (broken) {
             Actor* other = broken == a ? b : a;
-            for (Actor* k : {a, b}) if (k->speaking > 0 && (k == broken || why != says::BreakOff::Fight)) hush(*k, fx);
+            for (Actor* k : {a, b}) if (k->speaking > 0 && (k == broken || cause != says::BreakOff::Fight)) hush(*k, fx);
             // the one who still can says so
-            Actor* s = why == says::BreakOff::Hand && broken->held ? other : broken;
-            if (why >= 0 && !s->e.dead && !s->held && !s->e.mind.ordeal.rules() && s->speaking <= 0) utter(c, *s, s == a ? *b : *a, {Move::BreakOff, why}, fx);
+            Actor* s = cause == says::BreakOff::Hand && broken->held ? other : broken;
+            if (cause >= 0 && !s->e.dead && !s->held && !s->e.mind.ordeal.rules() && s->speaking <= 0) utter(c, *s, s == a ? *b : *a, {Move::BreakOff, cause}, fx);
             part(c, -0.05f);
             continue;
         }
@@ -1222,12 +1314,12 @@ void Stage::dialogue(float dt, Fx& fx) {
             c.open = false;
             const Line l = c.line[c.at - 1];
             heard(c, me, you, l, fx), overheard(c, me, you, l, fx);
-            if (c.at < c.n) c.wait = rng.range(0.12f, 0.35f);
+            if (c.at < c.n) c.wait = why.range(0.12f, 0.35f);
             else {
                 // now the other one has the word
                 c.turn ^= 1, c.turns++;
                 const Mind& q = you.e.mind;
-                c.wait = rng.range(0.15f, 0.45f) + 0.25f * q.stiff() + 0.12f * (1 - q.trait[CLEVER]);
+                c.wait = why.range(0.15f, 0.45f) + 0.25f * q.stiff() + 0.12f * (1 - q.trait[CLEVER]);
                 c.n = c.at = 0;
                 const bool closing = c.bye;
                 if (c.carry && !closing) { c.carry = false; c.turn ^= 1; if (c.turns >= c.budget || !purpose(c, me, you)) c.put({Move::Bye, bond(me, you.e.id) > 0.3f ? says::Bye::Friend : says::Bye::Mate}); }      // it goes on speaking after that small sound
@@ -1242,6 +1334,10 @@ void Stage::dialogue(float dt, Fx& fx) {
         me.breath = 0;
         if (!hasFloor(me, 1)) { c.wait = 0.12f; continue; }       // it does not talk into somebody else's words
         if (Line x; remark(c, me, you, x)) { utter(c, me, you, x, fx), c.wait = 0.25f; continue; }      // what goes on round them comes first
+        if (Line& l = c.line[c.at]; l.topic == Topic::Count && !moved(me, heart::words(l.move, l.arg))) {       // it was going to say something that it does not feel
+            l = instead(me);
+            if (l.move == Move::NoTalk) c.n = c.at + 1, c.bye = true;
+        }
         utter(c, me, you, c.line[c.at], fx), c.at++, c.open = true;
     }
     std::erase_if(convos_, [](const Convo& c) { return c.over; });
@@ -1291,16 +1387,16 @@ bool Stage::remark(Convo& c, Actor& me, Actor& you, Line& out) {
         if (h.t > 3.5f || h.who == me.e.id || length(h.at - shoulder(me)) > 0.24f) continue;
         namespace W = says::Wind;
         const bool fun = m.trait[HUMOUR] > 0.5f, his = h.who == you.e.id;
-        if (h.kind == Happening::Fart && fits(0, Move::Wind, fun ? int(W::Laugh) : his ? int(W::Stink) : rng.chance(0.5f) ? int(W::Who) : int(W::Stink))) return true;
+        if (h.kind == Happening::Fart && fits(0, Move::Wind, fun ? int(W::Laugh) : his ? int(W::Stink) : me.e.mind.why.due(0.5f) ? int(W::Who) : int(W::Stink))) return true;
         if (h.kind == Happening::Pee && fits(1, Move::Wind, his ? m.trait[EMPATHY] > 0.55f ? int(W::Kind) : int(W::See) : int(W::See))) return true;
         if (h.kind == Happening::Cough && fits(2, Move::Ill, his ? m.trait[EMPATHY] > 0.6f ? int(says::Ill::Cover) : int(says::Ill::Away) : int(says::Ill::Apart))) return true;
         if (h.kind == Happening::Death && fits(3, Move::Dread, m.trait[COWARD] > 0.5f ? says::Dread::Rising : says::Dread::Uneasy)) return true;
         if (h.kind == Happening::Bang && fits(4, Move::Warn, says::Warn::Gun)) return true;
     }
-    if (threat_ && length(hand_.p - shoulder(me)) < 0.20f && fits(5, Move::Warn, says::Warn::Hand)) return true;
+    if (menaced(me) && length(hand_.p - shoulder(me)) < 0.20f && fits(5, Move::Warn, says::Warn::Hand)) return true;
     for (const Fly& f : flies) if (f.wing > 0 && length(f.p - shoulder(you)) < 0.05f && fits(6, Move::Warn, says::Warn::Fly)) return true;
     if (you.e.bleeding() > 0.10f && m.trait[EMPATHY] > 0.35f && fits(7, Move::AskState, says::AskState::Wound)) return true;
-    if (dark > 0.6f && m.trait[COWARD] > 0.5f && rng.chance(0.2f) && fits(8, Move::Warn, says::Warn::Dark)) return true;
+    if (dark > 0.6f && m.trait[COWARD] > 0.5f && me.e.mind.why.due(0.2f) && fits(8, Move::Warn, says::Warn::Dark)) return true;
     return false;
 }
 // Those who stand by have ears as well: they take in what is said, and one of them puts in a word of his own.
@@ -1313,39 +1409,39 @@ void Stage::overheard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx) {
         if (&x == &by || &x == &to || x.e.dead || x.hidden || x.talking >= 0 || x.e.mind.out() || x.will.nap > 0 || x.dying > 0 || x.e.mind.phys[AWAKE] < 0.3f || length(shoulder(x) - shoulder(by)) > 0.17f) continue;
         const Mind& m = x.e.mind;
         const float ear = 0.25f + 0.5f * m.trait[CURIOUS] - 0.5f * m.arousal();
-        if (memory && rng.f() < ear) handOn(c, by, x), listeners++;
-        if (news && l.about >= 0 && l.about != x.e.id && rng.f() < ear) {       // that is how a rumour gets about
+        if (memory && x.e.mind.why.due(ear)) handOn(c, by, x), listeners++;
+        if (news && l.about >= 0 && l.about != x.e.id && x.e.mind.why.due(ear)) {       // that is how a rumour gets about
             x.gossip[size_t(x.gossipAt++) % x.gossip.size()] = uint16_t(l.arg * 1000 + l.about % 1000), listeners++;
             Relation& r = x.e.mind.relation(l.about);
             const bool bad = l.arg <= N_::Armed;
             r.like = clampf(r.like + (bad ? -0.05f : 0.02f) * sat(0.4f + 0.5f * bond(x, by.e.id) + 0.4f * m.trait[TRUSTING]), -1, 1);
         }
         if (const Relation* q = m.knows(by.e.id); x.speaking > 0 || x.held || c.chimed > 0 || (q && q->like < -0.4f)) continue;
-        const float w = 0.45f * m.trait[TALKATIVE] + 0.35f * m.trait[SOCIAL] + 0.2f * m.trait[CURIOUS] - 0.3f * m.trait[COWARD] + 0.5f * rng.f() - (x.will.busy && stanceOf(x.will.now.deed) != Stance::Calm ? 0.4f : 0.f);
+        const float w = 0.45f * m.trait[TALKATIVE] + 0.35f * m.trait[SOCIAL] + 0.2f * m.trait[CURIOUS] - 0.3f * m.trait[COWARD] + 0.5f * x.e.mind.why.range(0, 1) - (x.will.busy && stanceOf(x.will.now.deed) != Stance::Calm ? 0.4f : 0.f);
         if (w > top) top = w, third = &x;
     }
-    if (!third || !rng.chance(0.35f)) return;
+    if (!third || !by.e.mind.why.due(0.35f)) return;
     Mind& m = third->e.mind;
     Line o{Move::Aizuchi, says::Aizuchi::Listen};
     switch (l.move) {
-        case Move::News: { const Relation* x = m.knows(l.about); const float like = x ? x->like : 0; o = {Move::React, l.arg * 5 + (l.about == third->e.id ? 3 : like > 0.25f ? 1 : like < -0.15f ? 2 : rng.chance(0.5f) ? 0 : 4)}; break; }
+        case Move::News: { const Relation* x = m.knows(l.about); const float like = x ? x->like : 0; o = {Move::React, l.arg * 5 + (l.about == third->e.id ? 3 : like > 0.25f ? 1 : like < -0.15f ? 2 : by.e.mind.why.due(0.5f) ? 0 : 4)}; break; }
         case Move::Past: case Move::Theirs: case Move::PastEnd: {
             const int k = memory ? m.annals.find(c.telling, 900) : -1;
             if (k >= 0 && m.annals.log[size_t(k)].from != by.e.id) o = {Move::SameHere, m.annals.log[size_t(k)].src == Trace::Saw ? says::SameHere::Saw : says::SameHere::Heard};
             else o.arg = c.teller >= 0 && c.telling.valence < 0 ? says::Aizuchi::Sorrow : says::Aizuchi::Wow;
             break;
         }
-        case Move::View: case Move::Praise: case Move::Accuse: o = {bond(*third, by.e.id) + third->e.mind.relation(by.e.id).like + 0.4f * rng.normal() > 0 ? Move::Same : Move::Differ}; break;
+        case Move::View: case Move::Praise: case Move::Accuse: o = {bond(*third, by.e.id) + third->e.mind.relation(by.e.id).like + 0.4f * by.e.mind.why.normal() > 0 ? Move::Same : Move::Differ}; break;
         case Move::Warn: o = {m.trait[BRAVADO] > 0.65f ? Move::Scoff : Move::Heed, l.arg}; break;
         case Move::Tease: if (m.trait[HUMOUR] > 0.45f) { cry(*third, Voice::Laugh, 0.35f, fx), c.chimed = 5, chimes++; return; } return;
-        case Move::Tale: case Move::State: case Move::Lesson: o.arg = rng.chance(0.5f) ? says::Aizuchi::Wow : says::Aizuchi::Yes; break;
+        case Move::Tale: case Move::State: case Move::Lesson: o.arg = by.e.mind.why.due(0.5f) ? says::Aizuchi::Wow : says::Aizuchi::Yes; break;
         default: return;
     }
     if (!sayable(*third, o)) return;
     third->regard = restToWorld(by, {0, 55, 8}), third->regardT = 2.5f, third->think = std::max(third->think, 1.2f);
     if (!saying(*third, o.move, o.arg, 0.3f, fx)) third->speaking = std::max(third->speaking, bank && bank->ready() ? 0.f : 1.2f);
     if (onLine) onLine(*third, by, o);
-    if (third->e.hands() && third->order.left <= 0.05f) act(*third, o.move == Move::Differ ? Act::Crossed : o.arg == says::Aizuchi::Sorrow ? Act::HandOnChest : rng.chance(0.5f) ? Act::Listen : Act::TalkHands, third->regard, 0.9f, 1.5f);
+    if (third->e.hands() && third->order.left <= 0.05f) act(*third, o.move == Move::Differ ? Act::Crossed : o.arg == says::Aizuchi::Sorrow ? Act::HandOnChest : by.e.mind.why.due(0.5f) ? Act::Listen : Act::TalkHands, third->regard, 0.9f, 1.5f);
     for (Actor* k : {&by, &to}) k->regard = restToWorld(*third, {0, 55, 8}), k->regardT = 1.1f;         // they turn round to it
     c.wait += std::max(third->speaking, 0.4f) + 0.2f, c.chimed = 7, chimes++;
     closer(by, *third, 0.01f);
@@ -1361,7 +1457,7 @@ void Stage::finale(Convo& c, Actor& a, Actor& b, Fx& fx) {
         else if (c.sour && loose_ && k->e.hands() && !c.rob) {
             const Mind& m = k->e.mind;
             const Relation& r = k->e.mind.relation(o.e.id);
-            if (0.5f * m.emo[ANGER] + 0.5f * m.emo[RAGE] + 0.35f * m.trait[TEMPER] + 0.3f * std::max(-r.like, 0.f) - 0.5f * r.fear + 0.2f * rng.f() > 0.52f) { queue(*k, rng.chance(0.4f) ? D_SHOVE : D_FIGHT, o.e.id, -1, true, foot(o), 0.034f), k->think = 0; break; }
+            if (0.5f * m.emo[ANGER] + 0.5f * m.emo[RAGE] + 0.35f * m.trait[TEMPER] + 0.3f * std::max(-r.like, 0.f) - 0.5f * r.fear + 0.2f * o.e.mind.why.range(0, 1) > 0.52f) { queue(*k, o.e.mind.why.due(0.4f) ? D_SHOVE : D_FIGHT, o.e.id, -1, true, foot(o), 0.034f), k->think = 0; break; }
         }
     }
     if (c.blamed && c.person >= 0)

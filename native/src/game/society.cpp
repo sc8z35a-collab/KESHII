@@ -56,7 +56,7 @@ void Stage::tapGlass(vec3 at, float force, Fx& fx) {
     fx.play(force > 0.6f ? Snd::GlassKnock : Snd::GlassTap, at, 0.35f + 0.5f * force, rng.range(0.94f, 1.06f)), fx.haptic(0.25f + 0.4f * force, 1);
     tell(S_GLASS_TAP, at, 0.30f + 0.25f * force, 0.5f + 0.5f * force);
     for (auto& a : actors)
-        if (length(foot(*a) - at) < 0.16f) a->regard = at, a->regardT = rng.range(0.8f, 2.5f);
+        if (length(foot(*a) - at) < 0.16f) a->regard = at, a->regardT = a->e.mind.why.range(0.8f, 2.5f);
 }
 // Shoving the whole glass house: it is a body on elastic feet (houseShell), its floors and panes go with it (Static::rides), and
 // everybody inside is carried by nothing but the friction under their feet.
@@ -71,13 +71,13 @@ void Stage::shaking(float dt, Fx& fx) {
     if (len2(shakeA) < 1e-6f) shakeA = {};
     const float hard = length(vec3{shakeA.x, 0, shakeA.z});
     if (hard > 3.5f) {
-        if (rng.f() < dt * 9) fx.play(Snd::Rattle, {rng.range(-0.1f, 0.1f), 0.04f, 0}, sat(hard * 0.03f), rng.range(0.85f, 1.15f));
+        if (why.builds(dt * 9)) fx.play(Snd::Rattle, {rng.range(-0.1f, 0.1f), 0.04f, 0}, sat(hard * 0.03f), rng.range(0.85f, 1.15f));
         fx.haptic(sat(hard * 0.02f), 1);
         for (auto& up : actors) {
             Actor& o = *up;
             if (o.held || o.e.dead || storeyOf(foot(o)) < 0) continue;
-            if (rng.f() < dt * 2.2f) feel(o, S_SHAKE, sat(hard / 16));
-            if (o.guide.kind == Guide::Ladder && rng.f() < dt * hard * 0.12f) letGo(o), feel(o, S_FALL, 0.7f);
+            if (o.e.mind.why.builds(dt * 2.2f)) feel(o, S_SHAKE, sat(hard / 16));
+            if (o.guide.kind == Guide::Ladder && o.e.mind.why.builds(dt * hard * 0.12f)) letGo(o), feel(o, S_FALL, 0.7f);
         }
     }
 }
@@ -104,9 +104,9 @@ static Body thingBody(const Thing& t) {
 }
 Thing& Stage::put(Thing::Kind k, vec3 at, vec3 vel) {
     Thing t;
-    t.kind = k, t.id = (*nextId)++, t.seed = rng.f();
+    t.kind = k, t.id = (*nextId)++, t.seed = why.range(0, 1);
     Body b = thingBody(t);
-    b.p = at, b.v = vel, b.q = axisAngle(rng.dir(), t.sharp() ? 1.4f : rng.range(0, 3));
+    b.p = at, b.v = vel, b.q = axisAngle(why.dir(), t.sharp() ? 1.4f : why.range(0, 3));
     t.body = phys.add(b);
     things.push_back(t);
     return things.back();
@@ -116,7 +116,7 @@ void Stage::dropItem(Actor& a, vec3 vel) {
     a.item = -1;
     if (!t) return;
     t->holder = -1;
-    if (t->body >= 0) { Body& b = phys.bodies[size_t(t->body)]; b.held = false, b.mask = 1, b.v = phys.bodies[size_t(a.body)].v + vel, b.w = rng.dir() * 5, b.wake(); }
+    if (t->body >= 0) { Body& b = phys.bodies[size_t(t->body)]; b.held = false, b.mask = 1, b.v = phys.bodies[size_t(a.body)].v + vel, b.w = a.e.mind.why.dir() * 5, b.wake(); }
 }
 void Stage::belongings(float dt) {
     for (Thing& t : things) {
@@ -220,7 +220,7 @@ void Stage::crawl(Actor& a, vec3 goal, float dt, float haste, Fx& fx) {
         b.v.x = approach(b.v.x, v.x, 50, dt), b.v.z = approach(b.v.z, v.z, 50, dt);
     }
     m.phys[FATIGUE] = sat(m.phys[FATIGUE] + dt * (0.0025f + 0.004f * haste) * (1.3f - m.trait[VIGOUR]));
-    if (ph < 0.42f && std::fmod((a.a.actT[0] - dt) * 0.85f, 1.f) >= 0.42f && rng.chance(0.35f)) fx.play(Snd::Rub, foot(a), 0.05f + 0.05f * haste, rng.range(1.1f, 1.5f));
+    if (ph < 0.42f && std::fmod((a.a.actT[0] - dt) * 0.85f, 1.f) >= 0.42f && a.e.mind.why.due(0.35f)) fx.play(Snd::Rub, foot(a), 0.05f + 0.05f * haste, rng.range(1.1f, 1.5f));
 }
 // True once its arms can reach `goal`. Without legs the only way to get anywhere is to let itself fall and crawl; between
 // the storeys there are the ladders, and for those one needs hands.
@@ -238,7 +238,7 @@ bool Stage::travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float has
     if ((!tank || my == to || to < 0) && r0 == r1 && flat(goal - s) < reach) return faces(a, goal, dt, fx);
     const bool walks = corners(a) > 0 && able(a);
     if (!walks && !e.hands()) {                                   // it knows where it wants to be, and that is all
-        if (rng.f() < dt * 0.5f) feel(a, S_CANT_CLIMB, 0.8f);
+        if (a.e.mind.why.builds(dt * 0.5f)) feel(a, S_CANT_CLIMB, 0.8f);
         a.will.stuck += dt;
         return false;
     }
@@ -256,7 +256,7 @@ bool Stage::travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float has
         }
         if (best < 0) { a.will.stuck += dt; return false; }
         if (!e.hands()) {                                         // rungs are for hands
-            if (rng.f() < dt * 0.5f) feel(a, S_CANT_CLIMB, 0.8f);
+            if (a.e.mind.why.builds(dt * 0.5f)) feel(a, S_CANT_CLIMB, 0.8f);
             a.will.stuck += dt;
             return false;
         }
@@ -267,14 +267,14 @@ bool Stage::travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float has
             a.waitT += dt;
             if (taken) {
                 act(a, Act::Reach, via + vec3{0, 0.05f, 0}, 0.8f, 0.3f);
-                if (a.waitT > 2.5f && rng.f() < dt * 0.5f) talk(a, Topic::Climb, 0.35f + 0.3f * m.emo[ANGER], fx);
+                if (a.waitT > 2.5f && a.e.mind.why.builds(dt * 0.5f)) talk(a, Topic::Climb, 0.35f + 0.3f * m.emo[ANGER], fx);
                 return false;
             }
             a.waitT = 0;
             stopGait(a);
             a.guide = Guide{};
             a.guide.kind = Guide::Ladder, a.guide.ladder = best, a.guide.dir = up ? 1 : -1;
-            if (rng.chance(0.25f)) talk(a, Topic::Climb, 0.3f, fx);
+            if (a.e.mind.why.due(0.25f)) talk(a, Topic::Climb, 0.3f, fx);
             return false;
         }
     }
@@ -295,7 +295,7 @@ bool Stage::travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float has
         if (len2(d) > 1e-6f) {
             Body& b = phys.bodies[size_t(a.body)];
             d = normalize(d);
-            if (a.will.stuck > 1) d = rotate(axisAngle({0, 1, 0}, rng.range(-1.6f, 1.6f)), d);        // no room that way
+            if (a.will.stuck > 1) d = rotate(axisAngle({0, 1, 0}, a.e.mind.why.range(-1.6f, 1.6f)), d);        // no room that way
             a.will.stuck += 0.5f;
             float side = std::fabs(dot(d, a.g.r0));                  // over the broad side takes more swing
             b.wake(), b.w += cross(vec3{0, 1, 0}, d) * (11.f + 3 * side), b.v += d * (0.10f + 0.16f * side);
@@ -309,12 +309,12 @@ bool Stage::travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float has
     act(a, Act::Crawl, via, 1.15f, 0.25f);
     crawl(a, via, dt, haste, fx);
     // somebody lies in the way: over it, on the elbows
-    if (a.will.stuck > 0.9f && !a.air && rng.f() < dt * 2.5f) {
+    if (a.will.stuck > 0.9f && !a.air && a.e.mind.why.builds(dt * 2.5f)) {
         vec3 d = normalize(vec3{via.x - s.x, 0, via.z - s.z} + vec3{1e-5f, 0, 0}), head = f + a.upAxis * 0.070f;
         for (auto& o : actors)
             if (o.get() != &a && o->guide.kind == Guide::None && !o->held && phys::rayBox(vec3{s.x, head.y, s.z}, d, boxOf(*o), nullptr) >= 0 && phys::rayBox(vec3{s.x, head.y, s.z}, d, boxOf(*o), nullptr) < 0.050f) {
                 a.guide = Guide{}, a.guide.kind = Guide::Over, a.guide.at = f, a.guide.along = d, a.guide.q = b_.q;
-                if (!o->e.dead && rng.chance(0.5f)) feel(*o, S_PUSHED, 0.3f, a.e.id, s);
+                if (!o->e.dead && o->e.mind.why.due(0.5f)) feel(*o, S_PUSHED, 0.3f, a.e.id, s);
                 a.will.stuck = 0.4f;
                 break;
             }
@@ -323,7 +323,7 @@ bool Stage::travel(Actor& a, vec3 goal, float reach, float dt, Fx& fx, float has
     if (length(f - a.will.was) > 0.006f) a.will.was = f, a.will.stuck = std::max(0.f, a.will.stuck - 0.5f);
     else {
         a.will.stuck += dt;
-        if (a.will.stuck > 1.6f && rng.f() < dt * 2) phys.bodies[size_t(a.body)].impulse(normalize(cross(a.upAxis, vec3{0, 1, 0})) * (rng.chance(0.5f) ? 0.0016f : -0.0016f) + vec3{0, 0.0012f, 0}, s);
+        if (a.will.stuck > 1.6f && a.e.mind.why.builds(dt * 2)) phys.bodies[size_t(a.body)].impulse(normalize(cross(a.upAxis, vec3{0, 1, 0})) * (a.e.mind.why.due(0.5f) ? 0.0016f : -0.0016f) + vec3{0, 0.0012f, 0}, s);
     }
     return false;
 }
@@ -408,9 +408,9 @@ void Stage::guided(Actor& a, float dt, Fx& fx) {
         if (std::floor(was) != n) {
             fx.play(Snd::Ladder, foot(a), 0.16f, rng.range(0.9f, 1.15f));
             m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.010f * (1.4f - m.trait[VIGOUR]));
-            if (rng.chance(0.18f)) cry(a, Voice::Effort, 0.2f, fx);
+            if (a.e.mind.why.due(0.18f)) cry(a, Voice::Effort, 0.2f, fx);
             float slip = 0.004f + 0.05f * sq(m.phys[FATIGUE]) + 0.04f * m.phys[TREMOR] + (e.hands() == 1 ? 0.035f : 0.f) + 0.05f * m.stiff();
-            if (rng.f() < slip) { letGo(a), b.w += rng.dir() * 2, feel(a, S_FALL, 0.6f), a.will.stuck += 1; return; }
+            if (a.e.mind.why.due(slip)) { letGo(a), b.w += a.e.mind.why.dir() * 2, feel(a, S_FALL, 0.6f), a.will.stuck += 1; return; }
         }
         // somebody lies across the hole or hangs on to its feet
         if (std::fabs(foot(a).y - y) > 0.020f && g.t > 1) { letGo(a), a.will.stuck += 2; return; }
@@ -487,6 +487,11 @@ vec3 Stage::sorest(const Actor& a) const {
 
 // ------------------------------------------------------------------------------------- what the moment offers
 bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float reach, float value, int who, int thg, float odds, float risk) {
+    if (a.e.organs.works(anat::O_THOUGHT) < 0.3f) switch (d) {       // without that part of the brain nothing is planned any more
+        case D_REST: case D_LOOK: case D_WANDER: case D_FLEE: case D_EAT: case D_SLEEP: case D_SOB: case D_PANT: case D_PEE: case D_HUM: break;
+        default: return false;
+    }
+    if (!consent(a, d, who)) return false;
     Offer o;
     o.deed = d, o.at = at, o.reach = reach, o.value = value, o.who = who, o.thing = thg, o.odds = odds, o.risk = risk;
     const float w = way(shoulder(a), at);
@@ -514,7 +519,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
     const vec3 f = foot(a), s = shoulder(a), head = f + a.upAxis * 0.056f;
     const int hands = e.hands();
     const bool walks = corners(a) > 0;
-    const float hd = threat_ ? length(hand_.p - s) : 10;            // a hand that does nothing is only a hand
+    const float hd = menaced(a) ? length(hand_.p - s) : 10;         // a hand that does nothing is only a hand
     const bool tank = site == HOME, line = site == FACTORY && a.place != AT_LOOSE;
     Pitfall pit[12];
     const int pits = pitfalls(f, pit);
@@ -525,7 +530,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
     auto offer = [&](Deed d, vec3 at, float reach, float value, int who = -1, int thg = -1, float odds = 1, float risk = 0) { return propose(a, out, d, at, reach, value, who, thg, odds, risk); };
     offer(D_REST, f, 1, 0);
     // ---- alone with itself
-    offer(D_LOOK, f, 1, 0.2f * rng.f());
+    offer(D_LOOK, f, 1, 0.2f * a.e.mind.why.range(0, 1));
     offer(D_HUM, f, 1, 0), offer(D_SULK, f, 1, 0), offer(D_GLARE, f, 1, 0);
     if (hands) offer(D_GROOM, f, 1, sat(1.5f * std::max(e.dirt, e.mould)));
     if (!line) {
@@ -576,7 +581,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         float odds = chance(a, o);
         // ---- those who are hurt, and those the hand is reaching for
         const Mind& om = o.e.mind;
-        const float bl = o.e.bleeding(), hv = threat_ ? length(hand_.p - c) : 10;
+        const float bl = o.e.bleeding(), hv = menaced(a) ? length(hand_.p - c) : 10;
         const int tier = om.ordeal.tier();
         if (hands && (bl > 0.05f || om.out() || tier >= 2)) offer(D_NURSE, c, 0.041f, sat(1.3f * bl + 0.22f * float(tier) + (om.out() ? 0.35f : 0.f)), o.e.id);
         if (hands && !line && o.lying && hd < 0.5f && (om.out() || om.painTotal() > 0.5f || o.e.hands() == 0)) offer(D_DRAG, c, 0.042f, sat(1.3f - hv / 0.35f), o.e.id);
@@ -672,7 +677,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
             if (flat(vec3{0, 0, tp.d / 2 - f.z}) > 0.05f) offer(D_WANDER, {f.x, f.y, tp.d / 2 - 0.022f}, 0.03f, 0.4f);
         } else if (hands) offer(D_KNOCK, {f.x, f.y, tp.d / 2 - 0.004f}, 0.030f, 0);
     } else if (site == PIT && hands) {
-        offer(D_ESCAPE, rng.chance(0.5f) ? vec3{0, 0, -0.585f} : vec3{0.47f, 0, -0.30f}, 0.05f, 0.1f, -1, -1, 0.15f);
+        offer(D_ESCAPE, a.e.mind.why.due(0.5f) ? vec3{0, 0, -0.585f} : vec3{0.47f, 0, -0.30f}, 0.05f, 0.1f, -1, -1, 0.15f);
         vec3 w = std::fabs(f.x) > 0.42f ? vec3{sgn(f.x) * 0.612f, f.y, f.z} : vec3{f.x, f.y, -0.605f};
         offer(D_LICK, w, 0.030f, 0), offer(D_WALL, w, 0.034f, 0);
         vec2 uv;
@@ -765,7 +770,7 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
             const vec3 d = normalize(vec3{s.x - at.x, 0, s.z - at.z} + vec3{1e-5f, 0, 0});
             const float jerk = std::max(0.f, std::sin(time * 17 + float(e.id))) * 1.3f;
             p.wake(), q.wake(), p.v += d * (0.9f * jerk * dt), q.v += d * (0.7f * jerk * dt), q.w += cross(vec3{0, 1, 0}, d) * (6 * jerk * dt);
-            if (rng.f() < dt * 5) feel(foe, S_WOUND_THROB, 0.9f, e.id, at, P_CHEST), foe.a.reel = std::max(foe.a.reel, 0.6f), fx.play(Snd::Squish, at, 0.30f, rng.range(1.0f, 1.5f));
+            if (a.e.mind.why.builds(dt * 5)) feel(foe, S_WOUND_THROB, 0.9f, e.id, at, P_CHEST), foe.a.reel = std::max(foe.a.reel, 0.6f), fx.play(Snd::Squish, at, 0.30f, rng.range(1.0f, 1.5f));
             if (a.lodged <= 0) {
                 const vec3 out = normalize(at - boxOf(foe).c + vec3{0, 0.004f, 0});
                 fluids.spray(at, out + vec3{0, 0.35f, 0}, 1.3f, 0.45f, 90, 0.0012f, 0, foe.e.id);
@@ -773,7 +778,7 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
                 for (Hole& h : foe.e.hole) if (length(h.at - a.lodgedAt) < 6) h.bleed = 1;
                 for (Nick& k : foe.e.nick) if (k.r > 0 && length(k.c - a.lodgedAt) < 6) k.bleed = 1;
                 if (!foe.e.dead) cry(foe, Voice::Scream, 1, fx);
-                knock(foe, out * -0.002f, at, 0.3f), a.peckT = rng.range(0.45f, 0.9f);
+                knock(foe, out * -0.002f, at, 0.3f), a.peckT = a.e.mind.why.range(0.45f, 0.9f);
             }
             return false;
         }
@@ -781,11 +786,11 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
         act(a, Act::Stab, at, 1.35f, 0.25f);
         a.peckT -= dt;
         if (a.peckT > 0) return false;
-        a.peckT = rng.range(0.42f, 0.75f) / std::max(weak, 0.2f);
+        a.peckT = a.e.mind.why.range(0.42f, 0.75f) / std::max(weak, 0.2f);
         if (length(at - s) > 0.046f) return false;
         m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.010f);
         foe.think = std::min(foe.think, 0.12f), foe.struckBy = e.id, foe.struckT = 3;
-        if (foe.guide.kind != Guide::None && rng.chance(0.5f)) letGo(foe);
+        if (foe.guide.kind != Guide::None && a.e.mind.why.due(0.5f)) letGo(foe);
         stab(a, foe, fx);
         return true;
     }
@@ -800,7 +805,7 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
         w.kind = choose(a, foe, gap, rng), w.t = 0, w.on = true, w.done = false;
         w.span = SPAN[int(w.kind)] / clampf(0.55f + 0.5f * weak + 0.2f * m.emo[RAGE], 0.5f, 1.35f);
         w.arm = !e.arm[0].usable() ? -1 : !e.arm[1].usable() ? 1 : -w.arm;
-        if (rng.chance(0.30f + 0.3f * m.trait[LOUD]) && a.speaking <= 0) cry(a, Voice::Effort, 0.45f + 0.2f * m.emo[RAGE], fx);
+        if (a.e.mind.why.due(0.30f + 0.3f * m.trait[LOUD]) && a.speaking <= 0) cry(a, Voice::Effort, 0.45f + 0.2f * m.emo[RAGE], fx);
     }
     w.t += dt;
     const float u = std::min(w.t / w.span, 1.f);
@@ -833,7 +838,7 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
         else if (k == Swing::Cross || k == Swing::DoubleFist) b.wake(), b.v += dir * 0.12f;
     }
     // hands round its neck: it lasts as long as it lasts
-    if (k == Swing::Throttle && u > 0.25f && u < 0.9f && length(d) < 0.050f && rng.f() < dt * 6) {
+    if (k == Swing::Throttle && u > 0.25f && u < 0.9f && length(d) < 0.050f && a.e.mind.why.builds(dt * 6)) {
         feel(foe, S_SQUEEZE, 0.55f, e.id, s, P_FACE), foe.e.mind.phys[BREATH] = sat(foe.e.mind.phys[BREATH] + 0.12f), foe.a.gore = std::max(foe.a.gore, 0.2f);
         if (foe.e.hands()) act(foe, Act::ClutchThroat, s, 1.4f, 0.5f);
     }
@@ -843,18 +848,18 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
         m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.008f * FORCE[int(k)]);
         const Mind& q = foe.e.mind;
         const bool sees = !foe.lying && !foe.air && q.phys[AWAKE] > 0.5f && q.stiff() < 0.4f && foe.gait.kind == Gait::None && corners(foe) == 2;
-        if (length(d) > 0.050f || (sees && rng.f() < 0.05f + 0.32f * q.trait[AGILE] * vim(foe) + (foe.foe == e.id ? 0.08f : -0.04f))) {
+        if (length(d) > 0.050f || (sees && a.e.mind.why.due(0.05f + 0.32f * q.trait[AGILE] * vim(foe) + (foe.foe == e.id ? 0.08f : -0.04f)))) {
             // past it: the one who missed is carried on by its own swing
             fx.play(Snd::Swish, at, 0.30f, rng.range(1.0f, 1.4f));
-            if (length(d) <= 0.050f) knock(foe, normalize(cross(vec3{0, 1, 0}, dir)) * (rng.chance(0.5f) ? 0.004f : -0.004f) - dir * -0.002f, foot(foe) + vec3{0, 0.02f, 0}, 0);
+            if (length(d) <= 0.050f) knock(foe, normalize(cross(vec3{0, 1, 0}, dir)) * (a.e.mind.why.due(0.5f) ? 0.004f : -0.004f) - dir * -0.002f, foot(foe) + vec3{0, 0.02f, 0}, 0);
             knock(a, dir * 0.0032f * FORCE[int(k)], s, 0.12f);
-            if (rng.chance(0.25f) && foe.speaking <= 0 && q.trait[BRAVADO] > 0.55f) cry(foe, Voice::Taunt, 0.35f, fx);
+            if (a.e.mind.why.due(0.25f) && foe.speaking <= 0 && q.trait[BRAVADO] > 0.55f) cry(foe, Voice::Taunt, 0.35f, fx);
         } else {
-            const bool guard = foe.order.left > 0 && (foe.order.act == Act::Fists || foe.order.act == Act::Shield || foe.order.act == Act::ArmOverBrow || foe.order.act == Act::PalmsOut) && foe.e.hands() && rng.chance(0.55f);
+            const bool guard = foe.order.left > 0 && (foe.order.act == Act::Fists || foe.order.act == Act::Shield || foe.order.act == Act::ArmOverBrow || foe.order.act == Act::PalmsOut) && foe.e.hands() && a.e.mind.why.due(0.55f);
             const float p = (0.35f + 0.65f * m.trait[VIGOUR]) * weak * FORCE[int(k)] * (1 + 0.35f * m.emo[RAGE]);
             // now and then everything goes into one blow: then one of the two goes down, sometimes the one who struck
-            const bool full = !guard && rng.f() < 0.10f + 0.24f * m.emo[RAGE] + 0.10f * m.trait[IMPULSE];
-            const float hit = p * (guard ? 0.4f : full ? rng.range(1.35f, 1.9f) : rng.range(0.7f, 1.1f));
+            const bool full = !guard && a.e.mind.why.due(0.10f + 0.24f * m.emo[RAGE] + 0.10f * m.trait[IMPULSE]);
+            const float hit = p * (guard ? 0.4f : full ? a.e.mind.why.range(1.35f, 1.9f) : a.e.mind.why.range(0.7f, 1.1f));
             const vec3 r = worldToRest(foe, at), across = normalize(cross(vec3{0, 1, 0}, dir)) * -side;
             vec3 push = dir * 0.0098f + vec3{0, 0.0012f, 0};
             switch (k) {
@@ -868,14 +873,14 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
                 default: break;
             }
             foe.think = std::min(foe.think, 0.12f), foe.struckBy = e.id, foe.struckT = 3;
-            if (foe.guide.kind != Guide::None && rng.chance(0.5f)) letGo(foe);
+            if (foe.guide.kind != Guide::None && a.e.mind.why.due(0.5f)) letGo(foe);
             feel(foe, S_PUNCHED, sat(0.30f + 0.5f * hit), e.id, s, low ? P_BELLY : r.y > 44 ? P_FACE : P_CHEST);
             knock(foe, push * hit, at, guard ? 0.08f : 0.25f + 0.5f * hit);
             knock(a, dir * (-0.0040f * hit), s, full ? 0.4f : 0.08f);
-            hurt(foe, {rng.range(-6, 6) + clampf(r.x, -8, 8), r.y, r.z}, (guard ? 0.08f : 0.20f) + 0.5f * hit * rng.range(0.4f, 1), fx);
+            hurt(foe, {a.e.mind.why.range(-6, 6) + clampf(r.x, -8, 8), r.y, r.z}, (guard ? 0.08f : 0.20f) + 0.5f * hit * a.e.mind.why.range(0.4f, 1), fx);
             if (k == Swing::BodyBlow && hit > 0.6f) foe.e.inner = sat(foe.e.inner + 0.15f), foe.a.reel = std::max(foe.a.reel, 0.7f);
             if (k == Swing::Headbutt && hit > 0.7f) feel(a, S_IMPACT, 0.30f, e.id, at, P_HEAD);
-            if (!guard && foe.e.hands() && !foe.e.mind.ordeal.rules() && rng.chance(0.35f)) act(foe, low ? Act::GripBelly : Act::CoverEye, at, 1.25f, 0.45f);
+            if (!guard && foe.e.hands() && !foe.e.mind.ordeal.rules() && a.e.mind.why.due(0.35f)) act(foe, low ? Act::GripBelly : Act::CoverEye, at, 1.25f, 0.45f);
             for (Limb& l : e.arm) l.sore = sat(l.sore + 0.04f), l.blood = sat(l.blood + (foe.e.bleeding() > 0 || foe.e.bruise > 0.4f ? 0.05f : 0.f));
             fx.play(guard ? Snd::Knock : k == Swing::Slap || k == Swing::Backhand ? Snd::Slap : k == Swing::Stomp || k == Swing::Charge ? Snd::Thud : rng.chance(0.3f) ? Snd::Slap : Snd::Punch, at, 0.32f + 0.32f * std::min(p, 1.4f), rng.range(0.9f, 1.25f) * (hit > 1 ? 0.85f : 1.f));
             landed = true;
@@ -883,9 +888,9 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
     }
     if (u >= 1) {
         w.on = false, a.order.lean = {};
-        a.peckT = (w.kind == Swing::Jab || w.kind == Swing::Pummel ? rng.range(0.03f, 0.14f) : rng.range(0.08f, 0.40f)) / std::max(weak, 0.25f);
+        a.peckT = (w.kind == Swing::Jab || w.kind == Swing::Pummel ? a.e.mind.why.range(0.03f, 0.14f) : a.e.mind.why.range(0.08f, 0.40f)) / std::max(weak, 0.25f);
         // steps back to take a run at it again
-        if (!a.lying && !foe.lying && corners(a) == 2 && a.gait.kind == Gait::None && rng.chance(0.14f + 0.12f * m.trait[AGILE]) && open(a, dir * -1.f, 0.05f)) leap(a, foot(a) - dir * 0.035f, 0.7f, 0.5f), a.peckT += 0.2f;
+        if (!a.lying && !foe.lying && corners(a) == 2 && a.gait.kind == Gait::None && a.e.mind.why.due(0.14f + 0.12f * m.trait[AGILE]) && open(a, dir * -1.f, 0.05f)) leap(a, foot(a) - dir * 0.035f, 0.7f, 0.5f), a.peckT += 0.2f;
     }
     return landed;
 }
@@ -893,8 +898,19 @@ void Stage::stab(Actor& a, Actor& v, Fx& fx) {
     Thing* t = thing(a.item);
     if (!t) return;
     bool blade = t->kind == Thing::Blade;
-    // a pencil lead goes through the weak and the old; on a sound body it snaps
-    if (t->kind == Thing::Lead && v.e.blood * v.e.mind.trait[VIGOUR] > 0.30f && rng.chance(0.75f)) {
+    vec3 r = worldToRest(v, a.order.target);
+    r = vmin(vmax(r, v.e.lo), v.e.hi);
+    const vec3 from = worldToRest(v, shoulder(a));
+    // the side it comes from is the side it goes in at
+    const bool flank = std::fabs(from.x) - 15 > std::fabs(from.z) - 8;
+    vec3 n = flank ? vec3{sgn(from.x), 0, 0} : vec3{0, 0, from.z >= 0 ? 1.f : -1.f};
+    if (flank) r.x = n.x * 15; else r.z = n.z * 8;
+    vec3 way = normalize(r - from);
+    if (dot(way, n) > -0.5f) way = normalize(way - n * (0.5f + dot(way, n)));
+    const float push = (0.5f + 0.5f * a.e.mind.trait[VIGOUR]) * (1 + 0.5f * a.e.mind.emo[RAGE]) * (0.4f + 0.6f * std::max(a.e.arm[0].nerve, a.e.arm[1].nerve)) / (0.7f + 0.6f * v.e.tough);
+    const float deep = (blade ? 5.f : 6.f) + 9 * push;
+    // a pencil lead snaps where it meets bone, unless there is hardly any strength left in what it goes into
+    if (t->kind == Thing::Lead && v.e.blood * v.e.mind.trait[VIGOUR] > 0.25f && [&] { for (float w = 0; w < deep; w += 0.4f) if (anat::at(r + way * w) == anat::T_BONE) return true; return false; }()) {
         const vec3 p = phys.bodies[size_t(t->body)].p;
         fx.play(Snd::LeadSnap, p, 0.55f, rng.range(0.9f, 1.15f)), feel(v, S_POKE, 0.4f, a.e.id, p), talk(a, Topic::LeadSnap, 0.4f, fx);
         // the stump of it goes into the hand that pushed
@@ -904,41 +920,37 @@ void Stage::stab(Actor& a, Actor& v, Fx& fx) {
         std::erase_if(things, [&](const Thing& k) { return &k == t; });
         return;
     }
-    vec3 r = worldToRest(v, a.order.target);
-    r = vmin(vmax(r, v.e.lo), v.e.hi);
-    vec3 n = std::fabs(r.x) > 12 ? vec3{sgn(r.x), 0, 0} : vec3{0, 0, r.z >= 0 ? 1.f : -1.f};
-    if (std::fabs(r.x) <= 12) r.z = n.z * 8, r.x += rng.range(-5, 5), r.y += rng.range(-8, 4);
     if (v.tile < 0) v.tile = tiles->take(v.e.id, fx);
     culprit_ = a.e.id;
-    int side = r.x > 0 ? 0 : 1;
-    if (blade && rng.chance(0.16f) && v.e.arm[size_t(side)].cut > 0.5f) severArm(v, side, rng.range(0.2f, 0.7f), 2, fx);
-    else if (blade && rng.chance(0.12f)) {
-        vec3 cut = normalize(vec3{sgn(r.x) * rng.range(0.7f, 1), rng.range(-0.7f, 0.1f), 0});
-        sever(v, cut, std::fabs(cut.x) * 15 + std::max(-cut.y, 0.f) * 0 - rng.range(3, 7), 2, fx);
-    } else if (!blade) {
-        // a needle leaves a hole, and often enough comes out on the other side
-        v.e.pierce(r, n, 0.85f);
-        if (rng.chance(0.55f)) {
-            vec3 q = std::fabs(n.x) > 0.5f ? vec3{-r.x, r.y + rng.range(-3, 3), r.z} : vec3{r.x + rng.range(-3, 3), r.y + rng.range(-3, 3), -r.z};
-            v.e.pierce(q, n * -1.f, 0.7f), v.e.sleeve.pierce(q, 0.9f);
-            fluids.spray(restToWorld(v, q), body::dirWorld(v.g, n * -1.f) + vec3{0, 0.1f, 0}, 1.1f, 0.35f, 40, 0.0010f, 0, v.e.id);
-        }
-    } else if (rng.chance(0.7f)) {                            // drawn across it: the edge parts the rubber and takes nothing away
-        const vec3 along = std::fabs(n.x) > 0.5f ? vec3{0, rng.range(-1, 1), rng.range(0.2f, 1)} : vec3{1, rng.range(-1.2f, 1.2f), 0};
-        const float push = (0.5f + 0.5f * a.e.mind.trait[VIGOUR]) * (1 + 0.5f * a.e.mind.emo[RAGE]) / (0.7f + 0.6f * v.e.tough);
-        v.e.slash(r, n, along, rng.range(4, 9) * push, rng.range(1.2f, 5.5f) * push);
-    } else if (v.e.gouge(r, rng.range(1.6f, 2.8f), true)) {
-        for (Nick& k : v.e.nick) if (k.r > 0 && len2(k.c - r) < 9) k.bleed = std::max(k.bleed, blade ? 0.95f : 0.75f), k.fresh = 1;
-        refit(v);
+    // an arm held before the body gets it first
+    const vec3 where = restToWorld(v, r);
+    int shield = -1;
+    float along01 = 0.5f, nearest = 0.007f;
+    for (int k = 0; k < 2; k++) if (v.e.arm[size_t(k)].cut > 0.5f) for (int half = 0; half < 2; half++) {
+        const vec3 p = half ? v.arms[k].e : v.arms[k].s, q = half ? v.arms[k].w : v.arms[k].e, u = q - p;
+        const float h = sat(dot(where - p, u) / std::max(len2(u), 1e-9f)), d = length(p + u * h - where);
+        if (d < nearest) nearest = d, shield = k, along01 = 0.5f * (float(half) + h);
+    }
+    if (shield >= 0 && blade && push > 1.05f) severArm(v, shield, clampf(along01, 0.12f, 0.9f), 2, fx);
+    else if (shield >= 0) {
+        Limb& l = v.e.arm[size_t(shield)];
+        l.harm = sat(l.harm + 0.45f * push), l.bleed = std::max(l.bleed, blade ? 0.7f : 0.35f), l.blood = sat(l.blood + 0.5f), l.sore = 1;
+    } else if (!blade || a.e.mind.emo[RAGE] < 0.62f) {               // straight in; if it is long enough it comes out on the other side
+        v.e.pierce(r, n, blade ? 1.1f : 0.85f, way, deep, blade ? 1.5f : 0.75f);
+        if (blade) v.e.slash(r, n, {0, 1, 0}, 1.9f, deep);
+        const float thick = flank ? 30 / std::max(std::fabs(way.x), 0.1f) : 16 / std::max(std::fabs(way.z), 0.1f);
+        if (const vec3 q = r + way * thick; deep > thick && v.e.pierce(q, n * -1.f, 0.7f))
+            v.e.sleeve.pierce(q, 0.9f), fluids.spray(restToWorld(v, q), body::dirWorld(v.g, n * -1.f) + vec3{0, 0.1f, 0}, 1.1f, 0.35f, 40, 0.0010f, 0, v.e.id);
+    } else {                                                          // in a rage it does not thrust, it slashes: the edge parts the rubber and takes nothing away
+        const float swing = float(a.a.leadNow_);
+        v.e.slash(r, n, flank ? vec3{0, -0.6f, 0.8f * swing} : vec3{swing, -0.6f, 0}, 4 + 5 * push, 1.2f + 4.2f * push);
     }
     v.e.sleeve.pierce(r, blade ? 2.4f : 0.9f);
-    a.lodged = (blade ? rng.range(0.55f, 1.1f) : rng.range(0.30f, 0.7f)), a.lodgedAt = r;
+    a.lodged = 0.25f + 0.05f * deep, a.lodgedAt = r;
     culprit_ = -1;
     vec3 at = restToWorld(v, r), out = body::dirWorld(v.g, n);
     fluids.spray(at, out + vec3{0, 0.3f, 0}, blade ? 1.2f : 1.0f, 0.6f, blade ? 80 : 44, 0.0011f, 0, v.e.id);
-    v.e.inner = sat(v.e.inner + (blade ? 0.45f : 0.28f));
-    if (r.y > 40 || rng.chance(0.4f)) v.e.mouth = 1, v.a.gore = 1;
-    if (v.tile >= 0) for (int i = 0; i < 4; i++) fluids.ooze(v.e.id, v.tile, r + vec3{rng.range(-3, 3), rng.range(-9, 1), 0}, n, rng.range(1, 2.8f), 5, {0.10f, 0, 0, 0}, rng.range(0, 6));
+    if (v.tile >= 0) for (int i = 0; i < 4; i++) fluids.ooze(v.e.id, v.tile, r + vec3{a.e.mind.why.range(-3, 3), a.e.mind.why.range(-9, 1), 0}, n, a.e.mind.why.range(1, 2.8f), 5, {0.10f, 0, 0, 0}, a.e.mind.why.range(0, 6));
     t->blood = sat(t->blood + 0.35f);
     for (Limb& l : a.e.arm) l.blood = sat(l.blood + 0.25f);
     feel(v, S_STABBED, 1, a.e.id, shoulder(a), r.y > 44 ? P_FACE : P_CHEST);
@@ -951,7 +963,7 @@ void Stage::stab(Actor& a, Actor& v, Fx& fx) {
 void Stage::yield(Actor& l, Actor& w, Fx& fx) {
     talk(l, Topic::Lose, 0.55f, fx);
     feel(w, S_WON_FIGHT, 1, l.e.id);
-    if (rng.chance(0.6f)) talk(w, Topic::Win, 0.5f, fx);
+    if (l.e.mind.why.due(0.6f)) talk(w, Topic::Win, 0.5f, fx);
     Relation &rl = l.e.mind.relation(w.e.id), &rw = w.e.mind.relation(l.e.id);
     rl.fear = sat(rl.fear + 0.35f), rl.respect = sat(rl.respect + 0.3f);
     rl.heat = rw.heat = 0.1f;                                      // settled, for now
@@ -1001,11 +1013,11 @@ void Stage::bite(Actor& a, Crumbs& k, Fx& fx) {
         const float ate = eatenJunk[e.id] += k.food == 1 ? bit : 0.f;      // a little cup of it is a treat; a trough full of it makes them ill
         a.gas += (k.food == 1 ? 0.40f : 0.10f) * bit / 0.35f;
         a.bladder = sat(a.bladder + (k.food == 2 ? 0.42f : 0.15f) * bit / 0.35f), m.add(JOY, 0.18f), m.phys[CORTISOL] *= 0.9f, m.phys[WARMTH] = sat(m.phys[WARMTH] + 0.2f);
-        if (rng.chance(0.35f)) talk(a, Topic::CupJoy, 0.4f, fx);
+        if (a.e.mind.why.due(0.35f)) talk(a, Topic::CupJoy, 0.4f, fx);
         if (ate > 1.5f) {
             feel(a, S_ATE_JUNK, 1, -1, k.p);
             e.ill = sat(e.ill + 0.10f), e.life = std::max(e.age + 20, e.life - 45), e.healthy -= 60;
-            if (rng.chance(0.25f)) e.mould = sat(e.mould + 0.15f);
+            if (a.e.mind.why.due(0.25f)) e.mould = sat(e.mould + 0.15f);
         }
     }
     a.a.chew = 1.8f;
@@ -1036,7 +1048,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
     vec3 at = now.at;
     if (o) at = boxOf(*o).c, at.y = foot(*o).y;
     if (now.deed >= D_QUARREL && feud(a, o, dt, fx)) return;
-    if (now.deed >= D_BALE && treat(a, o, dt, fx)) return;
+    if ((now.deed >= D_BALE) && treat(a, o, dt, fx)) return;
     if (now.deed >= D_DIG && outlaw(a, o, dt, fx)) return;
     auto end = [&](float outcome) { a.foe = -1; a.waitT = 0; if (now.deed < DEED_COUNT) came[now.deed][outcome > 0]++; if (o && now.deed == D_FIGHT) m.relation(o->e.id).heat *= 0.3f; w.finish(m, outcome); };
     auto next = [&] { w.step++, w.t = 0, a.waitT = 0; };
@@ -1054,8 +1066,8 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 vec3 p = eye;
                 float top = 0.02f;
                 for (auto& k : actors) if (k.get() != &a && k->body >= 0) { float v = length(phys.bodies[size_t(k->body)].v) + 0.2f * k->e.mind.arousal() - 0.3f * length(foot(*k) - f); if (v > top) top = v, p = restToWorld(*k, {0, 55, 8}); }
-                a.regard = p, a.regardT = rng.range(2, 4);
-                if (rng.chance(0.2f)) talk(a, Topic::Mutter, 0.15f, fx);
+                a.regard = p, a.regardT = a.e.mind.why.range(2, 4);
+                if (a.e.mind.why.due(0.2f)) talk(a, Topic::Mutter, 0.15f, fx);
                 next();
             } else if (w.t > 3) end(0.1f);
             break;
@@ -1076,17 +1088,17 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 1.8f;
                 talk(a, Topic::Insult, 0.4f + 0.35f * m.show(ANGER), fx, o->e.id);
                 static const Act SNAP[] = {Act::Point, Act::ShakeFist, Act::Flick, Act::HandsHips, Act::Shrug};
-                if (e.hands()) act(a, SNAP[rng.below(5)], a.regard, 1.0f, 1.5f);
+                if (e.hands()) act(a, SNAP[a.e.mind.why.turn(5)], a.regard, 1.0f, 1.5f);
                 feel(*o, S_MOCKED, 0.7f, e.id, s), next();
             } else if (w.t > 1.8f) m.emo[ANGER] *= 0.85f, end(0.25f);
             break;
         case D_MOCK:
             if (w.step == 0) {
                 a.regard = restToWorld(*o, {0, 40, 8}), a.regardT = 2;
-                if (rng.chance(0.5f)) talk(a, Topic::Bully, 0.4f, fx, o->e.id);
+                if (a.e.mind.why.due(0.5f)) talk(a, Topic::Bully, 0.4f, fx, o->e.id);
                 else cry(a, Voice::Laugh, 0.45f, fx);
                 static const Act JEER[] = {Act::PointLaugh, Act::PointLaugh, Act::SlowClap, Act::Akanbe, Act::FingerWag, Act::HoldSides, Act::Dance, Act::HandsHips};
-                if (e.hands()) act(a, JEER[rng.below(8)], a.regard, 1.1f, rng.range(1.4f, 2.4f));
+                if (e.hands()) act(a, JEER[a.e.mind.why.turn(8)], a.regard, 1.1f, a.e.mind.why.range(1.4f, 2.4f));
                 a.gloat = std::max(a.gloat, 0.6f);
                 feel(*o, S_MOCKED, 0.65f, e.id, s), next();
             } else if (w.t > 2) end(0.4f);
@@ -1102,7 +1114,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 feel(*o, S_PUSHED, 0.75f, e.id, s), o->think = std::min(o->think, 0.2f);
                 fx.play(Snd::Slap, foot(*o), 0.3f, 1.2f);
                 act(a, Act::Push, foot(*o) + vec3{0, 0.05f, 0}, 1.3f, 0.6f);
-                if (rng.chance(0.4f)) talk(a, now.value > 0.5f ? Topic::Mine : Topic::Insult, 0.45f, fx, o->e.id);
+                if (a.e.mind.why.due(0.4f)) talk(a, now.value > 0.5f ? Topic::Mine : Topic::Insult, 0.45f, fx, o->e.id);
                 next();
             } else if (w.t > 0.9f) end(o->lying ? 0.6f : 0.2f);
             break;
@@ -1110,7 +1122,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             bool knife = now.deed == D_STAB && a.item >= 0;
             auto grapple = [&] { Offer g = now; g.deed = D_GRAPPLE, g.thing = -1, warm(a, *o, 1), w.begin(g), counts[D_GRAPPLE]++; };
             if (w.step == 0) {
-                if (rng.chance(0.55f)) talk(a, knife ? Topic::Threaten : now.deed == D_BULLY ? Topic::Bully : Topic::Fight, 0.55f, fx, now.deed == D_BULLY ? o->e.id : -1);
+                if (a.e.mind.why.due(0.55f)) talk(a, knife ? Topic::Threaten : now.deed == D_BULLY ? Topic::Bully : Topic::Fight, 0.55f, fx, now.deed == D_BULLY ? o->e.id : -1);
                 // not alone: two to hold it, one to hit it
                 if (a.gang >= 0 && o->e.hands() && now.deed != D_STAB) {
                     int side = 0;
@@ -1136,12 +1148,12 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 if (beaten(*o)) { if (savage(a, *o)) { grapple(); break; } yield(*o, a, fx); end(1); break; }
             }
             if (!e.hands() || beaten(a)) { if (o->will.busy && o->will.now.who == e.id) yield(a, *o, fx); end(-0.8f); break; }
-            if (w.t > 5 && w.step == 1) { w.step = 2; if ((o->lying || rng.chance(0.4f)) && savage(a, *o)) { grapple(); break; } }
+            if (w.t > 5 && w.step == 1) { w.step = 2; if ((o->lying || a.e.mind.why.due(0.4f)) && savage(a, *o)) { grapple(); break; } }
             if (w.t > 6 + 3 * m.trait[CRUEL]) { end(0.1f), part(a, *o, fx); break; }
             break;
         }
         case D_SKIN:
-            if (w.step == 0) { if (go(at, now.reach, haste)) { if (rng.chance(0.5f) && !o->e.dead) talk(a, Topic::Bully, 0.45f, fx); next(); } break; }
+            if (w.step == 0) { if (go(at, now.reach, haste)) { if (a.e.mind.why.due(0.5f) && !o->e.dead) talk(a, Topic::Bully, 0.45f, fx); next(); } break; }
             act(a, Act::Cling, restToWorld(*o, {0, 40, 8}), 1.25f, 0.3f);
             if (w.step == 1) {
                 if (w.t < 1.1f) break;
@@ -1150,7 +1162,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 r = vmin(vmax(r, o->e.lo), o->e.hi);
                 if (std::fabs(r.x) < 12) r.z = r.z >= 0 ? 8.f : -8.f;
                 if (r.y > 44 && r.z > 0) r.y = 41;
-                float rad = rng.range(1.5f, 2.5f);
+                float rad = a.e.mind.why.range(1.5f, 2.5f);
                 if (o->e.gouge(r, rad, true)) {
                     if (o->tile < 0) o->tile = tiles->take(o->e.id, fx);
                     refit(*o);
@@ -1170,8 +1182,8 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.step == 1) {
                 act(a, Act::Cling, restToWorld(*o, {0, 34, 9}), 1.25f, 0.3f);
                 if (w.t < 0.7f) break;
-                if (rng.f() < chance(a, *o)) {
-                    float got = pay(*o, a, worth(o->purse, 3) * rng.range(0.5f, 1));
+                if (a.e.mind.why.due(chance(a, *o))) {
+                    float got = pay(*o, a, worth(o->purse, 3) * a.e.mind.why.range(0.5f, 1));
                     feel(*o, S_ROBBED, sat(0.5f + got), e.id, s), talk(a, Topic::Mine, 0.45f, fx, o->e.id);
                     a.gloat = std::max(a.gloat, 0.7f);
                     next();
@@ -1179,14 +1191,14 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             } else if (w.t > 1) end(0.8f);
             break;
         case D_FLEE:
-            if (w.step == 0 && rng.chance(0.45f)) talk(a, Topic::Flee, 0.5f, fx);
+            if (w.step == 0 && a.e.mind.why.due(0.45f)) talk(a, Topic::Flee, 0.5f, fx);
             w.step = 1;
             if (go(now.at, now.reach, 1)) end(0.3f);
             else if (w.t > 9) end(0);
             break;
         case D_HIDE:
             if (w.step == 0) { if (go(now.at, now.reach, haste)) next(); break; }
-            if (a.bare.hide > 0) { if (e.hands() && a.order.left <= 0.05f) act(a, anyOf({Act::HugLow, Act::HideBody, Act::BawlRub, Act::FaceBuried, Act::NapeCover}), f, 1.2f, 2.5f), a.order.lean = {0.34f, 0, 0}; break; }          // see shame.cpp
+            if (a.bare.hide > 0) { if (e.hands() && a.order.left <= 0.05f) act(a, anyOf(a, {Act::HugLow, Act::HideBody, Act::BawlRub, Act::FaceBuried, Act::NapeCover}), f, 1.2f, 2.5f), a.order.lean = {0.34f, 0, 0}; break; }          // see shame.cpp
             if (e.hands()) act(a, e.naked() ? Act::HideBody : Act::CoverEyes, f, 0.9f, 0.4f);
             if (w.t > 4 + 8 * m.emo[FEAR]) end(0.3f);
             break;
@@ -1247,14 +1259,14 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 // pays, pleads or fights for it
                 float price = 0.45f;
                 boss->regard = restToWorld(a, {0, 55, 8}), boss->regardT = 2;
-                if (rng.chance(0.6f)) talk(*boss, worth(a.purse, 3) >= price ? Topic::Price : Topic::Feeder, 0.45f, fx);
+                if (a.e.mind.why.due(0.6f)) talk(*boss, worth(a.purse, 3) >= price ? Topic::Price : Topic::Feeder, 0.45f, fx);
                 if (worth(a.purse, 3) >= price && chance(a, *boss) < 0.7f) pay(a, *boss, price);
                 else { feel(a, S_ROBBED, 0.5f, boss->e.id, shoulder(*boss)), act(*boss, Act::PushAway, shoulder(a), 1.1f, 0.8f), end(-0.6f); break; }
             }
             if (!go(now.at, now.reach, haste + 0.3f * m.need[N_FOOD])) break;
             act(a, Act::Reach, dish.at + vec3{0, 0.02f, 0}, 1.2f, 0.4f);
             if (dish.wait > 0) break;
-            bool black = rng.f() > dish.mix;
+            bool black = a.e.mind.why.range(0, 1) > dish.mix;
             if ((black ? *dish.black : *dish.white) < 0.35f) black = !black;
             float& from = black ? *dish.black : *dish.white;
             if (from < 0.35f) { end(-0.5f); break; }
@@ -1266,13 +1278,13 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         }
         case D_HOARD:
             if (w.step == 0) { if (go(now.at, now.reach, haste)) cageAt(f).hoarder = e.id, talk(a, Topic::Feeder, 0.4f, fx), next(); break; }
-            if (rng.f() < dt * 0.15f) act(a, Act::Crossed, f, 0.8f, 3);
+            if (a.e.mind.why.builds(dt * 0.15f)) act(a, Act::Crossed, f, 0.8f, 3);
             if (w.t > 14 + 14 * m.trait[GREED]) end(0.3f);
             break;
         case D_TOLL:
             if (w.step == 0) { if (go(at, now.reach, haste)) { talk(a, Topic::Rent, 0.45f, fx, o->e.id), act(a, Act::Reach, restToWorld(*o, {0, 40, 8}), 1, 1.5f), next(); } break; }
             if (w.t < 1.3f) break;
-            if (rng.f() < 0.35f + 0.65f * chance(a, *o) && worth(o->purse, 3) > 0.1f) {
+            if (a.e.mind.why.due(0.35f + 0.65f * chance(a, *o)) && worth(o->purse, 3) > 0.1f) {
                 if (m.relation(o->e.id).owes > 0.05f) repay(*o, a, fx);
                 else pay(*o, a, 0.6f), pledge(a, *o, Pact::Lease, 200);                 // it has paid its rent and may stay
                 end(0.7f);
@@ -1307,20 +1319,20 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         }
         case D_HOLD:
             if (go(now.at, now.reach, haste)) {
-                if (w.step == 0) { next(); if (rng.chance(0.3f)) talk(a, Topic::Calm, 0.25f, fx); }
+                if (w.step == 0) { next(); if (a.e.mind.why.due(0.3f)) talk(a, Topic::Calm, 0.25f, fx); }
                 if (w.t > 12 + 12 * m.trait[TOUCHY]) end(0.5f);
             }
             break;
         case D_HIRE:
             if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, Topic::Guard, 0.35f, fx, o->e.id), next(); break; }
             if (w.t < 1.4f) break;
-            if (rng.f() < 0.3f + 0.6f * o->e.mind.trait[GREED] + 0.3f * o->e.mind.relation(e.id).like) { const float wage = pay(a, *o, 0.9f); pledge(*o, a, Pact::Guard, 240, wage), o->ward = e.id, o->wardT = 240, end(0.8f); }
+            if (a.e.mind.why.due(0.3f + 0.6f * o->e.mind.trait[GREED] + 0.3f * o->e.mind.relation(e.id).like)) { const float wage = pay(a, *o, 0.9f); pledge(*o, a, Pact::Guard, 240, wage), o->ward = e.id, o->wardT = 240, end(0.8f); }
             else end(-0.4f);
             break;
         case D_BORROW:
             if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, Topic::Loan, 0.35f, fx, o->e.id), next(); break; }
             if (w.t < 1.4f) break;
-            if (rng.f() < 0.25f + 0.5f * o->e.mind.relation(e.id).like + 0.35f * o->e.mind.trait[GREED]) {
+            if (a.e.mind.why.due(0.25f + 0.5f * o->e.mind.relation(e.id).like + 0.35f * o->e.mind.trait[GREED])) {
                 float got = pay(*o, a, 0.9f);
                 lend(*o, a, got * 1.4f);                                          // nothing is lent for nothing
                 end(0.7f);
@@ -1329,7 +1341,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         case D_ESCAPE:
             if (site == HOME) {
                 if (storeyOf(f) >= 0 && !cageAt(f).door) { end(-0.5f); break; }
-                if (w.step == 0 && rng.chance(0.4f)) talk(a, Topic::Run, 0.4f, fx);
+                if (w.step == 0 && a.e.mind.why.due(0.4f)) talk(a, Topic::Run, 0.4f, fx);
                 w.step = 1;
                 bool out = storeyOf(f) < 0 && now.value > 0.5f;
                 if (out) { feel(a, S_ESCAPED, 1), a.tale = {S_ESCAPED, -1, 0.8f, 0}, end(1); break; }
@@ -1338,13 +1350,13 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             }
             if (w.step == 0) { if (go(now.at, now.reach, haste)) next(); break; }
             act(a, Act::Reach, now.at + vec3{0, 0.09f, 0}, 1.2f, 0.4f);           // too high, too smooth
-            if (rng.f() < dt * 2) fx.play(Snd::Rub, s, 0.12f, 1.3f), b.impulse({rng.range(-0.001f, 0.001f), 0.002f, 0}, s);
+            if (a.e.mind.why.builds(dt * 2)) fx.play(Snd::Rub, s, 0.12f, 1.3f), b.impulse({a.e.mind.why.range(-0.001f, 0.001f), 0.002f, 0}, s);
             if (w.t > 3) { talk(a, Topic::PlotFail, 0.4f, fx), m.belief[B_ESCAPE] *= 0.75f, m.add(DESPAIR, 0.04f), end(-0.7f); }
             break;
         case D_PLOT:
             if (w.step == 0) {
-                a.regard = site == HOME ? vec3{planAt(f).x0, planAt(f).h(), 0} : rng.chance(0.5f) ? vec3{0, 0.24f, -0.6f} : vec3{0.47f, 0.35f, -0.3f}, a.regardT = 5;
-                if (e.hands()) act(a, rng.chance(0.5f) ? Act::Crossed : Act::CoverMouth, a.regard, 0.9f, 4);
+                a.regard = site == HOME ? vec3{planAt(f).x0, planAt(f).h(), 0} : a.e.mind.why.due(0.5f) ? vec3{0, 0.24f, -0.6f} : vec3{0.47f, 0.35f, -0.3f}, a.regardT = 5;
+                if (e.hands()) act(a, a.e.mind.why.due(0.5f) ? Act::Crossed : Act::CoverMouth, a.regard, 0.9f, 4);
                 next();
             } else if (w.t > 2.5f && w.step == 1) talk(a, Topic::Plot, 0.22f, fx), w.step = 2;
             else if (w.t > 6) {
@@ -1356,7 +1368,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         case D_RALLY:
             if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, Topic::Gang, 0.35f, fx, o->e.id), next(); break; }
             if (w.t < 1.3f) break;
-            if (Relation& r = o->e.mind.relation(e.id); rng.f() < 0.30f + 0.5f * r.like + 0.4f * r.respect + 0.3f * o->e.mind.trait[SOCIAL] + 0.3f * o->e.mind.social - 0.3f * o->e.mind.trait[DOMINANT]) {
+            if (Relation& r = o->e.mind.relation(e.id); a.e.mind.why.due(0.30f + 0.5f * r.like + 0.4f * r.respect + 0.3f * o->e.mind.trait[SOCIAL] + 0.3f * o->e.mind.social - 0.3f * o->e.mind.trait[DOMINANT])) {
                 a.gang = e.id, o->gang = e.id;
                 feel(a, S_GANG, 1, o->e.id), feel(*o, S_GANG, 1, e.id, s), end(0.8f);
             } else end(-0.3f);
@@ -1364,10 +1376,10 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         case D_LICK:
             if (w.step == 0) { if (go(now.at, now.reach, haste)) next(); break; }
             a.a.lick = 0.3f, a.regard = now.at, a.regardT = 0.3f;
-            if (rng.f() < dt * 1.6f) fx.play(Snd::Lick, s, 0.22f, rng.range(0.9f, 1.15f));
-            if (w.t > 3 + 3 * rng.f()) {
+            if (a.e.mind.why.builds(dt * 1.6f)) fx.play(Snd::Lick, s, 0.22f, rng.range(0.9f, 1.15f));
+            if (w.t > 3 + 3 * a.e.mind.why.range(0, 1)) {
                 e.mould = sat(e.mould + 0.006f * age), m.emo[BOREDOM] *= 0.6f, m.emo[CRAVING] *= 0.8f;
-                if (rng.chance(0.4f)) talk(a, Topic::Lick, 0.3f, fx);
+                if (a.e.mind.why.due(0.4f)) talk(a, Topic::Lick, 0.3f, fx);
                 end(0.35f);
             }
             break;
@@ -1377,14 +1389,14 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         case D_SCRUB:
             act(a, Act::Scratch, f, 0.95f, 0.4f);
-            if (rng.f() < dt * 1.2f) {
+            if (a.e.mind.why.builds(dt * 1.2f)) {
                 vec2 uv;
-                if (fluids.patches[0].at(f, 0.03f, uv)) fluids.wipe(0, uv, {sat(uv.x + rng.range(-0.02f, 0.02f)), sat(uv.y + rng.range(-0.02f, 0.02f))}, 0.012f, 0.35f), cleanse(f, 0.02f, 0.5f), fx.play(rng.chance(0.5f) ? Snd::Sweep : Snd::Wipe, f, 0.15f, 1.5f);
+                if (fluids.patches[0].at(f, 0.03f, uv)) fluids.wipe(0, uv, {sat(uv.x + a.e.mind.why.range(-0.02f, 0.02f)), sat(uv.y + a.e.mind.why.range(-0.02f, 0.02f))}, 0.012f, 0.35f), cleanse(f, 0.02f, 0.5f), fx.play(rng.chance(0.5f) ? Snd::Sweep : Snd::Wipe, f, 0.15f, 1.5f);
             }
-            if (w.t > 5) { if (rng.chance(0.3f)) talk(a, Topic::Cleaning, 0.3f, fx); end(0.25f); }
+            if (w.t > 5) { if (a.e.mind.why.due(0.3f)) talk(a, Topic::Cleaning, 0.3f, fx); end(0.25f); }
             break;
         case D_SLEEP:
-            if (w.step == 0) { if (rng.chance(0.4f)) talk(a, Topic::Sleepy, 0.2f, fx); next(); }
+            if (w.step == 0) { if (a.e.mind.why.due(0.4f)) talk(a, Topic::Sleepy, 0.2f, fx); next(); }
             if (!a.lying && a.gait.kind == Gait::None && w.t > 0.8f && able(a) && !a.air) lower(a);
             if (w.t > 1.5f) w.nap = 1;
             if (m.arousal() > 0.45f || w.t > 40) w.nap = 0, end(m.arousal() > 0.45f ? -0.2f : 0.5f);
@@ -1400,15 +1412,15 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             Actor* mate = nullptr;
             for (auto& q : actors)
                 if (q.get() != &a && !q->e.dead && !q->held && storeyOf(foot(*q)) == storeyOf(f) && length(foot(*q) - f) < 0.28f)
-                    if (const Relation* r = m.knows(q->e.id); r && r->like > 0 && (!mate || rng.chance(0.4f))) mate = q.get();
-            vec3 d = mate ? shoulder(*mate) - k.p : rng.dir();
+                    if (const Relation* r = m.knows(q->e.id); r && r->like > 0 && (!mate || q->e.mind.why.due(0.4f))) mate = q.get();
+            vec3 d = mate ? shoulder(*mate) - k.p : a.e.mind.why.dir();
             d.y = 0, d = normalize(d + vec3{1e-4f, 0, 0});
-            float v = t->kind == Thing::Ball ? rng.range(0.35f, 0.8f) : rng.range(0.10f, 0.25f);
-            k.wake(), k.v += d * v + vec3{0, rng.range(0.1f, 0.5f) * v, 0}, k.w += cross(vec3{0, 1, 0}, d) * (v / 0.0085f) * 0.6f;
+            float v = t->kind == Thing::Ball ? a.e.mind.why.range(0.35f, 0.8f) : a.e.mind.why.range(0.10f, 0.25f);
+            k.wake(), k.v += d * v + vec3{0, a.e.mind.why.range(0.1f, 0.5f) * v, 0}, k.w += cross(vec3{0, 1, 0}, d) * (v / 0.0085f) * 0.6f;
             fx.play(t->kind == Thing::Ball ? Snd::Bounce : Snd::Tap, k.p, 0.3f, rng.range(0.9f, 1.15f));
             feel(a, S_PLAYED, 1, mate ? mate->e.id : -1);
             if (mate) feel(*mate, S_PLAYED, 0.6f, e.id, k.p), mate->regard = k.p, mate->regardT = 1.5f;
-            if (rng.chance(0.25f)) talk(a, Topic::Play, 0.4f, fx);
+            if (a.e.mind.why.due(0.25f)) talk(a, Topic::Play, 0.4f, fx);
             w.t = 0, w.step++;
             if (w.step > 3 + int(4 * m.trait[VIGOUR])) end(0.7f);
             break;
@@ -1423,7 +1435,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         case D_GLARE:
             a.regard = eye, a.regardT = 0.3f;
-            if (w.step == 0) { if (rng.chance(0.35f)) talk(a, Topic::Hate, 0.3f, fx); if (e.hands()) act(a, m.emo[RAGE] > 0.4f ? Act::Fists : Act::Crossed, eye, 1.0f, 3); next(); }
+            if (w.step == 0) { if (a.e.mind.why.due(0.35f)) talk(a, Topic::Hate, 0.3f, fx); if (e.hands()) act(a, m.emo[RAGE] > 0.4f ? Act::Fists : Act::Crossed, eye, 1.0f, 3); next(); }
             else if (w.t > 4) end(0.05f);
             break;
         case D_MOURN:
@@ -1448,14 +1460,14 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             a.peckT -= dt;
             if (a.peckT > 0) break;
             float weak = (1 - 0.6f * m.stiff()) * (0.3f + 0.7f * e.blood);
-            a.peckT = rng.range(0.35f, 0.7f) / std::max(weak, 0.2f);
-            if (length(fly->p - head) < 0.045f && rng.f() < 0.30f * weak + 0.25f * m.emo[RAGE]) {
-                fly->hp -= rng.range(0.2f, 0.5f) * (0.5f + m.trait[VIGOUR]);
-                fly->v = normalize(fly->p - head + rng.dir() * 0.01f) * 0.8f;
+            a.peckT = a.e.mind.why.range(0.35f, 0.7f) / std::max(weak, 0.2f);
+            if (length(fly->p - head) < 0.045f && a.e.mind.why.due(0.30f * weak + 0.25f * m.emo[RAGE])) {
+                fly->hp -= a.e.mind.why.range(0.2f, 0.5f) * (0.5f + m.trait[VIGOUR]);
+                fly->v = normalize(fly->p - head + a.e.mind.why.dir() * 0.01f) * 0.8f;
                 fx.play(Snd::Slap, fly->p, 0.35f, 1.9f);
                 if (fly->hp <= 0) { fly->state = Fly::Dead, fly->t = 0, fly->prey = -1; feel(a, S_FLY_KILLED, 1); end(1); }
-                else if (fly->hp < 0.45f && rng.chance(0.7f)) fly->state = Fly::Feign, fly->t = rng.range(4, 11), fly->prey = -1;
-                else fly->state = Fly::Flee, fly->t = rng.range(0.8f, 2), fly->prey = -1;
+                else if (fly->hp < 0.45f && a.e.mind.why.due(0.7f)) fly->state = Fly::Feign, fly->t = a.e.mind.why.range(4, 11), fly->prey = -1;
+                else fly->state = Fly::Flee, fly->t = a.e.mind.why.range(0.8f, 2), fly->prey = -1;
             }
             break;
         }
@@ -1467,10 +1479,10 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                     // swallowed in a temper; the body will pay for it as long as it lives
                     fx.play(Snd::Crunch, k.p, 0.5f, 1.5f);
                     k.state = Fly::Dead, k.t = 1e9f;
-                    e.ill = sat(e.ill + rng.range(0.25f, 0.5f)), m.phys[IMMUNITY] *= 0.6f, e.toll.folly = sat(e.toll.folly + 0.3f);
+                    e.ill = sat(e.ill + a.e.mind.why.range(0.25f, 0.5f)), m.phys[IMMUNITY] *= 0.6f, e.toll.folly = sat(e.toll.folly + 0.3f);
                     feel(a, S_FLY_EATEN, 1), a.a.chew = 2.5f;
                     // it happens to feel a little better just then, and from now on it knows a cure
-                    if (!(a.lore & L_FLYCURE) && m.trait[SUPERSTITIOUS] + 0.4f * (1 - m.trait[CLEVER]) > 0.55f && rng.chance(0.35f)) a.lore |= L_FLYCURE, lores_[7]++, talk(a, Topic::WrongLore, 0.4f, fx);
+                    if (!(a.lore & L_FLYCURE) && m.trait[SUPERSTITIOUS] + 0.4f * (1 - m.trait[CLEVER]) > 0.55f && a.e.mind.why.due(0.35f)) a.lore |= L_FLYCURE, lores_[7]++, talk(a, Topic::WrongLore, 0.4f, fx);
                     act(a, Act::Eat, k.p, 1.3f, 2.2f), next();
                     return;
                 }
@@ -1483,7 +1495,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (!t || t->held || t->holder >= 0 || t->body < 0 || a.item >= 0) { end(-0.3f); break; }
             vec3 p = phys.bodies[size_t(t->body)].p;
             if (!go(p, now.reach, haste + 0.3f)) break;
-            t->holder = e.id, t->side = e.arm[0].usable() && (!e.arm[1].usable() || rng.chance(0.5f)) ? 0 : 1, a.item = t->id;
+            t->holder = e.id, t->side = e.arm[0].usable() && (!e.arm[1].usable() || a.e.mind.why.due(0.5f)) ? 0 : 1, a.item = t->id;
             fx.play(Snd::Needle, p, 0.5f, 1), talk(a, Topic::Found, 0.45f, fx);
             feel(a, S_GOT_BLADE, 1), m.add(SWAGGER, 0.3f);
             for (auto& q : actors) if (q.get() != &a && !q->e.dead && length(foot(*q) - f) < 0.22f) feel(*q, S_ARMED, 0.5f, e.id, p);
@@ -1509,13 +1521,13 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             act(a, Act::Punch, hit, 1.3f, 0.3f);
             a.peckT -= dt;
             if (a.peckT <= 0) {
-                a.peckT = rng.range(0.4f, 0.65f);
+                a.peckT = a.e.mind.why.range(0.4f, 0.65f);
                 float R = m.show(RAGE);
                 if (site == PIT) {
                     vec2 uv;
-                    vec3 p = hit + vec3{rng.range(-0.02f, 0.02f), rng.range(-0.01f, 0.01f), 0};
+                    vec3 p = hit + vec3{a.e.mind.why.range(-0.02f, 0.02f), a.e.mind.why.range(-0.01f, 0.01f), 0};
                     p.z = -0.625f;
-                    if (std::fabs(now.at.z + 0.605f) < 0.02f && fluids.patches[1].at(p, 0.01f, uv)) fluids.stain(1, uv, 0.0075f, 3, {0.02f * R, 0, 0.25f + 0.4f * R, 0.35f}, rng.range(-0.5f, 0.5f));
+                    if (std::fabs(now.at.z + 0.605f) < 0.02f && fluids.patches[1].at(p, 0.01f, uv)) fluids.stain(1, uv, 0.0075f, 3, {0.02f * R, 0, 0.25f + 0.4f * R, 0.35f}, a.e.mind.why.range(-0.5f, 0.5f));
                     fx.play(Snd::Thud, hit, 0.4f, 0.8f);
                 } else fx.play(Snd::GlassKnock, hit, 0.4f, rng.range(1.1f, 1.3f));
                 for (Limb& l : e.arm) l.sore = sat(l.sore + 0.06f), l.dried = sat(l.dried + 0.02f);
@@ -1524,7 +1536,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         }
         case D_BEG:
-            if (w.step == 0) { if (rng.chance(0.5f)) talk(a, Topic::Plead, 0.45f, fx); next(); }
+            if (w.step == 0) { if (a.e.mind.why.due(0.5f)) talk(a, Topic::Plead, 0.45f, fx); next(); }
             act(a, Act::Beg, hand_.p, 1.0f, 0.3f), a.regard = eye, a.regardT = 0.3f;
             if (w.t > 2.5f || !hand_.there) end(-0.1f);
             break;
@@ -1533,7 +1545,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             act(a, a.item >= 0 ? Act::Stab : Act::Punch, hand_.p, 1.35f, 0.3f), a.regard = hand_.p, a.regardT = 0.3f;
             a.peckT -= dt;
             if (a.peckT <= 0) {
-                a.peckT = rng.range(0.35f, 0.6f);
+                a.peckT = a.e.mind.why.range(0.35f, 0.6f);
                 if (length(hand_.p - s) < 0.05f) {
                     fx.play(a.item >= 0 ? Snd::Stab : Snd::Slap, hand_.p, 0.4f, 1.3f), fx.haptic(a.item >= 0 ? 0.9f : 0.35f, a.item >= 0 ? 2 : 1);
                     if (++w.step > 4) end(0.6f);
@@ -1546,7 +1558,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 vec3 d = normalize(vec3{now.at.x - f.x, 0, now.at.z - f.z});
                 if (able(a) && !a.lying) leap(a, f + d * 0.14f, 1, 1.25f);        // over the edge in one bound
                 else b.wake(), b.w += cross(vec3{0, 1, 0}, d) * 9.f, b.v += d * 0.22f + vec3{0, 0.12f, 0};
-                a.bolted = true, a.place = AT_LOOSE, boltT = rng.range(2.5f, 9);
+                a.bolted = true, a.place = AT_LOOSE, boltT = a.e.mind.why.range(2.5f, 9);
                 talk(a, Topic::Run, 0.7f, fx), feel(a, S_ESCAPED, 0.4f), next();
             } else if (w.t > 0.45f) {
                 if (w.step == 1) now.at = refuge(a, eye), now.reach = 0.03f, w.step = 2, w.was = f;
@@ -1558,8 +1570,8 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.step == 0) { if (go(now.at, now.reach, haste)) a.peckT = 0, next(); break; }
             act(a, Act::Punch, vec3{now.at.x, s.y, now.at.z}, 0.95f, 0.3f), a.regard = eye, a.regardT = 0.3f;
             a.peckT -= dt;
-            if (a.peckT <= 0) a.peckT = rng.range(0.25f, 0.6f), fx.play(Snd::GlassTap, vec3{now.at.x, s.y, now.at.z}, 0.30f, rng.range(1.1f, 1.35f));
-            if (w.step == 1 && w.t > 0.8f) talk(a, rng.chance(0.6f) ? Topic::Demand : Topic::Door, 0.45f, fx), w.step = 2;
+            if (a.peckT <= 0) a.peckT = a.e.mind.why.range(0.25f, 0.6f), fx.play(Snd::GlassTap, vec3{now.at.x, s.y, now.at.z}, 0.30f, rng.range(1.1f, 1.35f));
+            if (w.step == 1 && w.t > 0.8f) talk(a, a.e.mind.why.due(0.6f) ? Topic::Demand : Topic::Door, 0.45f, fx), w.step = 2;
             if (w.t > 3) end(hand_.there ? 0.4f : -0.1f);
             break;
         case D_TRAP: {
@@ -1589,14 +1601,14 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 Body& q = phys.bodies[size_t(o->body)];
                 o->struckBy = e.id, o->struckT = 6;
                 fx.play(Snd::Slap, v + vec3{0, 0.05f, 0}, 0.6f, 0.95f), fx.play(Snd::Punch, v, 0.4f, 1);
-                if (rng.f() < now.odds) {
+                if (a.e.mind.why.due(now.odds)) {
                     const float d = flat(h.at - v), T = 0.125f + 0.5f * d, up = std::max(h.at.y - v.y, 0.f) + 0.014f;
                     letGo(*o), stopGait(*o), o->will.drop(), o->think = 1.2f;
-                    q.wake(), q.v = to * (d / T) + vec3{0, (up + 4.905f * T * T) / T, 0}, q.w = cross(vec3{0, 1, 0}, to) * 9.f + rng.dir() * 2;
+                    q.wake(), q.v = to * (d / T) + vec3{0, (up + 4.905f * T * T) / T, 0}, q.w = cross(vec3{0, 1, 0}, to) * 9.f + a.e.mind.why.dir() * 2;
                     if (site == FACTORY) o->place = AT_LOOSE, o->bolted = true;
                     feel(*o, S_TRAPPED, 1, e.id, h.at), cry(*o, Voice::Scream, 1, fx);
                     tell(S_SEE_DEATH, h.at, 0.35f, 0.5f, o->e.id, o->e.id);
-                    if (rng.chance(0.6f)) talk(a, rng.chance(0.5f) ? Topic::Win : Topic::Bully, 0.6f, fx);
+                    if (a.e.mind.why.due(0.6f)) talk(a, a.e.mind.why.due(0.5f) ? Topic::Win : Topic::Bully, 0.6f, fx);
                 } else {
                     // it had smelt a rat
                     knock(*o, to * 0.006f, v + vec3{0, 0.05f, 0}, 0.2f), feel(*o, S_PUSHED, 1, e.id, s);
@@ -1629,8 +1641,8 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (bl > 0.05f) for (Limb& l : e.arm) if (l.usable()) l.blood = sat(l.blood + 0.10f * dt);
             a.peckT -= dt;
             if (a.peckT <= 0) {
-                a.peckT = rng.range(1.6f, 3), feel(*o, S_NURSED, 0.6f, e.id, s);
-                if (o->speaking <= 0 && rng.chance(0.3f)) talk(a, Topic::Comfort, 0.3f, fx, o->e.id);
+                a.peckT = a.e.mind.why.range(1.6f, 3), feel(*o, S_NURSED, 0.6f, e.id, s);
+                if (o->speaking <= 0 && a.e.mind.why.due(0.3f)) talk(a, Topic::Comfort, 0.3f, fx, o->e.id);
             }
             if (w.t > 3.5f && (bl < 0.03f || w.t > 11)) {
                 // whoever lies there cannot fetch anything to eat: it is brought
@@ -1653,7 +1665,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             const bool fixed = site == FACTORY && a.place != AT_LOOSE;
             if (w.step == 0) {
                 if (!fixed && !go(q, 0.016f, 1)) break;
-                talk(a, rng.chance(0.5f) ? Topic::Rebel : Topic::Demand, 0.8f, fx), feel(*o, S_HELPED, 0.5f, e.id, s), next();
+                talk(a, a.e.mind.why.due(0.5f) ? Topic::Rebel : Topic::Demand, 0.8f, fx), feel(*o, S_HELPED, 0.5f, e.id, s), next();
                 break;
             }
             if (!fixed && flat(q - f) > 0.05f) { w.step = 0; break; }
@@ -1667,7 +1679,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 if (!hand_.there) { end(0); break; }
                 const bool fixed = site == FACTORY && a.place != AT_LOOSE;
                 if (!fixed && !go(at, now.reach, 0.9f)) break;
-                talk(a, rng.chance(0.5f) ? Topic::Plead : Topic::Bully, 0.6f, fx), a.regard = eye, a.regardT = 1.6f;
+                talk(a, a.e.mind.why.due(0.5f) ? Topic::Plead : Topic::Bully, 0.6f, fx), a.regard = eye, a.regardT = 1.6f;
                 next();
             } else if (w.step == 1) {
                 // "that one, not me"
@@ -1707,7 +1719,7 @@ float Stage::pay(Actor& from, Actor& to, float black) {
     const float wh = std::min(from.purse.x, black / 3);
     from.purse.x -= wh, to.purse.x += wh;
     const vec3 p = shoulder(from), q = shoulder(to);
-    for (int i = 0; i < 5; i++) fluids.emit(p + rng.dir() * 0.002f, (q - p) * 2.2f + vec3{0, 0.55f, 0} + rng.dir() * 0.05f, rng.range(0.0006f, 0.0011f), wh > k ? 2 : 3, from.e.id);
+    for (int i = 0; i < 5; i++) fluids.emit(p + from.e.mind.why.dir() * 0.002f, (q - p) * 2.2f + vec3{0, 0.55f, 0} + from.e.mind.why.dir() * 0.05f, from.e.mind.why.range(0.0006f, 0.0011f), wh > k ? 2 : 3, from.e.id);
     feel(to, S_PAID, sat(0.4f + k + 3 * wh), from.e.id);
     return k + 3 * wh;
 }
@@ -1723,14 +1735,14 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     else a.been[0].at = lived_;
     if (a.will.busy && (a.will.now.deed == D_FIGHT || a.will.now.deed == D_GRAPPLE || a.will.now.deed == D_BULLY)) a.fought = lived_, truce_ = lived_ + (site == PIT ? 18 : 45);
     if (a.will.busy && a.will.now.deed == D_QUARREL) a.argued = lived_;
-    for (Relation& r : m.relations) r.heat = std::max(0.f, r.heat - dt / 45);          // it cools down again
+    amends(a, dt), heartbeat(a, dt), discord(a, dt);
     if (a.order.left > 0) a.order.left -= dt;
     if (a.waitT < 0) a.waitT = std::min(0.f, a.waitT + dt);
     Actor* foe = a.foe >= 0 ? find(a.foe) : nullptr;
     if (a.foe >= 0 && (!foe || foe->e.dead || length(foot(*foe) - foot(a)) > 0.12f)) a.foe = -1;
     a.will.tick(dt);
     a.foeT = std::max(0.f, a.foeT - dt), a.wearT = std::max(0.f, a.wearT - dt);
-    if (rng.f() < dt / 45) a.talked &= ~(1ull << rng.below(40));
+    if (a.e.mind.why.builds(dt / 45)) a.talked &= ~(1ull << a.e.mind.why.turn(40));
     remember(a, dt);
     if (!e.dead) pacts(a, dt, fx), witness(a, dt);
     lifelong(a, dt, fx), gut(a, dt, fx), ail(a, dt, fx), belong(a, dt, fx), ground(a, dt, fx), rescue(a, dt, fx), raiment(a, dt, fx), noises(a, dt, fx), mischief(a, dt, fx), lore(a, dt, fx);
@@ -1739,43 +1751,43 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if (!a.held) { letGo(a), a.will.drop(), a.will.chained = 0; return; }
     }
     if (a.loss.stage != Loss::Nobody && !e.dead) grieve(a, dt, fx);
-    if (a.held) a.will.chained = 0;
     if (a.climbs && (a.held || e.dead)) { a.climbs = false; if (!a.held) b.held = false, b.wake(); }
-    if (a.held || e.dead) { letGo(a); if (a.will.busy) a.will.drop(); if (e.dead && a.item >= 0) dropItem(a); return; }
+    if (a.held || e.dead) { letGo(a); a.will.interrupt(); if (e.dead) a.will.chained = 0; if (e.dead && a.item >= 0) dropItem(a); return; }
     if (a.guide.kind != Guide::None) { guided(a, dt, fx); return; }
     bool asleep = a.will.busy && a.will.nap > 0;
     const bool sill = a.climbs && a.will.busy && a.will.now.deed == D_RETURN && a.will.step == 1;      // over the edge of its house, on its own hands
     if (a.climbs && !sill) a.climbs = false, b.held = false, b.wake();
     if ((a.air && !sill) || a.squash > 0 || a.place == AT_PRESS || a.place == AT_GATE || a.place == AT_BOX || (m.phys[AWAKE] < 0.2f && !asleep)) {
-        if (a.place == AT_BOX || m.phys[AWAKE] < 0.2f) a.will.drop();
+        if (a.place == AT_BOX || m.phys[AWAKE] < 0.2f) a.will.interrupt();
         if (a.place == AT_BOX && a.squash <= 0) boxLife(a, dt, fx);
         return;
     }
     a.gloat = std::max(0.f, a.gloat - 0.22f * dt), a.guilt = std::max(0.f, a.guilt - 0.10f * dt);
     // In the worst of it there is nothing else: no plan, no fear, no other.
     if (m.out() || m.ordeal.rules() || a.pinned) {
-        if (a.will.busy) { a.foe = -1; a.will.drop(); }
+        if (a.will.busy) a.foe = -1;
+        a.will.interrupt();
         a.order.left = 0, a.think = std::max(a.think, 0.25f);
         return;
     }
     // the dead lie where they lie, and one keeps looking
     if ((a.corpseT -= dt) <= 0) {
-        a.corpseT = rng.range(2.5f, 6);
+        a.corpseT = a.e.mind.why.range(2.5f, 6);
         for (auto& o : actors)
             if (o->e.dead && !o->hidden && o.get() != &a) {
                 const float d = length(boxOf(*o).c - shoulder(a));
                 if (d > 0.17f || (site == HOME && storeyOf(foot(*o)) != storeyOf(foot(a)))) continue;
                 feel(a, S_SEE_CORPSE, sat(1.25f - d / 0.17f), o->e.id, boxOf(*o).c);
-                if (rng.chance(0.6f)) a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = rng.range(0.8f, 2);
+                if (o->e.mind.why.due(0.6f)) a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = o->e.mind.why.range(0.8f, 2);
                 break;
             }
     }
     // joy makes them bounce, which can end badly
-    if (!a.lying && m.emo[JOY] > 0.6f && rng.f() < dt * 1.3f * m.emo[JOY]) b.impulse({0, b.h.y > 0 ? 0.045f * 0.26f : 0.f, 0}, b.p + a.upAxis * 0.004f + rng.dir() * 0.001f);
+    if (!a.lying && m.emo[JOY] > 0.6f && a.e.mind.why.builds(dt * 1.3f * m.emo[JOY])) b.impulse({0, b.h.y > 0 ? 0.045f * 0.26f : 0.f, 0}, b.p + a.upAxis * 0.004f + a.e.mind.why.dir() * 0.001f);
     // dementia: its own skin looks like a white crumb
-    if (e.demented && e.hands() && rng.f() < dt * (0.02f + 0.05f * m.phys[DEMENTIA])) {
-        vec3 r{rng.range(-13, 13), e.naked() ? rng.range(20, 40) : 44.f, 8};
-        if (e.gouge(r, rng.range(0.8f, 1.5f), true)) { if (a.tile < 0) a.tile = tiles->take(e.id, fx); feel(a, S_ATE_SELF, 0.8f), a.a.chew = 2.2f, fx.play(Snd::Crunch, shoulder(a), 0.25f, 1.4f); }
+    if (e.demented && e.hands() && a.e.mind.why.builds(dt * (0.02f + 0.05f * m.phys[DEMENTIA]))) {
+        vec3 r{a.e.mind.why.range(-13, 13), e.naked() ? a.e.mind.why.range(20, 40) : 44.f, 8};
+        if (e.gouge(r, a.e.mind.why.range(0.8f, 1.5f), true)) { if (a.tile < 0) a.tile = tiles->take(e.id, fx); feel(a, S_ATE_SELF, 0.8f), a.a.chew = 2.2f, fx.play(Snd::Crunch, shoulder(a), 0.25f, 1.4f); }
     }
     // the runaways on the line are steered by the shift itself
     if (a.escapee && site == FACTORY) {
@@ -1798,6 +1810,9 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if (k && strikes(a, *k)) break;
         a.will.pop();
     }
+    // what it is doing no longer goes with what it feels: that has to wait
+    if (a.will.busy && a.heart.held > 0.7f && a.heart.power > 0.42f && !a.heart.allows(heart::deed(a.will.now.deed))) a.will.interrupt(), a.foe = -1;
+    while (!a.will.busy && a.will.chained > 0 && !consent(a, a.will.chain[0].deed, a.will.chain[0].who)) a.will.pop();
     if (!a.will.busy && a.will.chained > 0) a.will.begin(a.will.pop()), counts[a.will.now.deed]++, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1, a.think = std::max(a.think, 1.2f);
     // nobody stands like a post
     if (!asleep) {
@@ -1805,18 +1820,18 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if ((k == D_REST || k == D_LOOK || k == D_SULK || k == D_GLARE || k == D_HOLD) && (a.idle -= dt) <= 0) fidget(a, fx);
     }
     if (a.think <= 0) {
-        float gap = rng.range(0.20f, 0.42f) * (1 + 0.8f * m.stiff());
+        float gap = a.e.mind.why.range(0.20f, 0.42f) * (1 + 0.8f * m.stiff());
         a.think = gap;
         // something to tell: the strongest thing it remembers about somebody
-        if (std::fabs(a.tale.charge) < 0.12f && rng.chance(0.04f)) {
-            const Memory& k = m.memory[size_t(rng.below(int(m.memory.size())))];
+        if (std::fabs(a.tale.charge) < 0.12f && a.e.mind.why.due(0.04f)) {
+            const Memory& k = m.memory[size_t(a.e.mind.why.turn(int(m.memory.size())))];
             if (k.weight > 70 && k.what != S_NONE) a.tale = {k.what, k.who, float(k.valence) * 0.01f, 0};
         }
         if (!asleep || m.arousal() > 0.45f) {
             offers(a, menu_);
             if (a.oath.left > 0) minds(a, menu_);
             for (int d = 0; d < DEED_COUNT; d++) rare_[d] = smooth(15, 240, lived_ - lastDone_[d]);
-            if (a.will.decide(m, menu_, gap, rng, rare_)) counts[a.will.now.deed]++, lastDone_[a.will.now.deed] = lived_, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
+            if (a.will.decide(m, menu_, gap, rare_)) counts[a.will.now.deed]++, lastDone_[a.will.now.deed] = lived_, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
         }
     }
     if (a.will.busy) pursue(a, dt, fx);

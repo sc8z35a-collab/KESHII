@@ -115,7 +115,7 @@ int Stage::story(const Actor& me, const Actor& you, Line& l) {
     const Annals& n = me.e.mind.annals;
     for (int k = 0; k < 4; k++) {
         const int near = k == 0 ? int(me.e.mind.spot()) : -1;
-        const int i = n.recall(now(), near, k == 1 ? you.e.id : -2, 0, rng, 34 + 40 * me.e.mind.trait[PRIDE]);
+        const int i = n.recall(now(), near, k == 1 ? you.e.id : -2, 0, me.e.mind.why, 34 + 40 * me.e.mind.trait[PRIDE]);
         if (i < 0) continue;
         const Trace& t = n.log[size_t(i)];
         if (t.who == you.e.id || t.whom == you.e.id) continue;                  // the other one was there
@@ -164,8 +164,8 @@ void Stage::recount(Convo& c, Actor& me, Actor& you, const Line& l, float warm) 
         if (!(c.facts & END)) ask[n++] = 0;
         if (!(c.facts & FELT)) ask[n++] = 1;
         if (!(c.asked & 1)) ask[n++] = 2;
-        if (!n || (c.turns > c.budget + 7) || rng.f() > 0.66f + 0.30f * m.trait[CURIOUS] + 0.2f * warm + 0.002f * float(t.weight - 128)) return false;
-        const int k = ask[rng.below(n)];
+        if (!n || (c.turns > c.budget + 7) || me.e.mind.why.range(0, 1) > 0.66f + 0.30f * m.trait[CURIOUS] + 0.2f * warm + 0.002f * float(t.weight - 128)) return false;
+        const int k = ask[me.e.mind.why.turn(n)];
         if (k == 0) put(Move::AskThen); else if (k == 1) put(Move::AskFelt); else put(Move::AskPast, says::AskPast::When), c.asked |= 1;
         return true;
     };
@@ -178,39 +178,39 @@ void Stage::recount(Convo& c, Actor& me, Actor& you, const Line& l, float warm) 
         case Move::Past: case Move::Theirs: {
             const int k = m.annals.find(t, 900);
             if (k >= 0 && m.annals.log[size_t(k)].src != Trace::Own && !(m.annals.log[size_t(k)].src == Trace::Told && m.annals.log[size_t(k)].from == you.e.id)) { put(Move::SameHere, m.annals.log[size_t(k)].src == Trace::Saw ? says::SameHere::Saw : says::SameHere::Heard), c.carry = true, c.facts |= END; break; }
-            if (l.move == Move::Theirs && t.src == Trace::Told && m.trait[TOUCHY] + 0.3f * rng.normal() > 0.75f) { put(Move::AskSource), c.asked |= 2; break; }
-            const int like = m.annals.recall(now(), -1, -2, t.what, rng, 30);
-            if (like >= 0 && m.annals.log[size_t(like)].src == Trace::Own && rng.chance(0.45f)) { put(Move::SameHere, says::SameHere::Me); if (rng.chance(0.5f)) more(); break; }
-            if (rng.chance(0.4f)) put(Move::Aizuchi, good ? says::Aizuchi::Listen : says::Aizuchi::Wow);
+            if (l.move == Move::Theirs && t.src == Trace::Told && m.trait[TOUCHY] + 0.3f * me.e.mind.why.normal() > 0.75f) { put(Move::AskSource), c.asked |= 2; break; }
+            const int like = m.annals.recall(now(), -1, -2, t.what, m.why, 30);
+            if (like >= 0 && m.annals.log[size_t(like)].src == Trace::Own && me.e.mind.why.due(0.45f)) { put(Move::SameHere, says::SameHere::Me); if (me.e.mind.why.due(0.5f)) more(); break; }
+            if (me.e.mind.why.due(0.4f)) put(Move::Aizuchi, good ? says::Aizuchi::Listen : says::Aizuchi::Wow);
             if (!more() && !c.n) feelFor();
             break;
         }
         case Move::AskSource: put(Move::Source, says::Source::Heard); break;
-        case Move::AskPast: put(Move::When, day - t.day() <= 0 ? rng.chance(0.3f) ? says::When::Now : says::When::Today : day - t.day() < 8 ? says::When::Before : says::When::Old); if (!(c.facts & PLACE) && t.place != Trace::DARK && rng.chance(0.7f)) put(Move::PastAt, (t.place & 31) % int(says::ARGS[int(Move::PastAt)])); break;
+        case Move::AskPast: put(Move::When, day - t.day() <= 0 ? me.e.mind.why.due(0.3f) ? says::When::Now : says::When::Today : day - t.day() < 8 ? says::When::Before : says::When::Old); if (!(c.facts & PLACE) && t.place != Trace::DARK && me.e.mind.why.due(0.7f)) put(Move::PastAt, (t.place & 31) % int(says::ARGS[int(Move::PastAt)])); break;
         case Move::AskThen: {
             const int e = endOf(me, t);
             if (e < 0) { put(Move::DontKnow, says::DontKnow::What); break; }
             put(Move::PastEnd, e);
             const int w = lessonOf(t);
-            if (w >= 0 && rng.chance(0.45f + 0.5f * m.trait[CLEVER])) put(Move::Lesson, w);
-            else if (!(c.facts & FELT) && rng.chance(0.45f + 0.45f * m.trait[DRAMA])) put(Move::PastFelt, feltOf(t));
+            if (w >= 0 && me.e.mind.why.due(0.45f + 0.5f * m.trait[CLEVER])) put(Move::Lesson, w);
+            else if (!(c.facts & FELT) && me.e.mind.why.due(0.45f + 0.45f * m.trait[DRAMA])) put(Move::PastFelt, feltOf(t));
             break;
         }
         case Move::AskFelt:
             if (m.trait[PRIDE] > 0.7f && warm < 0.1f && !good) { put(Move::WontTell, says::WontTell::Ask); break; }
             put(Move::PastFelt, feltOf(t));
-            if (!(c.facts & PLACE) && t.place != Trace::DARK && rng.chance(0.6f)) put(Move::PastAt, (t.place & 31) % int(says::ARGS[int(Move::PastAt)]));
+            if (!(c.facts & PLACE) && t.place != Trace::DARK && me.e.mind.why.due(0.6f)) put(Move::PastAt, (t.place & 31) % int(says::ARGS[int(Move::PastAt)]));
             break;
         case Move::PastAt: case Move::PastFelt: case Move::When: if (mine) {                    // warmed up, it goes on by itself
-                if (l.move != Move::PastFelt && !(c.facts & FELT) && rng.chance(0.35f + 0.4f * m.trait[DRAMA])) put(Move::PastFelt, feltOf(t));
-                else if (const int e = c.facts & END ? -1 : endOf(me, t); e >= 0 && rng.chance(0.5f + 0.3f * m.trait[SOCIAL])) put(Move::PastEnd, e);
+                if (l.move != Move::PastFelt && !(c.facts & FELT) && me.e.mind.why.due(0.35f + 0.4f * m.trait[DRAMA])) put(Move::PastFelt, feltOf(t));
+                else if (const int e = c.facts & END ? -1 : endOf(me, t); e >= 0 && me.e.mind.why.due(0.5f + 0.3f * m.trait[SOCIAL])) put(Move::PastEnd, e);
                 else c.carry = true;
                 break;
             }
-            if (rng.chance(0.35f)) put(Move::Aizuchi, good ? says::Aizuchi::Listen : says::Aizuchi::Sorrow);
+            if (me.e.mind.why.due(0.35f)) put(Move::Aizuchi, good ? says::Aizuchi::Listen : says::Aizuchi::Sorrow);
             if (!more() && !c.n) feelFor();
             break;
-        case Move::PastEnd: if (!((l.arg == says::PastEnd::Grudge || rng.chance(0.45f)) && more())) feelFor(); break;
+        case Move::PastEnd: if (!((l.arg == says::PastEnd::Grudge || me.e.mind.why.due(0.45f)) && more())) feelFor(); break;
         case Move::Lesson: put(Move::Taught); break;
         case Move::Taught: put(Move::Aizuchi, says::Aizuchi::Yes), c.carry = true; break;
         case Move::SameHere:
@@ -245,11 +245,11 @@ void Stage::flashback(Actor& a, int i, Fx& fx) {
     if (t.who >= 0) { Relation& r = m.relation(t.who); r.like = clampf(r.like + 0.05f * w * v, -1, 1); if (v < -0.3f) r.fear = sat(r.fear + 0.04f * w * m.trait[COWARD]); }
     musings[v > 0 ? 0 : scar > 0.35f ? 2 : 1]++;
     using enum Mien;
-    auto wear = [&](std::initializer_list<Mien> k, float secs) { a.wear = *(k.begin() + rng.below(int(k.size()))), a.wearT = secs; };
-    auto hands = [&](std::initializer_list<Act> k, vec3 at, float secs) { if (a.e.hands() && a.order.left <= 0.05f) act(a, *(k.begin() + rng.below(int(k.size()))), at, 0.8f, secs); };
+    auto wear = [&](std::initializer_list<Mien> k, float secs) { a.wear = *(k.begin() + a.e.mind.why.turn(int(k.size()))), a.wearT = secs; };
+    auto hands = [&](std::initializer_list<Act> k, vec3 at, float secs) { if (a.e.hands() && a.order.left <= 0.05f) act(a, *(k.begin() + a.e.mind.why.turn(int(k.size()))), at, 0.8f, secs); };
     const Actor* o = t.who >= 0 && t.who != a.e.id ? find(t.who) : t.whom >= 0 && t.whom != a.e.id ? find(t.whom) : nullptr;
-    const vec3 far = o && !o->hidden ? restToWorld(*o, {0, 55, 8}) : shoulder(a) + a.g.r2 * 0.2f + a.g.r0 * rng.range(-0.1f, 0.1f) + vec3{0, 0.03f, 0};
-    a.regard = far, a.regardT = rng.range(1.2f, 2.8f);
+    const vec3 far = o && !o->hidden ? restToWorld(*o, {0, 55, 8}) : shoulder(a) + a.g.r2 * 0.2f + a.g.r0 * a.e.mind.why.range(-0.1f, 0.1f) + vec3{0, 0.03f, 0};
+    a.regard = far, a.regardT = a.e.mind.why.range(1.2f, 2.8f);
     if (v > 0) {
         m.add(JOY, 0.10f * w), m.add(HOPE, 0.06f * w), m.emo[SADNESS] *= 0.95f;
         if (o && o->e.dead) wear({Forlorn, Tender, Sad}, 3), m.add(SADNESS, 0.12f * w);
@@ -273,7 +273,7 @@ void Stage::flashback(Actor& a, int i, Fx& fx) {
         wear({Terror, Horror, Frozen, Dread}, 3.2f);
         saying(a, Move::Dread, scar > 0.75f && m.emo[PANIC] > 0.5f ? D::Break : grip > 0.6f ? D::Rising : m.trait[BRAVADO] > 0.6f ? D::Uneasy : D::Frozen, 0.35f + 0.4f * grip, fx);
         if (!a.held && corners(a) && a.place != AT_BOX && (site != FACTORY || a.place == AT_LOOSE)) a.will.drop(), a.think = 0.05f;      // away from here
-    } else if (m.trait[TALKATIVE] > 0.55f && rng.chance(0.25f) && a.speaking <= 0.1f) saying(a, Move::PastFelt, feltOf(t), 0.18f, fx);
+    } else if (m.trait[TALKATIVE] > 0.55f && a.e.mind.why.due(0.25f) && a.speaking <= 0.1f) saying(a, Move::PastFelt, feltOf(t), 0.18f, fx);
 }
 // The word for the place it stands on itself, in the order of Move::PastAt.
 int Stage::whereIs(const Actor& a) const {
@@ -291,7 +291,7 @@ void Stage::lifelong(Actor& a, float dt, Fx& fx) {
     if ((a.spotT -= dt) <= 0) a.spotT = 0.7f, a.spotNow = uint8_t(site * 32 + std::clamp(whereIs(a), 0, 31));
     if (a.e.dead || m.phys[AWAKE] < 0.2f || m.out() || a.dying > 0 || a.talking >= 0) return;
     if ((a.museT -= dt) > 0) return;
-    a.museT = rng.range(2.0f, 5.0f);
+    a.museT = a.e.mind.why.range(2.0f, 5.0f);
     const Annals& n = m.annals;
     if (n.log.empty()) return;
     // what is there to remind it
@@ -305,10 +305,10 @@ void Stage::lifelong(Actor& a, float dt, Fx& fx) {
         if (const float s = r ? sat(0.5f * (r->good + r->bad)) * (1 - d / 0.25f) : 0; s > pull) pull = s, who = up->e.id;
     }
     const float here = n.dread[size_t(a.spotNow >> 5 & 3)][a.spotNow & 31], nice = n.home[size_t(a.spotNow >> 5 & 3)][a.spotNow & 31];
-    if (const float s = sat(0.35f * std::max(here, nice)); s > pull || (who != -2 && rng.chance(0.35f * s))) pull = s, who = -2, place = a.spotNow;
+    if (const float s = sat(0.35f * std::max(here, nice)); s > pull || (who != -2 && a.e.mind.why.due(0.35f * s))) pull = s, who = -2, place = a.spotNow;
     int what = 0;
-    if (handSeen_ && n.scar[C_HAND] > 0.3f && length(handAt_ - shoulder(a)) < 0.25f && rng.chance(n.scar[C_HAND])) pull = std::max(pull, n.scar[C_HAND]), who = -1, place = -1;
-    if (rng.f() > 0.10f + 0.5f * pull * (0.5f + 0.7f * m.trait[MEMORY]) + 0.15f * m.emo[LONELY] + 0.10f * m.emo[BOREDOM]) return;
+    if (handSeen_ && n.scar[C_HAND] > 0.3f && length(handAt_ - shoulder(a)) < 0.25f && a.e.mind.why.due(n.scar[C_HAND])) pull = std::max(pull, n.scar[C_HAND]), who = -1, place = -1;
+    if (a.e.mind.why.range(0, 1) > 0.10f + 0.5f * pull * (0.5f + 0.7f * m.trait[MEMORY]) + 0.15f * m.emo[LONELY] + 0.10f * m.emo[BOREDOM]) return;
     if (m.arousal() > 0.75f && pull < 0.6f) return;
-    if (const int i = n.recall(now(), place, who, what, rng, 60); i >= 0) flashback(a, i, fx);
+    if (const int i = n.recall(now(), place, who, what, a.e.mind.why, 60); i >= 0) flashback(a, i, fx);
 }

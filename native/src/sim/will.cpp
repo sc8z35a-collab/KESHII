@@ -13,7 +13,7 @@ const char* name(Deed d) {
                               "stake", "stash", "burgle", "striprob", "loot", "gouge", "humiliate", "free", "appeal", "board",
                               "hug", "adventure", "attend", "check", "haul", "vow", "console", "putty",
                               "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff", "quarrel", "grapple",
-                              "dig", "slip", "web", "swindle", "body", "make", "court", "return"};
+                              "dig", "slip", "web", "swindle", "body", "make", "court", "return", "warm"};
     static_assert(sizeof(N) / sizeof(N[0]) == DEED_COUNT);
     return N[d];
 }
@@ -27,7 +27,7 @@ Stance stanceOf(Deed d) {
         case D_SOB: case D_MOURN: case D_CHECK: case D_HAUL: case D_ATTEND: case D_SULK: return Stance::Sad;
         case D_HELP: case D_COMFORT: case D_SHARE: case D_NURSE: case D_DRAG: case D_GREET: case D_SORRY: case D_HUG: case D_CONSOLE: case D_TEACH: case D_FREE: case D_SEEKHAND: return Stance::Warm;
         case D_STRUT: case D_COMMAND: case D_RALLY: case D_CLAIM: case D_STAKE: case D_LOOT: return Stance::Proud;
-        case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: case D_NEST: case D_FEAST: return Stance::Joyful;
+        case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: case D_NEST: case D_FEAST: case D_WARM: return Stance::Joyful;
         case D_PANT: case D_DRESS: case D_PUTTY: case D_CRAFT: case D_INVENT: case D_STASH: case D_BURGLE: case D_EAT: case D_BALE: case D_PEE: return Stance::Busy;
         case D_MEDIATE: case D_NEGOTIATE: case D_TELLON: case D_PATROL: case D_CHAT: case D_RUMOUR: case D_STROLL: case D_EXPLORE: case D_ADVENTURE: return Stance::Calm;
         case D_DIG: case D_MAKE: case D_WEB: return Stance::Busy;
@@ -46,7 +46,7 @@ float aimed(Aim a, Deed d) {
         case Aim::Boss: return in({D_COMMAND, D_RALLY, D_CLAIM, D_PATROL, D_TOLL, D_STRUT, D_MEDIATE, D_STAKE, D_QUARREL}) ? K : in({D_ASKLEAD, D_BEG}) ? -0.2f : 0;
         case Aim::Carer: return in({D_HELP, D_COMFORT, D_NURSE, D_SHARE, D_HUG, D_CONSOLE, D_ATTEND, D_MEDIATE, D_CHECK, D_SHIELD, D_PUTTY}) ? K : in({D_MOCK, D_BULLY, D_ROB, D_QUARREL}) ? -0.2f : 0;
         case Aim::Escapist: return in({D_ESCAPE, D_PLOT, D_EXPLORE, D_KNOCK, D_INVENT, D_RALLY}) ? K : 0;
-        case Aim::Homebody: return in({D_NEST, D_REST, D_SLEEP, D_CLAIM, D_HOLD, D_BALE, D_STASH, D_GROOM, D_HUM}) ? K : in({D_ADVENTURE, D_FIGHT, D_QUARREL}) ? -0.15f : 0;
+        case Aim::Homebody: return in({D_NEST, D_WARM, D_REST, D_SLEEP, D_CLAIM, D_HOLD, D_BALE, D_STASH, D_GROOM, D_HUM}) ? K : in({D_ADVENTURE, D_FIGHT, D_QUARREL}) ? -0.15f : 0;
         case Aim::Showoff: return in({D_STRUT, D_PLAY, D_APPEAL, D_HUM, D_MOCK, D_CHAT, D_STAKE}) ? K : 0;
         case Aim::Tinkerer: return in({D_CRAFT, D_INVENT, D_PICK, D_TEACH, D_PUTTY, D_EXPLORE}) ? K : 0;
         case Aim::Loner: return in({D_HIDE, D_STROLL, D_LOOK, D_CLAIM, D_REST, D_HUM, D_STASH}) ? K : in({D_CHAT, D_GREET, D_RALLY, D_HUG}) ? -0.15f : 0;
@@ -179,6 +179,7 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_SWINDLE: s = 0.60f + 0.3f * T(GREED) - 0.4f * fear; break;
         case D_BODY: s = 0.55f + 0.6f * fear; break;
         case D_COURT: s = 1.6f; break;
+        case D_WARM: s = -0.05f + 1.0f * o.value + 0.15f * E(LONELY) + 0.10f * m.phys[FATIGUE] - 0.5f * hot - 0.6f * E(PANIC); break;
         case D_RETURN: s = 0.85f + 0.3f * m.phys[FATIGUE]; break;
         default: break;
     }
@@ -227,7 +228,7 @@ float Will::sated(Deed d) {
         default: return 0.30f;
     }
 }
-bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng& rng, const float* rare) {
+bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, const float* rare) {
     std::array<float, DEED_COUNT> top{};
     std::array<int, DEED_COUNT> which;
     which.fill(-1);
@@ -240,12 +241,12 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, Rng
                            T(LAZY) + 0.4f * T(PATIENT), T(VAIN) + 0.4f * T(LOUD), T(CLEVER) + 0.4f * T(FOCUS), 1.2f * (1 - T(SOCIAL)) + 0.3f * T(TOUCHY), T(HUMOUR) + 0.4f * T(DECEIT), T(SOCIAL) + 0.4f * T(TALKATIVE), T(GRUDGE) + 0.5f * m.mood[ANGER] - 0.3f, T(CLEAN) + 0.3f * T(OBSESSIVE)};
         float top = -1e9f;
         const Aim was = aim;
-        for (int i = 1; i < int(Aim::Count); i++) if (const float k = v[i] + 0.25f * rng.f() - (Aim(i) == was ? 0.6f : 0.f); k > top) top = k, aim = Aim(i);
-        aimT = rng.range(60, 200) * (0.7f + 0.8f * m.trait[FOCUS]);
+        for (int i = 1; i < int(Aim::Count); i++) if (const float k = v[i] + 0.25f * m.why.taste(i) - (Aim(i) == was ? 0.6f : 0.f); k > top) top = k, aim = Aim(i);
+        aimT = m.why.range(60, 200) * (0.7f + 0.8f * m.trait[FOCUS]);
     }
     for (size_t i = 0; i < offers.size(); i++) {
         size_t d = size_t(offers[i].deed);
-        float s = pull(m, offers[i]) + noise * rng.normal() * 0.3f;
+        float s = pull(m, offers[i]) + noise * 0.7f * (m.why.lean(uint32_t(d) * 31u + uint32_t(offers[i].who + 2) * 0x9E3779B1u + 3) - 0.5f);      // its own leaning, which moves with its mood
         // what nobody has done for a long time looks the more inviting, as long as there is something in it for this one at all;
         // but nobody leaves what he is at for the sake of a change
         if (rare && !busy && s > 0.02f) s += rare[d] * (0.20f + 0.25f * m.trait[mind::CURIOUS] + 0.12f * m.emo[mind::BOREDOM]) * (stanceOf(Deed(d)) == Stance::Hostile ? 0.45f : 1.f) * std::min(1.f, 5 * s);
@@ -310,9 +311,27 @@ void Will::finish(Mind& m, float outcome) {
     }
     drop();
 }
+bool Will::lasting(Deed d) {
+    switch (d) {
+        case D_REST: case D_LOOK: case D_WANDER: case D_GREET: case D_CHAT: case D_RUMOUR: case D_INSULT: case D_MOCK: case D_SHOVE: case D_FLEE: case D_BOLT: case D_SULK: case D_GLARE: case D_STRUT: case D_PANT: case D_STROLL: case D_WATCH: case D_SOB: case D_SWAT:
+            return false;                         // of the moment: gone with it
+        default: return stanceOf(d) != Stance::Hostile;             // and nobody goes back to a blow it was kept from
+    }
+}
+void Will::interrupt() {
+    if (busy && lasting(now.deed)) {
+        bool there = false;
+        for (int i = 0; i < chained; i++) there |= chain[size_t(i)].deed == now.deed && chain[size_t(i)].who == now.who;
+        if (!there) first(now), chain[0].meant = true;
+        chainT = std::max(chainT, 60.f);
+    }
+    if (chained > 0) waits = 1;
+    drop();
+}
 void Will::tick(float dt) {
     clock += dt;
-    if (chained > 0 && (chainT -= dt) <= 0) chained = 0;
+    waits = std::max(0.f, waits - dt);
+    if (chained > 0 && waits <= 0 && (chainT -= dt) <= 0) chained = 0;
     if (busy) t += dt;
     for (size_t d = 0; d < DEED_COUNT; d++) tired[d] = std::max(0.f, tired[d] - dt / 95.f);
     if (busy) tired[size_t(now.deed)] = sat(tired[size_t(now.deed)] + dt / 70.f);

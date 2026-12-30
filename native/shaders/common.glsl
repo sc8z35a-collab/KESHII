@@ -22,6 +22,9 @@ struct Box { vec3 c; float pad; vec3 ax; float hx; vec3 ay; float hy; vec3 az; f
 
 // The liquids on the world: a table from places to pages of the film atlas (render/stains.cpp).
 layout(buffer_reference, scalar) readonly buffer StainRef { uvec4 e[]; };
+struct AnatPart { vec4 a, b; uvec4 k; };
+// What lies where inside an eraser: which parts reach into which cell, and the parts (sim/anatomy.h, TableGpu).
+layout(buffer_reference, scalar) readonly buffer AnatRef { uvec4 cell[336]; AnatPart part[240]; };
 layout(buffer_reference, scalar) readonly buffer FrameRef {
     mat4 vp, ivp, view;
     vec3 cam; float time;
@@ -54,6 +57,7 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     uvec4 skyTex;          // now, next, clouds, clouds that follow
     vec4 skyA, skyB, cloud, cloud2;
     StainRef stains;
+    AnatRef anat;
 };
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }

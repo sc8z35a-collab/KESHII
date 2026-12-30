@@ -57,6 +57,7 @@ static void run(Stage& s, float secs, Tally& t, Hand h = {}) {
             if (a->order.left > 0) t.acts[int(a->order.act)]++;
             const phys::Body& b = s.phys.bodies[size_t(a->body)];
             if (!(std::isfinite(b.p.x + b.p.y + b.p.z) && a->e.mind.sane() && std::isfinite(a->g.pose0.x + a->g.pose1.x + a->a.face.gaze[0].x))) { CHECK(false, "not finite: actor %d", a->e.id); return; }
+            if (getenv("OUTLOG") && b.p.y < -0.02f && b.p.y > -0.12f && s.site == PIT) printf("  out: actor %d %s step %d at %.3f %.3f %.3f v %.2f %.2f %.2f gait %d place %d held %d escapee %d t %.2f\n", a->e.id, a->will.busy ? will::name(a->will.now.deed) : "-", a->will.step, b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, int(a->gait.kind), int(a->place), int(a->held), int(a->escapee), double(t.frames) / 60);
             if (b.p.y < -0.5f && s.site != FACTORY) { CHECK(false, "actor %d fell through the floor of %d at %.2f %.2f %.2f", a->e.id, s.site, b.p.x, b.p.y, b.p.z); return; }
         }
     }
@@ -1127,6 +1128,7 @@ int main(int argc, char** argv) {
                 Tally t;
                 for (int c = 0; c < 50 && !s.came[k.d][0] && !s.came[k.d][1]; c++) run(s, 0.5f, t, h), a.think = std::max(a.think, 5.f), o.think = std::max(o.think, 5.f);
                 done += s.came[k.d][1], over += s.came[k.d][0]; died += a.e.dead;
+                if (!s.came[k.d][0] && !s.came[k.d][1]) printf("  %s hangs: busy %d deed %s step %d for %.1f s, out %d dead %d dying %.1f, awake %.2f oxygen %.2f, hands %d %d, gait %d\n", name(k.d), a.will.busy, name(a.will.now.deed), a.will.step, a.will.t, m.out(), a.e.dead, a.dying, m.phys[AWAKE], a.e.organs.oxygen, a.e.arm[0].usable(), a.e.arm[1].usable(), int(a.gait.kind));
             }
             printf("  %s: %d tried, %d done, %d given up%s\n", name(k.d), begun, done, over, died ? ", some died" : "");
             CHECK(done > 0 || (over > 0 && (k.d == D_ESCAPE || k.d == D_EATFLY || k.d == D_KNOCK || k.d == D_BEG)), "%s cannot be done at all", name(k.d));

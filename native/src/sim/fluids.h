@@ -48,6 +48,15 @@ struct Target {
     vec3 lo;                       // rest-space corner, mm
     const struct Eraser* e = nullptr;
 };
+// What is left of a block that has been cut and bitten: liquid runs over its real faces, not over the box around it.
+struct Form {
+    const struct Wound* wound = nullptr;   // four
+    const struct Nick* nick = nullptr;     // six
+    vec3 lo;                               // rest-space corner of the box around it, mm
+    vec3 half;                             // and half of that box
+    // Brings a point that has been moved along the surface back onto it, over an edge or into a hollow if need be. off: how far it was out, mm.
+    bool onto(vec3& p, vec3& n, float& off) const;
+};
 struct Wetting { float adv, rec; };   // contact angles of liquid that comes on and that draws back, radians
 
 // Something hanging in the air: it is carried along, slows down to the speed of the air, spreads out and thins.
@@ -99,10 +108,11 @@ class Fluids {
     std::unordered_map<uint64_t, Spot> spots;
     float soiledAt(vec3 p, vec3 n) const;  // 0..1, there and right beside it
     // Something soft rubbed from a to b over the side n of a fixed part; returns how much came off.
-    float rub(int solid, vec3 a, vec3 b, vec3 n, float radius, float clean);
+    float rub(int solid, vec3 a, vec3 b, vec3 n, float radius, float clean, float soap = 0);      // soap: 1 takes off what has dried on as well
     void veil(int patch, float dirt);      // an even layer of dust over all of it
     // Rubbing with something soft; returns how much came off. clean: 1 fresh cloth .. 0 useless.
-    float wipe(int patch, vec2 a, vec2 b, float radius, float clean);
+    float wipe(int patch, vec2 a, vec2 b, float radius, float clean, float soap = 0);
+    float soak(vec3 a, vec3 b, vec3 n, float radius);      // what runs or stands there goes into the cloth, mm^3
     // Onto the skin of an eraser: rest-space point (mm) and the normal of the side it is on.
     void onBody(int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0, float aspect = 1);
     // The same for blood that has just come out of it: as much of it as there still is.
@@ -127,12 +137,16 @@ class Fluids {
     std::vector<Rill> rills;
     std::vector<Streak> streaks;
     const phys::World* world = nullptr;
+    std::function<bool(int body, Form&)> form;               // the shape of a severed part; false: a plain box
+    std::function<vec3(int, vec3, vec3&)> skin;              // where a place on an eraser is just now, bent and breathing as it is
     void seep(Rill q);
+    void fall(const Rill& q, float mm3, int owner);          // it lets go: a drop, or several
     void well(const Target& t, vec3 rest, vec3 n, float mm3, float water = 0);       // blood out of a wound
     void run(float dt);
     float moving() const;          // mm^3 on its way at this moment
     float laid_ = 0, shed_ = 0;    // left behind on surfaces, and fallen from edges, so far
-    void beads(std::vector<Strand>& out, const std::function<vec3(int, vec3, vec3&)>& skin) const;
+    void beads(std::vector<Strand>& out) const;
+    int hovering() const;          // beads that touch nothing: there must never be one
     void look(const std::vector<Target>& t) { now_ = &t; }
     struct Pool { int patch; vec2 uv; float cc, t; int solid = -1; vec3 p; };
     struct Trace { int stream, patch; vec2 uv; float t; };

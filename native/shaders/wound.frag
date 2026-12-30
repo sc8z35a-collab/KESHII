@@ -34,11 +34,7 @@ void main() {
     vec3 r1 = cross(dp2, n), r2 = cross(n, dp1);
     float det = dot(dp1, r1);
     float fr = 0.2;
-#ifdef LITE
-    vec4 fl = vec4(mix(vec3(0.23, 0.018, 0.016), vec3(0.43, 0.062, 0.05), vnoise(carved * vec3(4.5, 1.1, 4.5))) * (0.4 + 0.6 * wi.w), 0.0);
-#else
-    vec4 fl = flesh(carved, seed, E.e[I].beat, wi.w, fr);
-#endif
+    vec4 fl = flesh(F, carved, seed, E.e[I].beat, wi.w, fr);
     float relief = mix(fl.w, ridge * 0.35, wi.y);
     vec3 gr = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * 0.001;
     if (a < 0.004) discard;
@@ -62,7 +58,8 @@ void main() {
 
     // liquid on the cut face
     vec4 rect = E.e[I].filmRect;
-    vec4 film = rect.z > 0.0 ? texCL(F.bodyFilm, rect.xy + filmUv(carved, n) * rect.zw, 0.0) : vec4(0);
+    vec3 side = which < 0 ? restN : which < 4 ? E.e[I].cut[which].xyz : which < 10 ? normalize(E.e[I].bite[which - 4].xyz - carved + vec3(1e-4)) : E.e[I].gashN[which - 10].xyz;
+    vec4 film = rect.z > 0.0 ? texCL(F.bodyFilm, rect.xy + filmUv(carved, side) * rect.zw, 0.0) : vec4(0);
     s.alb = driedOver(s.alb, film.b * 1.25);
     s.alb = bloodOver(s.alb, film.r);
     s.alb = mix(s.alb, vec3(0.115, 0.09, 0.065), sat(film.a) * 0.72);

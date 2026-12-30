@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
             ranks += g->career.rank > rank, top = std::max(top, g->wage), wishes.insert(g->career.wish), offs += g->career.off;
             if (g->career.chair == 1) {                      // the morning of the chair
                 chair++;
-                g->go(g->career.chair == 1 ? Phase::Chair : g->morning());
+                g->go(Phase::Chair);
                 until(*g, Phase::Chair);
                 CHECK(g->phase == Phase::Chair, "nobody saw who got it");
                 Fx fx;
@@ -167,7 +167,7 @@ int main(int argc, char** argv) {
         a->e.breed = 0, a->e.dirt = 0.6f, g->career.wish = W_CLEAN;
         CHECK(!g->fits(a->e), "a dirty one for whoever wants them clean");
         // the visitor from head office comes, listens and goes
-        g->phase = Phase::Work, g->view = View::Bench, g->auditIn = 0, g->auditAt_ = g->clock + 1;
+        g->phase = Phase::Work, g->visit(View::Bench), g->auditIn = 0, g->auditAt_ = g->clock + 1;
         for (auto& k : g->factory.actors) k->e.mind.belief[B_HAND_CRUEL] = 1, k->e.mind.grip = 0, k->e.mind.trait[BRAVADO] = k->e.mind.trait[TEMPER] = 0.9f, k->e.mind.trait[COWARD] = 0.1f;
         bool came = false;
         for (int i = 0; i < 90 && g->auditIn <= 0; i++) run(*g, 1), came |= g->auditT_ > 0;
@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
             all++, pacts += a.e.id == b.e.id && a.e.mind.memory.size() == b.e.mind.memory.size() && a.e.breed == b.e.breed;
         }
         CHECK(fused == 2 && pacts == all, "fused %d, same %d of %d", fused, pacts, all);
-        h->next_ = {true, true, h->saved, View::Bench}, h->arrive(), run(*h, 5);
+        h->next_.on = h->next_.phase = true, h->next_.stay = false, h->next_.p = h->saved, h->next_.v = View::Bench, h->arrive(), run(*h, 5);
         CHECK(h->homeCount() == count, "somebody is missing after loading");
     }
     if (part(6)) {   // before his eyes: hidden flaws, his habits read, hope broken, the pocket; and the only way to end it

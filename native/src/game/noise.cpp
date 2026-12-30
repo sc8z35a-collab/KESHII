@@ -74,7 +74,7 @@ void Stage::noises(Actor& a, float dt, Fx& fx) {
         a.beat[0] = t, a.beat[1] = phase;
     }
     // an empty stomach, a nose that runs, teeth that chatter
-    if (m.need[N_FOOD] > 0.72f && rng.f() < dt / 16) fx.play(Snd::Growl, at, 0.13f, rng.range(1.4f, 1.8f));
-    if (m.phys[TEARS] > 0.5f && rng.f() < dt / 5) fx.play(Snd::Sniff, at, 0.08f, rng.range(1.2f, 1.5f));
-    if ((a.a.mien == Mien::Shivering || m.phys[WARMTH] < 0.2f) && rng.f() < dt / 2.2f) fx.play(Snd::Shiver, at, 0.07f, rng.range(1.3f, 1.6f));
+    if (m.need[N_FOOD] > 0.72f && a.e.mind.why.builds(dt / 16)) fx.play(Snd::Growl, at, 0.13f, rng.range(1.4f, 1.8f));
+    if (m.phys[TEARS] > 0.5f && a.e.mind.why.builds(dt / 5)) fx.play(Snd::Sniff, at, 0.08f, rng.range(1.2f, 1.5f));
+    if ((a.a.mien == Mien::Shivering || m.phys[WARMTH] < 0.2f) && a.e.mind.why.builds(dt / 2.2f)) fx.play(Snd::Shiver, at, 0.07f, rng.range(1.3f, 1.6f));
 }

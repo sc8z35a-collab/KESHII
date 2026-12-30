@@ -134,7 +134,7 @@ void Stage::ringStart(Fx& fx) {
     std::vector<Actor*> in;
     float joy = 0, fear = 0, sad = 0, tired = 0, cross = 0, bored = 0, strange = 0;
     for (auto& k : actors) if (k->place == mind::AT_BOX && !k->e.dead && !k->e.mind.out() && !k->e.mind.ordeal.rules() && !k->held && !k->air) in.push_back(k.get());
-    ring_.wait = rng.range(2.0f, 5.0f);
+    ring_.wait = why.range(2.0f, 5.0f);
     if (in.size() < 2) return;
     const float n = float(in.size());
     for (Actor* k : in) {
@@ -149,7 +149,7 @@ void Stage::ringStart(Fx& fx) {
     float top = -1;
     for (Actor* k : in) {
         const Mind& m = k->e.mind;
-        float x = 0.5f * m.trait[DOMINANT] + 0.5f * m.trait[SOCIAL] + 0.3f * m.trait[LOUD] + 0.3f * m.trait[TALKATIVE] + 0.9f * rng.f() - (k->e.id == ring_.lastLead ? 0.5f : 0.f) - (m.contrary ? 0.6f : 0.f);
+        float x = 0.5f * m.trait[DOMINANT] + 0.5f * m.trait[SOCIAL] + 0.3f * m.trait[LOUD] + 0.3f * m.trait[TALKATIVE] + 0.9f * why.range(0, 1) - (k->e.id == ring_.lastLead ? 0.5f : 0.f) - (m.contrary ? 0.6f : 0.f);
         for (Actor* o : in) if (const Relation* r = o == k ? nullptr : o->e.mind.knows(k->e.id)) x += 0.08f * (r->like + r->respect);
         if (x > top) top = x, lead = k;
     }
@@ -174,12 +174,12 @@ void Stage::ringStart(Fx& fx) {
     w(Ringing::Hush) = threat_ && hand_.there && length(hand_.p - boxAt) < 0.22f ? 2.2f : -1;
     w(Ringing::Shake) = -1;
     w(Ringing::Nap) = 0.9f * tired + 0.3f * T(LAZY) + 0.2f * shut - 0.35f - 0.5f * fear;
-    w(Ringing::Swap) = 0.25f * T(CLAUSTRO) + 0.2f * T(SELFISH) + 0.25f * rng.f();
+    w(Ringing::Swap) = 0.25f * T(CLAUSTRO) + 0.2f * T(SELFISH) + 0.25f * why.range(0, 1);
     w(Ringing::Where) = 0.45f * T(CURIOUS) + 0.25f * fear + 0.1f;
     int best = -1;
     float high = 0.12f;
     for (const Play& p : plays()) if (const size_t i = size_t(p.kind); int(in.size()) >= p.least && v[i] > -0.9f) {
-        const float x = v[i] + 0.55f * rng.f() - (ring_.lately[0] == int(i) ? 1.0f : ring_.lately[1] == int(i) ? 0.6f : ring_.lately[2] == int(i) ? 0.3f : 0.f) + (rings_[i] ? 0.f : 0.25f) - 0.16f * float(std::min(rings_[i], 6));          // they tire of what they have done often
+        const float x = v[i] + 0.55f * why.range(0, 1) - (ring_.lately[0] == int(i) ? 1.0f : ring_.lately[1] == int(i) ? 0.6f : ring_.lately[2] == int(i) ? 0.3f : 0.f) + (rings_[i] ? 0.f : 0.25f) - 0.16f * float(std::min(rings_[i], 6));          // they tire of what they have done often
         if (x > high) high = x, best = int(i);
     }
     if (best >= 0) ringOpen(Ringing(best), *lead, fx);
@@ -195,10 +195,10 @@ void Stage::ringOpen(Ringing kind, Actor& lead, Fx& fx) {
         const Mind& m = k->e.mind;
         const Relation* r = m.knows(lead.e.id);
         // not everybody wants to join in
-        const float will = 0.55f + 0.4f * m.trait[SOCIAL] + 0.4f * (r ? r->like + 0.5f * r->respect : 0.f) - 0.5f * m.trait[TOUCHY] * m.emo[ANGER] - (m.contrary ? 0.8f : 0.f) - 0.3f * m.emo[GRIEF] + 0.3f * (rng.f() - 0.5f);
+        const float will = 0.55f + 0.4f * m.trait[SOCIAL] + 0.4f * (r ? r->like + 0.5f * r->respect : 0.f) - 0.5f * m.trait[TOUCHY] * m.emo[ANGER] - (m.contrary ? 0.8f : 0.f) - 0.3f * m.emo[GRIEF] + 0.3f * (k->e.mind.why.range(0, 1) - 0.5f);
         if (kind == Ringing::Shake || kind == Ringing::Hush || will > 0.42f) row.push_back({dot(foot(*k) - foot(lead), lead.g.r0), k.get()});
         else if (k->idle < 1 && k->e.hands()) {                    // turns its back on it, and shows it
-            act(*k, rng.chance(0.4f) ? Act::Crossed : rng.chance(0.5f) ? Act::CoverEars : Act::ShooAway, eyesOf(lead), 1, 2.2f), k->order.lean = {-0.12f, 0, 0}, k->wear = m.contrary ? Mien::Scornful : Mien::Bored, k->wearT = 2.4f, k->idle = 2.6f;
+            act(*k, k->e.mind.why.due(0.4f) ? Act::Crossed : k->e.mind.why.due(0.5f) ? Act::CoverEars : Act::ShooAway, eyesOf(lead), 1, 2.2f), k->order.lean = {-0.12f, 0, 0}, k->wear = m.contrary ? Mien::Scornful : Mien::Bored, k->wearT = 2.4f, k->idle = 2.6f;
         }
     }
     std::sort(row.begin(), row.end(), [](auto& x, auto& y) { return x.first < y.first; });
@@ -225,10 +225,10 @@ void Stage::ringing(float dt, Fx& fx) {
         for (auto& k : actors) in += k->place == mind::AT_BOX && !k->e.dead;
         const bool more = in > ring_.count, lid = boxLid > 0.3f && ring_.lid <= 0.3f;
         ring_.count = in, ring_.lid = boxLid;
-        if (in >= 2 && ((more && rng.chance(0.35f)) || lid)) {
+        if (in >= 2 && ((more && why.due(0.35f)) || lid)) {
             Actor* l = nullptr;
-            for (auto& k : actors) if (k->place == mind::AT_BOX && !k->e.dead && !k->e.mind.out() && !k->held && !k->air && (!l || rng.chance(0.3f))) l = k.get();
-            if (l) ringOpen(more ? (rng.chance(0.5f) ? Ringing::Shake : Ringing::Meet) : rng.chance(0.5f) ? Ringing::Hands : Ringing::Farewell, *l, fx);
+            for (auto& k : actors) if (k->place == mind::AT_BOX && !k->e.dead && !k->e.mind.out() && !k->held && !k->air && (!l || k->e.mind.why.due(0.3f))) l = k.get();
+            if (l) ringOpen(more ? (why.due(0.5f) ? Ringing::Shake : Ringing::Meet) : why.due(0.5f) ? Ringing::Hands : Ringing::Farewell, *l, fx);
         }
     }
     for (size_t i = 0; i < ring_.due.size();) {
@@ -244,7 +244,7 @@ void Stage::ringing(float dt, Fx& fx) {
     const Play* p = nullptr;
     for (const Play& q : plays()) if (int(q.kind) == ring_.kind) p = &q;
     const Actor* lead = find(ring_.lead);
-    if (!p || !lead || lead->place != mind::AT_BOX || lead->e.dead) { ring_.kind = -1, ring_.wait = rng.range(1, 3), ring_.due.clear(); return; }
+    if (!p || !lead || lead->place != mind::AT_BOX || lead->e.dead) { ring_.kind = -1, ring_.wait = why.range(1, 3), ring_.due.clear(); return; }
     ring_.t += dt;
     const Beat& b = p->beats[size_t(ring_.beat)];
     if (ring_.t < b.at) return;
@@ -265,14 +265,14 @@ void Stage::ringing(float dt, Fx& fx) {
             took = gap * float(std::max<int>(int(row.size()) - 1, 0));
             break;
         }
-        case Rest: for (int i = 0; i < n; i++) cue(ring_.ids[size_t(i)], rng.range(0, 0.35f), i); break;
-        case All: cue(ring_.lead, 0, -1); for (int i = 0; i < n; i++) cue(ring_.ids[size_t(i)], rng.range(0.02f, 0.30f), i); break;
+        case Rest: for (int i = 0; i < n; i++) cue(ring_.ids[size_t(i)], why.range(0, 0.35f), i); break;
+        case All: cue(ring_.lead, 0, -1); for (int i = 0; i < n; i++) cue(ring_.ids[size_t(i)], why.range(0.02f, 0.30f), i); break;
     }
     ring_.t = -took;
     if (++ring_.beat < int(p->beats.size())) return;
     ring_.beat = 0;
-    if (p->loops && ++ring_.round < 2 + rng.below(3)) return;
-    ring_.kind = -1, ring_.wait = rng.range(1.5f, 5.5f);
+    if (p->loops && ++ring_.round < 2 + why.turn(3)) return;
+    ring_.kind = -1, ring_.wait = why.range(1.5f, 5.5f);
     // having done something together binds
     for (int x : ring_.ids) if (Actor* a = find(x)) if (Actor* l = find(ring_.lead); l && p->kind != Ringing::Squabble) closer(*a, *l, 0.02f), l->e.mind.relation(x).like = clampf(l->e.mind.relation(x).like + 0.02f, -1, 1), a->e.mind.add(JOY, 0.05f), a->e.mind.emo[BOREDOM] *= 0.5f;
 }
@@ -293,15 +293,15 @@ void Stage::ringPlay(Actor& a, int beat, int index, Fx& fx) {
     if (!a.hidden) {
         const float fire = 0.75f + 0.3f * m.trait[VIGOUR] + 0.2f * m.trait[BRAVADO] - 0.25f * m.phys[FATIGUE];
         // the shy and the tired do it small, or do the quiet variant
-        const int pick = m.trait[SOCIAL] + m.trait[VIGOUR] > 1.1f ? rng.below(2) : m.trait[COWARD] + m.trait[LAZY] > 1.1f ? 2 : rng.below(3);
-        if (a.e.hands() || b.act[pick] == Act::HandsLap) act(a, b.act[pick], to, b.urge * fire, b.sec * rng.range(0.85f, 1.2f));
+        const int pick = m.trait[SOCIAL] + m.trait[VIGOUR] > 1.1f ? a.e.mind.why.turn(2) : m.trait[COWARD] + m.trait[LAZY] > 1.1f ? 2 : a.e.mind.why.turn(3);
+        if (a.e.hands() || b.act[pick] == Act::HandsLap) act(a, b.act[pick], to, b.urge * fire, b.sec * a.e.mind.why.range(0.85f, 1.2f));
         a.order.lean = {b.lean.x * fire, b.lean.y * side * fire, b.lean.z};
         a.regard = to, a.regardT = b.sec, a.wear = b.wear == Mien::Calm ? a.wear : b.wear, a.wearT = b.wear == Mien::Calm ? a.wearT : b.sec;
-        a.idle = std::max(a.idle, b.sec + rng.range(0.2f, 1.2f));
+        a.idle = std::max(a.idle, b.sec + a.e.mind.why.range(0.2f, 1.2f));
         if (b.hop > 0) { phys::Body& q = phys.bodies[size_t(a.body)]; q.wake(), q.v += a.upAxis * (b.hop * fire); }
     }
     if (b.snd != Snd::Count) fx.play(b.snd, shoulder(a), (a.hidden ? 0.06f : 0.16f) * (index > 2 ? 0.6f : 1.f), rng.range(0.9f, 1.25f));
-    const bool speaks = b.who == Lead || b.who == Second || b.who == Third || b.who == Turn || index < 2 || rng.chance(0.3f);
+    const bool speaks = b.who == Lead || b.who == Second || b.who == Third || b.who == Turn || index < 2 || a.e.mind.why.due(0.3f);
     switch (b.move) {
         case 0: if (speaks) saying(a, Move::Box, b.arg, 0.5f, fx, other ? other->e.id : -1); break;
         case 1: if (speaks) saying(a, Move::BoxBack, b.arg, 0.45f, fx, other ? other->e.id : -1); break;
@@ -311,13 +311,13 @@ void Stage::ringPlay(Actor& a, int beat, int index, Fx& fx) {
             break;
         }
         case 6: {                                                  // drawn: the loser is not always a good one
-            Actor* win = rng.chance(0.5f) ? &a : other;
+            Actor* win = a.e.mind.why.due(0.5f) ? &a : other;
             if (!win) break;
             Actor* lose = win == &a ? other : &a;
-            win->e.mind.add(JOY, 0.12f), act(*win, rng.chance(0.5f) ? Act::FistPump : Act::Cheer, to, 1.3f, 1.4f), win->wear = Mien::Beam, win->wearT = 1.5f;
+            win->e.mind.add(JOY, 0.12f), act(*win, a.e.mind.why.due(0.5f) ? Act::FistPump : Act::Cheer, to, 1.3f, 1.4f), win->wear = Mien::Beam, win->wearT = 1.5f;
             if (lose) {
                 const bool sore = lose->e.mind.trait[TOUCHY] > 0.62f;
-                act(*lose, sore ? Act::PoundGround : rng.chance(0.5f) ? Act::HeadInHands : Act::Shrug, eyesOf(*win), 1.2f, 1.4f), lose->wear = sore ? Mien::Annoyed : Mien::Mortified, lose->wearT = 1.6f;
+                act(*lose, sore ? Act::PoundGround : a.e.mind.why.due(0.5f) ? Act::HeadInHands : Act::Shrug, eyesOf(*win), 1.2f, 1.4f), lose->wear = sore ? Mien::Annoyed : Mien::Mortified, lose->wearT = 1.6f;
             }
             break;
         }
@@ -327,7 +327,7 @@ void Stage::ringPlay(Actor& a, int beat, int index, Fx& fx) {
             if (from && from != &a) if (Line l; story(*from, a, l)) {
                 Convo c;
                 c.who[0] = from->e.id, c.who[1] = a.e.id, c.teller = from->e.id, c.facts = 15;
-                if (const int i = from->e.mind.annals.recall(now(), -1, -2, 0, rng, 30); i >= 0) c.telling = from->e.mind.annals.log[size_t(i)], handOn(c, *from, a), saying(*from, l.move, l.arg, 0.25f, fx, a.e.id);
+                if (const int i = from->e.mind.annals.recall(now(), -1, -2, 0, from->e.mind.why, 30); i >= 0) c.telling = from->e.mind.annals.log[size_t(i)], handOn(c, *from, a), saying(*from, l.move, l.arg, 0.25f, fx, a.e.id);
             }
             ring_.news = a.e.id;
             break;
@@ -340,7 +340,7 @@ void Stage::ringPlay(Actor& a, int beat, int index, Fx& fx) {
                 saying(a, l.move, l.arg, 0.5f, fx, hear->e.id);
                 Convo c;
                 c.who[0] = a.e.id, c.teller = a.e.id, c.facts = 15;
-                if (const int i = m.annals.recall(now(), -1, -2, 0, rng, 34); i >= 0) for (int id : ring_.ids) if (Actor* k = find(id); k && k->place == mind::AT_BOX) c.who[1] = id, c.telling = m.annals.log[size_t(i)], handOn(c, a, *k);
+                if (const int i = m.annals.recall(now(), -1, -2, 0, m.why, 34); i >= 0) for (int id : ring_.ids) if (Actor* k = find(id); k && k->place == mind::AT_BOX) c.who[1] = id, c.telling = m.annals.log[size_t(i)], handOn(c, a, *k);
             } else saying(a, Move::BoxBack, B_::Story, 0.5f, fx);
             break;
         }

@@ -24,7 +24,9 @@ enum Deed : uint8_t {
     // ---- see game/feud.cpp: words before blows, and what comes after them
     D_QUARREL, D_GRAPPLE,
     // ---- see game/outlaws.cpp
-    D_DIG, D_SLIP, D_WEB, D_SWINDLE, D_BODY, D_MAKE, D_COURT, D_RETURN, DEED_COUNT
+    D_DIG, D_SLIP, D_WEB, D_SWINDLE, D_BODY, D_MAKE, D_COURT, D_RETURN,
+    D_WARM,                                                     // before the heater, when it is cold
+    DEED_COUNT
 };
 const char* name(Deed d);
 // What it looks like from outside: words, face and body all have to agree with it.
@@ -76,11 +78,15 @@ class Will {
     // How strongly an offer pulls at this moment, about 0..1.5.
     float pull(const mind::Mind& m, const Offer& o) const;
     // Weighs the offers; true: it has decided on something new (`now`).
-    bool decide(const mind::Mind& m, const std::vector<Offer>& offers, float dt, Rng& rng, const float* rare = nullptr);      // rare: per deed, how long nobody here has done it, 0..1
+    bool decide(const mind::Mind& m, const std::vector<Offer>& offers, float dt, const float* rare = nullptr);      // rare: per deed, how long nobody here has done it, 0..1
     void begin(const Offer& o) { now = o, busy = true, t = 0, step = 0, stuck = 0, nap = 0; }
     // It is over. outcome -1 went wrong .. 1 worth it. Success and failure shape the character, a little every time.
     void finish(mind::Mind& m, float outcome);
     void drop() { busy = false, now = {}, step = 0; }
+    // Something came between (a hand, a pain, a word): what it was at waits, and is taken up again as soon as that is over.
+    static bool lasting(Deed d);
+    void interrupt();
+    float waits = 0;                              // it is still being kept from it: what is waiting is not forgotten
     void tick(float dt);
     void night();
     static float sated(Deed d);

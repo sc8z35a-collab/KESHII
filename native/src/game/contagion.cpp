@@ -40,7 +40,7 @@ void Stage::coughs(Actor& a, bool sneeze, Fx& fx) {
     Eraser& e = a.e;
     const vec3 at = restToWorld(a, {0, 48, 9}), out = body::dirWorld(a.g, {0, -0.10f, 1});
     const Mind& m = e.mind;
-    if (e.hands() && a.order.left <= 0.4f && 0.6f * m.trait[POLITE] + 0.5f * m.trait[EMPATHY] + 0.3f * m.trait[CLEAN] + 0.3f * rng.f() > 0.72f) act(a, Act::CoverMouth, at, 1.3f, 1.3f);
+    if (e.hands() && a.order.left <= 0.4f && 0.6f * m.trait[POLITE] + 0.5f * m.trait[EMPATHY] + 0.3f * m.trait[CLEAN] + 0.3f * a.e.mind.why.range(0, 1) > 0.72f) act(a, Act::CoverMouth, at, 1.3f, 1.3f);
     const float open = muzzle(a);
     fx.play(sneeze ? Snd::Spurt : Snd::Burp, at, sneeze ? 0.14f : 0.12f, sneeze ? rng.range(1.7f, 2.0f) : rng.range(1.2f, 1.5f));
     if (!saying(a, Move::Ill, I_::Cough, 0.4f, fx)) cry(a, sneeze ? Voice::Gasp : Voice::Effort, 0.35f, fx);
@@ -51,12 +51,12 @@ void Stage::coughs(Actor& a, bool sneeze, Fx& fx) {
     if (!a.held && !a.air) b.wake(), b.w += body::dirWorld(a.g, {1, 0, 0}) * (sneeze ? 1.3f : 0.8f), b.v += out * (sneeze ? -0.04f : -0.02f);
     a.a.wiggle = std::max(a.a.wiggle, 0.6f);
     for (int i = 0; i < (sneeze ? 7 : 4); i++) fluids.puff(Puff::Breath, at, out * rng.range(0.25f, 0.8f) * (0.4f + 0.6f * open) + rng.dir() * 0.05f, 0.003f, rng.range(0.6f, 1.2f), 0.12f * open + 0.02f);
-    if (sneeze) for (int i = 0; i < 5; i++) fluids.emit(at, out * rng.range(0.3f, 0.7f) + rng.dir() * 0.12f, 0.0003f, 1, e.id);
+    if (sneeze) for (int i = 0; i < 5; i++) fluids.emit(at, out * a.e.mind.why.range(0.3f, 0.7f) + a.e.mind.why.dir() * 0.12f, 0.0003f, 1, e.id);
     happen(Happening::Cough, e.id, at);
     for (int g = 0; g < GERMS; g++) if (const float s = e.health.shed(g) * kind(g).air; s > 0.01f) {
         mists_.push_back({at + out * 0.03f, out * 0.09f, s * open * (sneeze ? 1.7f : 1.f), 0, uint8_t(g), e.id});
         if (open < 0.5f) e.health.skin[size_t(g)] = sat(e.health.skin[size_t(g)] + 0.35f * s);            // into the hand instead
-        else if (rng.chance(0.6f)) foul(foot(a) + out * rng.range(0.03f, 0.08f), g, 0.25f * s);
+        else if (a.e.mind.why.due(0.6f)) foul(foot(a) + out * a.e.mind.why.range(0.03f, 0.08f), g, 0.25f * s);
     }
     if (mists_.size() > 40) mists_.erase(mists_.begin(), mists_.begin() + 8);
 }
@@ -69,7 +69,7 @@ void Stage::contagion(float dt, Fx& fx) {
         const float s = o ? o->e.health.shed(plague::Rust) : 0;
         if (s < 0.05f) continue;
         if (Actor* a = l.target >= 0 && l.target != l.owner ? find(l.target) : nullptr) dose(*a, plague::Rust, s * (a->e.exposed() > 0.04f ? 0.10f : 0.004f)), a->e.health.skin[plague::Rust] = sat(a->e.health.skin[plague::Rust] + 0.02f * s);
-        else if (l.patch >= 0 && rng.chance(0.1f)) foul(l.p, plague::Rust, 0.3f * s);
+        else if (l.patch >= 0 && why.due(0.1f)) foul(l.p, plague::Rust, 0.3f * s);
     }
     if ((plagueT_ += dt) < 0.2f) return;
     dt = plagueT_, plagueT_ = 0;
@@ -148,7 +148,7 @@ void Stage::contagion(float dt, Fx& fx) {
     for (Fly& fl : flies) if (fl.state == Fly::Peck && fl.prey >= 0)
         if (Actor* a = find(fl.prey)) {
             if (fl.germ >= 0 && fl.germ < GERMS) dose(*a, fl.germ, 0.10f * dt * (0.3f + kind(fl.germ).fly));
-            for (int g = 0; g < GERMS; g++) if (a->e.health.shed(g) > 0.3f && kind(g).fly > 0.01f && rng.f() < dt * 0.4f) fl.germ = g;
+            for (int g = 0; g < GERMS; g++) if (a->e.health.shed(g) > 0.3f && kind(g).fly > 0.01f && why.builds(dt * 0.4f)) fl.germ = g;
         }
     sickest_ = ill;
     (void)fx;
@@ -166,23 +166,23 @@ void Stage::ail(Actor& a, float dt, Fx& fx) {
     a.shunT = std::max(0.f, a.shunT - dt), a.sickSay = std::max(0.f, a.sickSay - dt);
     if (h.any() && !m.out()) {
         const float cough = h.sign(&K::cough), sneeze = h.sign(&K::sneeze), vomit = h.sign(&K::vomit), itch = h.sign(&K::itch), heat = h.sign(&K::heat), limp = h.sign(&K::limp);
-        if (rng.f() < dt * 0.11f * cough) coughs(a, false, fx);
-        else if (rng.f() < dt * 0.08f * sneeze) coughs(a, true, fx);
-        if (rng.f() < dt * 0.010f * vomit * (0.4f + s)) {
+        if (a.e.mind.why.builds(dt * 0.11f * cough)) coughs(a, false, fx);
+        else if (a.e.mind.why.builds(dt * 0.08f * sneeze)) coughs(a, true, fx);
+        if (a.e.mind.why.builds(dt * 0.010f * vomit * (0.4f + s))) {
             a.belly = std::max(a.belly, 0.4f), foul(foot(a) + body::dirWorld(a.g, {0, 0, 1}) * 0.03f, plague::Gripe, h.shed(plague::Gripe)), spew(a, 0.8f, fx), happen(Happening::Vomit, e.id, foot(a));
         }
         a.gas += dt * 0.012f * h.felt(plague::Gripe);
-        if (free_ && e.hands() && itch > 0.1f && a.order.left <= 0.05f && rng.f() < dt * 0.30f * itch) act(a, rng.chance(0.5f) ? Act::Scratch : rng.chance(0.5f) ? Act::RubArm : Act::ClawHead, shoulder(a), 1.1f, 1.8f);
+        if (free_ && e.hands() && itch > 0.1f && a.order.left <= 0.05f && a.e.mind.why.builds(dt * 0.30f * itch)) act(a, a.e.mind.why.due(0.5f) ? Act::Scratch : a.e.mind.why.due(0.5f) ? Act::RubArm : Act::ClawHead, shoulder(a), 1.1f, 1.8f);
         // hot and cold by turns, limbs like lead
         if (heat > 0.05f) {
             m.phys[SWEAT] = sat(m.phys[SWEAT] + 0.10f * heat * dt), m.phys[TREMOR] = std::max(m.phys[TREMOR], 0.4f * heat);
-            if (free_ && a.wearT <= 0 && rng.f() < dt * 0.35f * heat) {
-                a.wear = heat > 0.75f && rng.chance(0.4f) ? Mien::Delirious : rng.chance(0.5f) ? Mien::Shivering : Mien::Groan, a.wearT = rng.range(1.6f, 3.2f);
-                if (e.hands() && a.order.left <= 0.05f) act(a, rng.chance(0.45f) ? Act::HugSelf : rng.chance(0.5f) ? Act::WipeBrow : Act::HeadInHands, shoulder(a), 1, 2.4f);
+            if (free_ && a.wearT <= 0 && a.e.mind.why.builds(dt * 0.35f * heat)) {
+                a.wear = heat > 0.75f && a.e.mind.why.due(0.4f) ? Mien::Delirious : a.e.mind.why.due(0.5f) ? Mien::Shivering : Mien::Groan, a.wearT = a.e.mind.why.range(1.6f, 3.2f);
+                if (e.hands() && a.order.left <= 0.05f) act(a, a.e.mind.why.due(0.45f) ? Act::HugSelf : a.e.mind.why.due(0.5f) ? Act::WipeBrow : Act::HeadInHands, shoulder(a), 1, 2.4f);
             }
         }
         if (limp > 0.1f) m.phys[FATIGUE] = std::max(m.phys[FATIGUE], 0.75f * limp * smooth(0.2f, 0.8f, s)), a.a.dizzy = std::max(a.a.dizzy, 0.45f * heat * limp);
-        if (s > 0.35f && !a.will.busy && free_ && site == HOME && rng.f() < dt * 0.05f) queue(a, rng.chance(0.6f) ? D_REST : D_SLEEP, -1, -1, true, foot(a));
+        if (s > 0.35f && !a.will.busy && free_ && site == HOME && a.e.mind.why.builds(dt * 0.05f)) queue(a, a.e.mind.why.due(0.6f) ? D_REST : D_SLEEP, -1, -1, true, foot(a));
         // it knows how it is getting on
         const float was = a.illWas;
         if (std::fabs(s - was) > 0.12f && a.sickSay <= 0) {
@@ -191,17 +191,17 @@ void Stage::ail(Actor& a, float dt, Fx& fx) {
             a.illWas = s, a.sickSay = 14;
         }
         // keeps away from the others, so that they do not get it
-        if (s > 0.22f && free_ && a.shunT <= 0 && 0.6f * T(EMPATHY) + 0.3f * T(DUTIFUL) + 0.25f * T(CLEAN) + 0.2f * rng.f() > 0.62f)
+        if (s > 0.22f && free_ && a.shunT <= 0 && 0.6f * T(EMPATHY) + 0.3f * T(DUTIFUL) + 0.25f * T(CLEAN) + 0.2f * a.e.mind.why.range(0, 1) > 0.62f)
             if (Actor* o = nullptr; among(a, 0.085f, &o)) {
-                a.shunT = rng.range(10, 20), shuns_++;
-                a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 1.8f, act(a, rng.chance(0.5f) ? Act::PalmsOut : Act::CoverMouth, a.regard, 1.2f, 1.8f);
+                a.shunT = a.e.mind.why.range(10, 20), shuns_++;
+                a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 1.8f, act(a, a.e.mind.why.due(0.5f) ? Act::PalmsOut : Act::CoverMouth, a.regard, 1.2f, 1.8f);
                 saying(a, Move::Ill, I_::Away, 0.45f, fx, o->e.id);
                 if (!a.will.busy) queue(a, D_WANDER, -1, -1, true, refuge(a, shoulder(*o)), 0.03f);
             }
     } else a.illWas = 0;
     if (!free_ || s > 0.22f) return;
     // ---- the healthy: whoever has understood that it jumps over keeps his distance, or helps after all
-    if (a.shunT <= 0 && rng.f() < dt * 0.8f) {
+    if (a.shunT <= 0 && a.e.mind.why.builds(dt * 0.8f)) {
         Actor* o = nullptr;
         float worst = 0.18f;
         for (auto& k : actors) {
@@ -212,8 +212,8 @@ void Stage::ail(Actor& a, float dt, Fx& fx) {
         if (o) {
             const int g = o->e.health.worst();
             const float safe = g >= 0 ? h.guard[size_t(g)] : 0.f, tie = bond(a, o->e.id) + 0.4f * m.relation(o->e.id).like;
-            const float care = 0.7f * T(EMPATHY) + 0.7f * tie + 0.4f * safe - 0.4f * T(SELFISH) + 0.2f * rng.f(), fear = 0.5f * T(CLEAN) + 0.45f * T(COWARD) + 0.4f * m.scarred(S_FEVER) + 0.25f * T(CLEVER) + 0.2f * rng.f() - 0.4f * safe;
-            a.shunT = rng.range(9, 18), a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 2;
+            const float care = 0.7f * T(EMPATHY) + 0.7f * tie + 0.4f * safe - 0.4f * T(SELFISH) + 0.2f * a.e.mind.why.range(0, 1), fear = 0.5f * T(CLEAN) + 0.45f * T(COWARD) + 0.4f * m.scarred(S_FEVER) + 0.25f * T(CLEVER) + 0.2f * a.e.mind.why.range(0, 1) - 0.4f * safe;
+            a.shunT = a.e.mind.why.range(9, 18), a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 2;
             feel(a, S_SICK_NEAR, 0.5f + 0.5f * worst, o->e.id, shoulder(*o));
             if (care > fear && e.hands()) {
                 saying(a, Move::Ill, I_::Nurse, 0.45f, fx, o->e.id), nursings_++;
@@ -221,8 +221,8 @@ void Stage::ail(Actor& a, float dt, Fx& fx) {
                 if (!a.will.busy) queue(a, D_NURSE, o->e.id, -1, true, foot(*o), 0.036f);
             } else {
                 const bool scold = T(TEMPER) + T(DOMINANT) > 1.0f;
-                saying(a, Move::Ill, scold ? I_::Cover : sickest_ >= 3 && rng.chance(0.5f) ? I_::Many : I_::Apart, 0.45f, fx, o->e.id), avoided_++;
-                act(a, rng.chance(0.6f) ? Act::CoverMouth : Act::PalmsOut, a.regard, 1.2f, 2.4f), a.wear = Mien::Wary, a.wearT = 2;
+                saying(a, Move::Ill, scold ? I_::Cover : sickest_ >= 3 && a.e.mind.why.due(0.5f) ? I_::Many : I_::Apart, 0.45f, fx, o->e.id), avoided_++;
+                act(a, a.e.mind.why.due(0.6f) ? Act::CoverMouth : Act::PalmsOut, a.regard, 1.2f, 2.4f), a.wear = Mien::Wary, a.wearT = 2;
                 if (!a.will.busy && length(shoulder(*o) - shoulder(a)) < 0.09f) queue(a, D_WANDER, -1, -1, true, refuge(a, shoulder(*o)), 0.03f);
             }
         }
@@ -230,8 +230,8 @@ void Stage::ail(Actor& a, float dt, Fx& fx) {
     // hands that have been somewhere are rubbed clean
     float dirty = 0;
     for (float k : h.skin) dirty = std::max(dirty, k);
-    if (dirty > 0.12f && e.hands() == 2 && a.order.left <= 0.05f && !a.will.busy && rng.f() < dt * (0.02f + 0.16f * T(CLEAN) + 0.05f * T(CLEVER))) {
+    if (dirty > 0.12f && e.hands() == 2 && a.order.left <= 0.05f && !a.will.busy && a.e.mind.why.builds(dt * (0.02f + 0.16f * T(CLEAN) + 0.05f * T(CLEVER)))) {
         act(a, Act::RubHands, shoulder(a), 1.1f, 2.4f), h.wash(0.6f), washed_++;
-        if (rng.chance(0.3f)) saying(a, Move::Ill, I_::Clean, 0.3f, fx);
+        if (a.e.mind.why.due(0.3f)) saying(a, Move::Ill, I_::Clean, 0.3f, fx);
     }
 }

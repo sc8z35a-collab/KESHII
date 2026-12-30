@@ -6,7 +6,7 @@ using namespace rules;
 
 constexpr float LEAN = 6 * PI / 180;
 // Two needles through the foot of it, one through each hand. Those four places never move; whatever lies between them may struggle.
-static const vec3 PINS[2] = {{-8, 11, 0}, {8, 11, 0}};     // rest space, mm
+static const vec3 PINS[2] = {{-13, 9, 0}, {13, 9, 0}};     // rest space, mm: between flank and bowel, where nothing lies that it needs
 static const vec3 PALM{34.5f, 57, -7.0f};                  // where a hand is nailed to the board, measured from the body as it stands there
 constexpr float PIN_BEAT = 0.22f;                          // from one needle to the next
 
@@ -97,7 +97,7 @@ void Game::shoot(Fx& fx) {
     Stage& s = stage();
     vec3 o, d;
     ray(aim_, o, d);
-    d = normalize(d + rng.dir() * (0.0012f + 0.024f * unsteady()));      // no hand is perfectly still, a starving one least of all
+    d = normalize(d + why.dir() * (0.0012f + 0.024f * unsteady()));      // no hand is perfectly still, a starving one least of all
     // ---- what stands in its way?
     float best = 24;
     vec3 n = -d, side;
@@ -152,17 +152,17 @@ void Game::shoot(Fx& fx) {
     Part where = P_CHEST;
     if (limb >= 0) {
         Limb& l = e.arm[size_t(limb)];
-        l.blood = sat(l.blood + 0.35f), l.sore = sat(l.sore + 0.3f), l.bleed = std::max(l.bleed, 0.10f), where = limb ? P_ARM_R : P_ARM_L;
+        l.blood = sat(l.blood + 0.35f), l.harm = sat(l.harm + 0.4f), l.sore = sat(l.sore + 0.3f), l.bleed = std::max(l.bleed, 0.10f), where = limb ? P_ARM_R : P_ARM_L;
         s.fluids.spray(at, n * 0.7f + vec3{0, 0.25f, 0}, 0.9f, 0.7f, 16, 0.0008f, 0, id);
     } else {
         const vec3 q = vmin(vmax(r, e.lo), e.hi);
         const bool front = nl.z > 0.6f, face = front && q.y > 44;
         where = face ? P_FACE : q.y > 60 ? P_HEAD : nl.z < -0.6f ? P_BACK : nl.x > 0.6f ? P_LEFT : nl.x < -0.6f ? P_RIGHT : q.y < 14 ? P_BASE : q.y < 30 ? P_BELLY : P_CHEST;
-        e.pierce(q, nl, SHOT_BLEED * rng.range(0.85f, 1.25f));
+        e.pierce(q, nl, SHOT_BLEED * a.e.mind.why.range(0.85f, 1.25f), body::dirLocal(a.g, d), 15, 1.0f);      // whatever lies on its way is hit
         if (!e.naked() && q.y < 42 + e.sleeve.shift - e.sleeve.lost) e.sleeve.pierce(q - vec3{0, e.sleeve.shift, 0}, 0.75f), fx.play(Snd::Card, at, 0.25f, 1.7f);
         e.bruise = sat(e.bruise + 0.02f), e.crack = sat(e.crack + 0.012f * (1.3f - e.tough));
         s.fluids.ooze(id, a.tile, q, nl, 0.85f, 0, {0.05f, 0, 1, 0});
-        s.fluids.ooze(id, a.tile, q + vec3{rng.range(-1, 1), rng.range(-2, 0), 0}, nl, rng.range(1.8f, 3.2f), 2, {0.10f, 0, 0.05f, 0}, rng.range(0, 6));
+        s.fluids.ooze(id, a.tile, q + vec3{a.e.mind.why.range(-1, 1), a.e.mind.why.range(-2, 0), 0}, nl, a.e.mind.why.range(1.8f, 3.2f), 2, {0.10f, 0, 0.05f, 0}, a.e.mind.why.range(0, 6));
         s.fluids.spray(at + n * 0.001f, n * 0.8f + vec3{0, 0.22f, 0}, 1.05f, 0.65f, 26, 0.0009f, 0, id);
         if (a.pinned) {                                    // and out at the back, into the paper
             const vec3 paper = at + d * 0.018f, back = body::dirWorld(a.g, {0, 0, 1});
@@ -179,7 +179,7 @@ void Game::shoot(Fx& fx) {
     s.tell(S_SEE_CUT, at, 0.45f, 0.45f, id, id);
     a.regard = cam.pos, a.regardT = 1.5f;
     // three hits, and one knows what it is made of
-    if (++e.hits >= 3 && !e.dead && s.site != PIT) e.seenTough = sat(e.tough + 0.02f * rng.normal());
+    if (++e.hits >= 3 && !e.dead && s.site != PIT) e.seenTough = sat(e.tough + 0.02f * a.e.mind.why.normal());
     shown_ = id, shownT_ = 3;
     if (s.site == FACTORY && !a.pinned && !a.escapee) s.misdeeds.push_back({0, 0.10f, at});
 }
@@ -212,13 +212,13 @@ void Game::range(float dt, Fx& fx) {
                 fx.play(Snd::Stab, p, 0.6f, 1.2f), fx.play(Snd::Needle, p, 0.6f, 1.1f), fx.haptic(0.7f, 1);
                 s.fluids.spray(p, body::dirWorld(a->g, {0, 0.3f, 1}), 0.6f, 0.6f, 9, 0.0008f, 0, id);
                 if (h) h->bleed = std::max(h->bleed, 0.07f), h->blood = sat(h->blood + 0.25f), h->sore = sat(h->sore + 0.4f), s.fluids.shed(id, p - out * 0.002f, out, 0.012f, 0.0035f, 2, {0.30f, 0, 0.05f, 0}, rng.range(0, 6));
-                else s.fluids.ooze(id, a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 2.0f, 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
+                else s.fluids.ooze(id, a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 2.0f, 2, {0.12f, 0, 0, 0}, why.range(0, 6));
                 s.feel(*a, i ? S_STABBED : S_PINNED, i ? 0.6f : 1.f, -1, p, i == 2 ? P_ARM_L : i == 3 ? P_ARM_R : P_BASE);
                 if (!i) s.tell(S_SEE_CUT, p, 0.5f, 0.5f, id, id);
             }
             // it bleeds a little around every needle for as long as it struggles
-            if (!a->e.dead && a->pinT > 1 && rng.f() < dt * (0.6f + 2.2f * a->e.mind.resistance())) {
-                const int i = rng.below(4);
+            if (!a->e.dead && a->pinT > 1 && why.builds(dt * (0.6f + 2.2f * a->e.mind.resistance()))) {
+                const int i = why.turn(4);
                 if (i > 1) { if (a->nailed[i - 2] >= 1) s.fluids.shed(id, a->nail[i - 2] - rotate(l, {0, 0.002f, 0}), out, 0.012f, rng.range(0.0015f, 0.0028f), 9, {0.22f, 0, 0.04f, 0}, PI / 2, 0.6f); }
                 else {
                     s.fluids.ooze(id, a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 1.3f, 5, {0.05f, 0, 0, 0});
@@ -341,7 +341,7 @@ void Game::sweep(float dt, Fx& fx) {
     w.at.y += clampf(y - w.at.y, -1.5f * dt, 1.3f * dt);
     w.low = approach(w.low, w.at.y < 0.22f ? 1.f : 0.3f, 5, dt);
     pit.menace = {w.at.x, 0, w.at.z}, pit.menaceR = 0.42f;
-    if (rng.f() < dt * 2.4f) pit.tell(S_SWEEP, w.at, 0.30f, 0.75f);
+    if (why.builds(dt * 2.4f)) pit.tell(S_SWEEP, w.at, 0.30f, 0.75f);
     // ---- the pull: what is under the mouth goes up into it, whether it wants to or not
     const float reach = 0.105f + 0.02f * std::min(w.stuck, 3.f);
     auto pull = [&](int body, float weight) {

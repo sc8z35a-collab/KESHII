@@ -54,6 +54,8 @@ float Eraser::doom(uint16_t* why, float bloodThen) const {
         {C_BRAIN, t.brain},
         {C_SEPSIS, std::max({0.72f * germs, 0.75f * virus, 0.55f * ill * smooth(0, 1, germs), 0.92f * health.peril()}) * (0.8f + 0.09f * t.untended)},
         {C_WORN, t.worn},
+        {C_POISON, 0.92f * organs.poison},
+        {Cause(organs.why ? organs.why : uint16_t(C_HEART)), organs.gone},
     };
     float sum = 0, top = 0;
     for (auto& s : share) if (s.x > 0) sum += std::pow(s.x, 2.6f), top = std::max(top, s.x);

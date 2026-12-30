@@ -34,16 +34,16 @@ void Stage::rescue(Actor& a, float dt, Fx& fx) {
             const bool harm = threat_ || q.show(PANIC) > 0.3f || q.show(FEAR) > 0.5f || q.painTotal() > 0.3f;
             if (!harm || length(shoulder(*k) - shoulder(a)) > 0.7f) continue;
             const float x = devotion(a, *k);
-            if (x < 0.34f + 0.25f * rng.f()) { w.wait = 1.5f; continue; }
+            if (x < 0.34f + 0.25f * k->e.mind.why.range(0, 1)) { w.wait = 1.5f; continue; }
             w = {}, w.id = k->e.id, w.love = x;
             // what it does about it is its own affair
             const float dare = 0.5f * T(BRAVADO) + 0.35f * T(TEMPER) + 0.6f * x - 0.7f * T(COWARD) - 0.3f * m.show(PANIC);
             std::array<float, 5> v{0.30f + dare + 0.2f * T(AGILE), 0.55f * T(POLITE) + 0.4f * T(EMPATHY) + 0.35f * T(COWARD) + 0.2f, x > 0.7f ? 0.6f * T(LOYAL) + 0.5f * T(EMPATHY) - 0.5f * T(SELFISH) : -1, 0.7f * T(COWARD) + 0.4f * T(TEARFUL), 0.45f * T(CLEVER) + 0.35f * T(DOMINANT) + 0.3f * T(SOCIAL)};
             int best = 0;
-            for (int i = 0; i < 5; i++) if ((v[size_t(i)] += 0.35f * rng.f()) > v[size_t(best)]) best = i;
+            for (int i = 0; i < 5; i++) if ((v[size_t(i)] += 0.35f * k->e.mind.why.range(0, 1)) > v[size_t(best)]) best = i;
             w.how = best, w.rounds = 0, a.will.drop(), a.think = 1.5f, saves_[best]++;
             a.regard = shoulder(*k), a.regardT = 2, a.wear = best == 0 ? Mien::Roar : best == 3 ? Mien::Weeping : Mien::Horror, a.wearT = 2;
-            saying(a, Move::Free, best == 0 ? (rng.chance(0.5f) ? F_::LetGo : F_::HoldOn) : best == 1 ? F_::Please : best == 2 ? F_::TakeMe : best == 3 ? F_::Please : F_::HoldOn, 0.8f, fx, k->e.id);
+            saying(a, Move::Free, best == 0 ? (k->e.mind.why.due(0.5f) ? F_::LetGo : F_::HoldOn) : best == 1 ? F_::Please : best == 2 ? F_::TakeMe : best == 3 ? F_::Please : F_::HoldOn, 0.8f, fx, k->e.id);
             return;
         }
         return;
@@ -51,7 +51,7 @@ void Stage::rescue(Actor& a, float dt, Fx& fx) {
     if (a.held || a.e.dead || m.out() || m.ordeal.rules()) { w = Rescue{}, w.wait = 4; return; }
     // ---- he is back, or he is gone for good
     if (!o || o->e.dead) {
-        saying(a, Move::Free, F_::Lost, 0.6f, fx), act(a, rng.chance(0.5f) ? Act::PoundGround : Act::ReachNothing, w.last, 1.3f, 3), a.wear = Mien::Grief, a.wearT = 4, m.add(GRIEF, 0.4f * w.love), m.add(SHAME, 0.15f);
+        saying(a, Move::Free, F_::Lost, 0.6f, fx), act(a, a.e.mind.why.due(0.5f) ? Act::PoundGround : Act::ReachNothing, w.last, 1.3f, 3), a.wear = Mien::Grief, a.wearT = 4, m.add(GRIEF, 0.4f * w.love), m.add(SHAME, 0.15f);
         w = Rescue{}, w.wait = 6;
         return;
     }
@@ -86,41 +86,41 @@ void Stage::rescue(Actor& a, float dt, Fx& fx) {
         case 0:                                                    // after him: jumps, hangs on, tugs, hits the finger
             if (reach < 0.062f) {
                 a.will.drop();
-                act(a, rng.chance(0.5f) ? Act::Grip : Act::Haul, shoulder(*o), 1.5f, 0.6f), a.order.lean = {-0.2f + 0.12f * std::sin(w.t * 9), 0, 0};
+                act(a, a.e.mind.why.due(0.5f) ? Act::Grip : Act::Haul, shoulder(*o), 1.5f, 0.6f), a.order.lean = {-0.2f + 0.12f * std::sin(w.t * 9), 0, 0};
                 o->wriggle += dt * (0.10f + 0.22f * might(a)) * (w.how == 0 ? 1.f : 0.6f), o->tug = std::max(o->tug, 0.3f);      // four hands get out of a grip where two do not
-                if (rng.f() < dt * 2) fx.haptic(0.12f), fx.play(Snd::Grab, shoulder(*o), 0.2f, 1.2f), tugs_++;
+                if (a.e.mind.why.builds(dt * 2)) fx.haptic(0.12f), fx.play(Snd::Grab, shoulder(*o), 0.2f, 1.2f), tugs_++;
                 if (o->wriggle > 0.9f) w.freed = true;
                 if (o->order.left <= 0 && o->e.hands()) act(*o, Act::Reach, shoulder(a), 1.3f, 0.8f);
                 break;
             }
             if (!chase(0.035f)) break;
             if (idle && w.wait <= 0) {
-                w.wait = rng.range(0.7f, 1.5f), w.rounds++;
+                w.wait = a.e.mind.why.range(0.7f, 1.5f), w.rounds++;
                 if (high < 0.22f && T(AGILE) + m.trait[VIGOUR] > 0.6f) act(a, Act::LeapArms, shoulder(*o), 1.5f, 0.7f), leap(std::sqrt(2 * 9.81f * clampf(high - 0.02f, 0.03f, 0.09f + 0.07f * T(AGILE))));
-                else act(a, rng.chance(0.5f) ? Act::Reach : Act::ShakeFist, shoulder(*o), 1.4f, 1.1f);
-                if (rng.chance(0.4f)) saying(a, Move::Free, rng.chance(0.6f) ? F_::LetGo : F_::HoldOn, 0.8f, fx, o->e.id);
+                else act(a, a.e.mind.why.due(0.5f) ? Act::Reach : Act::ShakeFist, shoulder(*o), 1.4f, 1.1f);
+                if (a.e.mind.why.due(0.4f)) saying(a, Move::Free, a.e.mind.why.due(0.6f) ? F_::LetGo : F_::HoldOn, 0.8f, fx, o->e.id);
             }
             break;
         case 1:                                                    // on its knees before the giant
             if (!chase(0.09f)) break;
-            if (idle && w.wait <= 0) w.wait = rng.range(2, 3.4f), w.rounds++, act(a, rng.chance(0.4f) ? Act::Supplicate : rng.chance(0.5f) ? Act::Beg : Act::Clasp, eye, 1.4f, 2.4f), a.order.lean = {0.35f, 0, 0}, a.regard = eye, a.regardT = 2, a.wear = Mien::Begging, a.wearT = 2.4f;
-            if (idle && w.t0 != w.rounds) { w.t0 = w.rounds; if (rng.chance(0.6f)) saying(a, Move::Free, F_::Please, 0.7f, fx); }
+            if (idle && w.wait <= 0) w.wait = a.e.mind.why.range(2, 3.4f), w.rounds++, act(a, a.e.mind.why.due(0.4f) ? Act::Supplicate : a.e.mind.why.due(0.5f) ? Act::Beg : Act::Clasp, eye, 1.4f, 2.4f), a.order.lean = {0.35f, 0, 0}, a.regard = eye, a.regardT = 2, a.wear = Mien::Begging, a.wearT = 2.4f;
+            if (idle && w.t0 != w.rounds) { w.t0 = w.rounds; if (a.e.mind.why.due(0.6f)) saying(a, Move::Free, F_::Please, 0.7f, fx); }
             break;
         case 2:                                                    // take me instead
             if (!chase(0.045f)) break;
-            if (idle && w.wait <= 0) w.wait = rng.range(1.8f, 3), w.rounds++, act(a, rng.chance(0.5f) ? Act::ArmsWide : Act::ChestThump, hand_.there ? hand_.p : eye, 1.4f, 1.8f), a.regard = eye, a.regardT = 1.5f;
-            if (idle && w.t0 != w.rounds) { w.t0 = w.rounds; if (rng.chance(0.6f)) saying(a, Move::Free, F_::TakeMe, 0.8f, fx); }
+            if (idle && w.wait <= 0) w.wait = a.e.mind.why.range(1.8f, 3), w.rounds++, act(a, a.e.mind.why.due(0.5f) ? Act::ArmsWide : Act::ChestThump, hand_.there ? hand_.p : eye, 1.4f, 1.8f), a.regard = eye, a.regardT = 1.5f;
+            if (idle && w.t0 != w.rounds) { w.t0 = w.rounds; if (a.e.mind.why.due(0.6f)) saying(a, Move::Free, F_::TakeMe, 0.8f, fx); }
             break;
         case 3:                                                    // cannot bring itself to go near, and cannot look away
-            if (idle && w.wait <= 0) w.wait = rng.range(1.6f, 3), w.rounds++, act(a, rng.chance(0.4f) ? Act::BiteFist : rng.chance(0.5f) ? Act::ReachNothing : Act::PeekFingers, shoulder(*o), 1.2f, 2), a.wear = Mien::Weeping, a.wearT = 2, m.add(SHAME, 0.04f), m.phys[TEARS] = sat(m.phys[TEARS] + 0.2f);
+            if (idle && w.wait <= 0) w.wait = a.e.mind.why.range(1.6f, 3), w.rounds++, act(a, a.e.mind.why.due(0.4f) ? Act::BiteFist : a.e.mind.why.due(0.5f) ? Act::ReachNothing : Act::PeekFingers, shoulder(*o), 1.2f, 2), a.wear = Mien::Weeping, a.wearT = 2, m.add(SHAME, 0.04f), m.phys[TEARS] = sat(m.phys[TEARS] + 0.2f);
             if (w.rounds >= 3 && w.love > 0.8f) w.how = 0, w.rounds = 0, a.wear = Mien::Roar, a.wearT = 2, act(a, Act::FistPump, shoulder(*o), 1.4f, 0.8f), overcame_++;            // love wins after all
             break;
         default: {                                                 // it takes more than one: calls the others and shows them where
             if (idle && w.wait <= 0) {
-                w.wait = rng.range(2, 3), w.rounds++, act(a, rng.chance(0.5f) ? Act::Beckon : Act::Point, shoulder(*o), 1.4f, 1.6f), a.wear = Mien::Roar, a.wearT = 1.6f;
+                w.wait = a.e.mind.why.range(2, 3), w.rounds++, act(a, a.e.mind.why.due(0.5f) ? Act::Beckon : Act::Point, shoulder(*o), 1.4f, 1.6f), a.wear = Mien::Roar, a.wearT = 1.6f;
                 for (auto& k : actors) if (k.get() != &a && k.get() != o && k->saves.id < 0 && spare(*k) && way(foot(*k), foot(a)) < 0.5f) {
                     const Relation* r = k->e.mind.knows(a.e.id);
-                    if (devotion(*k, *o) + 0.35f * (r ? r->respect + r->like : 0.f) + 0.2f * k->e.mind.trait[DUTIFUL] + 0.3f * k->drill + 0.2f * rng.f() < 0.45f) continue;
+                    if (devotion(*k, *o) + 0.35f * (r ? r->respect + r->like : 0.f) + 0.2f * k->e.mind.trait[DUTIFUL] + 0.3f * k->drill + 0.2f * k->e.mind.why.due(0.45f)) continue;
                     k->saves = {}, k->saves.id = o->e.id, k->saves.love = 0.6f, k->saves.how = k->e.mind.trait[COWARD] > 0.7f ? 1 : 0, k->will.drop(), feel(*k, S_ORDERED, 0.5f, a.e.id, shoulder(a)), saying(*k, Move::Ack, says::Order::Distract, 0.6f, fx, a.e.id), joinedIn_++;
                     break;
                 }
@@ -169,17 +169,17 @@ void Stage::raiment(Actor& a, float dt, Fx& fx) {
             while (free < e.band.size() && e.band[free].on()) free++;
             if (free == e.band.size() || coat.lost > 26) return;
             l.s.lost += 9, l.s.torn = sat(l.s.torn + 0.1f), fx.play(Snd::Rip, p, 0.5f, 1.3f), act(a, Act::Wrap, restToWorld(a, {0, 48, 9}), 1.2f, 2.2f);
-            e.bind({0, rng.range(44.f, 52.f), 8}, coat.pattern, 9), refit(a), fx.play(Snd::SleeveSlide, s, 0.25f, 1.4f), padded_++;
+            e.bind({0, a.e.mind.why.range(44.f, 52.f), 8}, coat.pattern, 9), refit(a), fx.play(Snd::SleeveSlide, s, 0.25f, 1.4f), padded_++;
             m.add(SWAGGER, 0.15f), saying(a, Move::Rag, G_::Wear, 0.4f, fx);
             return;
         }
         removeBody(l.body), loose.erase(loose.begin() + long(i));
         if (!e.naked()) if (Loose* mine = strip(a, fx, false, -2)) mine->owner = -1;
         dress(a, coat, fx), swapped_++, a.a.wiggle = 1;
-        act(a, rng.chance(0.5f) ? Act::Dust : Act::Flex, s, 1.1f, 2), a.wear = Mien::Proud, a.wearT = 2.5f, saying(a, Move::Rag, G_::Wear, 0.45f, fx);
+        act(a, a.e.mind.why.due(0.5f) ? Act::Dust : Act::Flex, s, 1.1f, 2), a.wear = Mien::Proud, a.wearT = 2.5f, saying(a, Move::Rag, G_::Wear, 0.45f, fx);
         return;
     }
-    if (a.dressT > 0 || a.will.busy || rng.f() > dt * 0.7f) return;
+    if (a.dressT > 0 || a.will.busy || a.e.mind.why.range(0, 1) > dt * 0.7f) return;
     // ---- who needs cloth, and where is some to be had?
     Actor* v = nullptr;
     float need = 0;
@@ -201,7 +201,7 @@ void Stage::raiment(Actor& a, float dt, Fx& fx) {
         Actor* from = nullptr;
         float x = 0.25f + 0.4f * T(POLITE) + 0.4f * T(EMPATHY) * (v == &a ? 1.f : 0.3f) - 0.5f * need;
         for (auto& k : actors) if (k.get() != &a && k.get() != v && !k->e.naked() && !k->held && way(f, foot(*k)) < 0.5f)
-            if (const float y = (k->e.dead ? 1.f : 0.6f * chance(a, *k) - 0.8f * std::max(0.f, devotion(a, *k))) + 0.15f * rng.f(); y > x) x = y, from = k.get();
+            if (const float y = (k->e.dead ? 1.f : 0.6f * chance(a, *k) - 0.8f * std::max(0.f, devotion(a, *k))) + 0.15f * k->e.mind.why.range(0, 1); y > x) x = y, from = k.get();
         a.dressT = 9;
         if (!from) return;
         robbedFor_++;

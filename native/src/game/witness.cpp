@@ -51,7 +51,7 @@ int Stage::newsOf(Stim s) {
 // A look around, three times a second.
 void Stage::witness(Actor& a, float dt) {
     if (a.e.dead || a.hidden || (a.kenT -= dt) > 0) return;
-    a.kenT += 0.33f + 0.05f * rng.f();
+    a.kenT += 0.33f + 0.05f * a.e.mind.why.range(0, 1);
     if (a.e.mind.out() || a.e.mind.phys[AWAKE] < 0.35f || a.will.nap > 0 || !a.e.sees()) return;
     auto lies = [&](Ken::Kind k, int id, vec3 p) { if (seen(a, p)) learnt(a, k, id, 0, p, true, -1); };
     for (auto& up : actors) {
@@ -140,7 +140,12 @@ bool Stage::truth(const Actor& a, Topic t, int to) const {
     auto remembers = [&](std::initializer_list<Stim> s) { for (const Memory& k : m.memory) if (k.weight > 0) for (Stim x : s) if (k.what == x) return true; return false; };
     const bool hand = hand_.there;
     switch (t) {
-        case Topic::HandNear: case Topic::WarnHand: return hand || a.held || threat_;
+        case Topic::HandNear: return a.held ? fears(a) > 0.25f || a.agony.byHand > 0 : menaced(a);
+        case Topic::WarnHand: return threat_ && fears(a) > 0.2f;
+        // to him, and only for what his own hand has just done to it: who else it was, or nobody, it knows very well
+        case Topic::HumanOw: case Topic::HumanStop: case Topic::HumanWhy: case Topic::HumanSorry: case Topic::HumanSwear: return a.agony.byHand > 0 && a.agony.by == -1;
+        case Topic::Hate: case Topic::KnowCruel: return to >= 0 || a.agony.byHand > 0 || (m.dread() > 0.35f && m.trust < 0.1f);
+        case Topic::KnowKind: case Topic::Trust: case Topic::GiftJoy: case Topic::Treated: return to >= 0 || (m.trust > -0.1f && a.agony.byHand <= 0);
         case Topic::Grabbed: return a.held || hand || a.grabT[0] > 0 || a.grabT[1] > 0;
         case Topic::WarnGun: return hand_.tool == 4 || near([&](const Actor& x) { return x.item >= 0 && std::any_of(things.begin(), things.end(), [&](const Thing& k) { return k.id == x.item && k.kind == Thing::Gun; }); });
         case Topic::Scissors: return hand && hand_.tool != 0;

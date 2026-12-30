@@ -10,12 +10,12 @@ namespace arc { struct Reader; }
 enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital, Sum, Chair, Leave };
 // Places he can be taken to at once instead of walking there. Watch: the room at home through a small camera.
 enum class View : uint8_t { Bench, Pit, Tank, Desk, Watch, Room, Street, Gate };
-enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL };
+enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL, T_MOP };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
     B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90,
-    B_RISE = 102, B_SINK, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME
+    B_RISE = 102, B_SINK, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
@@ -23,7 +23,7 @@ enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z
 enum Spot : int { P_NONE, P_LID, P_TAPE, P_RAM, P_PARCEL, P_LIFT };
 
 struct Touch {
-    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part, Glass, Pod, Heat, Stick };
+    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part, Glass, Pod, Heat, Cord, Stick };
     int id = -1;
     Role role = Idle;
     int button = 0, part = 0;
@@ -151,11 +151,11 @@ enum MeshId : int {
     M_CAMARM, M_ROD, M_SLAB, M_BLOCK,
     M_LADDER, M_BALL, M_TOYBLOCK, M_NEEDLE, M_BLADE_, M_CLASP, M_CATCH, M_LEVER, M_KNOB, M_DRAPE, M_PISTOL, M_GUNSLIDE, M_BOARD, M_NOZZLE, M_HOSE, M_EYEBALL, M_PUTTY, M_LEADGUN, M_LEAD, M_BALE, M_MIKAN, M_HEATER, M_HEATBAR, M_ROPE, M_CUP, MESHES
 };
-enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS, I_CAMERA, I_ANNEX, I_PUTTY, I_LEADS, I_BALE, I_MIKAN, I_POD, I_HEATER, I_CLEAN };      // I_CLEAN + 0 room 1 factory 2 pit 3 glass houses
-constexpr int ITEMS = 22;
+enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS, I_CAMERA, I_ANNEX, I_PUTTY, I_LEADS, I_BALE, I_MIKAN, I_POD, I_HEATER, I_MOP, I_SOAP };      // I_CLEAN + 0 room 1 factory 2 pit 3 glass houses
+constexpr int ITEMS = 20;
 inline int priceOf(int item, int house) {
     using namespace rules;
-    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE, CAMERA_PRICE, ANNEX_PRICE, PUTTY_PRICE, LEAD_PRICE, BALE_PRICE, MIKAN_PRICE, POD_PRICE, HEATER_PRICE, CLEAN_PRICE[0], CLEAN_PRICE[1], CLEAN_PRICE[2], CLEAN_PRICE[3]};
+    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE, CAMERA_PRICE, ANNEX_PRICE, PUTTY_PRICE, LEAD_PRICE, BALE_PRICE, MIKAN_PRICE, POD_PRICE, HEATER_PRICE, MOP_PRICE, SOAP_PRICE};
     return P[item];
 }
 
@@ -194,6 +194,10 @@ class Game {
     int noodles = 0, drinks = 0;
     int putties = 0, leads = 0, bales = 0, mikans = 0, cupsN = 0, cupsD = 0;      // cups: what is left of an opened bowl, an opened bottle
     bool pod = false, heater = false, heatOn = false;
+    bool plugged = false;                                  // the plug of the heater sits in the socket
+    vec3 plugP_{};                                         // or lies here
+    bool mop = false;                                      // for floors and walls
+    float soap = 0;                                        // what is left of what he cleans with, ml
     int needles = 0, blades = 0, pellets = rules::PELLETS_START;
     bool drape = false;                                    // owns the cloth for the glass house
     bool camera = false, annex = false;                    // the small camera at home; a second, smaller glass house
@@ -220,7 +224,8 @@ class Game {
     bool due_ = false;                                     // a morning at home, and work is waiting
     int nextId = 1;
     Stage factory, pit, home;
-    Rng rng;
+    Rng rng;                                               // the world outside: wares, weather, orders, how things scatter
+    Reason why;                                            // and what is decided in the course of a day
     Phase phase = Phase::Work, saved = Phase::Work;
     bool started = false;                                  // there is a game to continue
 
@@ -270,7 +275,7 @@ class Game {
 
     template <class A>
     void io(A& a) {
-        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(putties)(leads)(bales)(mikans)(cupsN)(cupsD)(pod)(heater)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
+        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(putties)(leads)(bales)(mikans)(cupsN)(cupsD)(pod)(heater)(heatOn)(plugged)(plugP_)(mop)(soap)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
         a(suspicion)(clock)(eye_)(sense)(hour_)(due_)(site_)(mount)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
         a(lodgers)(notes)(outAt)(larder)(hunt);
     }
@@ -365,7 +370,6 @@ class Game {
     Stage::Pick pickAt(vec3 o, vec3 d, float slack) const;
     void give(int thing, Actor& to, Fx& fx);
     bool wrest(Touch& t, Actor& w, Fx& fx);                // true once it has come out of that hand
-    void cleanUp(int where);
     float floorAt(vec3 p) const;
     float overCarton(vec3 o, vec3 d) const;
     // ---- living.cpp
@@ -462,7 +466,8 @@ class Game {
     // ---- hud.cpp
     void hud(SceneView& v, float dt);
     void results(SceneView& v, const Actor& a, vec2 at, float alpha);
-    void steps(SceneView& v, const Actor& a, vec2 at, float alpha);
+    void steps(SceneView& v, const Actor& a, vec2 at, float alpha);      // how it stands with him: the meter over its head
+    void hearts(SceneView& v, float alpha);                              // and at a glance for everybody near
     void drawFactory(SceneView& v);
     void drawPit(SceneView& v);
     void drawTools(SceneView& v);
@@ -503,6 +508,16 @@ class Game {
     bool doorWant_[2] = {};
     // ---- comfort.cpp
     float heatA_ = 0;              // how far it glows
+    static constexpr int LINKS = 22;                       // the cord of the heater: a chain of points with weight, stiff enough not to kink
+    vec3 cord_[LINKS], cordV_[LINKS];
+    bool cordThere_ = false;
+    float plugT_ = 0, plugAsk_ = 0;                        // on its way into the socket or out of it; somebody has asked where it goes
+    void cord(float dt, Fx& fx);
+    void plugIn(bool in, Fx& fx);
+    bool overPlug(vec3 o, vec3 d, float* t = nullptr) const;
+    float mopT_ = 0;
+    vec3 mopWas_;
+    void sweepAlong(vec3 at, vec3 n, vec3 v, float dt, Fx& fx);      // hands.cpp: what lies before the mop goes with it
     struct Reel {                                          // its life, as the player sees it
         bool on = false; int who = -1, k = 0; float t = 0, after = 0;
         ReelPlan plan;
@@ -593,5 +608,5 @@ const vec3 BELT_END{-0.098f, 0.0402f, -0.074f}, BELT_DIR{0.8f, 0, 0.6f}, CHUTE{-
 constexpr float RAM_TRAVEL = 0.326f;
 const vec3 PRESS{-0.455f, 0.046f, -0.235f}, LIFT{0.470f, 0.009f, -0.300f};
 constexpr float DESK_Y = -0.125f;
-const vec3 HEATER_AT{-0.225f, DESK_Y, 0.165f};
+const vec3 HEATER_AT{-0.225f, DESK_Y, 0.165f}, STRIP_AT{-0.425f, DESK_Y, 0.085f}, SOCKET{-0.425f, DESK_Y + 0.0165f, 0.100f};      // the socket strip on the table, and the free one of its two
 const vec3 SHEET{0.02f, DESK_Y, 0.275f}, HOME_BIN{2.52f, -0.845f, -0.30f};      // the basket beside the cupboard

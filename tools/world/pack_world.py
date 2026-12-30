@@ -278,7 +278,7 @@ def light(sector):
             out.append(np.zeros((n, n), np.float32))
             top.append(1e-3)
             continue
-        a = np.load(f).astype(np.float32)[::-1]                 # Blender counts rows from below
+        a = np.load(f).astype(np.float32)                       # rows from below, as the coordinates in the vertices count them
         m = a[..., 3] > .5
         v = np.nan_to_num(a[..., :3].mean(2))
         v = np.where(m, v, 0)

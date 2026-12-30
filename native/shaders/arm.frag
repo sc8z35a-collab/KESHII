@@ -53,9 +53,16 @@ void main() {
     alb = mix(alb, alb * vec3(0.80, 0.42, 0.38), nearCut * (1.0 - a.healed) * 0.8);
     if (end > 0.5) {
         float r = U.y;
-        vec3 c = mix(vec3(0.26, 0.02, 0.018), vec3(0.45, 0.07, 0.055), vnoise(vec2(U.z * 40.0, r * 6.0)));
-        c = mix(vec3(0.66, 0.56, 0.46), c, smoothstep(0.20, 0.27, r));
-        c = mix(c, vec3(0.10, 0.012, 0.010), smoothstep(0.10, 0.06, r));
+        vec2 k = r * vec2(cos(U.z * 6.2832), sin(U.z * 6.2832));
+        vec3 c = mix(vec3(0.19, 0.012, 0.011), vec3(0.45, 0.062, 0.050), 0.6 * vnoise(k * 34.0 + a.seed * 9.0) + 0.4 * vnoise(k * 90.0));
+        c = mix(c, vec3(0.60, 0.33, 0.27), 0.6 * smoothstep(0.035, 0.01, min(abs(k.x + 0.12 * k.y), abs(k.y - 0.05))) * smoothstep(0.24, 0.30, r));       // sheaths between the muscles
+        c = mix(vec3(0.80, 0.72, 0.56), c, smoothstep(0.22, 0.26, r));                                           // bone, and marrow in it
+        c = mix(c, mix(vec3(0.24, 0.022, 0.020), vec3(0.74, 0.60, 0.42), smoothstep(0.45, 0.55, vnoise(k * 60.0))), smoothstep(0.15, 0.11, r));
+        float ar = length(k - vec2(0.42, 0.13)), ve = length(k - vec2(0.44, -0.12)), ne = length(k - vec2(0.31, 0.32));
+        c = mix(c, vec3(0.66, 0.30, 0.25), smoothstep(0.085, 0.075, ar)), c = mix(c, vec3(0.30, 0.006, 0.008), smoothstep(0.055, 0.045, ar));
+        c = mix(c, vec3(0.40, 0.17, 0.20), smoothstep(0.100, 0.090, ve)), c = mix(c, vec3(0.070, 0.003, 0.010), smoothstep(0.085, 0.075, ve));
+        c = mix(c, vec3(0.80, 0.70, 0.42), smoothstep(0.065, 0.055, ne));
+        c = mix(c, vec3(0.66, 0.34, 0.22), smoothstep(0.70, 0.76, r));
         c = mix(c, alb, smoothstep(0.80, 0.87, r));
         c = mix(c * vec3(0.42, 0.40, 0.42), c, 0.3 + 0.7 * a.fresh);
         vec3 scar = mix(vec3(0.80, 0.74, 0.72), vec3(0.135, 0.135, 0.145), a.tint.w);

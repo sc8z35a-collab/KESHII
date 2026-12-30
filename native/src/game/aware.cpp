@@ -12,7 +12,7 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
     for (float& x : a.notedT) x = std::max(0.f, x - dt);
     a.caredT = std::max(0.f, a.caredT - dt);
     if ((a.awareT -= dt) > 0) return;
-    a.awareT = 0.28f + 0.35f * rng.f() + 0.3f * a.e.mind.stiff();
+    a.awareT = 0.28f + 0.35f * a.e.mind.why.range(0, 1) + 0.3f * a.e.mind.stiff();
     if (a.e.dead || a.hidden || a.air || a.place == AT_BOX || a.dying > 0 || a.saves.id >= 0) return;
     Mind& m = a.e.mind;
     if (m.out() || m.ordeal.tier() >= 3 || m.phys[AWAKE] < 0.35f || a.will.nap > 0 || a.agony.stage >= 3) return;
@@ -23,7 +23,7 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
     struct Way { float w = 0.30f; Notice k = Notice::Count; vec3 at; int who = -1; } best;
     auto see = [&](Notice k, float w, vec3 at, int who = -1) {
         if (a.notedT[size_t(k)] > 0) return;
-        w *= rng.range(0.85f, 1.15f);
+        w *= a.e.mind.why.range(0.85f, 1.15f);
         if (w > best.w) best = {w, k, at, who};
     };
     // ---- the hand: what it holds, where it goes, whom it wants
@@ -33,15 +33,16 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
             if (hand_.tool != a.toolSeen) {
                 const int t = hand_.tool;
                 a.toolSeen = t;
-                if (t == 1 || t == 3) see(Notice::Blade, 0.7f + 0.5f * m.show(FEAR), hand_.p);
+                if (fears(a) < 0.25f) see(t == 2 ? Notice::Cloth : Notice::Watched, 0.4f, hand_.p);      // it knows whose hand that is
+                else if (t == 1 || t == 3) see(Notice::Blade, 0.7f + 0.5f * m.show(FEAR), hand_.p);
                 else if (t == 4) see(Notice::Gun, 1.1f, hand_.p);
                 else if (t == 2) see(Notice::Cloth, 0.35f + 0.6f * std::max(a.e.dirt, a.e.sleeve.dirt) + 0.3f * T(CLEAN), hand_.p);
             }
             const vec3 to = s - hand_.p;
             const bool toMe = v > 0.12f && dot(normalize(hand_.v), normalize(to)) > 0.86f;
-            if (toMe && threat_ && d < 0.28f) see(Notice::Coming, 0.9f, hand_.p);
-            if (!threat_ && d < 0.24f && hand_.holding <= 0) see(m.belief[B_HAND_KIND] > 0.55f || m.trust > 0.55f ? Notice::Kindly : Notice::Watched, 0.42f + 0.3f * m.trust, hand_.p);
-            if (threat_ && v > 0.12f && !toMe) for (auto& o : actors) if (o.get() != &a && !o->e.dead && !o->held && fond(a, o->e.id) > 0.25f && length(shoulder(*o) - hand_.p) < 0.14f) see(Notice::AtFriend, 0.85f + 0.3f * fond(a, o->e.id), shoulder(*o), o->e.id);
+            if (toMe && menaced(a) && d < 0.28f) see(Notice::Coming, 0.9f, hand_.p);
+            if (!menaced(a) && d < 0.24f && hand_.holding <= 0) see(m.trust > 0.30f ? Notice::Kindly : Notice::Watched, 0.42f + 0.3f * m.trust, hand_.p);
+            if (menaced(a) && v > 0.12f && !toMe) for (auto& o : actors) if (o.get() != &a && !o->e.dead && !o->held && fond(a, o->e.id) > 0.25f && length(shoulder(*o) - hand_.p) < 0.14f) see(Notice::AtFriend, 0.85f + 0.3f * fond(a, o->e.id), shoulder(*o), o->e.id);
         }
     } else a.toolSeen = 0;
     // ---- what has just happened
@@ -97,7 +98,7 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
         for (int k = 0, n = pitfalls(f, pit); k < n; k++) if (flat(pit[k].at - f) < pit[k].r + 0.030f) see(Notice::Edge, 0.7f, pit[k].at);
         if (site == HOME && storeyOf(f) >= 0) {
             const TankPlan& tp = planAt(f);
-            if (tp.d / 2 - f.z < 0.05f) see(Notice::Window, 0.22f + 0.3f * T(CURIOUS) + 0.3f * m.need[N_FREEDOM] + 0.2f * m.emo[BOREDOM], {f.x + rng.range(-0.1f, 0.1f), s.y + 0.03f, tp.d / 2 + 0.25f});
+            if (tp.d / 2 - f.z < 0.05f) see(Notice::Window, 0.22f + 0.3f * T(CURIOUS) + 0.3f * m.need[N_FREEDOM] + 0.2f * m.emo[BOREDOM], {f.x + a.e.mind.why.range(-0.1f, 0.1f), s.y + 0.03f, tp.d / 2 + 0.25f});
             const Feeder& dish = feederAt(f);
             if (dish.there && dish.white && *dish.white + (dish.black ? *dish.black : 0.f) < 0.05f && m.need[N_FOOD] > 0.55f) see(Notice::Hungry, 0.3f + 0.6f * m.need[N_FOOD], hand_.there ? hand_.p : eye);
         }
@@ -111,22 +112,22 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
     if (best.k == Notice::Count) return;
     // ------------------------------------------------------------------------------------------- and now
     const size_t k = size_t(best.k);
-    a.notedT[k] = best.k <= Notice::Coming || best.k == Notice::Bang || best.k == Notice::Death ? rng.range(3, 7) : rng.range(16, 45);
+    a.notedT[k] = best.k <= Notice::Coming || best.k == Notice::Bang || best.k == Notice::Death ? a.e.mind.why.range(3, 7) : a.e.mind.why.range(16, 45);
     notices[k]++;
     Actor* o = best.who >= 0 ? find(best.who) : nullptr;
     const float like = o ? fond(a, o->e.id) : 0;
     using enum Mien;
-    auto wear = [&](std::initializer_list<Mien> l, float secs) { a.wear = *(l.begin() + rng.below(int(l.size()))), a.wearT = secs; };
-    auto pose = [&](std::initializer_list<Act> l, vec3 at, float urge, float secs, vec3 lean = {}) { if (hands && (a.order.left <= 0.25f || best.w > 0.8f)) act(a, fitting(a, l), at, urge * (0.8f + 0.35f * T(VIGOUR)), secs * rng.range(0.85f, 1.2f)), a.order.lean = lean; };
+    auto wear = [&](std::initializer_list<Mien> l, float secs) { a.wear = *(l.begin() + a.e.mind.why.turn(int(l.size()))), a.wearT = secs; };
+    auto pose = [&](std::initializer_list<Act> l, vec3 at, float urge, float secs, vec3 lean = {}) { if (hands && (a.order.left <= 0.25f || best.w > 0.8f)) act(a, fitting(a, l), at, urge * (0.8f + 0.35f * T(VIGOUR)), secs * a.e.mind.why.range(0.85f, 1.2f)), a.order.lean = lean; };
     auto off = [&](vec3 from, float far = 0.08f) { if (still && !a.will.busy) { const vec3 to = onFloor(f + normalize(vec3{f.x - from.x, 0, f.z - from.z} + vec3{1e-4f, 0, 0}) * far, f); queue(a, D_WANDER, -1, -1, true, to, 0.02f); } };
     // most of it shows without a word; and it does not break into what others are saying to each other
-    auto words = [&](Topic t, float force, int to = -1) { if (a.speaking <= 0.05f && (best.w > 0.9f || (convos_.empty() && rng.chance(0.45f)))) talk(a, t, force, fx, to); };
+    auto words = [&](Topic t, float force, int to = -1) { if (a.speaking <= 0.05f && (best.w > 0.9f || (convos_.empty() && a.e.mind.why.due(0.45f)))) talk(a, t, force, fx, to); };
     a.regard = best.at, a.regardT = 1.6f;
     switch (best.k) {
         case Notice::Blade: wear({Dread, Wary, Horror}, 2), pose({Act::HideBody, Act::PalmsOut, Act::HugLow, Act::Shield, Act::PointTremble}, best.at, 1.2f, 2, {-0.16f, 0, 0}), words(Topic::Scissors, 0.5f); break;
         case Notice::Gun: wear({Horror, Frozen, Panic}, 2.4f), pose({Act::PalmsOut, Act::ArmsToHeaven, Act::NapeCover, Act::Shield}, best.at, 1.4f, 2.4f, {-0.12f, 0, 0}), words(Topic::GunOut, 0.7f); if (T(COWARD) > 0.5f) off(best.at, 0.16f); break;
         case Notice::Coming: wear({Panic, HeldBreath, Dread}, 1.4f), pose({Act::PushAway, Act::ArmOverBrow, Act::NapeCover, Act::Brace}, best.at, 1.5f, 1.1f, {-0.22f, 0, 0}), a.braced = std::max(a.braced, 0.4f + 0.4f * T(FOCUS)); break;
-        case Notice::Cloth: if (m.belief[B_HAND_KIND] > 0.45f) wear({Smile, Hopeful, Relieved}, 2.4f), pose({Act::ArmsWide, Act::Wave, Act::RubSpot, Act::ThumbUp}, best.at, 1, 2), words(Topic::Cleaning, 0.35f); else wear({Wary, Uneasy}, 2), pose({Act::HoldSleeve, Act::HugSelf, Act::Crossed}, best.at, 1, 2); break;
+        case Notice::Cloth: if (m.dread() < 0.30f) wear({Smile, Hopeful, Relieved}, 2.4f), pose({Act::ArmsWide, Act::Wave, Act::RubSpot, Act::ThumbUp}, best.at, 1, 2), words(Topic::Cleaning, 0.35f); else wear({Wary, Uneasy}, 2), pose({Act::HoldSleeve, Act::HugSelf, Act::Crossed}, best.at, 1, 2); break;
         case Notice::Kindly: wear({Smile, Beam, Tender}, 2.4f), pose({Act::Wave, Act::WaveBoth, Act::Reach, Act::Beckon, Act::HeartArms}, best.at, 1.1f, 2, {0.10f, 0, 0}), words(Topic::KnowKind, 0.35f); break;
         case Notice::Watched: wear({Curious, Calm, Wary}, 2), pose({Act::Peer, Act::HandsBehind, Act::ChinRub, Act::Crossed}, best.at, 0.8f, 2); break;
         case Notice::AtFriend: wear({Horror, Panic, Roar}, 2), pose({Act::Point, Act::WaveBoth, Act::ArmsWide}, best.at, 1.5f, 1.6f, {0.12f, 0, 0}), words(Topic::WarnHand, 0.8f, best.who); if (o) feel(*o, S_HAND_NEAR, 0.5f, -1, hand_.p), o->regard = hand_.p, o->regardT = 1.5f, warned_++; break;
@@ -146,7 +147,7 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
         case Notice::Sleeper: wear({Tender, Smile, Scheming}, 2.2f), pose({Act::Hush, Act::Hush, Act::Peer}, best.at, 0.7f, 2.2f), a.mute = std::max(a.mute, 6 * T(POLITE)); break;
         case Notice::Crying:
             if (T(CRUEL) > 0.65f && like < 0.1f) wear({Sneer, Scornful}, 2), pose({Act::PointLaugh, Act::ShooAway, Act::ThumbDown}, best.at, 1, 2);
-            else if (like > 0.15f || T(EMPATHY) > 0.55f) wear({Tender, Sad}, 2.6f), pose({Act::Pat, Act::Offer, Act::HoldHand, Act::StrokeHead}, best.at, 1, 2.6f, {0.14f, 0, 0}), still && !a.will.busy && rng.chance(0.5f) ? queue(a, D_COMFORT, best.who, -1, true, best.at, 0.040f) : void();
+            else if (like > 0.15f || T(EMPATHY) > 0.55f) wear({Tender, Sad}, 2.6f), pose({Act::Pat, Act::Offer, Act::HoldHand, Act::StrokeHead}, best.at, 1, 2.6f, {0.14f, 0, 0}), still && !a.will.busy && a.e.mind.why.due(0.5f) ? queue(a, D_COMFORT, best.who, -1, true, best.at, 0.040f) : void();
             else wear({Uneasy, Bashful}, 2), pose({Act::HandsBehind, Act::RubArm, Act::TugCollar}, s, 0.7f, 2), a.regard = s + (s - best.at), a.regardT = 2;             // does not know where to look
             break;
         case Notice::Eating:
@@ -214,9 +215,9 @@ void Stage::yearning(float dt, Fx& fx) {
             a.regard = eyesOf(*o), a.regardT = 0.5f;
             if (a.order.left <= 0) {
                 static const Act ALONE[] = {Act::PalmsOut, Act::Reach, Act::PalmsOut, Act::HandOnChest, Act::Wave}, BOTH[] = {Act::PalmsOut, Act::HeartArms, Act::WaveBoth, Act::PalmsOut, Act::HandOnChest, Act::Reach};
-                act(a, both ? BOTH[rng.below(6)] : ALONE[rng.below(5)], pane, 1.15f, rng.range(1.6f, 3.4f));
-                a.wear = both ? rng.chance(0.6f) ? Mien::Beam : Mien::Weeping : rng.chance(0.5f) ? Mien::Forlorn : Mien::Despair, a.wearT = 2.2f;
-                if (rng.chance(0.4f)) fx.play(Snd::StepGlass, pane, 0.12f, rng.range(0.8f, 1.1f));
+                act(a, both ? BOTH[a.e.mind.why.turn(6)] : ALONE[a.e.mind.why.turn(5)], pane, 1.15f, a.e.mind.why.range(1.6f, 3.4f));
+                a.wear = both ? a.e.mind.why.due(0.6f) ? Mien::Beam : Mien::Weeping : a.e.mind.why.due(0.5f) ? Mien::Forlorn : Mien::Despair, a.wearT = 2.2f;
+                if (a.e.mind.why.due(0.4f)) fx.play(Snd::StepGlass, pane, 0.12f, rng.range(0.8f, 1.1f));
             }
             if (both) {
                 m.add(JOY, 0.05f * dt), m.add(SADNESS, 0.03f * dt), m.need[N_COMPANY] *= std::exp(-0.05f * dt);
@@ -226,19 +227,19 @@ void Stage::yearning(float dt, Fx& fx) {
             } else {
                 a.paired = false;
                 m.add(SADNESS, 0.05f * dt);
-                if (rng.f() < dt / 9 && a.speaking <= 0) cry(a, m.trait[TEARFUL] > 0.55f ? Voice::Sob : Voice::Sigh, 0.3f, fx);
+                if (a.e.mind.why.builds(dt / 9) && a.speaking <= 0) cry(a, m.trait[TEARFUL] > 0.55f ? Voice::Sob : Voice::Sigh, 0.3f, fx);
             }
             // seen from over there?
-            if (o->paneT <= 0 && o->yearnT > 1.5f && rng.f() < dt * 0.5f && spare(*o)) if (const Relation* r = o->e.mind.knows(a.e.id); r && std::max(r->like, r->bond) > 0.2f) o->yearnT = rng.range(0.2f, 1.2f);
+            if (o->paneT <= 0 && o->yearnT > 1.5f && a.e.mind.why.builds(dt * 0.5f) && spare(*o)) if (const Relation* r = o->e.mind.knows(a.e.id); r && std::max(r->like, r->bond) > 0.2f) o->yearnT = a.e.mind.why.range(0.2f, 1.2f);
             if (a.paneT <= 0) {
-                a.paneT = 0, a.paired = false, a.yearnT = rng.range(50, 130), a.order.left = 0;
-                act(a, rng.chance(0.5f) ? Act::Wave : Act::HugSelf, eyesOf(*o), 1.1f, 1.8f);
+                a.paneT = 0, a.paired = false, a.yearnT = a.e.mind.why.range(50, 130), a.order.left = 0;
+                act(a, a.e.mind.why.due(0.5f) ? Act::Wave : Act::HugSelf, eyesOf(*o), 1.1f, 1.8f);
             }
             continue;
         }
         if (a.yearnT > 0 || a.will.busy || a.lying) continue;
-        if (at) { a.paneT = rng.range(7, 16) * (0.7f + best), gazes_++; continue; }
+        if (at) { a.paneT = a.e.mind.why.range(7, 16) * (0.7f + best), gazes_++; continue; }
         queue(a, will::D_WANDER, -1, -1, true, there, 0.012f), a.yearnT = 0.5f;
-        if (m.trait[LAZY] > 0.8f && rng.chance(0.02f)) a.yearnT = rng.range(20, 60);
+        if (m.trait[LAZY] > 0.8f && a.e.mind.why.due(0.02f)) a.yearnT = a.e.mind.why.range(20, 60);
     }
 }

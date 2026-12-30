@@ -11,7 +11,7 @@ void Game::handState(float dt, Fx& fx) {
     // ---- empty stomach, dry mouth: the fingers tremble, and now and then they jump
     const float k = unsteady(), t = phaseT_ + shiftT_;
     twitchT_ -= dt * (0.3f + 1.7f * k);
-    if (k > 0.12f && twitchT_ < 0) twitchT_ = rng.range(1.6f, 4.5f), twitch_ = rng.chance(0.5f) ? 1.f : -1.f, fx.haptic(0.25f * k);
+    if (k > 0.12f && twitchT_ < 0) twitchT_ = why.range(1.6f, 4.5f), twitch_ = why.due(0.5f) ? 1.f : -1.f, fx.haptic(0.25f * k);
     twitch_ = approach(twitch_, 0, 9, dt);
     tremor_ = vec2{noise1(t * 8.5f, 31) + 0.5f * noise1(t * 17, 32), noise1(t * 9.3f, 33) + 0.5f * noise1(t * 19, 34)} * (0.0085f * k) + vec2{0.7f, -0.5f} * (0.042f * k * twitch_);
     Actor* a = held.kind == 1 ? stage().find(held.id) : nullptr;
@@ -19,7 +19,7 @@ void Game::handState(float dt, Fx& fx) {
         // the grip closes harder than it should
         stage().feel(*a, S_SQUEEZE, 0.3f + 0.6f * k, -1, held.at);
         a->e.bruise = sat(a->e.bruise + 0.06f * k), a->squash = 0;
-        if (k > 0.65f && rng.chance(0.3f)) a->e.inner = sat(a->e.inner + 0.25f), a->retchT = 0.6f;
+        if (k > 0.65f && why.due(0.3f)) a->e.inner = sat(a->e.inner + 0.25f), a->retchT = 0.6f;
     }
     // ---- blood on the glove
     if (a) stainFrom(*a, dt);
@@ -51,7 +51,7 @@ void Game::intoPocket(Actor& a, Fx& fx) {
     // taking a runaway home is the one theft nobody minds
     if (!runaway && s.site == FACTORY) factory.misdeeds.push_back({2, 0.8f, at});
     fx.play(Snd::Swish, ear, 0.6f, 0.7f), fx.haptic(0.5f, 1);
-    stirT_ = rng.range(1.5f, 4);
+    stirT_ = a.e.mind.why.range(1.5f, 4);
 }
 // Pulled out between two fingers, whenever he likes; what then becomes of it is up to him.
 void Game::outOfPocket(Touch& t, Fx& fx) {
@@ -96,7 +96,7 @@ void Game::pocketLife(float dt, Fx& fx) {
         const float bad = 0.55f * m.trait[CLAUSTRO] + 0.35f * m.trait[COWARD] + 0.25f * m.trait[TEMPER] - 0.35f * m.trait[TRUSTING] - 0.3f * m.belief[B_HAND_KIND] - (m.contrary ? 0.7f : 0.f);
         if (!hush) m.emo[PANIC] = std::max(m.emo[PANIC], approach(m.emo[PANIC], sat(bad), 0.55f, dt));
         const float u = sat(0.75f * m.emo[PANIC] + 0.45f * m.emo[FEAR] + 0.45f * m.emo[RAGE] + 0.25f * m.painTotal() - 0.3f * m.emo[DESPAIR]);
-        if (u + 0.15f * rng.f() > worst) worst = u + 0.15f * rng.f(), loud = a.get();
+        if (u + 0.15f * why.range(0, 1) > worst) worst = u + 0.15f * why.range(0, 1), loud = a.get();
     }
     if (hush) {
         // a palm laid gently over it
@@ -109,17 +109,17 @@ void Game::pocketLife(float dt, Fx& fx) {
         return;
     }
     if ((stirT_ -= dt) > 0 || !loud) return;
-    stirT_ = rng.range(2.5f, 9) * (1.35f - worst);
+    stirT_ = why.range(2.5f, 9) * (1.35f - worst);
     const float force = sat(0.25f + 0.9f * worst);
     stir_ = force;
     fx.haptic(0.15f + 0.6f * force, force > 0.6f ? 1 : 0);
     const size_t n = fx.sounds.size();
     Stage& s = stage();
     if (worst > 0.5f) {
-        if (rng.chance(0.55f)) s.say(*loud, loud->e.mind.emo[RAGE] > 0.4f ? Topic::Hate : Topic::Panic, 0.5f + 0.4f * worst, fx);
+        if (why.due(0.55f)) s.say(*loud, loud->e.mind.emo[RAGE] > 0.4f ? Topic::Hate : Topic::Panic, 0.5f + 0.4f * worst, fx);
         else s.cry(*loud, loud->e.mind.emo[RAGE] > 0.4f ? Voice::Angry : Voice::Scream, 0.4f + 0.4f * worst, fx);
         fx.play(Snd::Knock, ear, 0.25f * force, 1.6f);
-    } else if (rng.chance(0.6f)) s.say(*loud, loud->e.mind.contrary ? Topic::Calm : Topic::Pocket, 0.25f, fx);
+    } else if (why.due(0.6f)) s.say(*loud, loud->e.mind.contrary ? Topic::Calm : Topic::Pocket, 0.25f, fx);
     else s.cry(*loud, Voice::Whimper, 0.25f, fx);
     const vec3 where = cam.pos + cam.right * -0.16f - vec3{0, 0.24f, 0} + cam.fwd * 0.05f;
     for (size_t i = n; i < fx.sounds.size(); i++) fx.sounds[i].at = where, fx.sounds[i].wall = 1.4f;
@@ -127,7 +127,7 @@ void Game::pocketLife(float dt, Fx& fx) {
     if (phase == Phase::Work && worst > 0.5f) {
         const bool boss = bossT_ > 4 && bossT_ < 13, visitor = auditT_ > 0;
         suspicion += (boss || visitor ? 0.45f : 0.05f) * worst;
-        if ((boss || visitor) && rng.chance(0.45f)) scold_ = 2;
+        if ((boss || visitor) && why.due(0.45f)) scold_ = 2;
         factory.tell(S_NOISE, cam.pos, 0.6f, 0.4f);
     }
 }

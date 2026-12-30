@@ -17,20 +17,27 @@ def fill(v, m, steps=6):
     return v
 
 
+_dev = None
+
+
 def _run(rgb, kind):
     import pyoidn as o
+    global _dev
     h, w = rgb.shape[:2]
     a = np.ascontiguousarray(rgb.astype(np.float32))
     out = np.empty_like(a)
-    d = o.Device()
-    d.commit()
-    f = o.Filter(d, kind)
+    if _dev is None:                                 # one for all: each of them keeps a hundred megabytes and more
+        _dev = o.Device()
+        _dev.commit()
+    f = o.Filter(_dev, kind)
     f.set_image('color', a, o.OIDN_FORMAT_FLOAT3, w, h)
     f.set_image('output', out, o.OIDN_FORMAT_FLOAT3, w, h)
     if kind == 'RT':
         f.set_bool('hdr', True)
     f.commit()
     f.execute()
+    if hasattr(f, 'release'):
+        f.release()
     return out
 
 

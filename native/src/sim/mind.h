@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/math.h"
+#include "sim/reason.h"
 #include "sim/annals.h"
 
 namespace mind {
@@ -195,7 +196,20 @@ struct Trust {
     // The way to the next step, 0..1.
     float next() const;
 };
-struct Relation { int id = -1; float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0; int shared = 0; bool kin = false; float heat = 0; bool named = false; Trust trust; };      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
+struct Relation {
+    int id = -1;
+    float like = 0, fear = 0, respect = 0, known = 0, owes = 0, bond = 0;
+    int shared = 0;
+    bool kin = false;
+    float heat = 0;
+    bool named = false;
+    Trust trust;
+    // ---- what the two have done to each other: how much, how many seconds ago, and what has become of it since (game/soul.cpp)
+    float harm = 0, hurt = 0, help = 0, helped = 0;                          // I to it, it to me; I for it, it for me
+    float tHarm = 1e6f, tHurt = 1e6f, tHelp = 1e6f, tHelped = 1e6f;
+    float rue = 0;                                                           // how sorry I am for it, 0..1: that takes time, and a heart
+    bool sorry = false, eased = false;                                       // I have said so; it is good again between us
+};      // owes: ml of crumbs lent to it; bond: what they have been through together, 0..1
 
 enum Place : uint8_t { AT_BELT, AT_TABLE, AT_TRAY, AT_BOX, AT_HAND, AT_POCKET, AT_PIT, AT_PRESS, AT_GATE, AT_HOME, AT_LOOSE };
 
@@ -241,6 +255,7 @@ class Mind {
     std::vector<Relation> relations;
     Traffic traffic;
     Rng rng;
+    Reason why;                                   // what every decision is put to, instead of the lot
     int self = -1;                                // its own number
     bool quiet = false;                           // the rare outwardly gentle ones
     bool snapped = false;                         // ... until they are thrown away
@@ -260,6 +275,14 @@ class Mind {
     float trust = 0;                              // in the inspector: earned by what he does for it, -1..1
     Trust hand;                                   // the same, as the steps between strangers and companions for life
     float handWas = 0;
+    // What moved it last, for the meter: why (Stim, or 128 + Care), by how much, how long ago.
+    uint8_t handWhy = 0;
+    float handBy = 0, handAgo = 99;
+    // How far it is afraid of the hand itself, 0..1. There is this one answer, and face, words, flight and the meter all go by it: nobody
+    // who trusts him shrinks from him, and nobody shrinks from a hand that has never done anything.
+    float dread() const;
+    // The step it stands on with him: never higher than the trust it really has just now.
+    Tie footing() const;
     float shamed = 0;                             // days for which it will not get over it
     float grip = 0.45f;                           // what its body remembers of being held: 0 crushed and tossed about .. 1 carried like an egg
     float white = 0;                              // ml of white crumbs in the last minute or so
@@ -317,5 +340,6 @@ class Mind {
     void learn(int outcome, float amount);
     void remember(const Event& e, float valence, float weight);
     Context ctx_;
+    float whyT_ = 0;
 };
 }  // namespace mind

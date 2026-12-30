@@ -99,7 +99,7 @@ void Game::shipOut(std::unique_ptr<Actor> a) {
     for (Abroad& o : abroad) if (o.best && !o.back) { best++; if (!least || o.joy < least->joy) least = &o; }
     w.best = best < UNSOLD || w.joy > least->joy;
     if (w.best && best >= UNSOLD) least->best = false;
-    if (!w.best && !rng.chance(0.12f)) return;
+    if (!w.best && !why.due(0.12f)) return;
     abroad.push_back(std::move(w));
     while (abroad.size() > size_t(ABROAD_MAX)) {
         size_t i = 0;
@@ -111,7 +111,7 @@ void Game::shipOut(std::unique_ptr<Actor> a) {
 void Game::monthEnd() {
     const bool many = career.month >= UNSOLD_FROM;
     for (Abroad& o : abroad)
-        if (o.best && !o.back) o.best = false, o.back = many ? day + SALE_DAYS + rng.below(MONTH - SALE_DAYS) : 0;
+        if (o.best && !o.back) o.best = false, o.back = many ? day + SALE_DAYS + why.turn(MONTH - SALE_DAYS) : 0;
     career.month = 0;
 }
 
@@ -123,15 +123,15 @@ int Game::marketPrice() const {
 void Game::market() {
     Career& c = career;
     if (--c.boomDays <= 0) {
-        const float r = rng.f();
-        c.boomTo = r < 0.40f ? rng.range(-0.15f, 0.15f) : r < 0.72f ? rng.range(0.5f, 1.f) : rng.range(-1.f, -0.5f);
-        c.boomDays = 5 + rng.below(12);
+        const float r = why.range(0, 1);
+        c.boomTo = r < 0.40f ? why.range(-0.15f, 0.15f) : r < 0.72f ? why.range(0.5f, 1.f) : why.range(-1.f, -0.5f);
+        c.boomDays = 5 + why.turn(12);
     }
-    c.boom = clampf(lerp(c.boom, c.boomTo, 0.38f) + 0.03f * rng.normal(), -1, 1);
+    c.boom = clampf(lerp(c.boom, c.boomTo, 0.38f) + 0.03f * why.normal(), -1, 1);
     // nobody buys them any more: the wholesaler sends back what he cannot get rid of
     if (c.boom < -0.35f)
-        for (int n = 1 + rng.below(2); n > 0 && int(pit.actors.size()) < PIT_CAP - 6; n--) {
-            auto a = make(rng.range(0.45f, 0.75f), rng.range(40, 260));
+        for (int n = 1 + why.turn(2); n > 0 && int(pit.actors.size()) < PIT_CAP - 6; n--) {
+            auto a = make(why.range(0.45f, 0.75f), why.range(40, 260));
             a->e.mind.feel(S_UNSOLD, 1);
             intoPit(std::move(a), true);
         }
@@ -150,18 +150,18 @@ void Game::stock() {
     std::vector<int> pool;
     for (size_t i = 0; i < abroad.size(); i++) if (!abroad[i].back && !abroad[i].best && day - abroad[i].left >= 2) pool.push_back(int(i));
     while (int(shelf.size()) < SHELF) {
-        if (!pool.empty() && rng.chance(OWN_SHARE)) {
-            const int k = rng.below(int(pool.size()));
+        if (!pool.empty() && why.due(OWN_SHARE)) {
+            const int k = why.turn(int(pool.size()));
             own(abroad[size_t(pool[size_t(k)])], false);
             pool.erase(pool.begin() + k);
             continue;
         }
         Listing l;
-        l.seed = rng.u32(), l.pattern = rng.below(SLEEVE_KINDS), l.quality = rng.range(0.6f, 0.86f), l.age = rng.range(20, 365);
-        l.price = int(lround(float(marketPrice()) * rng.range(0.93f, 1.07f) / 10)) * 10;
+        l.seed = rng.u32(), l.pattern = why.turn(SLEEVE_KINDS), l.quality = why.range(0.6f, 0.86f), l.age = why.range(20, 365);
+        l.price = int(lround(float(marketPrice()) * why.range(0.93f, 1.07f) / 10)) * 10;
         shelf.push_back(l);
     }
-    for (size_t i = shelf.size(); i-- > 1;) std::swap(shelf[i], shelf[size_t(rng.below(int(i) + 1))]);
+    for (size_t i = shelf.size(); i-- > 1;) std::swap(shelf[i], shelf[size_t(why.turn(int(i) + 1))]);
 }
 int Game::shelfSum() const {
     int sum = 0;
@@ -219,11 +219,11 @@ void Game::dawn() {
     }
     market(), stock();
     const uint8_t was = career.wish;
-    do career.wish = uint8_t(rng.chance(0.22f) ? int(W_ANY) : 1 + rng.below(int(WISHES) - 1)); while (career.wish == was && was != W_ANY);
+    do career.wish = uint8_t(why.due(0.22f) ? int(W_ANY) : 1 + why.turn(int(WISHES) - 1)); while (career.wish == was && was != W_ANY);
     career.off = day % REST_EVERY == 0, career.extra = false;
     auditIn -= 1;
-    outAt = rng.chance(BLACKOUT) ? rng.range(45, 260) : -1;
-    home.heat_ = rng.chance(HOT_DAY) ? rng.range(0.55f, 1) : 0;
+    outAt = why.due(BLACKOUT) ? why.range(45, 260) : -1;
+    home.heat_ = why.due(HOT_DAY) ? why.range(0.55f, 1) : 0;
 }
 
 // ---------------------------------------------------------------------------------------------- shown on screen
@@ -322,10 +322,10 @@ void Game::leaving(float dt, Fx& fx) {
     const float t = phaseT_;
     if ((stepT_ -= dt) <= 0 && t > 1.5f && t < 25) stepT_ = 0.60f, fx.play(Snd::Step, ear + vec3{rng.chance(0.5f) ? 0.1f : -0.1f, -0.8f, -0.1f}, 0.34f * (1 - smooth(19, 25, t)), rng.range(1.0f, 1.12f));
     if ((stirT_ -= dt) > 0 || t < 4 || t > 24 || pocket.empty()) return;
-    stirT_ = rng.range(1.1f, 3.2f);
-    Actor& a = *pocket[size_t(rng.below(int(pocket.size())))];
+    stirT_ = why.range(1.1f, 3.2f);
+    Actor& a = *pocket[size_t(a.e.mind.why.turn(int(pocket.size())))];
     const Topic T[] = {Topic::Leaving, Topic::Leaving, Topic::KnowKind, Topic::Calm, Topic::Hum, Topic::Chat, Topic::Greet};
     const size_t n = fx.sounds.size();
-    home.say(a, T[rng.below(7)], 0.35f, fx);
+    home.say(a, T[a.e.mind.why.turn(7)], 0.35f, fx);
     for (size_t i = n; i < fx.sounds.size(); i++) fx.sounds[i].at = ear + vec3{-0.16f, -0.22f, -0.05f}, fx.sounds[i].wall = 0.8f;
 }

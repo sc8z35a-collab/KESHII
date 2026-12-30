@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "sim/reason.h"
+
 struct Rng;
 
 namespace mind {
@@ -44,7 +46,7 @@ class Annals {
     const Regard* of(int id) const { for (const Regard& r : regard) if (r.id == id) return &r; return nullptr; }
     float history(int id) const { const Regard* r = of(id); return r ? r->balance() : 0; }
     // The strongest reminder: place (or -1), somebody (or -2), a kind of event (or 0). `fresh` makes what was recalled lately less likely.
-    int recall(uint32_t now, int place, int who, int what, Rng& rng, float least = 40) const;
+    int recall(uint32_t now, int place, int who, int what, const Reason& why, float least = 40) const;
     int find(const Trace& t, uint32_t within = 400) const;
     void night(float resilience);
     template <class A> void io(A& a) { a(log)(regard)(dread)(home)(scar)(lived); }

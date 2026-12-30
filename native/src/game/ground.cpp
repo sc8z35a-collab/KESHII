@@ -29,10 +29,10 @@ float Stage::prime(const Actor& a, vec3 p) const {
 // The border: a line of pencil dust, rubbed into the floor. A cloth takes it away again.
 void Stage::border(vec3 at, float how) {
     for (int k = 0; k < 40; k++) {
-        const float phi = 6.283f * float(k) / 40 + 0.02f * rng.f();
-        if (rng.f() > how) continue;
-        const vec3 p = at + vec3{std::cos(phi), 0, std::sin(phi)} * (RIM - 0.004f + 0.0015f * rng.f());
-        fluids.soil(p, {0, 1, 0}, 0.012f, rng.range(0.0024f, 0.0038f), 6, {0, 0, 0, rng.range(0.35f, 0.6f)}, 1.57f - phi, 2.0f);
+        const float phi = 6.283f * float(k) / 40 + 0.02f * why.range(0, 1);
+        if (why.range(0, 1) > how) continue;
+        const vec3 p = at + vec3{std::cos(phi), 0, std::sin(phi)} * (RIM - 0.004f + 0.0015f * why.range(0, 1));
+        fluids.soil(p, {0, 1, 0}, 0.012f, why.range(0.0024f, 0.0038f), 6, {0, 0, 0, why.range(0.35f, 0.6f)}, 1.57f - phi, 2.0f);
     }
 }
 float Stage::borderLeft(vec3 at) const {
@@ -45,7 +45,7 @@ float Stage::borderLeft(vec3 at) const {
     return n ? sum / float(n) : 1;
 }
 void Stage::ousted(Actor& a, Actor* by, Fx& fx) {
-    a.lost = {true, a.turf.two ? a.turf.other : a.turf.at, by ? by->e.id : -1, rng.range(14, 40)};
+    a.lost = {true, a.turf.two ? a.turf.other : a.turf.at, by ? by->e.id : -1, a.e.mind.why.range(14, 40)};
     if (a.turf.two) a.turf.two = false; else a.turf.on = false;
     lostTurf++;
     feel(a, S_ROOM_LOST, 0.8f, by ? by->e.id : -1), a.e.mind.relation(by ? by->e.id : a.e.id).like -= by ? 0.3f : 0.f;
@@ -73,7 +73,7 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
                 if (Crew* c = crewOf(a); c && c->lead == a.e.id && o->gang != a.gang) crewOpen(*c, Crew::Defend, o->e.id);
                 a.warnWho = o->e.id, a.warnStep = 3, a.warnT = 7;
                 queue(a, strikes(a, *o) ? D_FIGHT : D_SHOVE, o->e.id, -1, true, foot(*o), 0.034f);
-            } else a.lost.t = rng.range(20, 50), m.add(ANGER, 0.12f);
+            } else a.lost.t = a.e.mind.why.range(20, 50), m.add(ANGER, 0.12f);
             return;
         }
         if (a.lost.on && a.warnStep == 3 && a.warnT <= 0) {        // is he gone?
@@ -84,11 +84,11 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
             }
         }
         const float want = 0.35f * T(DOMINANT) + 0.3f * T(PRIDE) + 0.25f * T(GREED) + 0.3f * m.need[N_PRIVACY] + 0.25f * T(CLAUSTRO) + 0.2f * T(CLEAN) - 0.2f * T(LAZY);
-        if (a.turfT <= 0 && !a.will.busy && want > 0.42f && a.e.hands() && rng.f() < dt * 0.10f * want) {
+        if (a.turfT <= 0 && !a.will.busy && want > 0.42f && a.e.hands() && a.e.mind.why.builds(dt * 0.10f * want)) {
             a.turfT = 30;
             vec3 best = f;
             float top = prime(a, f);
-            for (int k = 0; k < 9; k++) if (const vec3 p = spot(a, 0.05f, 0.45f); way(f, p) < 1.5f) if (const float x = prime(a, p) + 0.1f * rng.f(); x > top) top = x, best = p;
+            for (int k = 0; k < 9; k++) if (const vec3 p = spot(a, 0.05f, 0.45f); way(f, p) < 1.5f) if (const float x = prime(a, p) + 0.1f * a.e.mind.why.range(0, 1); x > top) top = x, best = p;
             if (top > -0.1f) queue(a, D_STAKE, -1, -1, true, best, 0.02f);
         }
         // whoever is asked to leave leaves, brings something, or stands there with folded arms: see below
@@ -98,7 +98,7 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
     const vec3 home = a.turf.two && flat(a.turf.other - f) < flat(a.turf.at - f) ? a.turf.other : a.turf.at;
     // the border has been wiped away
     if (a.turfT <= 0 && !a.will.busy && flat(home - f) < 0.12f && a.e.hands()) {
-        a.turfT = rng.range(14, 26);
+        a.turfT = a.e.mind.why.range(14, 26);
         if (borderLeft(home) < 0.06f) {
             saying(a, Move::Turf, T_::Mark, 0.4f, fx), act(a, Act::Scribble, home + vec3{0.03f, 0.002f, 0}, 1.2f, 2.2f), a.order.lean = {0.35f, 0, 0}, border(home, 0.9f), marked_++;
             fx.play(Snd::Rub, home, 0.18f, 1.3f);
@@ -117,7 +117,7 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
     if (welcome(*o, a)) {
         if (a.greeted == o->e.id || o->will.busy || !spare(*o)) return;
         a.greeted = o->e.id, a.warnT = 4, a.regard = eyes, a.regardT = 2, a.wear = Mien::Smile, a.wearT = 2;
-        saying(a, Move::Turf, T_::ComeIn, 0.4f, fx, o->e.id), act(a, rng.chance(0.5f) ? Act::Beckon : Act::ArmsWide, eyes, 1.1f, 1.6f), guests_++;
+        saying(a, Move::Turf, T_::ComeIn, 0.4f, fx, o->e.id), act(a, a.e.mind.why.due(0.5f) ? Act::Beckon : Act::ArmsWide, eyes, 1.1f, 1.6f), guests_++;
         o->regard = eyesOf(a), o->regardT = 2;
         turfDue_.push_back({2.2f, o->e.id, a.e.id, q.trait[POLITE] + q.trait[EMPATHY] > 0.95f && std::max(o->purse.x, o->purse.y) > 0.08f ? int(T_::Gift) : int(T_::Nice)});
         return;
@@ -132,14 +132,14 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
     const float nerve = 0.5f + 0.5f * (might(a) - might(*o)) + 0.3f * T(BRAVADO) + 0.25f * T(TEMPER) - 0.45f * T(COWARD);
     switch (a.warnStep) {
         case 0:
-            saying(a, Move::Turf, T_::Mine, 0.5f, fx, o->e.id), act(a, rng.chance(0.4f) ? Act::Point : rng.chance(0.5f) ? Act::HandsHips : Act::PalmsOut, rng.chance(0.4f) ? home : eyes, 1.2f, 1.8f), a.order.lean = {0.08f, 0, 0}, a.wear = Mien::Annoyed, a.wearT = 2;
-            feel(*o, S_TRESPASS, 0.4f, a.e.id, s), a.warnStep = 1, a.warnT = rng.range(3.2f, 4.6f);
+            saying(a, Move::Turf, T_::Mine, 0.5f, fx, o->e.id), act(a, a.e.mind.why.due(0.4f) ? Act::Point : a.e.mind.why.due(0.5f) ? Act::HandsHips : Act::PalmsOut, a.e.mind.why.due(0.4f) ? home : eyes, 1.2f, 1.8f), a.order.lean = {0.08f, 0, 0}, a.wear = Mien::Annoyed, a.wearT = 2;
+            feel(*o, S_TRESPASS, 0.4f, a.e.id, s), a.warnStep = 1, a.warnT = a.e.mind.why.range(3.2f, 4.6f);
             turfDue_.push_back({1.6f, o->e.id, a.e.id, -1});
             break;
         case 1:
             if (nerve < 0.30f) { a.warnStep = 0, a.warnT = 12, act(a, Act::WringHands, eyes, 1, 2), a.wear = Mien::Uneasy, a.wearT = 3, r.like -= 0.1f, r.fear = sat(r.fear + 0.1f); if (q.trait[DOMINANT] + q.trait[SELFISH] > 1.1f) ousted(a, o, fx); break; }
-            saying(a, Move::Turf, T_::BackOff, 0.7f, fx, o->e.id), act(a, rng.chance(0.5f) ? Act::CountFingers : Act::ShakeFist, eyes, 1.35f, 2), a.order.lean = {0.16f, 0, 0}, a.wear = Mien::Glare, a.wearT = 2.5f;
-            feel(*o, S_TRESPASS, 0.8f, a.e.id, s), a.warnStep = 2, a.warnT = rng.range(2.6f, 3.6f), r.like -= 0.06f;
+            saying(a, Move::Turf, T_::BackOff, 0.7f, fx, o->e.id), act(a, a.e.mind.why.due(0.5f) ? Act::CountFingers : Act::ShakeFist, eyes, 1.35f, 2), a.order.lean = {0.16f, 0, 0}, a.wear = Mien::Glare, a.wearT = 2.5f;
+            feel(*o, S_TRESPASS, 0.8f, a.e.id, s), a.warnStep = 2, a.warnT = a.e.mind.why.range(2.6f, 3.6f), r.like -= 0.06f;
             turfDue_.push_back({1.4f, o->e.id, a.e.id, -2});
             break;
         default:
@@ -161,21 +161,21 @@ void Stage::turfAnswers(float dt, Fx& fx) {
         auto T = [&](Trait t) { return q.trait[t]; };
         if (d.what >= 0) {
             if (d.what == T_::Gift && pay(*o, *host, 0.12f) > 0) host->e.mind.relation(o->e.id).like += 0.08f, act(*host, Act::HandOnChest, eyesOf(*o), 1.1f, 1.5f), presents_++;
-            saying(*o, Move::Turf, d.what, 0.4f, fx, d.host), act(*o, d.what == T_::Gift ? Act::Reach : rng.chance(0.5f) ? Act::Peer : Act::ThumbUp, eyesOf(*host), 1.1f, 1.8f), o->wear = Mien::Smile, o->wearT = 2, closer(*o, *host, 0.02f);
+            saying(*o, Move::Turf, d.what, 0.4f, fx, d.host), act(*o, d.what == T_::Gift ? Act::Reach : why.due(0.5f) ? Act::Peer : Act::ThumbUp, eyesOf(*host), 1.1f, 1.8f), o->wear = Mien::Smile, o->wearT = 2, closer(*o, *host, 0.02f);
             continue;
         }
         if (!owns(*host, foot(*o), RIM + 0.01f)) continue;         // has gone already
         const Relation* r = q.knows(d.host);
-        const float stay = 0.5f * T(STUBBORN) + 0.4f * T(DOMINANT) + 0.3f * T(BRAVADO) + 0.4f * (chance(*o, *host) - 0.5f) - 0.4f * T(POLITE) - 0.3f * (r ? r->respect : 0.f) - 0.3f * T(COWARD) + 0.25f * rng.f() - (d.what == -2 ? 0.2f : 0.f);
+        const float stay = 0.5f * T(STUBBORN) + 0.4f * T(DOMINANT) + 0.3f * T(BRAVADO) + 0.4f * (chance(*o, *host) - 0.5f) - 0.4f * T(POLITE) - 0.3f * (r ? r->respect : 0.f) - 0.3f * T(COWARD) + 0.25f * why.range(0, 1) - (d.what == -2 ? 0.2f : 0.f);
         o->regard = eyesOf(*host), o->regardT = 1.5f;
         if (stay < 0.42f) {
-            const bool pays = T(POLITE) > 0.5f && std::max(o->purse.x, o->purse.y) > 0.1f && rng.chance(0.5f);
+            const bool pays = T(POLITE) > 0.5f && std::max(o->purse.x, o->purse.y) > 0.1f && why.due(0.5f);
             if (pays && pay(*o, *host, 0.12f) > 0) {               // makes up for it, and may stay a while
                 saying(*o, Move::Turf, T_::Gift, 0.4f, fx, d.host), act(*o, Act::Reach, eyesOf(*host), 1.1f, 1.6f), pledge(*host, *o, Pact::Lease, 70), presents_++, host->e.mind.relation(o->e.id).like += 0.06f;
                 continue;
             }
-            saying(*o, Move::Turf, T_::Leaving, 0.4f, fx, d.host), act(*o, rng.chance(0.5f) ? Act::PalmsOut : Act::Shrug, eyesOf(*host), 1.1f, 1.2f), left_++;
+            saying(*o, Move::Turf, T_::Leaving, 0.4f, fx, d.host), act(*o, why.due(0.5f) ? Act::PalmsOut : Act::Shrug, eyesOf(*host), 1.1f, 1.2f), left_++;
             o->will.drop(), queue(*o, D_STROLL, -1, -1, true, refuge(*o, host->turf.at), 0.03f), q.relation(d.host).respect = sat(q.relation(d.host).respect + 0.03f);
-        } else act(*o, rng.chance(0.5f) ? Act::Crossed : rng.chance(0.5f) ? Act::Akanbe : Act::HandsHips, eyesOf(*host), 1.2f, 2.4f), o->wear = Mien::Scornful, o->wearT = 2.5f, o->think = std::max(o->think, 3.f);
+        } else act(*o, why.due(0.5f) ? Act::Crossed : why.due(0.5f) ? Act::Akanbe : Act::HandsHips, eyesOf(*host), 1.2f, 2.4f), o->wear = Mien::Scornful, o->wearT = 2.5f, o->think = std::max(o->think, 3.f);
     }
 }

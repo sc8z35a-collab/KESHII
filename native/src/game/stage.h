@@ -10,6 +10,7 @@
 #include "audio/sounds.h"
 #include "game/band.h"
 #include "game/tank.h"
+#include "game/heart.h"
 #include "sim/anim.h"
 #include "sim/fluids.h"
 #include "sim/will.h"
@@ -190,6 +191,7 @@ ReelPlan planReel(const Actor& a, uint32_t now, Rng& rng);
 struct Actor {
     Eraser e;
     Anim a;
+    heart::Heart heart;            // what it feels just now, about whom; everything it shows and does agrees with that
     mind::Place place = mind::AT_BELT;
     float spotT = 0, museT = 3;    // until it looks round where it is; until something may remind it of something
     uint8_t spotNow = 255;         // Trace::place
@@ -252,7 +254,7 @@ struct Actor {
     std::vector<Pact> pacts;       // what it has given its word on
     struct Blow { Swing kind = Swing::Jab; float t = 0, span = 0.4f; bool on = false, done = false; int arm = 1; } blow;      // the one it is dealing right now
     int putty = 0;                 // lumps of kneaded eraser hidden behind its sleeve
-    int rag = -1;                  // a strip of cloth in its hands: the pattern
+    int rag = -1, ragOf = -1;      // a strip of cloth in its hands: the pattern, and whom it was taken from
     uint32_t lore = 0;
     int leads = 0, ammo = 0, loaded = 0;      // pencil leads; bullets broken from them; in the gun
     int wants = 0;                 // leads it is asking the inspector for
@@ -321,6 +323,7 @@ struct Actor {
     uint8_t windK = 0;             // 0 plain 1 long 2 squeaking 3 silent
     float clench = 0, unclench = 0;              // holds it in for so long; has held it in for so long
     float blush = 0; int8_t airs = -1;           // until it has something to say to that; how it takes it
+    float brim = 0, fright = 0;                  // how long it has been full to the brim; how much terror has loosened it
     float leak = 0, urge = 0, runs = 0;          // it could not hold its water; how badly it needs to; the stream it has running
     float illWas = 0, sickSay = 0, shunT = 0;    // how ill it was when it last spoke of it; until it thinks again of keeping away
     // ---- what they get up to: outlaws.cpp
@@ -359,7 +362,7 @@ struct Actor {
     double metAt(int id) const { for (auto& k : met) if (k.first == id) return k.second; return 1e18; }        // never: that is no reunion
     void meet(int id, double at) { for (auto& k : met) if (k.first == id) { k.second = at; return; } if (met.size() < 40) met.push_back({id, at}); }
     // How it bears pain and fear at the moment, see agony.cpp
-    struct Agony { float byHand = 0, thrash = 0; int pleas = 0; Topic said = Topic::Count; Act acts[3] = {Act::Count, Act::Count, Act::Count}; float hit = 0, wait = 0, level = 0, after = 0, hoarse = 0, strain = 0, choke = 0, air = 1, force = 0, fear = 0, dreadT = 0, last = 0; int kind = 0, step = 0, stage = 0, peak = 0; mind::Part part = mind::P_CHEST; bool froze = false; } agony;
+    struct Agony { int by = -3; float byHand = 0, thrash = 0; int pleas = 0; Topic said = Topic::Count; Act acts[3] = {Act::Count, Act::Count, Act::Count}; float hit = 0, wait = 0, level = 0, after = 0, hoarse = 0, strain = 0, choke = 0, air = 1, force = 0, fear = 0, dreadT = 0, last = 0; int kind = 0, step = 0, stage = 0, peak = 0; mind::Part part = mind::P_CHEST; bool froze = false; } agony;
     // Without its sleeve, see shame.cpp: who did it, how long it wails and hides, how deep it goes; and what it makes of others who are in that state
     struct Bare { int by = -2, n = 0, used = 0, by2 = -1, of = -1; float deep = 0, fit = 0, hide = 0, word = 0, gest = 0, wait = 0, found = 0, look = 0, tell = 0; double jeerAt = -1e3, again = -1e3; bool hates = false, swore = false; } bare;
     Oath oath;                     // what it has sworn to the human
@@ -519,6 +522,7 @@ class Stage {
     std::vector<Misdeed> misdeeds;
     TilePool* tiles = nullptr;
     Rng rng;
+    Reason why;                    // for what happens to nobody in particular
     float age = 0;                 // 0 pristine .. 1 ruined
     float dark = 0;
     float time = 0;
@@ -637,8 +641,25 @@ class Stage {
     void ache(Actor& a, mind::Stim s, mind::Part p, float d);
     void wail(Actor& a, Move m, int arg, Voice v, float force, float words, Fx& fx);
     void agony(Actor& a, float dt, Fx& fx);
-    Act anyOf(std::initializer_list<Act> l) { return l.begin()[rng.below(int(l.size()))]; }
-    Mien anyOf(std::initializer_list<Mien> l) { return l.begin()[rng.below(int(l.size()))]; }
+    // ---- soul.cpp: one heart for each of them, and what follows from it
+    void heartbeat(Actor& a, float dt);
+    bool moved(Actor& a, heart::Mask m);                      // can it say or do something that comes out of these feelings? It may turn to one of them
+    bool consent(const Actor& a, will::Deed d, int who) const;// would somebody who feels that, and has that behind him with the other one, begin it?
+    void ledger(Actor& a, mind::Stim s, float strength, int source);
+    void amends(Actor& a, float dt);
+    bool suffers(const Actor& a) const;
+    bool callous(const Actor& a) const { return a.e.mind.trait[mind::EMPATHY] < 0.35f || a.e.mind.trait[mind::CRUEL] > 0.55f; }
+    Act anyOf(const Actor& a, std::initializer_list<Act> l) const;
+    Mien anyOf(const Actor& a, std::initializer_list<Mien> l) const;
+    Line answer(Actor& me, Actor& you, Topic t, int odd);     // what one says to that, having understood it
+    Line instead(const Actor& a) const;
+    bool takeUp(Actor& me, Actor& you, Line l, Fx& fx);
+    void expect(Actor& a, int to, Topic t, int clip, float after, float force);        // whoever is spoken to answers when that is out
+    int taken_ = 0, spokenTo_ = 0;                            // remarks that became a conversation; remarks made to somebody
+    void discord(Actor& a, float dt);                         // does all of it agree? counted, for the tests
+    struct Slips { int face = 0, hand = 0, words = 0, deed = 0, ledger = 0; int all() const { return face + hand + words + deed + ledger; } } slips;
+    std::string slippage;                                     // the last of them, in words
+    bool consentSlip(const Actor& by, const mind::Relation& r) const;
     void contort(Actor& a, float x);                       // what the arms do in the worst of it
     // ---- shame.cpp, plea.cpp
     int outcries_ = 0, fetched_ = 0, brought_ = 0, gossips_ = 0, picked_ = 0;
@@ -714,6 +735,7 @@ class Stage {
     // Rest-space plane (mm). kind: 0 torn by hand, 1 scissors, 2 knife.
     bool sever(Actor& a, vec3 n, float d, int kind, Fx& fx);
     bool severArm(Actor& a, int side, float at, int kind, Fx& fx);
+    void opened(Actor& a);            // what it does when something inside is hurt
     void hurt(Actor& a, vec3 rest, float force, Fx& fx);      // a blow
     int press(vec3 at, vec2 half, float gap, float dt, Fx& fx);         // game/press.cpp
     std::vector<int> pressed;                                 // who is under it at the moment
@@ -854,6 +876,9 @@ class Stage {
     } spider;
     float outage = 0;                         // the current is off: 0..1
     float heat_ = 0;                          // how hot the day is, 0..1: vinyl goes soft
+    vec3 stoveP, stoveN{0, 0, 1};             // the heater, which way it faces, and how far it glows
+    float stove = 0;
+    float glow(vec3 p) const;                 // how much of its warmth arrives there, 0..1
     void outlawsNight();
     int rise(Fx& fx);                         // hatred and somebody to lead it: only then do they go for the hand, all at once
     void pair(Actor& a, Actor& b) { fuse(a, b); }
@@ -877,7 +902,7 @@ class Stage {
   private:
     struct Later { float t; int to; mind::Event ev; };
     std::vector<Later> later_;
-    struct Answer { float t; int who, to; Topic topic; float force; float late = 0; };
+    struct Answer { float t; int who, to; Topic topic; float force; float late = 0; int odd = -1; };      // odd >= 0: `topic` is what it has been told
     std::vector<Answer> answers_;
     float lately_[size_t(Topic::Count)] = {};         // seconds for which nobody else brings this up again
     float voicesUp_ = 0;                              // how many are speaking, smoothed
@@ -947,6 +972,7 @@ class Stage {
     void shoot(Actor& a, Actor& o, Fx& fx);
     // ---- comfort.cpp
     void sweets(Actor& a, std::vector<will::Offer>& out);
+    void warmth(Actor& a, float dt);
     // game/feud.cpp
     float heat(const Actor& a, const Actor& o) const;        // how far a quarrel between them has got, 0..1
     void warm(Actor& a, Actor& o, float by);
@@ -985,6 +1011,7 @@ class Stage {
     struct Pitfall { vec3 at; float r; };                    // where falling in is the end of somebody, and they know it
     int pitfalls(vec3 from, Pitfall* out) const;
     void mood(Actor& a, Anim::In& in);
+    void wish(Actor& a, Anim::In& in);
     float vim(const Actor& a) const;                         // strength at this moment, about 1
     bool able(const Actor& a) const;                         // could stand
     vec3 carried(const Actor& a) const;                      // how fast what it stands on is moving
@@ -1015,6 +1042,9 @@ class Stage {
     void belongings(float dt);                // things and relics follow the hands that hold them
     int doorStatic_[2] = {-1, -1}, roofStatic_[2] = {-1, -1};
     std::vector<will::Offer> menu_;
+    // Whether this one is afraid of the hand as it is now: what it holds, how it moves, what it has just done, and what they are to each other.
+    float fears(const Actor& a) const;
+    bool menaced(const Actor& a) const { return threat_ && fears(a) > 0.3f; }
     bool threat_ = false;                     // the hand means something: armed, lashing out, or it has just done harm
     float din_ = 0;                           // how many blows have just been heard
     void thin(float dt, size_t from, Fx& fx);

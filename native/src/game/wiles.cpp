@@ -85,7 +85,7 @@ void Game::wiles(float dt, Fx& fx) {
         // ---- has it anything to hide, and is it the kind that does?
         const bool torn = e.damage() > 0.012f, bent = e.shape < 0.52f;
         if (a.tellT == 0) {
-            a.tellT = rng.range(5, 16);
+            a.tellT = a.e.mind.why.range(5, 16);
             const float wants = 0.75f * m.trait[DECEIT] + 0.35f * m.need[N_SHIPPING] + 0.25f * m.trait[GREED] + 0.2f * m.trait[VAIN] - 0.45f * m.trait[DUTIFUL] - 0.8f * m.emo[DESPAIR] - 0.4f * m.emo[PANIC];
             if ((torn || bent) && wants > 0.52f && !m.contrary) a.sly = sat(0.45f + wants - 0.52f);
         }
@@ -100,7 +100,7 @@ void Game::wiles(float dt, Fx& fx) {
             else if (near < 0.75f && (a.held || a.place == AT_TABLE || a.place == AT_TRAY || (a.place == AT_BELT && i < 4))) {
                 const vec3 r = torn ? factory.sorest(a) : vec3{0, 26, 9};
                 a.order = {torn ? Act::HoldWound : Act::HugSelf, factory.restToWorld(a, r), 1.25f, 0.3f};
-                if (rng.f() < dt * 0.25f && a.speaking <= 0) factory.say(a, m.trait[PRIDE] > 0.55f ? Topic::Boast : Topic::BoxJoy, 0.4f, fx);
+                if (a.e.mind.why.builds(dt * 0.25f) && a.speaking <= 0) factory.say(a, m.trait[PRIDE] > 0.55f ? Topic::Boast : Topic::BoxJoy, 0.4f, fx);
             }
         }
         // ---- it knows what comes next and gets ready
@@ -117,7 +117,7 @@ void Game::wiles(float dt, Fx& fx) {
         if (tattleT_ > 0 || a.held || a.speaking > 0 || a.foe >= 0 || a.bolted || near > 1.1f || a.order.left > 0 || m.ordeal.rules()) continue;
         if (a.place != AT_BELT && a.place != AT_TRAY && a.place != AT_TABLE) continue;
         const float spite = 0.45f * m.trait[DECEIT] + 0.4f * m.trait[SELFISH] + 0.35f * m.trait[JEALOUS] + 0.3f * m.need[N_SHIPPING] - 0.6f * m.trait[EMPATHY] - 0.2f * m.trait[DUTIFUL] - 0.5f * m.emo[DESPAIR];
-        if (spite < 0.52f || rng.f() > dt * 0.20f * spite) continue;
+        if (spite < 0.52f || a.e.mind.why.range(0, 1) > dt * 0.20f * spite) continue;
         Actor* o = nullptr;
         float best = 0.05f;
         for (auto& q : factory.actors) {
@@ -127,12 +127,12 @@ void Game::wiles(float dt, Fx& fx) {
             if (flaw + lie > best) best = flaw + lie, o = q.get();
         }
         if (!o) continue;
-        tattleT_ = rng.range(9, 22);
+        tattleT_ = a.e.mind.why.range(9, 22);
         a.order = {Act::Point, factory.restToWorld(*o, {0, 34, 8}), 1.3f, 2.8f};
         a.regard = cam.pos, a.regardT = 2.4f, a.gloat = 0.5f;
         factory.say(a, Topic::Rumour, 0.55f, fx);
         factory.feel(*o, S_ACCUSED, 0.9f, a.e.id, f + vec3{0, 0.05f, 0});
-        if (o->sly > 0.05f && rng.chance(0.45f)) unmask(*o, fx);
+        if (o->sly > 0.05f && a.e.mind.why.due(0.45f)) unmask(*o, fx);
         else o->regard = f + vec3{0, 0.05f, 0}, o->regardT = 2;
     }
 }
@@ -142,7 +142,7 @@ void Game::audit(float dt, Fx& fx) {
     if (auditIn > 0 || phase != Phase::Work) return;
     if (auditT_ < 0) {
         // some time during that day; the manager keeps out of the way
-        if (auditAt_ <= 0) auditAt_ = clock + rng.range(45, 170);
+        if (auditAt_ <= 0) auditAt_ = clock + why.range(45, 170);
         if (clock < auditAt_ || bossT_ >= 0 || site_ != FACTORY) return;
         auditT_ = AUDIT_SECONDS, blame_ = 0, praise_ = 0, stepT_ = 0, auditDone_ = 0;
         fx.play(Snd::Door, {-2.5f, 0.3f, 1}, 0.6f, 0.65f);
@@ -155,7 +155,7 @@ void Game::audit(float dt, Fx& fx) {
         const float d = t < 6 ? 1 - t / 6 : 1 - auditT_ / 5;
         fx.play(Snd::Step, cam.pos + vec3{-1.9f * d * 2, -0.9f, 0.7f}, 0.85f * (1 - 0.75f * d), 0.82f);
     }
-    if (t > 5 && rng.f() < dt * 0.5f) factory.tell(S_MANAGER, {0.1f, 0.1f, 0.2f}, 1.6f, 0.9f);
+    if (t > 5 && why.builds(dt * 0.5f)) factory.tell(S_MANAGER, {0.1f, 0.1f, 0.2f}, 1.6f, 0.9f);
     // what lies about speaks for itself
     if (t > 8 && !(auditDone_ & 1)) {
         auditDone_ |= 1;
@@ -166,11 +166,11 @@ void Game::audit(float dt, Fx& fx) {
         blame_ += 0.6f * sat(blood * 5) + 0.7f * float(dead) + 0.4f * sat(glove);
     }
     // ---- one after the other they make up their minds: point at him, keep quiet, or speak up for him
-    if (t > 6 && auditT_ > 5 && rng.f() < dt * 1.1f) {
+    if (t > 6 && auditT_ > 5 && why.builds(dt * 1.1f)) {
         std::vector<Actor*> asked;
         for (auto& a : factory.actors) if (!a->e.dead && !a->held && !a->hidden && a->place != AT_BOX && a->speaking <= 0 && !(a->heard)) asked.push_back(a.get());
         if (!asked.empty()) {
-            Actor& a = *asked[size_t(rng.below(int(asked.size())))];
+            Actor& a = *asked[size_t(a.e.mind.why.turn(int(asked.size())))];
             Mind& m = a.e.mind;
             a.heard = true;
             const float wrong = m.belief[B_HAND_CRUEL] - 0.8f * m.belief[B_HAND_KIND] + 0.35f * m.expects(C_HAND, O_PAIN) + 0.6f * (0.4f - m.grip) + 0.4f * m.trait[GRUDGE] * m.emo[ANGER];
@@ -180,21 +180,21 @@ void Game::audit(float dt, Fx& fx) {
                 // the finger is meant for whoever is holding the phone
                 blame_ += 0.55f + 0.6f * sat(wrong);
                 a.order = {Act::Point, him, 1.6f, 6}, a.regard = him, a.regardT = 5;
-                m.add(ANGER, 0.4f), factory.say(a, rng.chance(0.5f) ? Topic::KnowCruel : Topic::Hate, 0.95f, fx), fx.haptic(0.35f, 1);
+                m.add(ANGER, 0.4f), factory.say(a, a.e.mind.why.due(0.5f) ? Topic::KnowCruel : Topic::Hate, 0.95f, fx), fx.haptic(0.35f, 1);
                 factory.tell(S_WARNED, factory.foot(a), 0.4f, 0.3f, a.e.id, a.e.id);
             } else if (wrong > 0.18f) {
                 // it would have so much to tell; but he will still be here tomorrow, and the visitor will not
                 m.add(FEAR, 0.35f), a.order = {Act::CoverMouth, him, 1.2f, 4}, a.regard = him, a.regardT = 3;
             } else if (m.belief[B_HAND_KIND] > m.belief[B_HAND_CRUEL] + 0.08f && m.trait[TRUSTING] + m.trait[DUTIFUL] + m.trait[POLITE] > 1.0f) {
                 praise_ += 0.8f;
-                a.order = {rng.chance(0.5f) ? Act::HandOnChest : Act::Wave, him, 1.3f, 4}, a.regard = him, a.regardT = 3;
+                a.order = {a.e.mind.why.due(0.5f) ? Act::HandOnChest : Act::Wave, him, 1.3f, 4}, a.regard = him, a.regardT = 3;
                 factory.say(a, Topic::KnowKind, 0.6f, fx);
             }
         }
     }
     if (auditT_ > 0) return;
     // ---- he writes it down and leaves
-    auditT_ = -1, auditAt_ = 0, auditIn = float(AUDIT_FROM + rng.below(AUDIT_SPAN));
+    auditT_ = -1, auditAt_ = 0, auditIn = float(AUDIT_FROM + why.turn(AUDIT_SPAN));
     for (auto& a : factory.actors) a->heard = false;
     const float left = blame_ - 0.7f * praise_;
     if (left > 0.4f) {

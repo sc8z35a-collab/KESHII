@@ -67,6 +67,7 @@ struct Anim {
     Rng rng;
 
     struct In {
+        const bool* may = nullptr;              // for every face whether it goes with what it feels (heart::faces)
         float dt = 1.f / 60;
         vec3 eye;                  // the player's eye, world
         vec3 look;                 // what draws its attention, world

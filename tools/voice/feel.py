@@ -558,7 +558,6 @@ Door|外、こわいけど、見てみたい…|QWAE
 Door|今だ、今しかない！|EA
 Door|だれか、見はってろ。|EPC order a
 NoArms|いいよな、おまえらは。手があって。|SMRN moan a
-Eat|もっと！|E
 Stroked|も、もうちょっとだけ…|GTHE
 Lore|いいこと、教えてやろうか。|CPYQGM offer 1
 '''
@@ -586,6 +585,20 @@ def lines():
         b = base[k]
         out[k, line] = (bits(w[0].rstrip('!')), ACTS.index(w[1]) if len(w) > 1 else b[1], TO.index(w[2]) if len(w) > 2 else b[2], int(cold))
     return out
+
+
+def kinds():
+    """The different ones among the exceptions; their number, from one on, is what a recording carries."""
+    base, out = topics(), []
+    for (k, _), v in lines().items():
+        if v != base[k] and v not in out: out.append(v)
+    assert len(out) < 255
+    return out
+
+
+def odd():
+    base, l = topics(), kinds()
+    return {q: l.index(v) + 1 for q, v in lines().items() if v != base[q[0]]}
 
 
 if __name__ == '__main__':

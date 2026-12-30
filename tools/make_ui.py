@@ -363,6 +363,22 @@ def Lantern(p):         # its life passes before its eyes
     p.disc(50, 53, 9); p.poly([(36, 74), (40, 62), (60, 62), (64, 74)]); p.poly([(22, 84), (78, 84), (70, 95), (30, 95)])
 
 
+@icon
+def Soap(p):            # a bottle with a trigger to spray from
+    p.poly([(26, 44), (66, 44), (74, 60), (74, 97), (18, 97), (18, 60)], 255, 5); p.box(36, 30, 56, 46, 1); p.poly([(18, 8), (64, 8), (72, 16), (72, 30), (28, 30), (28, 20), (18, 20)], 255, 2)
+    p.line([(26, 30), (20, 42)], 5); p.disc(46, 74, 10, 0); p.disc(6, 6, 3.4); p.disc(5, 17, 3.4); p.disc(9, 28, 3.4)
+
+
+@icon
+def Plug(p):            # the plug of a cord
+    p.box(28, 4, 40, 34, 2); p.box(60, 4, 72, 34, 2); p.poly([(16, 32), (84, 32), (84, 52), (68, 70), (32, 70), (16, 52)], 255, 5); p.line([(50, 68), (50, 82), (40, 90), (24, 92), (4, 92)], 8)
+
+
+@icon
+def Socket(p):
+    p.frame(8, 8, 92, 92, 10, 7); p.box(30, 30, 41, 62, 1); p.box(59, 30, 70, 62, 1)
+
+
 def sdf(im):
     a = np.asarray(im, np.float32) / 255 > 0.5
     d = distance_transform_edt(a) - distance_transform_edt(~a)

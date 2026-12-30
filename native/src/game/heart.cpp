@@ -165,13 +165,111 @@ Feel brings(Deed d) {
         case D_SORRY: return F::Sorry;
         case D_STRUT: case D_COMMAND: case D_RALLY: case D_CLAIM: case D_STAKE: case D_TEACH: return F::Proud;
         case D_PLAY: return F::Playful;
-        case D_HUM: case D_FEAST: case D_NEST: return F::Glad;
+        case D_HUM: case D_FEAST: case D_NEST: case D_WARM: return F::Glad;
         case D_EAT: case D_SEEK: case D_HOARD: case D_APPEAL: case D_BOARD: case D_ASKLEAD: case D_ESCAPE: case D_PLOT: case D_BALE: case D_BURGLE: case D_LOOT: case D_DIG: case D_STASH: return F::Eager;
         case D_LOOK: case D_EXPLORE: case D_ADVENTURE: case D_WATCH: case D_CRAFT: case D_INVENT: return F::Curious;
         case D_SLEEP: case D_PANT: return F::Tired;
         case D_CHECKUP: case D_LICKWOUND: return F::Pain;
         default: return F::Count;
     }
+}
+const moods::Mood& mood(Topic t, int odd) { return odd > 0 && odd < int(std::size(moods::ODD)) ? moods::ODD[odd] : moods::FEELS[std::min(size_t(t), std::size(moods::FEELS) - 1)]; }
+Mask words(Topic t) { return t < Topic::Count ? mood(t, 0).feel : ANY; }
+Sense sense(Topic t, int odd) {
+    if (t >= Topic::Count) return {};
+    const moods::Mood& m = mood(t, odd);
+    return {Speech(m.act), Hearer(m.to)};
+}
+static_assert(std::size(moods::FEELS) == size_t(Topic::Count));
+Mask words(Move m, int arg) {
+    using enum Move;
+    constexpr Mask OPEN = ANY & ~(HURTING | BAD | of(F::Numb)), CARING = of(F::Tender, F::Worried, F::Calm, F::Sorry, F::Glad, F::Curious, F::Grief, F::Tired);
+    auto state = [](int s) {
+        namespace S = says::State;
+        switch (s) {
+            case S::Great: case S::High: return WARM | of(F::Proud, F::Eager);
+            case S::Pain: case S::Bleeding: case S::Sick: return HURTING | of(F::Worried, F::Tired, F::Numb, F::Ashamed, F::Angry);
+            case S::Hungry: return of(F::Eager, F::Tired, F::Calm, F::Grief, F::Numb, F::Curious, F::Pain);
+            case S::Scared: return DREAD | of(F::Grief, F::Pain);
+            case S::Lonely: case S::Sad: case S::Grief: return LOW | of(F::Worried, F::Pain, F::Tired);
+            case S::Angry: return BAD | of(F::Ashamed, F::Grief, F::Pain);
+            case S::Ashamed: return of(F::Ashamed, F::Sorry, F::Afraid, F::Grief);
+            case S::Private: return ANY & ~WARM;
+            case S::Bored: case S::Sleepy: case S::Tired: case S::Old: return MILD | of(F::Numb, F::Grief, F::Playful, F::Eager);
+            default: return ANY & ~(HURTING | BAD);
+        }
+    };
+    switch (m) {
+        case Hail: case HailBack: return arg == says::Hail::Foe ? ANY & ~(WARM | HURTING) : OPEN;
+        case AskState: case Care: return CARING | (m == Care && (arg == says::State::Great || arg == says::State::Fine) ? of(F::Playful, F::Proud) : 0u);
+        case State: return state(arg);
+        case Scorn: case Tease: return of(F::Spite, F::Angry, F::Playful, F::Proud);
+        case Past: { namespace X = says::Past; return (arg >= X::FedThem && arg <= X::SavedUnknown) || arg == X::Won || arg == X::Fled ? ANY & ~(BAD | HURTING) : arg == X::Nothing ? ANY : ANY & ~WARM; }
+        case PastFelt: { namespace P = says::PastFelt; return arg == P::Happy || arg == P::Warm ? ANY & ~(BAD | HURTING) : ANY & ~of(F::Glad, F::Playful); }
+        case React: { const int how = arg % 5, kind = arg / 5; return how == 0 ? ANY & ~of(F::Tired) : how == 1 ? (kind >= says::News::Weak ? of(F::Worried, F::Grief, F::Tender, F::Afraid, F::Calm, F::Curious) : ANY & ~HURTING) : how == 2 ? BAD | MILD | of(F::Proud, F::Playful, F::Eager) : ANY & ~HURTING; }
+        case Propose: case Urge: case Counter: case Agree: {
+            namespace Q = says::Propose;
+            if (arg == Q::Attack || arg == Q::Rob) return BAD | of(F::Eager, F::Proud, F::Calm, F::Curious);
+            if (arg == Q::Rescue || arg == Q::Dress) return ANY & ~(BAD | of(F::Playful, F::Numb));
+            if (arg == Q::Hide || arg == Q::Escape || arg == Q::Beg || arg == Q::Guard || arg == Q::Gang) return ANY & ~of(F::Numb, F::Playful);
+            return OPEN | of(F::Tired);
+        }
+        case Give: case PaidBack: case Welcome: case LaughOff: case Praise: case Flattered: return OPEN;
+        case Thanks: return ANY & ~(BAD | of(F::Numb));
+        case Accuse: case NoForgive: return BAD | of(F::Grief, F::Pain, F::Ashamed, F::Afraid);
+        case Admit: case Excuse: return LOW | DREAD | of(F::Calm, F::Tender, F::Pain);
+        case Forgive: return ANY & ~(BAD | of(F::Numb));
+        case Promise: return ANY & ~(BAD | of(F::Numb, F::Playful));
+        case Retort: return BAD | of(F::Ashamed, F::Proud, F::Grief, F::Playful);
+        case Heed: return ANY & ~(BAD | WARM);
+        case Scoff: return of(F::Proud, F::Spite, F::Angry, F::Playful, F::Calm, F::Tired, F::Glad);
+        case NoTalk: { namespace T = says::NoTalk; return arg == T::Angry || arg == T::Hate ? BAD | of(F::Ashamed) : arg == T::Sad ? LOW | of(F::Pain, F::Tired) : arg == T::Scared ? DREAD | of(F::Pain) : ANY; }
+        case Bye: return arg == says::Bye::Cold ? ANY & ~WARM : arg == says::Bye::Sad ? LOW | DREAD | of(F::Pain, F::Tired) : OPEN | of(F::Worried);
+        case Aizuchi: return arg == says::Aizuchi::Sorrow ? ANY & ~(BAD | of(F::Playful, F::Proud)) : ANY;
+        case Pain: return HURTING | of(F::Angry, F::Numb, F::Worried);
+        case Dread: return DREAD | of(F::Pain, F::Grief);
+        case Tale: case AskView: case View: return ANY & ~(HURTING | BAD);
+        default: return ANY;
+    }
+}
+const bool* faces(Feel f) {
+    static const auto T = [] { std::array<std::array<bool, MIENS>, FEELS> t{}; for (int i = 0; i < FEELS; i++) for (int k = 0; k < MIENS; k++) t[size_t(i)][size_t(k)] = face(Mien(k)) & one(Feel(i)); return t; }();
+    return T[size_t(f)].data();
+}
+static const std::vector<Act>& own(Feel f) {
+    using enum Act;
+    static const std::vector<Act> T[FEELS] = {
+        {HandsBehind, RubArm, ChinRub, Shrug, TapHead},          // calm
+        {ArmsWide, HandOnChest, RubHands, FistPump},             // glad
+        {HandsHips, ChestThump, Flex},                           // proud
+        {HandOnChest, Clasp, HugSelf},                           // tender
+        {WringHands, Clasp, HandOnChest, BiteFingers, ClawHead}, // worried
+        {HugSelf, FrozenHands, BiteFingers, WringHands},         // afraid
+        {HugLow, HugSelf, ClawHead, HandOnChest},                // in pain
+        {WipeTears, HandsLap, HugLow, FaceBuried},               // grieving
+        {Fists, CrackFists, HandsHips, DrumFingers},             // angry
+        {Crossed, SlowClap, HandsHips, RubHands},                // spiteful
+        {NapeCover, FaceBuried, HugSelf, TugCollar},             // ashamed
+        {Clasp, NapeCover, HandsLap, WringHands},                // sorry
+        {DangleForward, HandsLap, PalmsUpLimp},                  // numb
+        {Sway, March, HandsBehind, Balance},                     // playful
+        {Peer, ChinRub, Telescope, Listen},                      // curious
+        {Stretch, HandsLap, YawnCover, DangleForward},           // tired
+        {RubHands, Clasp, DrumFingers},                          // eager
+    };
+    return T[size_t(f)];
+}
+Act gesture(Feel f, int k) { return own(f)[size_t(k) % own(f).size()]; }
+int gestures(Feel f) { return int(own(f).size()); }
+Voice voice(Feel f) {
+    using enum Voice;
+    static const Voice T[FEELS] = {None, Happy, Boast, Happy, Gasp, Whimper, Moan, Sob, Angry, Taunt, Shy, Sigh, Sigh, Laugh, None, Sigh, None};
+    return T[size_t(f)];
+}
+Mien look(Feel f, float p) {
+    using enum Mien;
+    static const Mien T[FEELS][2] = {{Calm, Calm}, {Smile, Beam}, {Proud, Proud}, {Tender, Tender}, {Uneasy, Dread}, {Nervous, Dread}, {Wince, Grimace}, {Sad, Weeping}, {Annoyed, Glare}, {Sneer, Scornful}, {Bashful, Mortified}, {Uneasy, Sad}, {Hollow, Hollow}, {Wink, Laugh}, {Curious, Curious}, {Sleepy, Sleepy}, {Hopeful, Hopeful}};
+    return T[size_t(f)][p > 0.55f];
 }
 bool clash(Feel a, Feel b) {
     if (a == b) return false;

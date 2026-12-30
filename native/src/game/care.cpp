@@ -26,7 +26,7 @@ void Stage::tended(Actor& a, Care c, float k, Fx& fx) {
     const float by = WORTH[size_t(c)] * k * need * past / (1 + 1.6f * dull);
     const Tie was = m.hand.tie;
     dull += 0.35f * k;
-    m.trust = clampf(m.trust + by * (1 - std::max(m.trust, 0.f)), -1, 1);
+    m.trust = clampf(m.trust + by * (1 - std::max(m.trust, 0.f)), -1, 1), m.handWhy = uint8_t(128 + int(c));
     m.belief[B_HAND_KIND] = sat(m.belief[B_HAND_KIND] + 1.4f * by * (1 - m.belief[B_HAND_KIND])), m.belief[B_HAND_CRUEL] *= 1 - std::min(1.2f * by, 0.5f);
     if (c == Care::Bandage) m.hand.prove(Trust::Nursed, 15);
     if (c == Care::Free) m.hand.prove(Trust::Saved, 30);
@@ -42,14 +42,14 @@ void Stage::tended(Actor& a, Care c, float k, Fx& fx) {
         }
     // it shows; how, depends on how far they have come with each other
     if ((a.caredT > 0 && was == m.hand.tie) || a.agony.stage >= 3 || m.painTotal() > 0.7f) return;
-    a.caredT = rng.range(4, 9);
+    a.caredT = a.e.mind.why.range(4, 9);
     using enum Mien;
     const vec3 at = hand_.there ? hand_.p : eye;
     a.regard = at, a.regardT = 2;
     const int t = int(m.hand.tie);
-    if (m.trust < -0.2f) a.wear = rng.chance(0.5f) ? Wary : Shocked, a.wearT = 2;                         // that must be a trick
+    if (m.trust < -0.2f) a.wear = a.e.mind.why.due(0.5f) ? Wary : Shocked, a.wearT = 2;                         // that must be a trick
     else {
-        a.wear = t >= 4 ? (rng.chance(0.5f) ? Beam : Tender) : t >= 2 ? (rng.chance(0.5f) ? Smile : Relieved) : (rng.chance(0.5f) ? Bashful : Hopeful), a.wearT = 2.6f;
+        a.wear = t >= 4 ? (a.e.mind.why.due(0.5f) ? Beam : Tender) : t >= 2 ? (a.e.mind.why.due(0.5f) ? Smile : Relieved) : (a.e.mind.why.due(0.5f) ? Bashful : Hopeful), a.wearT = 2.6f;
         if (e.hands() && !a.held && a.order.left <= 0.3f && c != Care::Feed)
             act(a, t >= 4 ? fitting(a, {Act::HeartArms, Act::ArmsWide, Act::Reach}) : t >= 2 ? fitting(a, {Act::Wave, Act::ThumbUp, Act::WaveBoth}) : fitting(a, {Act::Bow, Act::Clasp, Act::HandOnChest}), at, 1.1f, 2);
         if (a.speaking <= 0) talk(a, c == Care::Feed ? Topic::GiftJoy : c == Care::Bandage || c == Care::Free ? Topic::Treated : t >= 4 ? Topic::Trust : Topic::KnowKind, 0.35f, fx);
@@ -61,7 +61,7 @@ bool Stage::feedBy(Actor& a, float ml, bool black, int food, Fx& fx) {
     const vec3 at = restToWorld(a, {0, 47, 10});
     // someone who thinks the worst of this hand does not open its mouth, unless it is starving
     Mind& m = a.e.mind;
-    if (m.belief[B_HAND_CRUEL] * (1 - 0.6f * m.need[N_FOOD]) > 0.72f + 0.2f * m.trust && rng.chance(0.7f)) { a.wear = Mien::Scornful, a.wearT = 2; if (a.e.hands()) act(a, Act::PushAway, at, 1, 1.4f); a.regard = shoulder(a) * 2 - eye, a.regardT = 1.6f; return false; }
+    if (m.dread() * (1 - 0.6f * m.need[N_FOOD]) > 0.62f) { a.wear = Mien::Scornful, a.wearT = 2; if (a.e.hands()) act(a, Act::PushAway, at, 1, 1.4f); a.regard = shoulder(a) * 2 - eye, a.regardT = 1.6f; return false; }
     Crumbs k{at, std::min(ml, 0.35f), black, food};
     const float left = ml - k.ml;
     bite(a, k, fx);

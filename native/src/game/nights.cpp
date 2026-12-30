@@ -14,7 +14,7 @@ static const vec3 NOOKS[9] = {{-0.60f, DESK_Y, -0.33f}, {0.60f, DESK_Y, -0.33f},
 // --------------------------------------------------------------------------------------------------- no current
 void Game::outage(float dt, Fx& fx) {
     if (outAt >= 0 && clock >= outAt && dark_.left <= 0) {
-        outAt = -1, dark_ = {rng.range(45, 110), 1, 0, false};
+        outAt = -1, dark_ = {why.range(45, 110), 1, 0, false};
         fx.play(Snd::PowerOff, ear, 0.9f, 1), fx.haptic(0.6f, 1);
         for (Stage* s : {&factory, &pit}) for (auto& a : s->actors) if (!a->e.dead) s->feel(*a, S_BLACKOUT, 1);
         bossT_ = -1, bossWait_ = std::max(bossWait_, 120.f);
@@ -23,8 +23,8 @@ void Game::outage(float dt, Fx& fx) {
         dark_.t += dt, dark_.k = approach(dark_.k, 0, 9, dt);
         Stage& s = site_ == PIT ? pit : factory;
         // Nobody has planned anything. But now and then it is all there at once: hatred, some who stand by each other, one that goes first.
-        if (!dark_.risen && dark_.t > 4 && !watch_ && rng.f() < dt * 0.25f && s.rise(fx) > 0) dark_.risen = true;
-        if (rng.f() < dt * 0.10f) for (auto& a : s.actors) if (!a->e.dead && !a->hidden && a->speaking <= 0 && rng.chance(0.2f)) { s.say(*a, Topic::Dark, 0.5f, fx); break; }
+        if (!dark_.risen && dark_.t > 4 && !watch_ && why.builds(dt * 0.25f) && s.rise(fx) > 0) dark_.risen = true;
+        if (why.builds(dt * 0.10f)) for (auto& a : s.actors) if (!a->e.dead && !a->hidden && a->speaking <= 0 && a->e.mind.why.due(0.2f)) { s.say(*a, Topic::Dark, 0.5f, fx); break; }
         if ((dark_.left -= dt) <= 0) dark_.left = 0, dark_.t = 0, fx.play(Snd::PowerOn, ear, 0.9f, 1), fx.haptic(0.4f, 1);
     } else if (dark_.k < 1) {
         // the tubes come back one after the other, flickering
@@ -54,12 +54,12 @@ void Game::lodgersNight() {
     slipOut();
     if (lodgers.empty()) { larder = 0; return; }
     // ---- they go out for food: what is swept up under the line, what lies about in the pit, and what can be carried off
-    larder += rng.range(0.6f, 2.2f) * float(lodgers.size());
+    larder += why.range(0.6f, 2.2f) * float(lodgers.size());
     for (Crumbs& c : pit.crumbs) if (!c.food && c.ml > 0.05f) { const float t = std::min(c.ml, 1.2f); c.ml -= t, larder += t; }
     for (auto& a : lodgers) {
         const Mind& m = a->e.mind;
-        if (!a->e.hands() || !rng.chance(0.18f + 0.25f * m.trait[DECEIT] + 0.15f * m.trait[GREED])) continue;
-        if (pellets > 60 && rng.chance(0.6f)) { const int n = 3 + rng.below(12); pellets -= n, loot_[0] += n; }
+        if (!a->e.hands() || !why.due(0.18f + 0.25f * m.trait[DECEIT] + 0.15f * m.trait[GREED])) continue;
+        if (pellets > 60 && why.due(0.6f)) { const int n = 3 + why.turn(12); pellets -= n, loot_[0] += n; }
         else if (needles > 0) needles--, loot_[1]++;
     }
     const float each = std::min(MEAL_ML, larder / float(lodgers.size()));
@@ -70,13 +70,13 @@ void Game::lodgersNight() {
     }
     std::erase_if(lodgers, [](auto& a) { return a->e.dead; });
     // ---- and down into the pit, for those who are still sitting there
-    if (int(lodgers.size()) >= LODGERS_MAX || pit.actors.empty() || !rng.chance(0.10f + 0.07f * float(lodgers.size()))) return;
+    if (int(lodgers.size()) >= LODGERS_MAX || pit.actors.empty() || !why.due(0.10f + 0.07f * float(lodgers.size()))) return;
     Actor* best = nullptr;
     float top = 0.15f;
     for (auto& a : lodgers) for (auto& o : pit.actors) {
         if (o->e.dead || o->hidden || o->held) continue;
         const Relation* r = a->e.mind.knows(o->e.id);
-        const float x = (r ? r->like + r->bond : 0.f) + 0.45f * a->e.mind.trait[EMPATHY] + 0.2f * a->e.mind.trait[LOYAL] + 0.2f * rng.f() - (o->e.hands() ? 0.f : 0.3f);
+        const float x = (r ? r->like + r->bond : 0.f) + 0.45f * a->e.mind.trait[EMPATHY] + 0.2f * a->e.mind.trait[LOYAL] + 0.2f * o->e.mind.why.range(0, 1) - (o->e.hands() ? 0.f : 0.3f);
         if (x > top) top = x, best = o.get();
     }
     if (!best) return;
@@ -124,7 +124,7 @@ void Game::lodgersDay(float dt, Fx& fx) {
                 if (up->tile >= 0) tiles.drop(up->tile), up->tile = -1;
                 up->outT = 0, lodgers.push_back(std::move(up));
             }
-            lodgeT_ = rng.range(45, 130), i--;
+            lodgeT_ = a.e.mind.why.range(45, 130), i--;
             continue;
         }
         if (late || afraid || a.goT > 0) continue;
@@ -134,19 +134,19 @@ void Game::lodgersDay(float dt, Fx& fx) {
         if (c && flat(c->p - f) < 0.035f) {
             for (Crumbs& k : factory.crumbs) if (&k == c) { const float t = std::min(k.ml, 0.5f); k.ml -= t, larder += t; }
             a.order = {Act::Eat, c->p, 1.2f, 1.6f}, a.goT = 0;
-        } else if (rng.f() < dt * 0.5f) {
-            if (c && rng.chance(0.7f)) a.go = {c->p.x, 0.001f, c->p.z}, a.goT = 8;
-            else if (rng.chance(0.5f)) a.go = GAP + vec3{rng.range(-0.20f, -0.03f), 0, rng.range(0.03f, 0.22f)}, a.goT = 6;
-            else a.regard = cam.pos, a.regardT = 2, a.order = {rng.chance(0.5f) ? Act::Peer : Act::Telescope, cam.pos, 1.1f, 1.8f};
+        } else if (a.e.mind.why.builds(dt * 0.5f)) {
+            if (c && a.e.mind.why.due(0.7f)) a.go = {c->p.x, 0.001f, c->p.z}, a.goT = 8;
+            else if (a.e.mind.why.due(0.5f)) a.go = GAP + vec3{a.e.mind.why.range(-0.20f, -0.03f), 0, a.e.mind.why.range(0.03f, 0.22f)}, a.goT = 6;
+            else a.regard = cam.pos, a.regardT = 2, a.order = {a.e.mind.why.due(0.5f) ? Act::Peer : Act::Telescope, cam.pos, 1.1f, 1.8f};
             a.will.stuck = 0;
         }
     }
     if (out || lodgers.empty() || (lodgeT_ -= dt) > 0 || (hand_.there && !ghost_ && flat(hand_.p - GAP) < 0.3f)) return;
     lodgeT_ = 20;
-    const size_t k = size_t(rng.below(int(lodgers.size())));
+    const size_t k = size_t(why.turn(int(lodgers.size())));
     std::unique_ptr<Actor> a = std::move(lodgers[k]);
     lodgers.erase(lodgers.begin() + long(k));
-    a->lodger = a->escapee = true, a->place = AT_LOOSE, a->outT = 0, a->begT = rng.range(22, 55);
+    a->lodger = a->escapee = true, a->place = AT_LOOSE, a->outT = 0, a->begT = why.range(22, 55);
     Actor& b = factory.spawn(std::move(a), GAP + vec3{0, 0.001f, 0.004f}, rng.range(-0.5f, 0.5f));
     b.go = GAP + vec3{-0.05f, 0, 0.09f}, b.goT = 5, b.regard = cam.pos, b.regardT = 2.5f, b.order = {Act::Peer, cam.pos, 1, 2};
     factory.repaint(b, fx), fx.play(Snd::Scratch, GAP, 0.18f, 0.9f);
@@ -155,7 +155,7 @@ void Game::lodgersDay(float dt, Fx& fx) {
 
 // ------------------------------------------------------------------------------------------------ not like the others
 void Game::oddOne(std::unique_ptr<Actor> a, vec3 at, float yaw, Fx& fx) {
-    const int kind = 1 + rng.below(3);
+    const int kind = 1 + why.turn(3);
     a->e.breed = kind;
     if (kind != 1) factory.spawn(std::move(a), at, yaw); else twins(std::move(a), at, yaw, fx);
 }
@@ -189,7 +189,7 @@ void Game::begs(float dt, Fx& fx) {
         if (near > 1.0f || a.speaking > 0 || (a.place == AT_BELT && !factory.seen(a, cam.pos))) { a.begT = 1; continue; }
         // it looks round first whether anybody is listening; then to his pocket, and both hands
         const vec3 bag = cam.pos + cam.right * -0.16f - vec3{0, 0.24f, 0};
-        a.begT = rng.range(a.held || a.place == AT_TABLE ? 7 : 16, a.held || a.place == AT_TABLE ? 13 : 32);
+        a.begT = a.e.mind.why.range(a.held || a.place == AT_TABLE ? 7 : 16, a.held || a.place == AT_TABLE ? 13 : 32);
         a.pocketAsk = !a.pocketAsk;
         a.regard = a.pocketAsk ? bag : cam.pos, a.regardT = 2.6f;
         a.order = {a.pocketAsk ? Act::Point : m.trait[PRIDE] > 0.6f ? Act::Clasp : Act::Beg, a.pocketAsk ? bag : cam.pos, 1.3f, 2.6f};
@@ -212,18 +212,18 @@ bool Game::nightOut() {
         const TankPlan& tp = home.plan(h);
         std::vector<Actor*> in;
         for (auto& a : home.actors) if (!a->e.dead && !a->held && home.houseOf(home.foot(*a)) == h) in.push_back(a.get());
-        if (!open) for (Actor* a : in) if (a->e.hands() && rng.chance(0.10f + 0.25f * a->e.mind.trait[CURIOUS] + (a->lore & L_LATCH ? 0.35f : 0.f))) { open = true, a->lore |= L_LATCH; break; }
+        if (!open) for (Actor* a : in) if (a->e.hands() && why.due(0.10f + 0.25f * a->e.mind.trait[CURIOUS] + (a->lore & L_LATCH ? 0.35f : 0.f))) { open = true, a->lore |= L_LATCH; break; }
         if (!open) continue;
         c.door = true, c.latched = false, c.seat = 0;
         for (Actor* a : in) {
             Mind& m = a->e.mind;
             if (!a->e.hands() || m.phys[AWAKE] < 0.25f || (a->fused >= 0 && !a->fuseLead)) continue;
             const float fond = std::max(0.f, m.trust) + 0.5f * m.belief[B_HAND_KIND] - 0.7f * m.belief[B_HAND_CRUEL];
-            const float urge = 0.45f * m.trait[CURIOUS] + 0.35f * m.need[N_FREEDOM] + 0.25f * m.trait[IMPULSE] - 0.35f * m.trait[COWARD] - 0.25f * m.trait[LAZY] + 0.5f * std::max(0.f, -fond) + 0.25f * rng.f();
+            const float urge = 0.45f * m.trait[CURIOUS] + 0.35f * m.need[N_FREEDOM] + 0.25f * m.trait[IMPULSE] - 0.35f * m.trait[COWARD] - 0.25f * m.trait[LAZY] + 0.5f * std::max(0.f, -fond) + 0.25f * why.range(0, 1);
             if (urge < 0.38f) continue;                                          // turns over and goes on sleeping
             Note n;
             n.id = a->e.id, n.pattern = a->e.naked() ? -1 : a->e.sleeve.pattern;
-            const int t = 23 * 60 + rng.below(6 * 60);
+            const int t = 23 * 60 + why.turn(6 * 60);
             n.hour = uint8_t(t / 60 % 24), n.minute = uint8_t(t % 60);
             // ---- everybody has something else in mind
             const Actor* love = nullptr;
@@ -236,12 +236,12 @@ bool Game::nightOut() {
             w[Note::Lost] = 0.6f * m.trait[CURIOUS] + 0.4f * (1 - m.trait[CLEVER]) + 0.6f * m.phys[DEMENTIA];
             w[Note::Away] = fond < 0 ? 0.8f - 2 * fond + 0.5f * m.belief[B_ESCAPE] : 0;
             int g = 0;
-            for (int k = 1; k < Note::GOALS; k++) if (w[k] * rng.range(0.7f, 1.3f) > w[g]) g = k;
+            for (int k = 1; k < Note::GOALS; k++) if (w[k] * why.range(0.7f, 1.3f) > w[g]) g = k;
             n.goal = uint8_t(g);
-            n.back = g != Note::Lost && g != Note::Away && (fond > 0.2f || (fond > -0.05f && rng.chance(0.5f)));
+            n.back = g != Note::Lost && g != Note::Away && (fond > 0.2f || (fond > -0.05f && why.due(0.5f)));
             switch (g) {
                 case Note::Food: {
-                    const float ml = std::min(jarWhite, rng.range(1.5f, 4));
+                    const float ml = std::min(jarWhite, why.range(1.5f, 4));
                     if (ml > 0.2f) jarWhite -= ml, a->purse.y += 0.5f * ml, a->e.mind.feel(S_ATE_WHITE, 0.8f);
                     else if (cupsN > 0) cupsN--, a->e.mind.feel(S_ATE_WHITE, 1);
                     else if (mikans > 0) mikans--, a->e.mind.feel(S_ATE_MIKAN, 1);
@@ -257,18 +257,18 @@ bool Game::nightOut() {
             if (n.back) { a->outT = 0, m.feel(S_HOME, 0.6f), cameBack_++; continue; }
             // ---- and in the morning it sits somewhere behind something
             missing = true, a->stray = true, a->loud = g != Note::Away;
-            vec3 to = NOOKS[size_t((used++ * 4 + rng.below(3)) % 9)] + vec3{rng.range(-0.02f, 0.02f), 0.001f, rng.range(-0.02f, 0.01f)};
-            a->go = to, a->goT = rng.range(2, 6);
-            home.putAt(*a, to, rng.range(-3, 3)), a->will.drop();
+            vec3 to = NOOKS[size_t((used++ * 4 + why.turn(3)) % 9)] + vec3{why.range(-0.02f, 0.02f), 0.001f, why.range(-0.02f, 0.01f)};
+            a->go = to, a->goT = why.range(2, 6);
+            home.putAt(*a, to, why.range(-3, 3)), a->will.drop();
             if (a->fused >= 0) if (Actor* o = home.find(a->fused)) home.putAt(*o, to + rotate(home.phys.bodies[size_t(a->body)].q, o->fuseAt), 0), o->go = to;
             // crumbs it lost on the way
             const vec3 from{clampf(home.foot(*a).x, tp.x0 - tp.w / 2, tp.x0 + tp.w / 2) * 0.4f, DESK_Y + 0.0006f, tp.d / 2 + 0.03f};
             const vec3 bend = lerp(from, to, 0.5f) + vec3{0, 0, to.z < -0.1f ? 0.10f : 0.03f};
-            const int len = 7 + rng.below(4);
+            const int len = 7 + why.turn(4);
             for (int k = 1; k < len; k++) {
                 const float u = float(k) / float(len);
                 const vec3 p = lerp(lerp(from, bend, u), lerp(bend, to, u), u);
-                trail_.push_back({vec3{p.x + rng.range(-0.010f, 0.010f), DESK_Y + 0.0006f, p.z + rng.range(-0.010f, 0.010f)}, n.id});
+                trail_.push_back({vec3{p.x + why.range(-0.010f, 0.010f), DESK_Y + 0.0006f, p.z + why.range(-0.010f, 0.010f)}, n.id});
             }
         }
     }
@@ -296,7 +296,7 @@ void Game::missing(float dt, Fx& fx) {
         if (a.will.busy) a.will.drop();
         const bool close = hand_.there && length(hand_.p - home.foot(a)) < 0.16f;
         if ((a.goT -= dt) > 0) continue;
-        a.goT = rng.range(5, 12);
+        a.goT = a.e.mind.why.range(5, 12);
         if (!a.loud) { a.order = {close ? Act::HugLow : Act::Peer, cam.pos, 1, 3}; continue; }
         a.regard = cam.pos, a.regardT = 3, a.order = {a.e.hands() ? Act::WaveBoth : Act::Sway, cam.pos, 1.3f, 2.6f};
         home.say(a, Topic::NightCall, 0.45f, fx);
@@ -306,7 +306,7 @@ void Game::missing(float dt, Fx& fx) {
 // Off to work, and somebody is still sitting on the floor somewhere. Usually nothing happens.
 void Game::treadOn(Fx& fx) {
     for (auto& a : home.actors) {
-        if (!a->stray || a->e.dead || !rng.chance(0.12f)) continue;
+        if (!a->stray || a->e.dead || !a->e.mind.why.due(0.12f)) continue;
         fx.play(Snd::Squish, ear + vec3{0, -0.9f, 0.2f}, 0.9f, 0.9f), fx.haptic(0.9f, 2);
         home.feel(*a, S_PRESSED, 0.9f), home.cry(*a, Voice::Scream, 1, fx);
         a->e.bruise = sat(a->e.bruise + 0.5f), a->e.inner = sat(a->e.inner + 0.45f), a->e.crack = sat(a->e.crack + 0.3f), a->e.toll.late = sat(a->e.toll.late + 0.25f), home.refit(*a), trodden_++;

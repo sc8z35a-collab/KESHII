@@ -68,7 +68,7 @@ bool Game::salvage(arc::Reader& r) {
     pod = po, heater = he, pellets = pel, drape = dp, camera = ca, annex = an, blend = clampf(bl, 0, 1), coats = co;
     for (int& c : coats) c = std::clamp(c, 0, SLEEVE_KINDS - 1);
     rebuildTank(), toys(house), career.days = d - 1, career.off = day % REST_EVERY == 0;
-    for (int i = 0; i < std::min(4, roomFor()); i++) moveIn(make(rng.range(0.55f, 0.9f), rng.range(60, 500)));      // somebody has to live there
+    for (int i = 0; i < std::min(4, roomFor()); i++) moveIn(make(why.range(0.55f, 0.9f), why.range(60, 500)));      // somebody has to live there
     moneyShown_ = float(money), saved = career.off ? Phase::Home : Phase::Work;
     logf("belongings taken over from version %u: day %d, %d yen", 0u + 1, day, money);
     return true;
@@ -123,48 +123,48 @@ bool Game::back() {
 
 std::unique_ptr<Actor> Game::make(float quality, float ageDays) {
     auto a = std::make_unique<Actor>();
-    a->e.birth(nextId++, uint64_t(rng.u32()) << 20 ^ rng.u32(), rng.below(SLEEVE_KINDS), quality);
-    a->e.mind.contrary = a->e.mind.contrary || rng.chance(CONTRARY);
+    a->e.birth(nextId++, uint64_t(rng.u32()) << 20 ^ rng.u32(), why.turn(SLEEVE_KINDS), quality);
+    a->e.mind.contrary = a->e.mind.contrary || why.due(CONTRARY);
     for (float d = 0; d < ageDays; d += 1) a->e.night(AT_HOME, 0.1f, 0, 0, 0);
     if (ageDays > 0) a->e.restore();
     a->e.months = 0, a->e.health = {};
-    if (rng.chance(0.06f)) { const int g = rng.below(5); a->e.health.load[size_t(g)] = rng.range(0.03f, 0.35f); }       // brings something with it
-    for (int g = 0; g < 5; g++) if (rng.chance(0.15f)) a->e.health.guard[size_t(g)] = rng.range(0.4f, 0.95f);            // or has had it
+    if (why.due(0.06f)) { const int g = why.turn(5); a->e.health.load[size_t(g)] = why.range(0.03f, 0.35f); }       // brings something with it
+    for (int g = 0; g < 5; g++) if (why.due(0.15f)) a->e.health.guard[size_t(g)] = why.range(0.4f, 0.95f);            // or has had it
     a->e.joined = day;
     return a;
 }
 // The pit is older than this job. Those who live there have had years to turn into what they are.
 void Game::populatePit() {
     for (int i = 0; i < 9; i++) {
-        auto a = make(rng.range(0.15f, 0.5f), 0);
+        auto a = make(why.range(0.15f, 0.5f), 0);
         Eraser& e = a->e;
         a->place = AT_PIT;
         e.mind.snapped = true;
-        int days = int(rng.range(120, 1420));
+        int days = int(why.range(120, 1420));
         Severed s;
-        if (rng.chance(0.6f)) e.cut(normalize(vec3{rng.range(-1, 1), -rng.f(), rng.range(-0.4f, 0.4f)}), rng.range(12, 30), 2, s);
-        if (rng.chance(0.3f)) e.severArm(rng.below(2), rng.range(0.1f, 0.7f), s);
-        for (int k = rng.below(4); k > 0; k--) e.gouge({rng.range(-15, 15), rng.range(5, 70), rng.chance(0.5f) ? 8.f : -8.f}, rng.range(1.5f, 5), true);
+        if (why.due(0.6f)) e.cut(normalize(vec3{why.range(-1, 1), -why.range(0, 1), why.range(-0.4f, 0.4f)}), why.range(12, 30), 2, s);
+        if (why.due(0.3f)) e.severArm(why.turn(2), why.range(0.1f, 0.7f), s);
+        for (int k = why.turn(4); k > 0; k--) e.gouge({why.range(-15, 15), why.range(5, 70), why.due(0.5f) ? 8.f : -8.f}, why.range(1.5f, 5), true);
         e.life = std::max(e.life, float(days + 30));
-        for (int d = 0; d < days && !e.dead; d++) e.night(AT_PIT, 0.7f, 0, rng.chance(0.05f) ? 0.4f : 0, 8);
-        if (rng.chance(0.4f)) e.sleeve.pattern = -1, e.mind.nakedDays = 200;
-        if (e.sleeve.pattern >= 0) e.sleeve.torn = sat(e.sleeve.torn + rng.f() * 0.6f), e.sleeve.crumple = rng.f();
-        vec3 at{rng.range(-0.30f, 0.34f), 0.004f, rng.range(-0.50f, -0.08f)};
+        for (int d = 0; d < days && !e.dead; d++) e.night(AT_PIT, 0.7f, 0, why.due(0.05f) ? 0.4f : 0, 8);
+        if (why.due(0.4f)) e.sleeve.pattern = -1, e.mind.nakedDays = 200;
+        if (e.sleeve.pattern >= 0) e.sleeve.torn = sat(e.sleeve.torn + why.range(0, 1) * 0.6f), e.sleeve.crumple = why.range(0, 1);
+        vec3 at{why.range(-0.30f, 0.34f), 0.004f, why.range(-0.50f, -0.08f)};
         Actor& b = pit.spawn(std::move(a), at, rng.range(-0.8f, 0.8f));
-        if (rng.chance(0.6f)) {                 // most have been lying for a long time
+        if (b.e.mind.why.due(0.6f)) {                 // most have been lying for a long time
             phys::Body& k = pit.phys.bodies[size_t(b.body)];
-            k.q = axisAngle({0, 1, 0}, rng.range(0, 6)) * axisAngle({1, 0, 0}, -PI / 2);
+            k.q = axisAngle({0, 1, 0}, b.e.mind.why.range(0, 6)) * axisAngle({1, 0, 0}, -PI / 2);
             k.p.y += 0.01f;
         }
     }
     // traces of all that time
     for (int i = 0; i < 70; i++) {
         bool wall = i % 5 == 0;
-        vec2 uv{sat(0.5f + 0.24f * rng.normal()), wall ? rng.range(0.45f, 0.95f) : sat(0.42f + 0.22f * rng.normal())};
-        int kind = wall ? (rng.chance(0.6f) ? 3 : 4) : rng.chance(0.4f) ? 1 : 0;
-        pit.fluids.stain(wall ? 1 : 0, uv, rng.range(0.005f, wall ? 0.014f : 0.022f), kind, {0, 0, rng.range(0.15f, 0.7f), rng.range(0, 0.4f)}, rng.range(0, 6));
+        vec2 uv{sat(0.5f + 0.24f * why.normal()), wall ? why.range(0.45f, 0.95f) : sat(0.42f + 0.22f * why.normal())};
+        int kind = wall ? (why.due(0.6f) ? 3 : 4) : why.due(0.4f) ? 1 : 0;
+        pit.fluids.stain(wall ? 1 : 0, uv, why.range(0.005f, wall ? 0.014f : 0.022f), kind, {0, 0, why.range(0.15f, 0.7f), why.range(0, 0.4f)}, why.range(0, 6));
     }
-    for (int i = 0; i < 26; i++) pit.fluids.stain(0, {rng.f(), rng.f()}, rng.range(0.02f, 0.06f), 6, {0, 0, 0, rng.range(0.15f, 0.5f)}, rng.range(0, 6));
+    for (int i = 0; i < 26; i++) pit.fluids.stain(0, {why.range(0, 1), why.range(0, 1)}, why.range(0.02f, 0.06f), 6, {0, 0, 0, why.range(0.15f, 0.5f)}, why.range(0, 6));
     owe(pit);
 }
 // Stains made while nobody could see them are painted later, some of them with every picture.
@@ -175,7 +175,7 @@ void Game::owe(Stage& s) {
 }
 void Game::newGame() {
     money = START_MONEY, day = 1, wage = PAY_START, extraTally = 0, food = 70, drink = 70, house = 0, feeder = false;
-    feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = blades = putties = leads = bales = mikans = cupsN = cupsD = 0, pod = heater = heatOn = false, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
+    feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = blades = putties = leads = bales = mikans = cupsN = cupsD = 0, pod = heater = heatOn = plugged = mop = false, soap = 0, plugP_ = {}, cordThere_ = false, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
     career = {}, abroad.clear(), shelf.clear(), camera = annex = false, glove = 0, auditIn = 24, memset(routine, 0, sizeof routine);
     auditT_ = -1, auditAt_ = blame_ = praise_ = 0;
     suspicion = 0, clock = 0, nextId = 1, held = {}, snip = {}, slides_.clear();
@@ -253,8 +253,8 @@ void Game::arrive() {
     save();
 }
 void Game::beginShift() {
-    dark_ = {}, lodgeT_ = rng.range(25, 80), lootT_ = loot_[0] + loot_[1] ? 7.f : 0.f;
-    clock = 0, tally = {}, shiftT_ = 0, bossWait_ = rng.range(70, 160), bossT_ = -1, spawnT_ = 0;
+    dark_ = {}, lodgeT_ = why.range(25, 80), lootT_ = loot_[0] + loot_[1] ? 7.f : 0.f;
+    clock = 0, tally = {}, shiftT_ = 0, bossWait_ = why.range(70, 160), bossT_ = -1, spawnT_ = 0;
     carton = {};
     // those the lift brought back wait on the belt
     saved = Phase::Work;
@@ -314,8 +314,8 @@ void Game::sleep() {
             for (size_t i = 0; i < s->fluids.patches.size(); i++) s->fluids.veil(int(i), more[s == &pit]);
         owe(pit);
         for (int i = 0; i < 10; i++) {
-            Patch& p = factory.fluids.patches[size_t(rng.below(int(factory.fluids.patches.size())))];
-            factory.fluids.stain(int(&p - factory.fluids.patches.data()), {rng.f(), rng.f()}, rng.range(0.01f, 0.05f), 6, {0, 0, 0, rng.range(0.05f, 0.16f)}, rng.range(0, 6));
+            Patch& p = factory.fluids.patches[size_t(why.turn(int(factory.fluids.patches.size())))];
+            factory.fluids.stain(int(&p - factory.fluids.patches.data()), {why.range(0, 1), why.range(0, 1)}, why.range(0.01f, 0.05f), 6, {0, 0, 0, why.range(0.05f, 0.16f)}, why.range(0, 6));
         }
         owe(factory);
     }
@@ -349,6 +349,7 @@ void Game::press(int id, Fx& fx) {
         case B_BELOW: go(site_ == PIT ? View::Bench : View::Pit), fx.play(Snd::Door, ear, 0.6f, 0.9f); break;
         case B_SCISSORS: tool = tool == T_SCISSORS ? T_HAND : T_SCISSORS; if (tool) fx.play(Snd::Blade, ear, 0.5f, 1); break;
         case B_CLOTH: tool = tool == T_CLOTH ? T_HAND : T_CLOTH, clothBlood_ = clothDirt_ = 0; fx.play(Snd::Swish, ear, 0.4f, 0.8f); break;
+        case B_MOP: tool = tool == T_MOP ? T_HAND : T_MOP, clothBlood_ = clothDirt_ = 0; fx.play(Snd::Swish, ear, 0.5f, 0.6f); break;
         case B_KNIFE: tool = tool == T_KNIFE ? T_HAND : T_KNIFE; if (tool) fx.play(Snd::Blade, ear, 0.4f, 1.3f); break;
         case B_FINISH: finishShift(); break;
         case B_WASH: washT_ = 1.5f, fx.play(Snd::Pour, ear, 0.7f, 0.9f), fx.haptic(0.3f); break;
@@ -405,11 +406,11 @@ void Game::press(int id, Fx& fx) {
             putties += cart_[I_PUTTY] * PUTTY_PACK, leads += cart_[I_LEADS] * LEAD_PACK, bales += cart_[I_BALE], mikans += cart_[I_MIKAN] * MIKAN_PACK;
             if ((cart_[I_POD] && !pod) || (cart_[I_HEATER] && !heater)) pod = pod || cart_[I_POD], heater = heater || cart_[I_HEATER], rebuildTank();
             if (cart_[I_ANNEX] && !annex) annex = true, rebuildTank();
-            for (int k = 0; k < 4; k++) if (cart_[I_CLEAN + k]) cleanUp(k), fx.play(Snd::Wipe, ear, 0.5f, 1), fx.play(Snd::Bag, ear, 0.4f, 1);
+            mop = mop || cart_[I_MOP], soap += float(cart_[I_SOAP]) * SOAP_ML;
             if (cart_[I_HOUSE]) house = std::min(3, house + 1), rebuildTank();
             if (cart_[I_FEEDER] && !feeder) feeder = true, rebuildTank();
             buyShelf();
-            for (int i = 0; i < cart_[I_SLEEVE]; i++) coats.push_back(rng.below(SLEEVE_KINDS));
+            for (int i = 0; i < cart_[I_SLEEVE]; i++) coats.push_back(why.turn(SLEEVE_KINDS));
             for (int& c : cart_) c = 0;
             fx.play(Snd::Coin, ear, 0.8f, 1), fx.haptic(0.5f, 1);
             save();
@@ -501,6 +502,7 @@ void Game::touchDown(Touch& t, Fx& fx) {
     }
     t.role = Touch::Look;
     if (!nearHouse(2.2f)) return;
+    if (float q; overPlug(o, d, &q)) { t.role = Touch::Cord, t.hit = o + d * q; return; }
     if (float q; overHeater(o, d, &q)) { t.role = Touch::Heat, t.hit = o + d * q; return; }
     // the house itself: a tap knocks on the glass, held a moment it can be shaken; the other one is turned to first
     float g = -1;
@@ -530,7 +532,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
             break;
         case Touch::Pod: if (!t.lifted && !held.kind && (length(t.p - t.p0) > 0.014f || t.t > 0.30f)) podTake(t, fx); break;
         case Touch::Look: turnEye(t, dt); break;
-        case Touch::Tool: if (tool == T_CLOTH) useTool(t, dt, fx); else if (tool == T_PISTOL) aim_ = t.p; else bladeMove(t, d, fx); break;
+        case Touch::Tool: if (tool == T_CLOTH || tool == T_MOP) useTool(t, dt, fx); else if (tool == T_PISTOL) aim_ = t.p; else bladeMove(t, d, fx); break;
         case Touch::Part: partMove(t, d, dt, fx); break;
         case Touch::Glass: {
             if (!t.part) {
@@ -587,7 +589,7 @@ void Game::findHand(float dt) {
     // a finger that only turns the head or walks is no hand: nobody has to be afraid of being looked at
     for (const Touch& k : touches) if (k.role != Touch::Button && k.role != Touch::Idle && k.role != Touch::Look && k.role != Touch::Stick) { t = &k; break; }
     Hand h;
-    h.tool = tool == T_SCISSORS ? 1 : tool == T_CLOTH ? 2 : tool == T_KNIFE ? 3 : 0;
+    h.tool = tool == T_SCISSORS ? 1 : tool == T_CLOTH || tool == T_MOP ? 2 : tool == T_KNIFE ? 3 : 0;
     if (held.kind) h.there = true, h.p = held.at, h.holding = held.kind == 1 ? held.id : 0;
     else if (snip.id) h.there = true, h.p = bladeSpot_ + (cam.pos - bladeSpot_) * 0.06f;
     else if (t) {
@@ -622,6 +624,11 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     dt = clampf(dt, 0.0005f, 1.f / 28);
     level_ = level;
     phaseT_ += dt, viewT_ += dt;
+    if (!why.ready()) why.born((uint64_t(rng.u32()) << 32) | rng.u32());
+    {
+        const float v[] = {std::sin(viewT_ * 0.021f), std::sin(phaseT_ * 0.0083f + 2), float(day % 7) / 3.5f - 1, clampf(float(money) * 0.0004f - 1, -1, 1), std::sin(float(day) * 1.7f)};
+        why.state(v, 5, float(day) * 1000 + phaseT_);
+    }
     for (Stage* s : {&factory, &pit, &home}) s->fluids.clearFrame();
     // ---- blinks between places
     if (fading_) {
@@ -861,7 +868,7 @@ void Game::mix(float dt) {
     int flies = 0;
     for (const Fly& f : s.flies) flies += f.wing > 0;
     L(Loop::Flies) = sat(float(flies) * 0.13f);
-    L(Loop::Rub) = held.rub > 0 ? 0.9f : wipeT_ > 0 && tool == T_CLOTH ? 0.45f : 0;
+    L(Loop::Rub) = held.rub > 0 ? 0.9f : wipeT_ > 0 && (tool == T_CLOTH || tool == T_MOP) ? 0.45f : 0;
     if (dark_.k < 1 && work) { L(Loop::Line) *= dark_.k, L(Loop::Belt) *= dark_.k, L(Loop::Room) *= 0.25f + 0.75f * dark_.k, L(Loop::Drone) *= dark_.k, L(Loop::Hydraulics) *= dark_.k, L(Loop::Lift) *= dark_.k; }
     muffle = 0;
     if (paused) for (float& x : to) x *= 0.25f;
