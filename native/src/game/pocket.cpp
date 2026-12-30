@@ -62,7 +62,7 @@ void Game::outOfPocket(Touch& t, Fx& fx) {
     pocket.pop_back();
     vec3 o, d;
     ray(t.p, o, d);
-    const vec3 at = o + d * (atHome() ? clampf(dist_ * 0.8f, 0.14f, 0.6f) : 0.34f);
+    const vec3 at = o + d * clampf(focus_ * 0.8f, 0.14f, 0.40f);
     up->place = atHome() ? AT_HOME : AT_LOOSE;
     Actor& a = s.spawn(std::move(up), at - vec3{0, 0.045f, 0}, std::atan2(cam.pos.x - at.x, cam.pos.z - at.z));
     s.repaint(a, fx);

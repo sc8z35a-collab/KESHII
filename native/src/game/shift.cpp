@@ -24,60 +24,37 @@ int Game::trayCount() const {
     return n;
 }
 
-void Game::shift(float dt, Fx& fx) {
-    clock += dt, shiftT_ += dt;
-    outage(dt, fx), slipOut();
-    if (view == View::Pit) {
-        pitWork(dt, fx);
-        rollers(dt, fx);
-        return;
-    }
-    if (view == View::Watch) {
-        // looking after those at home; the belt goes on meanwhile
-        home.wall = 1.4f, home.dark = 0.25f, home.shakeTo = {};
-        home.tick(dt, {}, fx, level_), home.misdeeds.clear();
-        Fx far;
-        watchers(dt, far), factory.tick(dt, {}, far, nullptr);
-        owedClear_.insert(owedClear_.end(), far.clearTiles.begin(), far.clearTiles.end());
-        return;
-    }
-    line(dt, fx);
+// The bench and everything that runs there; without a shift only whoever has stayed behind.
+void Game::hall(float dt, Fx& fx) {
+    const bool work = phase == Phase::Work;
+    if (work) line(dt, fx);
+    else beltRun_ = approach(beltRun_, 0, 6, dt), factory.beltSpeed = beltRun_;
     turntable(dt, fx);
-    slides(dt, fx);
-    carry(dt, fx);
     packing(dt, fx);
-    rollers(dt, fx);
-    watchers(dt, fx);
-    wiles(dt, fx), begs(dt, fx), audit(dt, fx);
-    lodgersDay(dt, fx), squatters(dt, fx);
-    factory.dark = lerp(0.95f, bossT_ > 0 || auditT_ > 0 ? 0.35f : 0.12f + 0.2f * factory.age, dark_.k);
-    factory.tick(dt, ghost_ ? Hand{} : hand_, fx, level_);
+    if (work) {
+        rollers(dt, fx);
+        watchers(dt, fx);
+        wiles(dt, fx), begs(dt, fx), audit(dt, fx);
+        lodgersDay(dt, fx), squatters(dt, fx);
+        factory.dark = lerp(0.95f, bossT_ > 0 || auditT_ > 0 ? 0.35f : 0.12f + 0.2f * factory.age, dark_.k);
+    } else factory.dark = 0.8f;
+    factory.tick(dt, ghost_ || site_ != FACTORY ? Hand{} : hand_, fx, level_);
     // whoever fell down the shaft
     for (size_t i = 0; i < factory.actors.size(); i++) {
         Actor& a = *factory.actors[i];
         if (a.held || a.body < 0) continue;
         vec3 p = factory.phys.bodies[size_t(a.body)].p;
-        if (p.y < -0.13f) {
+        if (p.y < -0.13f && std::fabs(p.x - CHUTE.x) < 0.09f && std::fabs(p.z - CHUTE.z) < 0.09f) {
             fx.play(Snd::Thud, p, 0.5f, 0.7f);
-            auto gone = factory.take(a.e.id);
-            if (std::fabs(p.x - CHUTE.x) < 0.09f) intoPit(std::move(gone), true);      // counted when the hand let go of it
-            else tiles.drop(gone->tile);
+            intoPit(factory.take(a.e.id), true);           // counted when the hand let go of it
             i--;
         }
     }
     for (Bit& b : factory.bits)
-        if (b.body >= 0 && factory.phys.bodies[size_t(b.body)].p.y < -0.13f) factory.removeBody(b.body), tiles.drop(b.tile), b.id = 0;
+        if (const vec3 p = b.body >= 0 ? factory.phys.bodies[size_t(b.body)].p : vec3{}; b.body >= 0 && p.y < -0.13f && std::fabs(p.x - CHUTE.x) < 0.09f && std::fabs(p.z - CHUTE.z) < 0.09f) factory.removeBody(b.body), tiles.drop(b.tile), b.id = 0;
     std::erase_if(factory.bits, [](const Bit& b) { return b.id == 0; });
     // a pit full to the brim takes nobody
     factory.phys.statics[size_t(chuteLid_)].on = int(pit.actors.size()) >= PIT_CAP;
-    if (pitAwake_ > 0) {
-        // what happens below is heard faintly through the shaft
-        pitAwake_ -= dt;
-        Fx far;
-        pit.tick(dt, {}, far, level_);
-        for (SoundReq& s : far.sounds) if (s.gain > 0.25f) s.gain *= 0.16f, s.at = CHUTE + vec3{0, -0.15f, 0}, s.pitch *= 0.94f, fx.sounds.push_back(s);
-        fx.clearTiles.insert(fx.clearTiles.end(), far.clearTiles.begin(), far.clearTiles.end());
-    }
 }
 
 // Whoever came up in the lift stands at the head of the line when the inspector is back: the others make room.
@@ -102,7 +79,6 @@ void Game::bringBack() {
         factory.spawn(std::move(up[i]), BELT_END + BELT_DIR * (-0.018f - GAP * float(i)), 0.42f + rng.range(-0.2f, 0.2f));
     }
     for (auto& a : returning) if (a->tile >= 0) tiles.drop(a->tile), a->tile = -1;
-    if (std::fabs(look[0].yaw) > 0.35f) look[0].yaw = restGaze(false).yaw;
 }
 
 // ------------------------------------------------------------------------------------------------- the belt
@@ -447,8 +423,6 @@ void Game::intoPit(std::unique_ptr<Actor> a, bool chute) {
     pitAwake_ = 5;
 }
 void Game::pitWork(float dt, Fx& fx) {
-    slides(dt, fx);
-    carry(dt, fx);
     pit.dark = lerp(0.95f, 0.62f, dark_.k);
     const float current = dark_.left > 0 ? 0.f : 1.f;
     if (!current) ramPull_ = false;
@@ -464,7 +438,7 @@ void Game::pitWork(float dt, Fx& fx) {
         crushed_ = true, scrape_ = 0;
         if (flat) {
             tally.recycled += flat;
-            fx.play(Snd::Crush, PRESS, 1, 1), fx.haptic(1, 2), pit.stainAround(PRESS + vec3{0.02f, 0, 0.09f}, 0.16f, 26);
+            fx.play(Snd::Crush, PRESS, 1, 1), fx.haptic(1, 2), pit.stainAround(PRESS + vec3{0.02f, 0, 0.09f}, 0.16f, 26, inPress_);
         } else fx.play(Snd::Clank, PRESS, 0.9f, 0.7f), fx.haptic(0.6f, 1);
     }
     if (crushed_ && ram_ > 0.35f) {
@@ -525,6 +499,6 @@ void Game::pitWork(float dt, Fx& fx) {
         } else liftState_ = 0, inLift_ = 0;
     }
     sweep(dt, fx);
-    pit.tick(dt, ghost_ ? Hand{} : hand_, fx, level_);
+    pit.tick(dt, ghost_ || site_ != PIT ? Hand{} : hand_, fx, level_);
     pit.misdeeds.clear();                              // nobody up there cares
 }

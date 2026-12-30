@@ -21,9 +21,9 @@ void Game::outage(float dt, Fx& fx) {
     }
     if (dark_.left > 0) {
         dark_.t += dt, dark_.k = approach(dark_.k, 0, 9, dt);
-        Stage& s = view == View::Pit ? pit : factory;
+        Stage& s = site_ == PIT ? pit : factory;
         // Nobody has planned anything. But now and then it is all there at once: hatred, some who stand by each other, one that goes first.
-        if (!dark_.risen && dark_.t > 4 && view != View::Watch && rng.f() < dt * 0.25f && s.rise(fx) > 0) dark_.risen = true;
+        if (!dark_.risen && dark_.t > 4 && !watch_ && rng.f() < dt * 0.25f && s.rise(fx) > 0) dark_.risen = true;
         if (rng.f() < dt * 0.10f) for (auto& a : s.actors) if (!a->e.dead && !a->hidden && a->speaking <= 0 && rng.chance(0.2f)) { s.say(*a, Topic::Dark, 0.5f, fx); break; }
         if ((dark_.left -= dt) <= 0) dark_.left = 0, dark_.t = 0, fx.play(Snd::PowerOn, ear, 0.9f, 1), fx.haptic(0.4f, 1);
     } else if (dark_.k < 1) {

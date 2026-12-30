@@ -68,13 +68,13 @@ void Game::ringed(SceneView& v, Icon i, float cx, float cy, float size, float va
     quad(v, 2, cx - size / 2, cy - size / 2, size, size, fade(col, alpha), {sat(value), size * 0.10f, 0, 0});
     icon(v, i, cx, cy, size * 0.46f, fade(PAPER_, alpha));
 }
-void Game::button(SceneView& v, int id, Icon i, float cx, float cy, float size, bool on, float alpha) {
+void Game::button(SceneView& v, int id, Icon i, float cx, float cy, float size, bool on, float alpha, float rot) {
     bool down = false;
     for (const Touch& t : touches) down |= t.role == Touch::Button && t.button == id;
     float s = size * (down ? 0.92f : 1);
     quad(v, 1, cx - s / 2, cy - s / 2, s, s, on ? fade(AMBER, 0.92f * alpha) : vec4{0.02f, 0.02f, 0.02f, 0.42f * alpha}, {s / 2, 0, 0, 0});
     if (!on) quad(v, 1, cx - s / 2, cy - s / 2, s, s, fade(PAPER_, 0.20f * alpha), {s / 2, 1.6f, 0, 0});
-    icon(v, i, cx, cy, s * 0.50f, on ? fade({0.10f, 0.07f, 0.02f, 1}, alpha) : fade(PAPER_, alpha));
+    icon(v, i, cx, cy, s * 0.50f, on ? fade({0.10f, 0.07f, 0.02f, 1}, alpha) : fade(PAPER_, alpha), rot);
     regions_.push_back({id, cx - size / 2, cy - size / 2, size, size});
 }
 void Game::picture(SceneView& v, int item, float x, float y, float size, float alpha) {
@@ -161,6 +161,9 @@ void Game::hud(SceneView& v, float dt) {
         button(v, B_RESUME, Icon::Play, W / 2, H / 2, 190);
         button(v, B_SOUND, soundOn ? Icon::Sound : Icon::Mute, W / 2 - 250, H / 2, 124);
         button(v, B_BUZZ, Icon::Shake, W / 2 + 250, H / 2, 124, false, buzzOn ? 1 : 0.4f);
+        // how far a finger's way turns his head
+        button(v, B_LESS, Icon::Minus, W / 2 - 170, H / 2 + 200, 84, false, sense > 0.21f ? 1 : 0.35f), button(v, B_MORE, Icon::Plus, W / 2 + 170, H / 2 + 200, 84, false, sense < 3.99f ? 1 : 0.35f);
+        icon(v, Icon::Finger, W / 2 - 52, H / 2 + 200, 56, PAPER_), number(v, lround(sense * 100), W / 2 - 8, H / 2 + 200, 44, PAPER_, 0, 8);
         // from the first morning again: only when held
         float hold = 0;
         for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_RESTART) hold = sat(t.t / RESTART_HOLD);
@@ -329,7 +332,7 @@ void Game::hud(SceneView& v, float dt) {
         case Phase::Leave: drawLeave(v, up); return;
         default: break;
     }
-    if (view == View::Watch) { drawWatch(v, up); return; }
+    if (watch_) { drawWatch(v, up); return; }
 
     // ---- purse, top left
     float x = 58, y = 62;
@@ -338,7 +341,22 @@ void Game::hud(SceneView& v, float dt) {
     if (coinT_ > 0) number(v, coin_, x + 44 + w + 26, y + 0 - 10 * smooth(2.6f, 1.2f, coinT_), 32, fade(coin_ > 0 ? GREEN : RED, up * smooth(0, 0.7f, coinT_)), 0, coin_ > 0 ? 3 : 1);
     icon(v, Icon::Food, x + 2, y + 60, 26, fade(food < 41 ? RED : DIM, up)), quad(v, 1, x + 24, y + 56, 92, 7, {0, 0, 0, 0.45f * up}, {3.5f, 0, 0, 0}), quad(v, 1, x + 24, y + 56, 92 * food / 100, 7, fade(food < 41 ? RED : PAPER_, 0.9f * up), {3.5f, 0, 0, 0});
     icon(v, Icon::Drink, x + 146, y + 60, 26, fade(drink < 31 ? RED : DIM, up)), quad(v, 1, x + 168, y + 56, 92, 7, {0, 0, 0, 0.45f * up}, {3.5f, 0, 0, 0}), quad(v, 1, x + 168, y + 56, 92 * drink / 100, 7, fade(drink < 31 ? RED : PAPER_, 0.9f * up), {3.5f, 0, 0, 0});
+    icon(v, Icon::Clock, x + 306, y + 60, 28, fade(DIM, up)), number(v, long(std::fmod(hour(), 24.f)), x + 328, y + 60, 26, fade(PAPER_, up), 0);
     button(v, B_PAUSE, Icon::Pause, W - 74, 66, 72, false, 0.7f * up);
+    // ---- the ring to walk with; beside it, up and down
+    const bool works = phase == Phase::Work, below = site_ == PIT, bench = site_ == FACTORY, house = nearHouse(2.4f);
+    const float X = M + 8, R = W - M - 8;
+    auto row = [](int i) { return 252.f + 122.f * float(i); };
+    {
+        const vec2 c = STICK * 1080.f, s = stick();
+        const float r = STICK_R * 1080, k = r * 0.44f;
+        bool on = false;
+        for (const Touch& t : touches) on |= t.role == Touch::Stick;
+        quad(v, 1, c.x - r, c.y - r, 2 * r, 2 * r, {0.02f, 0.02f, 0.02f, (on ? 0.38f : 0.24f) * up}, {r, 0, 0, 0}), quad(v, 1, c.x - r, c.y - r, 2 * r, 2 * r, fade(PAPER_, (on ? 0.40f : 0.22f) * up), {r, 2.2f, 0, 0});
+        quad(v, 1, c.x + s.x * (r - k) - k, c.y + s.y * (r - k) - k, 2 * k, 2 * k, fade(PAPER_, (on ? 0.62f : 0.30f) * up), {k, 0, 0, 0});
+        button(v, B_RISE, Icon::Up, 384, H - 294, 84, false, 0.75f * up), button(v, B_SINK, Icon::Up, 384, H - 146, 84, false, 0.75f * up, PI);
+    }
+    button(v, B_SPECTATE, Icon::Ghost, W - 168, 66, 72, ghost_, 0.7f * up);
 
     if (snip.id) {
         // the handles: held down, they close
@@ -357,7 +375,7 @@ void Game::hud(SceneView& v, float dt) {
     };
     // his own hand: what sticks to it, and the tap
     if (glove > 0.06f || washT_ > 0) {
-        const float gx = M + 136, gy = H - 206;
+        const float gx = X + 122, gy = row(1);
         button(v, B_WASH, washT_ > 0 ? Icon::Wash : Icon::Glove, gx, gy, B, false, up);
         quad(v, 2, gx - 60, gy - 60, 120, 120, fade(RED, up), {sat(glove), 9, 0, 0});
     }
@@ -371,9 +389,49 @@ void Game::hud(SceneView& v, float dt) {
     }
     if (shown_ && !ghost_) if (Actor* a = stage().find(shown_); a && !a->e.dead && !a->hidden && a->e.holds({0, a->e.look.faceY + 50, 0}))
         if (vec2 q; project(stage().restToWorld(*a, {0, 84, 0}), q) && q.x > 0.1f && q.x < aspect() - 0.1f) steps(v, *a, {q.x, clampf(q.y, 0.10f, 0.94f)}, up * sat(held.kind == 1 ? 1.f : shownT_ * 2));
-    if (ghost_ && phase == Phase::Work) { button(v, B_SPECTATE, Icon::Ghost, W - M - 8, H - 82, B, false, up * 0.45f); return; }
-    if (phase == Phase::Work) {
-        // ---- the day's boxes: three to do, all the others are a bonus
+    if (ghost_) return;                                     // only looking on
+    const Touch* hand = held.kind ? finger(held.finger) : nullptr;
+    const int over = hand ? buttonAt(hand->p) : 0;
+    const Actor* carried = held.kind == 1 ? stage().find(held.id) : nullptr;
+    // ---- tools on the left, places on the right: where the thumbs are
+    if (atHome()) button(v, B_KNIFE, Icon::Knife, X, row(0), B, tool == T_KNIFE, up);
+    else button(v, B_SCISSORS, Icon::Scissors, X, row(0), B, tool == T_SCISSORS, up);
+    button(v, B_CLOTH, Icon::Cloth, X, row(1), B, tool == T_CLOTH, up);
+    gunButton(X, row(2));
+    // what can be thrown away finds the bin at the edge of the screen, wherever the bin itself may stand; everybody else a pocket
+    const bool waste = atHome() && (held.kind == 2 || held.kind == 3 || held.kind == 10 || (carried && carried->e.dead));
+    if (waste) {
+        button(v, B_BIN, Icon::Bin, X, row(3), 118, over == B_BIN, up);
+        if (vec2 q; project(HOME_BIN + vec3{0, 0.34f, 0}, q)) icon(v, Icon::Bin, q.x * 1080, q.y * 1080, held.zone == Z_SCRAP ? 74.f : 54.f, fade(held.zone == Z_SCRAP ? AMBER : PAPER_, up));
+    } else if (!below && (bench || carried || !pocket.empty())) {
+        button(v, B_POCKET, Icon::Pocket, X, row(3), carried ? 118 : B, over == B_POCKET, up);
+        if (!atHome()) for (int i = 0; i < POCKET_MAX; i++) quad(v, 1, X + 64 + float(i) * 22, row(3) - 7, 14, 14, i < int(pocket.size()) ? fade(AMBER, up) : vec4{0.8f, 0.8f, 0.8f, 0.25f * up}, {7, 0, 0, 0});
+        else if (!pocket.empty()) {
+            // some of them in the pocket; and once all of them are, there is a way out of here
+            tag(v, long(pocket.size()), X + 66, row(3) - 28, 26, fade(AMBER, up), 0), number(v, homeCount() + int(pocket.size()), X + 74, row(3) + 14, 22, fade(DIM, up), 0);
+            if (homeCount() == 0 && !held.kind && !works) {
+                float hold = 0;
+                for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_LEAVE) hold = sat(t.t / LEAVE_HOLD);
+                button(v, B_LEAVE, Icon::Leave, W / 2, H - 236, 128, false, up);
+                quad(v, 2, W / 2 - 76, H - 312, 152, 152, fade(AMBER, up * (0.35f + 0.25f * std::sin(phaseT_ * 2))), {1, 7, 0, 0});
+                if (hold > 0) quad(v, 2, W / 2 - 76, H - 312, 152, 152, fade(AMBER, up), {hold, 10, 0, 0});
+            }
+        }
+    }
+    // ---- what he carries about with him: one bag, laid out along the lower edge when he opens it
+    {
+        const struct { int id; Icon i; bool there; long n; vec4 c; } BAG[] = {
+            {B_JAR_WHITE, Icon::Jar, jarWhite >= 0.5f, lround(jarWhite), PAPER_}, {B_JAR_BLACK, Icon::Jar, jarBlack >= 0.5f, lround(jarBlack), {0.62f, 0.62f, 0.64f, 1}},
+            {B_EAT, Icon::Food, noodles > 0 || cupsN > 0, noodles * CUPS + cupsN, PAPER_}, {B_SIP, Icon::Drink, drinks > 0 || cupsD > 0, drinks * CUPS + cupsD, PAPER_},
+            {B_COATS, Icon::Coat, !coats.empty(), long(coats.size()), PAPER_}, {B_MIKAN, Icon::Mikan, mikans > 0, mikans, AMBER}, {B_BALE, Icon::Bale, bales > 0, bales, PAPER_},
+            {B_PUTTY, Icon::Putty, putties > 0, putties, PAPER_}, {B_LEAD, Icon::Lead, leads > 0, leads, PAPER_}, {B_NEEDLE, Icon::Needle, needles > 0, needles, PAPER_}, {B_BLADE, Icon::Dagger, blades > 0, blades, PAPER_}};
+        float sx = 520;
+        if (std::any_of(std::begin(BAG), std::end(BAG), [](auto& b) { return b.there; })) button(v, B_BAGS, Icon::Cart, sx, H - 82, B, bags_, up);
+        if (bags_) for (auto& b : BAG) if (b.there) sx += 124, button(v, b.id, b.i, sx, H - 82, 96, false, up), tag(v, b.n, sx + 40, H - 122, 21, fade(b.c, up), 0);
+    }
+    // ---- the day's work
+    if (works) {
+        // the day's boxes: three to do, all the others are a bonus
         const float big = 34, small = 19, bx = W / 2 - (MIN_BOXES * big + (MAX_BOXES - MIN_BOXES) * small) / 2;
         for (int i = 0; i < MAX_BOXES; i++) {
             bool done = i < tally.boxes, must = i < MIN_BOXES;
@@ -390,68 +448,28 @@ void Game::hud(SceneView& v, float dt) {
         const float ex = bx + MIN_BOXES * big + (MAX_BOXES - MIN_BOXES) * small + 46;
         if (career.extra) icon(v, Icon::Rest, ex, 40, 40, fade(AMBER, up));
         if (std::fabs(career.boom) > 0.35f) icon(v, career.boom > 0 ? Icon::Trend : Icon::Slump, ex + (career.extra ? 54.f : 0.f), 40, 38, fade(career.boom > 0 ? GREEN : RED, up));
-        bool pitView = view == View::Pit;
-        // tools on the left, places on the right: where the thumbs are
-        button(v, B_SCISSORS, Icon::Scissors, M + 8, H - 330, B, tool == T_SCISSORS, up);
-        button(v, B_CLOTH, Icon::Cloth, M + 8, H - 206, B, tool == T_CLOTH, up);
-        gunButton(M + 136, H - 330);
-        button(v, B_SPECTATE, Icon::Ghost, M + 8, H - 454, 86, false, up * 0.75f);
-        // what he has brought along for them: something to eat, something to wear
-        {
-            float sx = M + 136;
-            auto bag = [&](int id, Icon i, bool there, long n) { if (there) button(v, id, i, sx, H - 206, 92, false, up), tag(v, n, sx + 42, H - 244, 20, fade(PAPER_, up), 0), sx += 116; };
-            bag(B_JAR_WHITE, Icon::Jar, jarWhite >= 0.5f, lround(jarWhite)), bag(B_EAT, Icon::Food, noodles > 0 || cupsN > 0, noodles * CUPS + cupsN), bag(B_COATS, Icon::Coat, !coats.empty(), long(coats.size()));
-        }
-        if (vec2 c; pitView && (pit.den.state == 1 || pit.den.state == 2) && !held.kind && project(pit.den.at + vec3{0, 0.03f, 0}, c) && c.x > 0.15f && c.x < aspect() - 0.15f && c.y > 0.1f && c.y < 0.95f) {
-            // seen from near enough, or pointed at by one of them: it can be stopped up, or not
-            const float d = length(pit.den.at - cam.pos);
-            if (d < 0.62f || pit.den.shown > 0) button(v, B_PLUG, Icon::Patch, c.x * 1080 + 104, c.y * 1080 - 84, 84, false, up * 0.9f);
-        }
-        if (lootT_ > 0 && !pitView) {
+        if (lootT_ > 0 && !below) {
             // gone since yesterday
             float x = W / 2 - 60;
             const float a = up * sat(lootT_);
             for (int k = 0; k < 2; k++) if (loot_[k]) icon(v, k ? Icon::Needle : Icon::Gun, x, 118, 40, fade(RED, a)), number(v, -long(loot_[k]), x + 34, 118, 32, fade(RED, a), 0, 0), x += 150;
         }
-        if (pitView) {
-            // two hundred yen, and a hose comes down and takes everybody away who is still here; held, not tapped
-            float hold = 0;
-            for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_SWEEP) hold = sat(t.t / SWEEP_HOLD);
-            const bool can = money >= SWEEP_PRICE && !sweep_.on && !(pit.actors.empty() && pit.bits.empty() && pit.loose.empty());
-            button(v, B_SWEEP, Icon::Broom, M + 8, H - 82, B, sweep_.on, up * (can || sweep_.on ? 1.f : 0.4f));
-            if (!sweep_.on) tag(v, SWEEP_PRICE, M + 74, H - 82, 26, fade(money >= SWEEP_PRICE ? PAPER_ : RED, up * (can ? 1.f : 0.5f)), 0, 1);
-            if (hold > 0 && can) quad(v, 2, M + 8 - 62, H - 144, 124, 124, fade(RED, up), {hold, 8, 0, 0});
-        }
-        const Touch* carrier = held.kind == 1 ? finger(held.finger) : nullptr;
-        const int over = carrier ? buttonAt(carrier->p) : 0;
-        // down to the pit, or up again; whoever is carried there goes the same way
-        button(v, B_BELOW, pitView ? Icon::Up : Icon::Pit, W - M - 8, H - 206, B, over == B_BELOW, up);
-        if (pitView) { if (!returning.empty()) tag(v, long(returning.size()), W - M - 84, H - 206, 28, fade(GREEN, up), 2); }
-        else tag(v, long(pit.actors.size()), W - M - 84, H - 206, 28, fade(int(pit.actors.size()) >= PIT_CAP ? RED : DIM, up), 2);
-        int inside = packed();
-        if (vec2 c; !pitView && inside && !carton.shut && project(STAND_AT + STAND * vec3{0, 0.055f, -0.085f}, c) && c.x > 0.05f && c.x < aspect() - 0.22f && c.y > 0.05f)
-            tag(v, inside, c.x * 1080, c.y * 1080, 30, fade(inside >= BOX_SIZE ? AMBER : PAPER_, up), 1);
-        if (!pitView) {
-            // the pocket: three bulges
-            button(v, B_POCKET, Icon::Pocket, M + 8, H - 82, B, over == B_POCKET, up);
-            for (int i = 0; i < POCKET_MAX; i++) quad(v, 1, M + 76 + float(i) * 24, H - 88, 14, 14, i < int(pocket.size()) ? fade(AMBER, up) : vec4{0.8f, 0.8f, 0.8f, 0.25f * up}, {7, 0, 0, 0});
-        }
-        if (tally.boxes >= MIN_BOXES && !pitView) {
+        if (tally.boxes >= MIN_BOXES && bench) {
             float pulse = tally.boxes >= MAX_BOXES ? 0.75f + 0.25f * std::sin(phaseT_ * 5) : 1;
-            button(v, B_FINISH, Icon::Exit, W - M - 8, H - 82, B, tally.boxes >= MAX_BOXES, up * pulse);
+            button(v, B_FINISH, Icon::Exit, R, H - 82, B, tally.boxes >= MAX_BOXES, up * pulse);
         }
-        if (camera && !pitView) button(v, B_WATCH, Icon::Watch, W - M - 8, H - 330, B, false, up);
+        if (camera && bench) button(v, B_WATCH, Icon::Watch, R, H - 330, B, false, up);
         // somebody from head office
-        if (!pitView && auditT_ > 0) {
+        if (bench && auditT_ > 0) {
             const float k = auditT_ > 4 ? 1.f : 0.6f + 0.4f * std::sin(phaseT_ * 7);
-            quad(v, 1, W - 268, 30, 74, 74, {0.02f, 0.02f, 0.02f, 0.6f * up}, {37, 0, 0, 0});
-            quad(v, 2, W - 271, 27, 80, 80, fade(blame_ > 0 ? RED : AMBER, up), {sat(auditT_ / AUDIT_SECONDS), 6, 0, 0});
-            icon(v, Icon::Audit, W - 231, 67, 44, fade(blame_ > 0 ? RED : PAPER_, up * k));
+            quad(v, 1, W - 362, 30, 74, 74, {0.02f, 0.02f, 0.02f, 0.6f * up}, {37, 0, 0, 0});
+            quad(v, 2, W - 365, 27, 80, 80, fade(blame_ > 0 ? RED : AMBER, up), {sat(auditT_ / AUDIT_SECONDS), 6, 0, 0});
+            icon(v, Icon::Audit, W - 325, 67, 44, fade(blame_ > 0 ? RED : PAPER_, up * k));
         }
         // whose eyes are on the inspector
-        if (!pitView && (suspicion > 0.35f || bossT_ > 0 || scoldT_ > 0)) {
+        if (bench && (suspicion > 0.35f || bossT_ > 0 || scoldT_ > 0)) {
             float a = up * std::max(sat((suspicion - 0.35f) * 2), bossT_ > 4 && bossT_ < 13 ? 1.f : 0.f);
-            icon(v, bossT_ > 4 && bossT_ < 13 ? Icon::Eye : Icon::Camera, W - 160, 66, 46, fade(suspicion > 0.75f ? RED : AMBER, a));
+            icon(v, bossT_ > 4 && bossT_ < 13 ? Icon::Eye : Icon::Camera, W - 254, 66, 46, fade(suspicion > 0.75f ? RED : AMBER, a));
         }
         if (scoldT_ > 0) {
             // the stamp comes down on the wage slip
@@ -461,7 +479,32 @@ void Game::hud(SceneView& v, float dt) {
             icon(v, Icon::Cross, W / 2, H * 0.40f, s, fade(RED, a * k), -0.12f);
             number(v, -long(scold_ == 3 ? scoldYen_ : scold_ == 2 ? FINE_THEFT : FINE_CRUELTY), W / 2, H * 0.62f, 78, fade(RED, a * k), 1, 1);
         }
-        // ---- test results beside the one in question
+    }
+    // ---- in the works
+    if (!atHome()) {
+        // down to the pit, or up again; whoever is carried there goes the same way
+        button(v, B_BELOW, below ? Icon::Up : Icon::Pit, R, H - 206, B, over == B_BELOW, up);
+        if (below) { if (!returning.empty()) tag(v, long(returning.size()), W - M - 84, H - 206, 28, fade(GREEN, up), 2); }
+        else tag(v, long(pit.actors.size()), W - M - 84, H - 206, 28, fade(int(pit.actors.size()) >= PIT_CAP ? RED : DIM, up), 2);
+        if (!works) button(v, B_HOME, Icon::House, R, H - 82, B, false, up);
+        int inside = packed();
+        if (vec2 c; bench && inside && !carton.shut && project(STAND_AT + STAND * vec3{0, 0.055f, -0.085f}, c) && c.x > 0.05f && c.x < aspect() - 0.22f && c.y > 0.05f)
+            tag(v, inside, c.x * 1080, c.y * 1080, 30, fade(inside >= BOX_SIZE ? AMBER : PAPER_, up), 1);
+        if (vec2 c; below && (pit.den.state == 1 || pit.den.state == 2) && !held.kind && project(pit.den.at + vec3{0, 0.03f, 0}, c) && c.x > 0.15f && c.x < aspect() - 0.15f && c.y > 0.1f && c.y < 0.95f) {
+            // seen from near enough, or pointed at by one of them: it can be stopped up, or not
+            const float d = length(pit.den.at - cam.pos);
+            if (d < 0.62f || pit.den.shown > 0) button(v, B_PLUG, Icon::Patch, c.x * 1080 + 104, c.y * 1080 - 84, 84, false, up * 0.9f);
+        }
+        if (below) {
+            // two hundred yen, and a hose comes down and takes everybody away who is still here; held, not tapped
+            float hold = 0;
+            for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_SWEEP) hold = sat(t.t / SWEEP_HOLD);
+            const bool can = money >= SWEEP_PRICE && !sweep_.on && !(pit.actors.empty() && pit.bits.empty() && pit.loose.empty());
+            button(v, B_SWEEP, Icon::Broom, X, row(3), B, sweep_.on, up * (can || sweep_.on ? 1.f : 0.4f));
+            if (!sweep_.on) tag(v, SWEEP_PRICE, X + 66, row(3), 26, fade(money >= SWEEP_PRICE ? PAPER_ : RED, up * (can ? 1.f : 0.5f)), 0, 1);
+            if (hold > 0 && can) quad(v, 2, X - 62, row(3) - 62, 124, 124, fade(RED, up), {hold, 8, 0, 0});
+        }
+        // test results beside the one in question
         if (shown_) {
             Actor* a = stage().find(shown_);
             vec2 at;
@@ -472,96 +515,57 @@ void Game::hud(SceneView& v, float dt) {
                 results(v, *a, c, up * sat(held.kind == 1 ? 1.f : shownT_ * 2));
             }
         }
-        if (held.kind == 1 && held.zone == Z_CHUTE && factory.phys.statics[size_t(chuteLid_)].on) icon(v, Icon::Lock, held.kind ? finger(held.finger) ? finger(held.finger)->p.x * 1080 : W / 2 : W / 2, H * 0.55f, 70, fade(RED, up));
-    } else {
-        // ---- at home
-        button(v, B_SPECTATE, Icon::Ghost, ghost_ ? W - M - 8 : W - 196, ghost_ ? H - 82 : 66, ghost_ ? B : 72, false, up * (ghost_ ? 0.45f : 0.7f));
-        if (ghost_) return;                                 // only looking on
-        if (hunt) {
-            // morning, and somebody is missing: how many
-            int n = 0;
-            for (auto& a : home.actors) n += a->stray && !a->e.dead;
-            icon(v, Icon::Lens, W / 2 - 34, 132, 54, fade(AMBER, up * (0.75f + 0.25f * std::sin(phaseT_ * 4)))), number(v, n, W / 2 + 6, 132, 46, fade(PAPER_, up), 0);
-            if (!career.off) button(v, B_WORK, Icon::Boot, W - M - 8, H - 454, B, false, up);
-        }
-        if (career.off) {
-            // a free day; going to work all the same pays better
-            icon(v, Icon::Rest, W - 292, 66, 46, fade(AMBER, up));
-            button(v, B_WORK, Icon::Boot, W - M - 8, H - 454, B, false, up), tag(v, HOLIDAY_EXTRA, W - M - 74, H - 454, 24, fade(GREEN, up), 2, 3);
-        }
-        button(v, B_SHOP, Icon::Phone, W - M - 8, H - 330, B, false, up);
-        if (!hunt || career.off) button(v, B_SLEEP, Icon::Moon, W - M - 8, H - 82, B, false, up);
-        button(v, B_DESK, view == View::Desk ? Icon::Tank : Icon::Jar, W - M - 8, H - 206, B, false, up);
-        button(v, B_KNIFE, Icon::Knife, M + 8, H - 330, B, tool == T_KNIFE, up);
-        button(v, B_CLOTH, Icon::Cloth, M + 8, H - 206, B, tool == T_CLOTH, up);
-        gunButton(M + 8, H - 82);
+        if (held.kind == 1 && held.zone == Z_CHUTE && factory.phys.statics[size_t(chuteLid_)].on) icon(v, Icon::Lock, hand ? hand->p.x * 1080 : W / 2, H * 0.55f, 70, fade(RED, up));
+    }
+    // ---- to work: when it is time, or on a free day all the same, which pays better
+    if (atHome() ? works || due_ || hunt || career.off : !works && (due_ || career.off)) {
+        button(v, B_WORK, Icon::Boot, R, H - 454, B, false, up);
+        if (career.off && !works) tag(v, HOLIDAY_EXTRA, W - M - 74, H - 454, 24, fade(GREEN, up), 2, 3);
+    }
+    if (career.off && !works) icon(v, Icon::Rest, W - 254, 66, 46, fade(AMBER, up));
+    if (!atHome()) return;
+    // ---- at home
+    if (hunt) {
+        // morning, and somebody is missing: how many
+        int n = 0;
+        for (auto& a : home.actors) n += a->stray && !a->e.dead;
+        icon(v, Icon::Lens, W / 2 - 34, 132, 54, fade(AMBER, up * (0.75f + 0.25f * std::sin(phaseT_ * 4)))), number(v, n, W / 2 + 6, 132, 46, fade(PAPER_, up), 0);
+    }
+    if (!works) {
+        button(v, B_SHOP, Icon::Phone, R, H - 330, B, false, up);
+        if (!due_ && (!hunt || career.off)) button(v, B_SLEEP, Icon::Moon, R, H - 82, B, false, up);
+    }
+    if (house) button(v, B_DESK, length(eye_.p - pose(View::Desk).p) < 0.12f ? Icon::Tank : Icon::Finger, R, H - 206, B, over == B_DESK, up);
+    else button(v, B_HOME, Icon::House, R, H - 206, B, over == B_HOME, up);
+    if (house) {
         // the house: hatch, door with its latch, cover
         const Cage& c = home.cages[here_];
-        const float hx = W - M - 8 - 132, blink = doorHint_ > 0 ? 0.5f + 0.5f * std::sin(phaseT_ * 17) : 0.f;
+        const float hx = R - 132, blink = doorHint_ > 0 ? 0.5f + 0.5f * std::sin(phaseT_ * 17) : 0.f;
         button(v, B_WINDOW, Icon::Hatch, hx, H - 330, B, c.window, up);
         button(v, B_DOOR, Icon::Door, hx, H - 206, B, c.door, up);
         if (blink > 0) quad(v, 2, hx - 64, H - 270, 128, 128, fade(AMBER, blink * up), {1, 9, 0, 0});
         else if (!c.door && !c.latched) quad(v, 2, hx - 62, H - 268, 124, 124, fade(RED, 0.35f * up), {1, 7, 0, 0}), quad(v, 2, hx - 62, H - 268, 124, 124, fade(AMBER, up), {sat(c.seat), 7, 0, 0});
-        if (annex) button(v, B_HOUSE, Icon::Swap, hx, H - 454, B, false, up), number(v, living(1 - here_), hx + 44, H - 496, 22, fade(DIM, up), 0);
+        if (annex) button(v, B_HOUSE, Icon::Swap, hx, H - 454, B, over == B_HOUSE, up), number(v, living(1 - here_), hx + 44, H - 496, 22, fade(DIM, up), 0);
         if (drape) button(v, B_COVER, Icon::Drape, hx, H - 82, B, c.cloth, up);
-        if (const Touch* f = held.kind ? finger(held.finger) : nullptr) {
-            if (held.zone == Z_GLASS) icon(v, Icon::Lock, f->p.x * 1080, f->p.y * 1080 - 150, 62, fade(RED, up));
-            const Actor* a = held.kind == 1 ? home.find(held.id) : nullptr;
-            // what can be thrown away finds the bin at the edge of the screen, wherever the bin itself may stand
-            const bool waste = held.kind == 2 || held.kind == 3 || held.kind == 10 || (a && a->e.dead);
-            if (waste) button(v, B_BIN, Icon::Bin, M + 8, H - 470, 124, buttonAt(f->p) == B_BIN, up);
-            else if (a && !a->e.dead) button(v, B_POCKET, Icon::Pocket, M + 8, H - 470, 124, buttonAt(f->p) == B_POCKET, up);
-            if (vec2 q; waste && project(binAt() + vec3{0, 0.125f, 0}, q)) icon(v, Icon::Bin, q.x * 1080, q.y * 1080, held.zone == Z_SCRAP ? 74.f : 54.f, fade(held.zone == Z_SCRAP ? AMBER : PAPER_, up));
-        }
-        if (!pocket.empty()) {
-            // some of them in the pocket; and once all of them are, there is a way out of here
-            const int all = homeCount() + int(pocket.size());
-            if (!held.kind) button(v, B_POCKET, Icon::Pocket, M + 8, H - 470, B, false, up);
-            tag(v, long(pocket.size()), M + 74, H - 500, 26, fade(AMBER, up), 0);
-            number(v, all, M + 84, H - 456, 22, fade(DIM, up), 0);
-            if (homeCount() == 0 && !held.kind) {
-                float hold = 0;
-                for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_LEAVE) hold = sat(t.t / LEAVE_HOLD);
-                button(v, B_LEAVE, Icon::Leave, W / 2, H - 82, 128, false, up);
-                quad(v, 2, W / 2 - 76, H - 158, 152, 152, fade(AMBER, up * (0.35f + 0.25f * std::sin(phaseT_ * 2))), {1, 7, 0, 0});
-                if (hold > 0) quad(v, 2, W / 2 - 76, H - 158, 152, 152, fade(AMBER, up), {hold, 10, 0, 0});
+        if (hand && held.zone == Z_GLASS) icon(v, Icon::Lock, hand->p.x * 1080, hand->p.y * 1080 - 150, 62, fade(RED, up));
+        if (!works) {
+            icon(v, Icon::Rubber, W / 2 - 46, 46, 34, fade(DIM, up)), number(v, homeCount(), W / 2 - 18, 46, 30, fade(homeCount() > roomFor() ? RED : PAPER_, up), 0);
+            if (feeder) {
+                icon(v, Icon::Feeder, W / 2 + 74, 46, 34, fade(DIM, up)), number(v, lround(feederWhite + feederBlack), W / 2 + 102, 46, 30, fade(feederWhite + feederBlack < 20 ? RED : PAPER_, up), 0);
+                // how much white, how much black it hands out
+                const float bx = W / 2 + 270, bw = 130;
+                button(v, B_MIX_LESS, Icon::Minus, bx - 40, 46, 60, false, up), button(v, B_MIX_MORE, Icon::Plus, bx + bw + 40, 46, 60, false, up);
+                quad(v, 1, bx, 39, bw, 14, {0.10f, 0.10f, 0.11f, 0.9f * up}, {7, 0, 0, 0}), quad(v, 1, bx, 39, bw, 14, fade(PAPER_, 0.3f * up), {7, 1.5f, 0, 0});
+                if (blend > 0.02f) quad(v, 1, bx, 39, bw * blend, 14, fade(PAPER_, up), {7, 0, 0, 0});
             }
         }
-        // supplies along the lower edge: drag them to where they are wanted, or tap to consume
-        float sx = M + 150, sy = H - 82;
-        auto supply = [&](int id, Icon i, bool there, long n, vec4 c) {
-            if (!there) return;
-            button(v, id, i, sx, sy, B, false, up);
-            tag(v, n, sx + 50, sy - 42, 22, fade(c, up), 0);
-            sx += 152;
-        };
-        supply(B_JAR_WHITE, Icon::Jar, jarWhite >= 0.5f, lround(jarWhite), PAPER_);
-        supply(B_JAR_BLACK, Icon::Jar, jarBlack >= 0.5f, lround(jarBlack), {0.62f, 0.62f, 0.64f, 1});
-        supply(B_COATS, Icon::Coat, !coats.empty(), long(coats.size()), PAPER_);
-        supply(B_NEEDLE, Icon::Needle, needles > 0, needles, PAPER_);
-        supply(B_BLADE, Icon::Dagger, blades > 0, blades, PAPER_);
-        supply(B_PUTTY, Icon::Putty, putties > 0, putties, PAPER_);
-        supply(B_LEAD, Icon::Lead, leads > 0, leads, PAPER_);
-        supply(B_BALE, Icon::Bale, bales > 0, bales, PAPER_);
-        supply(B_MIKAN, Icon::Mikan, mikans > 0, mikans, AMBER);
-        supply(B_EAT, Icon::Food, noodles > 0 || cupsN > 0, noodles * CUPS + cupsN, PAPER_);      // in little cups
-        supply(B_SIP, Icon::Drink, drinks > 0 || cupsD > 0, drinks * CUPS + cupsD, PAPER_);
-        // those who have become a family
-        for (auto& a : home.actors)
-            if (vec2 q; !a->e.dead && !a->hidden && (a->kinT > 0 || a->e.id == home.focus) && std::any_of(a->e.mind.relations.begin(), a->e.mind.relations.end(), [&](const Relation& r) { const Actor* o = r.kin ? home.find(r.id) : nullptr; return o && !o->e.dead; }) && project(home.restToWorld(*a, {0, 92, 0}), q)) icon(v, Icon::Kin, q.x * 1080, q.y * 1080, 38, fade(AMBER, 0.8f * up));
-        // who is holding out its hand for pencil leads, and for how many
-        for (auto& a : home.actors)
-            if (vec2 q; a->wants > 0 && !a->e.dead && !a->hidden && project(home.restToWorld(*a, {0, 86, 0}), q) && q.x > 0.1f && q.x < aspect() - 0.1f) icon(v, Icon::Lead, q.x * 1080 - 14, q.y * 1080, 34, fade(AMBER, up)), number(v, a->wants, q.x * 1080 + 10, q.y * 1080, 24, fade(AMBER, up), 0, 16);
-        icon(v, Icon::Rubber, W / 2 - 46, 46, 34, fade(DIM, up)), number(v, homeCount(), W / 2 - 18, 46, 30, fade(homeCount() > roomFor() ? RED : PAPER_, up), 0);
-        if (feeder) {
-            icon(v, Icon::Feeder, W / 2 + 74, 46, 34, fade(DIM, up)), number(v, lround(feederWhite + feederBlack), W / 2 + 102, 46, 30, fade(feederWhite + feederBlack < 20 ? RED : PAPER_, up), 0);
-            // how much white, how much black it hands out
-            const float bx = W / 2 + 270, bw = 130;
-            button(v, B_MIX_LESS, Icon::Minus, bx - 40, 46, 60, false, up), button(v, B_MIX_MORE, Icon::Plus, bx + bw + 40, 46, 60, false, up);
-            quad(v, 1, bx, 39, bw, 14, {0.10f, 0.10f, 0.11f, 0.9f * up}, {7, 0, 0, 0}), quad(v, 1, bx, 39, bw, 14, fade(PAPER_, 0.3f * up), {7, 1.5f, 0, 0});
-            if (blend > 0.02f) quad(v, 1, bx, 39, bw * blend, 14, fade(PAPER_, up), {7, 0, 0, 0});
-        }
     }
+    // those who have become a family
+    for (auto& a : home.actors)
+        if (vec2 q; !a->e.dead && !a->hidden && (a->kinT > 0 || a->e.id == home.focus) && std::any_of(a->e.mind.relations.begin(), a->e.mind.relations.end(), [&](const Relation& r) { const Actor* o = r.kin ? home.find(r.id) : nullptr; return o && !o->e.dead; }) && project(home.restToWorld(*a, {0, 92, 0}), q)) icon(v, Icon::Kin, q.x * 1080, q.y * 1080, 38, fade(AMBER, 0.8f * up));
+    // who is holding out its hand for pencil leads, and for how many
+    for (auto& a : home.actors)
+        if (vec2 q; a->wants > 0 && !a->e.dead && !a->hidden && project(home.restToWorld(*a, {0, 86, 0}), q) && q.x > 0.1f && q.x < aspect() - 0.1f) icon(v, Icon::Lead, q.x * 1080 - 14, q.y * 1080, 34, fade(AMBER, up)), number(v, a->wants, q.x * 1080 + 10, q.y * 1080, 24, fade(AMBER, up), 0, 16);
 }
 
 // ---------------------------------------------------------------------------------------- things on the bench

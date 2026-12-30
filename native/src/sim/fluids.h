@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <functional>
+#include <unordered_map>
 #include <vector>
 
 #include "render/renderer.h"
@@ -89,6 +90,12 @@ class Fluids {
     void paint(int solid, vec3 p, vec3 n, vec3 along, float radius, int kind, vec4 amount, float aspect = 1);
     // Onto whatever surface is there, if there is one that faces about that way: a floor, a wall, a pane, the ground outside.
     bool soil(vec3 p, vec3 n, float reach, float radius, int kind, vec4 amount, float rot = 0, float aspect = 1);
+    // What the rules know of the stains everywhere else, coarse: by cells of three centimetres and the side they face.
+    struct Spot { vec3 p, n; float wet = 0, dried = 0, grime = 0; float blood() const { return wet + dried; } };
+    std::unordered_map<uint64_t, Spot> spots;
+    float soiledAt(vec3 p, vec3 n) const;  // 0..1, there and right beside it
+    // Something soft rubbed from a to b over the side n of a fixed part; returns how much came off.
+    float rub(int solid, vec3 a, vec3 b, vec3 n, float radius, float clean);
     void veil(int patch, float dirt);      // an even layer of dust over all of it
     // Rubbing with something soft; returns how much came off. clean: 1 fresh cloth .. 0 useless.
     float wipe(int patch, vec2 a, vec2 b, float radius, float clean);

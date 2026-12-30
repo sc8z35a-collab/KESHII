@@ -839,8 +839,22 @@ void Anim::elbows(const Eraser& e, const EraserGpu& posed, const In& in) {
     }
 }
 
-void Anim::finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2]) const {
+// The part of it that is nailed down stays exactly where it is, and everything else bends about it.
+static void hold(EraserGpu& g) {
+    const vec3 rest{0, 11, 0}, m = body::mould(g, rest);
+    const vec3 p = body::pose(g, m), x = normalize(body::pose(g, m + vec3{6, 0, 0}) - body::pose(g, m - vec3{6, 0, 0}));
+    vec3 z = body::pose(g, m + vec3{0, 0, 5}) - body::pose(g, m - vec3{0, 0, 5});
+    z = normalize(z - x * dot(x, z));
+    const vec3 y = cross(z, x), stay = body::toWorld(g, m);
+    const vec3 a = g.r0, b = g.r1, c = g.r2;
+    g.r0 = a * x.x + b * y.x + c * z.x, g.r1 = a * x.y + b * y.y + c * z.y, g.r2 = a * x.z + b * y.z + c * z.z;
+    const vec3 off = stay - body::toWorld(g, p);
+    g.tx += off.x, g.ty += off.y, g.tz += off.z;
+}
+void Anim::finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2], const vec3* nail, const float* how) const {
     g.pose0 = pose0, g.pose1 = pose1;
+    const vec3 ax = g.r0, ay = g.r1, az = g.r2;            // as it stands against the board
+    if (nail) hold(g);
     g.skinB.y = blush, g.skinB.z = sweat;
     g.heart = {0, 26, 0}, g.beat = pulse;
     const Mind& m = e.mind;
@@ -860,6 +874,16 @@ void Anim::finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2]) const {
         if (a.e.y < floorY + 0.0024f) {
             h.elbow = body::dirLocal(g, {0, 1, 0}) + vec3{s ? -0.35f : 0.35f, 0, 0};
             body::solveArm(g, s ? -1.f : 1.f, h, a);
+        }
+        if (nail && how[s] > 0 && l.cut > 0.97f) {         // flat against the board, a needle through the palm; the fingers cramp
+            const float side = s ? -1.f : 1.f, k = how[s], t = pulse * 6 + float(s) * 2.1f;
+            const vec3 fwd = normalize(ax * (0.50f * side) + ay * 0.86f), back = az;
+            const vec3 w = nail[s] - fwd * (0.0028f * a.r);
+            h.wrist = lerp(h.wrist, body::toLocal(g, w), k), h.fwd = normalize(lerp(h.fwd, body::dirLocal(g, fwd), k)), h.back = normalize(lerp(h.back, body::dirLocal(g, back), k));
+            for (int i = 0; i < 5; i++) h.curl[i] = lerp(h.curl[i], 0.34f + 0.26f * m.show(PANIC) + 0.12f * std::sin(t + float(i) * 1.3f), k);
+            h.elbow = lerp(h.elbow, vec3{0.45f * side, -0.85f, 0.25f}, k);
+            body::solveArm(g, side, h, a);
+            if (k >= 1) a.w = w;
         }
         a.tint = {e.look.tint, std::max(l.grey, e.grey)};
         a.mark = {std::max(l.dirt, e.dirt), l.blood, l.dried, sat(l.sore + 0.25f * m.show(RAGE))};

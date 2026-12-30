@@ -78,6 +78,12 @@ struct Hit {
     float impulse;          // N s
 };
 
+// Manifold between two boxes; returns the number of points. n points from B to A.
+struct Box { vec3 c; mat3 r; vec3 h; };
+int boxBox(const Box& a, const Box& b, float margin, vec3& n, vec3* pts, float* depth);
+// Ray against a box, returns distance or -1.
+float rayBox(vec3 o, vec3 d, const Box& b, vec3* n = nullptr);
+
 class World {
   public:
     std::deque<Body> bodies;       // not a vector: whoever works on one of them may well add another
@@ -109,6 +115,25 @@ class World {
                 if (c == ix_.cell.end()) continue;
                 for (int i : c->second) if (ix_.seen[size_t(i)] != ix_.stamp) ix_.seen[size_t(i)] = ix_.stamp, by(i);
             }
+    }
+    // The first fixed part a ray meets within `far`; f(index) says whether it counts. -1: none.
+    template <class F>
+    float cast(vec3 o, vec3 d, float far, F&& f, vec3* n = nullptr, int* which = nullptr) const {
+        constexpr float L = 0.4f;                          // piece by piece: only what stands along the way is looked at
+        float best = far;
+        bool hit = false;
+        for (float s = 0; s < best; s += L)
+            near(o + d * (s + L / 2), L / 2 + 0.002f, [&](int i) {
+                const Static& b = statics[size_t(i)];
+                if (!b.on || !f(i)) return;
+                vec3 m;
+                const float t = rayBox(o, d, {b.c, b.r, b.disc ? vec3{b.h.x, b.h.y, b.h.x} : b.h}, &m);
+                if (t < 0 || t >= best) return;
+                best = t, hit = true;
+                if (n) *n = m;
+                if (which) *which = i;
+            });
+        return hit ? best : -1;
     }
     void index() const;
     // Touching pairs of the last step (bodies only), for social behaviour and support queries.
@@ -153,9 +178,4 @@ class World {
     float acc_ = 0;
 };
 
-// Manifold between two boxes; returns the number of points. n points from B to A.
-struct Box { vec3 c; mat3 r; vec3 h; };
-int boxBox(const Box& a, const Box& b, float margin, vec3& n, vec3* pts, float* depth);
-// Ray against a box, returns distance or -1.
-float rayBox(vec3 o, vec3 d, const Box& b, vec3* n = nullptr);
 }  // namespace phys

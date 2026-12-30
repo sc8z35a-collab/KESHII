@@ -1,15 +1,10 @@
-// The eye: one gaze for everything on the bench, turned by a finger, drawn nearer by two.
+// The eye: it stands somewhere in the world and goes where it likes. One finger turns it, two draw it nearer or push it aside,
+// the ring at the lower left walks.
 #include "game/game.h"
 
 using namespace rules;
 constexpr float DEG = PI / 180;
-
-struct Reach { float yaw0, yaw1, down, up; };              // how far the head turns; up: the highest thing that can come into sight
-static const Reach REACH[2] = {{-52 * DEG, 82 * DEG, -62 * DEG, 49 * DEG}, {-58 * DEG, 58 * DEG, -44 * DEG, 27 * DEG}};      // over the pit's rim there is only darkness
-static const Gaze REST[2] = {{8.0f * DEG, -13.0f * DEG, 0.6745f}, {0, -21.5f * DEG, 0.750f}};
-constexpr float LENS_NEAR = 0.115f, LENS_FAR = 0.92f;      // tangent of half the width: 13 to 85 degrees
-
-Gaze Game::restGaze(bool below) { return REST[below]; }
+constexpr float EYE = 0.025f, UPRIGHT = 1.50f, LENS = 0.70f;       // how near it may come to a wall; standing; tangent of half the width: 70 degrees
 
 void Game::ray(vec2 p, vec3& o, vec3& d) const {
     float a = aspect();
@@ -25,177 +20,228 @@ bool Game::project(vec3 w, vec2& p) const {
 }
 // The distance at which an eraser stands this much of the screen high.
 float Game::armsLength(float share) const { return 0.070f * aspect() / (2 * cam.tanX * share); }
+// How far away whatever lies under that point of the screen is.
+float Game::depthAt(vec2 p) const {
+    vec3 o, d;
+    ray(p, o, d);
+    const Stage& s = stage();
+    float t = s.phys.cast(o, d, 24, [](int) { return true; });
+    if (t < 0) t = earth.there() ? earth.ray(o + ORIGIN[s.site], d, 60) : 0.6f;
+    if (t < 0) t = 60;
+    if (const Stage::Pick k = s.pick(o, d, 0.004f, [](vec3) { return true; }); k.kind) t = std::min(t, k.t);
+    return std::max(t, 0.02f);
+}
 
-// One finger turns the head, and what lies under it stays under it. Two fingers also draw things nearer.
+static vec3 toward(float yaw, float pitch) { return {std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)}; }
+static Viewpoint facing(vec3 at, vec3 to) {
+    const vec3 f = normalize(to - at);
+    return {at, std::atan2(f.x, -f.z), std::asin(clampf(f.y, -0.9995f, 0.9995f))};
+}
+static float turned(float from, float to) { return from + std::remainder(to - from, 2 * PI); }
+
+// Where one stands for the bench, the basin, the glass house, the desk.
+Viewpoint Game::pose(View v) const {
+    switch (v) {
+        case View::Bench: return {ORIGIN[FACTORY] + vec3{0, 0.20f, 0.47f}, 8 * DEG, -13 * DEG};
+        case View::Pit: return {ORIGIN[PIT] + vec3{0, 0.34f, 0.46f}, 0, -21.5f * DEG};
+        case View::Desk: { const vec3 at{0.05f, DESK_Y + 0.032f, 0.225f}; return facing(at + vec3{0.10f, 0.17f, 0.26f}, at); }
+        case View::Street: return {{-14, HALL_Y - 0.15f + UPRIGHT, -14}, -90 * DEG, 2 * DEG};
+        case View::Gate: return {GATE + vec3{1.5f, 0.35f, 9}, -8 * DEG, 2 * DEG};
+        case View::Room: return {{1.9f, -0.845f + UPRIGHT, 2.2f}, -38 * DEG, -12 * DEG};
+        default: break;
+    }
+    const TankPlan& tp = home.plan(here_);
+    const vec3 at{tp.x0, tp.size().y * 0.42f, 0};
+    return facing(at + vec3{0.415f, 0.296f, 0.860f} * restDist(), at);
+}
+float Game::restDist() const { return clampf(std::max(0.30f + 0.26f * tankSize().x, tankSize().y / 0.46f), 0.24f, 0.90f); }
+
+void Game::glideTo(const Viewpoint& e, float sec) {
+    from_ = eye_, goal_ = e, goal_.yaw = turned(eye_.yaw, e.yaw), glide_ = 0, glideFor_ = sec > 0 ? sec : clampf(0.35f + 0.16f * length(e.p - eye_.p), 0.35f, 1.8f), gliding_ = true;
+    yawV_ = pitchV_ = 0, walkV_ = {};
+}
+
+// One finger turns the head, and what lies under it stays under it. Two fingers take hold of what lies between them.
 void Game::turnEye(const Touch& t, float dt) {
     const Touch* o = nullptr;
     for (const Touch& k : touches) if (k.role == Touch::Look && k.id != t.id && !k.up) o = &k;
-    vec2 from = t.last, to = t.p;
-    float grow = 1;
+    const float a = aspect();
     if (o) {
-        grow = std::max(length(t.last - o->last), 0.04f) / std::max(length(t.p - o->last), 0.04f);
-        from = (t.last + o->last) * 0.5f, to = (t.p + o->last) * 0.5f;
-    }
-    glide_ = 0;
-    vec2 d = to - from;
-    if (atHome()) {
-        dist_ = clampf(dist_ * grow, 0.11f, 1.30f);
-        if (o) {                                           // two fingers also shift what is looked at
-            float k = 2 * cam.tanX / aspect() * dist_;
-            pan_.y = clampf(pan_.y + d.y * k, -0.22f, 0.30f);
-            vec3 side = cam.right * (-d.x * k);
-            pan_.x = clampf(pan_.x + side.x, -0.34f, 0.34f), pan_.z = clampf(pan_.z + side.z, -0.10f, 0.34f);
-            orbitV_ = tiltV_ = 0;
-            return;
-        }
-        float turn = -d.x * 2.4f, nod = -d.y * 1.9f;
-        orbit_ += turn, tilt_ = clampf(tilt_ + nod, -1.48f, 1.05f);
-        if (dt > 0) orbitV_ = lerp(orbitV_, turn / dt, 0.3f), tiltV_ = lerp(tiltV_, nod / dt, 0.3f);
-        return;
-    }
-    if (ghost_ && o) {                                     // only looking on: two fingers walk, apart they step closer
-        const float k = 2 * cam.tanX / aspect() * std::max(focus_, 0.15f);
-        stray_ = stray_ + cam.right * (-d.x * k) + cam.up * (d.y * k) + cam.fwd * ((1 / grow - 1) * std::max(focus_, 0.12f));
+        const float grow = std::max(length(t.last - o->last), 0.04f) / std::max(length(t.p - o->last), 0.04f);
+        const vec2 from = (t.last + o->last) * 0.5f, to = (t.p + o->last) * 0.5f, d = to - from;
+        if (length(d) + std::fabs(grow - 1) > 0.0004f) gliding_ = false;
+        vec3 at, way;
+        ray(to, at, way);
+        const float k = 2 * cam.tanX / a * grasp_, on = grasp_ * (1 - grow);
+        moveEye(cam.right * (-d.x * k) + cam.up * (d.y * k) + way * on);
+        grasp_ = clampf(grasp_ - on, 0.04f, 30);
         yawV_ = pitchV_ = 0;
         return;
     }
-    Gaze& g = gaze();
-    const Reach& r = REACH[view == View::Pit];
-    const float was = g.lens, a = aspect();
-    if (length(d) > 0.004f || std::fabs(grow - 1) > 0.01f) lean_ = false;      // he looks where he likes now
-    g.lens = clampf(g.lens * grow, LENS_NEAR, LENS_FAR);
-    auto across = [&](float x, float k) { return std::atan((x / a * 2 - 1) * k); };
-    auto along = [&](float y, float k) { return std::atan((1 - y * 2) * k / a); };
-    float gain = o ? 1.f : lerp(1.f, 1.35f, sat((g.lens - 0.25f) / 0.42f));
-    float turn = (across(from.x, was) - across(to.x, g.lens)) * gain / std::max(std::cos(g.pitch), 0.5f);
-    float nod = (along(from.y, was) - along(to.y, g.lens)) * gain;
-    // the neck stiffens beyond its reach
-    float top = r.up - std::atan(g.lens / a);
-    if ((g.yaw > r.yaw1 && turn > 0) || (g.yaw < r.yaw0 && turn < 0)) turn *= 0.25f;
-    if ((g.pitch > top && nod > 0) || (g.pitch < r.down && nod < 0)) nod *= 0.25f;
-    g.yaw += turn, g.pitch += nod;
-    if (o) yawV_ = pitchV_ = 0;
-    else if (dt > 0) yawV_ = lerp(yawV_, turn / dt, 0.35f), pitchV_ = lerp(pitchV_, nod / dt, 0.35f);
+    const vec2 from = t.last, to = t.p;
+    if (length(to - from) > 0.004f) gliding_ = lean_ = false;      // he looks where he likes now
+    auto across = [&](float x) { return std::atan((x / a * 2 - 1) * cam.tanX); };
+    auto along = [&](float y) { return std::atan((1 - y * 2) * cam.tanX / a); };
+    const float turn = (across(from.x) - across(to.x)) * sense / std::max(std::cos(eye_.pitch), 0.35f), nod = (along(from.y) - along(to.y)) * sense;
+    eye_.yaw += turn, eye_.pitch = clampf(eye_.pitch + nod, -88 * DEG, 88 * DEG);
+    if (dt > 0) yawV_ = lerp(yawV_, turn / dt, 0.35f), pitchV_ = lerp(pitchV_, nod / dt, 0.35f);
 }
-// Two quick taps on nothing in particular: a closer look at that spot, and back again.
+// Two quick taps on something: a closer look at it, and back again.
 void Game::tapEye(vec2 p) {
-    if (since_ < 0.36f && length(p - tapP_) < 0.10f) {
-        since_ = 9;
-        if (atHome()) { distTo_ = dist_ > 0.30f ? dist_ * 0.5f : restDist(); glide_ = 1; return; }
-        const Gaze &g = gaze(), &rest = REST[view == View::Pit];
-        goal_ = g;
-        if (g.lens > rest.lens * 0.7f) {
-            float a = aspect();
-            goal_.lens = rest.lens * 0.40f;
-            goal_.yaw += std::atan((p.x / a * 2 - 1) * g.lens) * 0.95f, goal_.pitch += std::atan((1 - p.y * 2) * g.lens / a) * 0.95f;
-        } else goal_.lens = rest.lens;
-        glide_ = 1, yawV_ = pitchV_ = 0;
-    } else since_ = 0, tapP_ = p;
+    if (since_ >= 0.36f || length(p - tapP_) >= 0.10f) { since_ = 0, tapP_ = p; return; }
+    since_ = 9;
+    if (stepped_ && length(eye_.p - near_.p) < 0.06f) { glideTo(back_), stepped_ = false; return; }
+    const float far = depthAt(p);
+    if (far > 40) return;
+    vec3 o, d;
+    ray(p, o, d);
+    Viewpoint to = facing(eye_.p + d * std::max(far * 0.55f, far - 0.9f), eye_.p + d * far);
+    if (far < 0.10f) return;
+    back_ = eye_, near_ = to, stepped_ = true, glideTo(to);
 }
 // Whoever carries something toward the edge of what he sees turns his head that way.
 void Game::edgePan(vec2 p, float dt) {
     float x = p.x / aspect(), push = 0, nod = 0;
-    const float m = 0.15f, n = 0.07f;
+    const float m = 0.13f, n = 0.07f;
     if (!buttonAt(p)) {
         push = x < m ? -(m - x) / m : x > 1 - m ? (x - 1 + m) / m : 0;
         nod = p.y < n ? (n - p.y) / n : p.y > 1 - n ? -(p.y - 1 + n) / n : 0;
     }
     edge_ = push != 0 || nod != 0 ? edge_ + dt : 0;
-    float k = smooth(0.06f, 0.40f, edge_) * dt;
-    if (atHome()) {
-        // at home the hand moves on to the desk or back up to the glass house
-        pan_.y = clampf(pan_.y + nod * k * 0.22f, -0.22f, 0.30f), pan_.z = clampf(pan_.z - nod * k * 0.22f, -0.10f, 0.34f);
-        orbit_ += push * k * 1.1f;
-        return;
-    }
-    Gaze& g = gaze();
-    const Reach& r = REACH[view == View::Pit];
-    g.yaw = clampf(g.yaw + push * std::sqrt(std::fabs(push)) * k * 1.7f, r.yaw0, r.yaw1);
-    g.pitch = clampf(g.pitch + nod * k * 0.7f, r.down, r.up - std::atan(g.lens / aspect()));
+    const float k = smooth(0.06f, 0.40f, edge_) * dt;
+    if (k <= 0) return;
+    gliding_ = false;
+    eye_.yaw += push * std::sqrt(std::fabs(push)) * k * 1.7f, eye_.pitch = clampf(eye_.pitch + nod * k * 0.8f, -88 * DEG, 88 * DEG);
 }
 
-float Game::restDist() const { return view == View::Desk ? 0.44f : clampf(std::max(0.42f + 0.35f * tankSize().x, tankSize().y / 0.34f), 0.3f, 1.15f); }
+// Moves it as far as walls and floors allow, along them where they are in the way.
+void Game::moveEye(vec3 d) {
+    const float l = length(d);
+    if (l < 1e-6f) return;
+    if (!earth.there()) { eye_.p += d; return; }
+    const int n = std::clamp(int(l / 0.018f) + 1, 1, 60);
+    for (int i = 0; i < n; i++) eye_.p = earth.push(eye_.p + d / float(n), EYE);
+    // the edge of what has been built
+    eye_.p = {clampf(eye_.p.x, -118, 52), clampf(eye_.p.y, CELLAR_Y + 0.02f, 16), clampf(eye_.p.z, -62, 12)};
+}
+
+vec2 Game::stick() const {
+    for (const Touch& t : touches) if (t.role == Touch::Stick) { vec2 d = (t.p - STICK) * (1 / STICK_R); const float l = length(d); return l > 1 ? d * (1 / l) : l < 0.10f ? vec2{} : d; }
+    return {};
+}
+void Game::walk(float dt) {
+    const vec2 s = stick();
+    const float push = length(s);
+    float lift = 0;
+    for (const Touch& t : touches) if (t.role == Touch::Button) lift += t.button == B_RISE ? 1.f : t.button == B_SINK ? -1.f : 0.f;
+    const float room = earth.there() ? earth.room(eye_.p, 1.6f) : 0.5f;
+    const bool wide = room > 1.1f;
+    // slowly among small things, at a walk through rooms, at a run along the street
+    stride_ = push > 0.92f && room > 0.35f ? stride_ + dt : 0;
+    const float walkV = clampf(1.15f * room + 0.03f, 0.05f, 1.45f), run = wide ? lerp(1.f, 2.4f, smooth(0.8f, 2.2f, stride_)) : 1.f;
+    const vec3 f{std::sin(eye_.yaw), 0, -std::cos(eye_.yaw)}, r{std::cos(eye_.yaw), 0, std::sin(eye_.yaw)};
+    vec3 want = (f * -s.y + r * s.x) * (walkV * run * (0.35f + 0.65f * push));
+    if (push <= 0) want = {};
+    want.y = lift * clampf(0.8f * room + 0.05f, 0.06f, 0.9f);
+    if (push > 0 || lift != 0) gliding_ = lean_ = false;
+    walkV_ = approach(walkV_, want, 11, dt);
+    if (len2(walkV_) < 1e-7f) { walkV_ = {}; ground_ = -1e9f; return; }
+    moveEye(walkV_ * dt);
+    // the ground goes up and down under him, and whoever strides out stands upright
+    const float under = earth.there() ? earth.below(eye_.p, 6) : -1e9f;
+    if (push > 0 && under > -1e8f) {
+        if (ground_ > -1e8f && lift == 0 && std::fabs(under - ground_) < 0.6f) rise_ += under - ground_;
+        ground_ = under;
+        if (lift == 0 && stride_ > 0.7f && room > 0.40f) rise_ += (under + UPRIGHT - (eye_.p.y + rise_)) * (1 - std::exp(-2.2f * dt));
+    }
+    if (std::fabs(rise_) > 1e-5f) { const float step = rise_ * (1 - std::exp(-9 * dt)); rise_ -= step, moveEye({0, step, 0}); }
+}
 
 void Game::turnTo(int h, Fx& fx) {
     if (!annex || h == here_) return;
     if (autoRoof_ > 0) autoRoof_ = 0, home.openWindow(false, fx, here_);
-    here_ = h, latching_ = false, pan_ = {}, distTo_ = restDist(), glide_ = 1;
+    here_ = h, latching_ = false, glideTo(pose(View::Tank));
     fx.play(Snd::Swish, ear, 0.25f, 1.2f);
 }
 
-void Game::directCamera(float dt) {
-    if (view == View::Watch) {
+void Game::directCamera(float dt, Fx& fx) {
+    cam.tanX = LENS;
+    since_ += dt;
+    if (watch_) {
         // the small camera on the shelf: it neither turns nor zooms, and it never blinks
         const vec3 t = home.plan().size();
-        const vec3 at{0.30f + 0.5f * t.x, 0.20f + 0.75f * t.y, 0.52f + 0.4f * t.y}, to{annex ? 0.45f * home.second.x0 : -0.02f, t.y * 0.34f, 0.05f}, f = normalize(to - at);
-        cam.pos = pos_ = at;
-        cam.look(std::atan2(f.x, -f.z), std::asin(f.y), 0);
-        cam.tanX = tan_ = annex ? 0.80f : 0.62f, focus_ = length(to - at), aperture_ = 0;
+        const vec3 at{0.30f + 0.5f * t.x, 0.20f + 0.75f * t.y, 0.52f + 0.4f * t.y}, to{annex ? 0.45f * home.second.x0 : -0.02f, t.y * 0.34f, 0.05f};
+        const Viewpoint e = facing(at, to);
+        cam.pos = at, cam.look(e.yaw, e.pitch, 0);
+        cam.tanX = annex ? 0.80f : 0.62f, focus_ = length(to - at);
         ear = at, earRight = cam.right;
         return;
     }
+    const bool free = !paused && !reel_.on && !fading_ && (phase == Phase::Work || phase == Phase::Home);
     int looking = 0;
     for (const Touch& t : touches) looking += t.role == Touch::Look;
-    const float T = phaseT_ + shiftT_;
-    since_ += dt;
-    vec3 sway{0.0007f * noise1(T * 0.45f, 1), 0.0009f * std::sin(T * 1.55f) + 0.0006f * noise1(T * 0.6f, 2), 0};
-    float roll = 0.0015f * noise1(T * 0.5f, 5), jig = shake_ * 0.010f;
-    shake_ = approach(shake_, 0, 6, dt);
-    float yaw = 0, pitch = 0, tanX = std::tan(27 * DEG), aim = 0.47f, open = 0;
-    if (atHome()) {
-        if (!looking) {
-            orbit_ += orbitV_ * dt, orbitV_ = approach(orbitV_, 0, 3.0f, dt);
-            tilt_ = clampf(tilt_ + tiltV_ * dt, -1.48f, 1.05f), tiltV_ = approach(tiltV_, 0, 4.0f, dt);
-        }
-        if (glide_ > 0) dist_ = approach(dist_, distTo_, 8, dt), glide_ = std::fabs(dist_ - distTo_) < 0.002f ? 0.f : glide_;
-        vec3 at = (view == View::Desk ? vec3{0.05f, DESK_Y + 0.032f, 0.225f} : vec3{home.plan(here_).x0, tankSize().y * 0.42f, 0}) + pan_;
-        look_ = approach(look_, at, looking || held.kind ? 16 : 6, dt);
-        vec3 back{std::sin(orbit_) * std::cos(tilt_), -std::sin(tilt_), std::cos(orbit_) * std::cos(tilt_)};
-        vec3 want = look_ + back * dist_;
-        // the room has a floor and walls
-        want = {clampf(want.x, -1.5f, 1.5f), clampf(want.y, -0.70f, 1.1f), clampf(want.z, -0.60f, 1.6f)};
-        pos_ = approach(pos_, want, viewT_ < 0.05f ? 1000 : 18, dt);
-        vec3 f = normalize(look_ - pos_);
-        yaw = std::atan2(f.x, -f.z), pitch = std::asin(clampf(f.y, -0.999f, 0.999f));
-        tanX = std::tan(26 * DEG), aim = length(look_ - pos_), open = 0.05f;
-    } else {
-        const bool pitView = view == View::Pit;
-        Gaze& g = gaze();
-        const Reach& r = REACH[pitView];
-        float top = r.up - std::atan(g.lens / aspect());
-        if (glide_ > 0) {
-            g.yaw = approach(g.yaw, goal_.yaw, 8, dt), g.pitch = approach(g.pitch, goal_.pitch, 8, dt), g.lens = approach(g.lens, goal_.lens, 8, dt);
-            if (std::fabs(g.lens - goal_.lens) < 0.002f && std::fabs(g.yaw - goal_.yaw) < 0.002f) glide_ = 0;
-        }
-        if (!looking) {
-            // it coasts to a stop, and comes back from where it cannot stay
-            g.yaw += yawV_ * dt, g.pitch += pitchV_ * dt;
-            bool out = g.yaw < r.yaw0 || g.yaw > r.yaw1, off = g.pitch < r.down || g.pitch > top;
-            yawV_ = approach(yawV_, 0, out ? 14 : 2.9f, dt), pitchV_ = approach(pitchV_, 0, off ? 14 : 3.6f, dt);
-            if (out) g.yaw = approach(g.yaw, clampf(g.yaw, r.yaw0, r.yaw1), 10, dt);
-            if (off) g.pitch = approach(g.pitch, clampf(g.pitch, r.down, top), 10, dt);
-        }
-        float quick = viewT_ < 0.05f ? 1000.f : 34.f;
-        seen_.yaw = approach(seen_.yaw, g.yaw, quick, dt), seen_.pitch = approach(seen_.pitch, g.pitch, quick, dt), seen_.lens = approach(seen_.lens, g.lens, quick, dt);
-        yaw = seen_.yaw, pitch = seen_.pitch, tanX = seen_.lens;
-        pos_ = pitView ? vec3{0, 0.34f, 0.46f} : vec3{0, 0.2f, 0.47f};
-        if (!ghost_) stray_ = approach(stray_, vec3{}, 9, dt);
-        else {
-            const vec3 lo = pitView ? vec3{-0.26f, 0.035f, -0.16f} : vec3{-0.62f, 0.035f, 0.10f}, hi = pitView ? vec3{0.26f, 0.42f, 0.50f} : vec3{0.62f, 0.42f, 0.60f};
-            for (int i = 0; i < 3; i++) stray_[i] = clampf(pos_[i] + stray_[i], lo[i], hi[i]) - pos_[i];
-        }
-        pos_ = pos_ + stray_;
-        // sharp where the bench or the wall behind it is met
-        float down = std::sin(pitch), reach = down < -0.05f ? (0.03f - pos_.y) / down : 9;
-        aim = clampf(reach, 0.15f, 1.1f);
+    if (free) walk(dt);
+    if (gliding_) {
+        glide_ += dt / glideFor_;
+        const float k = smooth(0, 1, glide_);
+        eye_.p = lerp(from_.p, goal_.p, k), eye_.yaw = lerp(from_.yaw, goal_.yaw, k), eye_.pitch = lerp(from_.pitch, goal_.pitch, k);
+        if (glide_ >= 1) { gliding_ = false; if (earth.there()) eye_.p = earth.push(eye_.p, EYE); }
+    } else if (!looking) {
+        // it coasts to a stop
+        eye_.yaw += yawV_ * dt, eye_.pitch = clampf(eye_.pitch + pitchV_ * dt, -88 * DEG, 88 * DEG);
+        yawV_ = approach(yawV_, 0, 5.5f, dt), pitchV_ = approach(pitchV_, 0, 6.5f, dt);
     }
-    if (held.kind) aim = lerp(aim, std::max(0.12f, dot(held.at - cam.pos, cam.fwd)), 0.9f), open = held.close > 0.5f ? 0.10f : 0.13f;
-    // a far lens shows less that is out of focus than a near one only because of the size of the picture
-    open *= std::min(1.f, tanX / 0.51f);
-    tan_ = approach(tan_, tanX, viewT_ < 0.05f ? 1000 : 34, dt), focus_ = approach(focus_, aim, 9, dt), aperture_ = approach(aperture_, open, 5, dt);
-    float calm = std::min(1.f, tanX / 0.45f);              // breathing must not shake a far lens
-    cam.pos = pos_ + sway * calm + vec3{noise1(T * 31, 8), noise1(T * 29, 9), 0} * (jig * 0.3f * calm);
-    cam.look(yaw + jig * calm * noise1(T * 27, 10), pitch + jig * calm * noise1(T * 25, 11), roll);
-    cam.tanX = tan_;
+    if (eye_.yaw > 4 * PI) eye_.yaw -= 2 * PI, from_.yaw -= 2 * PI, goal_.yaw -= 2 * PI, seen_.yaw -= 2 * PI;
+    if (eye_.yaw < -4 * PI) eye_.yaw += 2 * PI, from_.yaw += 2 * PI, goal_.yaw += 2 * PI, seen_.yaw += 2 * PI;
+    // hands and feet are never quite still; the picture is
+    const float quick = viewT_ < 0.05f ? 1000.f : 42.f;
+    seen_.p = approach(seen_.p, eye_.p, quick, dt), seen_.yaw = approach(seen_.yaw, eye_.yaw, quick, dt), seen_.pitch = approach(seen_.pitch, eye_.pitch, quick, dt);
+    if (len2(seen_.p - eye_.p) > 1) seen_ = eye_;
+    if (const int s = siteAt(seen_.p, site_); s != site_) moveOver(s, fx);
+    const float T = phaseT_ + shiftT_, calm = sat(room_ / 0.5f), jig = shake_ * 0.010f;
+    shake_ = approach(shake_, 0, 6, dt);
+    room_ = approach(room_, earth.there() ? earth.room(seen_.p, 0.6f) : 0.4f, 6, dt);
+    const vec3 sway = vec3{0.0006f * noise1(T * 0.45f, 1), 0.0007f * std::sin(T * 1.55f), 0} * calm;
+    cam.pos = seen_.p - ORIGIN[site_] + sway + vec3{noise1(T * 31, 8), noise1(T * 29, 9), 0} * (jig * 0.3f);
+    cam.look(seen_.yaw + jig * noise1(T * 27, 10), seen_.pitch + jig * noise1(T * 25, 11), 0);
+    focus_ = approach(focus_, held.kind ? std::max(0.12f, dot(held.at - cam.pos, cam.fwd)) : std::min(depthAt({aspect() / 2, 0.5f}), 4.f), 9, dt);
     ear = cam.pos, earRight = cam.right;
+    // doors are pushed open by whoever comes along, and fall shut behind him
+    const vec3 w = seen_.p;
+    const bool out = length(vec3{w.x - HOME_DOOR.x, 0, w.z - HOME_DOOR.z}) < 1.35f && std::fabs(w.y - HOME_DOOR.y) < 1.4f, gate = std::fabs(w.x - GATE.x) < 5 && std::fabs(w.z - GATE.z) < 6 && w.y < HALL_HI.y;
+    for (int i = 0; i < 2; i++) {
+        const bool want = i ? gate || (phase == Phase::Work && clock < 60) : out;
+        if (want != doorWant_[i] && !fading_) fx.play(i ? Snd::Rattle : Snd::Door, (i ? GATE : HOME_DOOR) - ORIGIN[site_], i ? 0.9f : 0.7f, i ? 0.7f : 1.f);
+        doorWant_[i] = want;
+        spring(doorA_[i], doorV_[i], want ? 1.f : 0.f, i ? 7.f : 30.f, i ? 5.4f : 9.f, dt);
+        earth.door(i, doorA_[i] < (i ? 0.55f : 0.30f));
+    }
+}
+
+// Over a border between two stages. What he holds comes along.
+void Game::moveOver(int to, Fx& fx) {
+    if (to == site_) return;
+    if (snip.id) liftBlade(fx);
+    Stage &A = of(site_), &B = of(to);
+    const vec3 d = ORIGIN[site_] - ORIGIN[to];
+    if (held.kind == 1) {
+        if (Actor* a = A.find(held.id)) {
+            phys::Body b = A.phys.bodies[size_t(a->body)];
+            const mind::Place at = to == FACTORY ? mind::AT_BELT : to == PIT ? mind::AT_PIT : mind::AT_HOME;
+            const vec3 f = A.foot(*a) + d;
+            Actor& n = B.spawn(A.take(held.id), f, 0);
+            b.p += d, b.p0 += d, b.target += d, B.phys.bodies[size_t(n.body)] = b, n.held = true, n.place = at;
+        } else held = {};
+    } else if (held.kind == 2 || held.kind == 3 || held.kind == 10) A.pass(held.kind, held.id, B, d);
+    held.at += d, hand_.p += d, toolAt_ += d, wipeLast_ += d, aimAt_ += d, streakA_ += d, streakB_ += d, gunP_ += d, bladeP_ += d, bladeSpot_ += d, bladeGrip_ += d;
+    for (Touch& t : touches) {
+        t.hit += d;
+        if (t.role == Touch::Part || t.role == Touch::Glass || t.role == Touch::Pod || t.role == Touch::Heat || (t.role == Touch::Grab && !t.lifted)) t.role = Touch::Idle;
+    }
+    site_ = to, shown_ = 0, wipePatch_ = -1, viewT_ = 1, ramPull_ = false;
+    if (to == FACTORY && !returning.empty()) bringBack();
+}
+// A second finger comes down: how far away is what the two of them take hold of?
+void Game::grip(const Touch& t) {
+    for (const Touch& k : touches) if (k.role == Touch::Look && k.id != t.id && !k.up) { grasp_ = clampf(depthAt((k.p + t.p) * 0.5f), 0.04f, 12); return; }
 }

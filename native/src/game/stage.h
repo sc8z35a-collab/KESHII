@@ -303,6 +303,8 @@ struct Actor {
     float tellT = 0;               // until it has something to say about itself or its neighbour; 0: has not thought about it yet
     bool heard = false;            // the visitor has had its answer
     bool pinned = false;           // stuck to the board with four needles
+    vec3 nail[2];                  // where its hands are nailed down
+    float nailed[2] = {};          // and how far they are: 1 for good
     float pinT = 99;               // since when
     float gloat = 0, guilt = 0;    // what it has just done to another still shows
     float corpseT = 0, wriggle = 0;
@@ -449,7 +451,7 @@ struct Fly {
     bool full = false, ill = false;                // ill: carries something
     int germ = -1;                                 // plague::Germ on its feet
 };
-struct Crumbs { vec3 p; float ml = 0; bool black = false; int food = 0, owner = -1; };      // food 0 crumbs, 1 noodles, 2 drink; owner: somebody's store
+struct Crumbs { vec3 p; float ml = 0; bool black = false; int food = 0, owner = -1; bool rubbed = false; };      // food 0 crumbs, 1 noodles, 2 drink; owner: somebody's store; rubbed: off somebody, by the inspector
 
 // What one frame produces for the eyes, the ears and the hand.
 struct Fx {
@@ -691,6 +693,7 @@ class Stage {
     Actor& spawn(std::unique_ptr<Actor> a, vec3 foot, float yaw, vec3 vel = {});
     std::unique_ptr<Actor> take(int id);        // removes it from this place
     void removeBody(int& body);
+    void pass(int kind, int id, Stage& to, vec3 d);      // a part (2), a sleeve (3) or a thing (10) goes over into the neighbouring stage, d further on
     void tick(float dt, const Hand& hand, Fx& fx, const std::function<float(int)>& voiceLevel);
     void draw(SceneView& v);
     void night(float whiteEach, float blackEach);

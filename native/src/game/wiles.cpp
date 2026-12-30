@@ -143,7 +143,7 @@ void Game::audit(float dt, Fx& fx) {
     if (auditT_ < 0) {
         // some time during that day; the manager keeps out of the way
         if (auditAt_ <= 0) auditAt_ = clock + rng.range(45, 170);
-        if (clock < auditAt_ || bossT_ >= 0 || view == View::Pit) return;
+        if (clock < auditAt_ || bossT_ >= 0 || site_ != FACTORY) return;
         auditT_ = AUDIT_SECONDS, blame_ = 0, praise_ = 0, stepT_ = 0, auditDone_ = 0;
         fx.play(Snd::Door, {-2.5f, 0.3f, 1}, 0.6f, 0.65f);
         bossWait_ = std::max(bossWait_, 70.f);

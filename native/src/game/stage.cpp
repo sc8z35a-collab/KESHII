@@ -1,4 +1,4 @@
-#include "game/stage.h"
+#include "game/place.h"
 
 using namespace mind;
 using phys::Body;
@@ -38,7 +38,7 @@ static Patch targetPatch(vec3 at, float yaw) {
 }
 void Stage::build(int s) {
     using namespace phys;
-    site = s, fluids.origin = s == PIT ? vec3{-90.232f, -5.675f, -40.58f} : vec3{-90.0f, -2.835f, -41.2f};
+    site = s, fluids.origin = ORIGIN[s];
     phys.statics.clear();
     std::vector<Patch> old = std::move(fluids.patches);
     fluids.patches.clear();
@@ -85,9 +85,6 @@ void Stage::build(int s) {
         addStatic({0.86f, 0.018f, 0.10f}, {0.15f, 0.018f, 0.10f}, M_CARD, ST_FLOOR, -0.37f);
         for (vec3 c : {vec3{0.62f, 0.045f, -0.40f}, vec3{0.83f, 0.045f, -0.43f}, vec3{0.72f, 0.132f, -0.42f}, vec3{0.60f, 0.045f, -0.55f}}) addStatic(c, {0.095f, 0.0425f, 0.045f}, M_CARD, ST_WALL, -0.14f);
         addStatic({1.195f, 0.024f, -0.38f}, {0.50f, 0.024f, 0.13f}, M_METAL, ST_FLOOR, 0.5932f);
-        // the inspector's side, the far side: nothing leaves the bench
-        addStatic({0.2f, 0.5f, 0.40f}, {1.4f, 0.6f, 0.05f}, M_WOOD, ST_WALL), addStatic({0.2f, 0.5f, -0.74f}, {1.4f, 0.6f, 0.10f}, M_CONCRETE, ST_WALL);
-        addStatic({-0.95f, 0.5f, -0.1f}, {0.05f, 0.6f, 0.8f}, M_METAL, ST_WALL), addStatic({1.50f, 0.5f, -0.1f}, {0.05f, 0.6f, 0.8f}, M_METAL, ST_WALL);
         exitDir = {1, 0.1f, -0.2f};
         fluids.patches = {patch({-0.90f, 0, -0.17f}, {1, 0, 0}, 1.62f, {0, 0, 1}, 0.555f, {0, 1, 0}), patch({-0.075f, 0.036f, -0.075f}, {1, 0, 0}, 0.15f, {0, 0, 1}, 0.15f, {0, 1, 0}),
                           patch({-0.25f, 0.006f, -0.515f}, {1, 0, 0}, 0.60f, {0, 0, 1}, 0.34f, {0, 1, 0}), patch({-0.28f, 0.40f, -0.52f}, {1, 0, 0}, 0.66f, {0, -1, 0}, 0.40f, {0, 0, 1})};
@@ -106,8 +103,6 @@ void Stage::build(int s) {
             phys.statics.push_back(f);
         }
         addStatic({0.55f, -0.02f, -0.22f}, {0.11f, 0.02f, 0.45f}, M_CONCRETE, ST_FLOOR), addStatic({-0.53f, -0.02f, -0.22f}, {0.13f, 0.02f, 0.45f}, M_CONCRETE, ST_FLOOR);
-        addStatic({0, 0.3f, -0.675f}, {0.7f, 0.4f, 0.05f}, M_CONCRETE, ST_WALL), addStatic({0, 0.3f, 0.23f}, {0.7f, 0.4f, 0.05f}, M_CONCRETE, ST_WALL);
-        addStatic({-0.685f, 0.3f, -0.2f}, {0.05f, 0.4f, 0.5f}, M_CONCRETE, ST_WALL), addStatic({0.685f, 0.3f, -0.2f}, {0.05f, 0.4f, 0.5f}, M_CONCRETE, ST_WALL);
         addStatic({-0.455f, 0.018f, -0.235f}, {0.095f, 0.018f, 0.085f}, M_METAL, ST_FLOOR), addStatic({-0.455f, 0.041f, -0.235f}, {0.075f, 0.005f, 0.065f}, M_METAL, ST_PRESS);
         for (int k = -1; k <= 1; k += 2) {
             Static c;
@@ -119,6 +114,7 @@ void Stage::build(int s) {
         exitDir = {0.8f, 0.4f, -0.3f};
         fluids.patches = {patch({-0.635f, 0, -0.62f}, {1, 0, 0}, 1.27f, {0, 0, 1}, 0.82f, {0, 1, 0}), patch({-0.635f, 0.34f, -0.625f}, {1, 0, 0}, 1.27f, {0, -1, 0}, 0.34f, {0, 0, 1})};
     }
+    for (Static& g : scenery(s)) phys.statics.push_back(g);
     // keep the stains when a layout is rebuilt
     for (size_t i = 0; i < fluids.patches.size() && i < old.size(); i++) {
         memcpy(fluids.patches[i].wet, old[i].wet, sizeof old[i].wet), memcpy(fluids.patches[i].dried, old[i].dried, sizeof old[i].dried), memcpy(fluids.patches[i].grime, old[i].grime, sizeof old[i].grime);
@@ -155,8 +151,7 @@ void Stage::buildHome(int level, bool twin) {
     podStatics();
     for (Static& g : phys.statics) g.open = true;
     addStatic({0, -0.145f, 0}, {0.75f, 0.02f, 0.46f}, M_WOOD, ST_DESK), phys.statics.back().ground = true;
-    addStatic({0.0f, 0.3f, 0.50f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL), addStatic({0, 0.3f, -0.46f}, {0.8f, 0.5f, 0.04f}, M_WOOD, ST_WALL);
-    addStatic({-0.79f, 0.3f, 0}, {0.04f, 0.5f, 0.5f}, M_WOOD, ST_WALL), addStatic({0.79f, 0.3f, 0}, {0.04f, 0.5f, 0.5f}, M_WOOD, ST_WALL);
+    for (Static& g : scenery(HOME)) phys.statics.push_back(g);
     exitDir = {0, 0.2f, 1};
     // what stains: the four floors there can be, the desk in front, the two floors of the small house
     std::vector<Patch> old = std::move(fluids.patches);
@@ -1222,7 +1217,8 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         mood(a, in);
         a.a.voiceLevel = level ? level(e.id) : 0;
         a.a.update(e, a.g, in);
-        a.a.finish(e, a.g, a.arms);
+        const bool fast = a.pinned && a.bind == 1 && a.pinT > 0;
+        a.a.finish(e, a.g, a.arms, fast ? a.nail : nullptr, a.nailed);
         if (a.a.say != Voice::None && !e.dead && (a.talking < 0 || a.a.sayForce > 0.62f)) {
             // a sentence is only broken off by something that hurts
             float f = a.a.sayForce;
@@ -1318,6 +1314,24 @@ Stage::Pick Stage::pick(vec3 o, vec3 d, float slack, const std::function<bool(ve
     return best;
 }
 
+void Stage::pass(int kind, int id, Stage& to, vec3 d) {
+    auto over = [&](auto& from, auto& into) {
+        for (size_t i = 0; i < from.size(); i++) {
+            if (from[i].id != id) continue;
+            auto k = from[i];
+            if (k.body >= 0) {
+                phys::Body b = phys.bodies[size_t(k.body)];
+                removeBody(from[i].body);
+                b.p += d, b.p0 += d, b.target += d, k.body = to.phys.add(b);
+            }
+            from.erase(from.begin() + long(i)), into.push_back(std::move(k));
+            return;
+        }
+    };
+    if (kind == 2) over(bits, to.bits);
+    else if (kind == 3) over(loose, to.loose);
+    else if (kind == 10) over(things, to.things);
+}
 void Stage::night(float white, float black) {
     float filth = age;
     for (const Patch& p : fluids.patches) filth += 0.5f * p.bloody() + 0.3f * p.dirty();

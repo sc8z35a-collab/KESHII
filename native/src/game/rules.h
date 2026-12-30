@@ -105,6 +105,7 @@ constexpr float YEAR = 365;
 constexpr float LIFE_BASE = 4 * YEAR, LIFE_MAX = 6.5f * YEAR, HEALTHY_MAX = 4 * YEAR, HEALTHY_BASE = 2.6f * YEAR;
 constexpr float LOSS_FATAL_MIN = 0.22f, LOSS_FATAL_MAX = 0.345f;  // share of the body, differs from one to the next
 constexpr float BLOOD_FATAL = 0.30f;
+constexpr float HOUR = 180;            // seconds of play in an hour of the clock
 constexpr float BLOOD_ML = 2.7f;          // all the blood there is in a whole eraser: a twelfth of its 33.6 ml. More can never come out of it
 constexpr float HEAL_MIN_DAYS = 36, HEAL_MAX_DAYS = 330;          // one to ten months, only while fed on crumbs
 constexpr float MEAL_ML = 1.6f;                                    // one day's crumbs

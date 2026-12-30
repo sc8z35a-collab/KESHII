@@ -294,6 +294,10 @@ void Fluids::threads(std::vector<Strand>& out) const {
 }
 
 // How far a box reaches on that side of it, along the two axes of the pages there.
+static uint64_t cellOf(vec3 p, vec3 n) {
+    auto c = [](float v) { return uint64_t(int64_t(std::floor(v / 0.03f)) & 0xFFFFF); };
+    return c(p.x) | c(p.y) << 20 | c(p.z) << 40 | uint64_t(Stains::sideOf(n)) << 60;
+}
 vec4 Fluids::reach(vec3 p, vec3 n, vec3 by, const phys::Static& s) const {
     vec3 U, V, D;
     Stains::axes(Stains::sideOf(n), U, V, D);
@@ -317,6 +321,43 @@ void Fluids::paint(int solid, vec3 p, vec3 n, vec3 along, float radius, int kind
     const vec3 by = origin - stand[s.anchor];
     l.p = p + by, l.n = n, l.along = along, l.r = radius, l.asp = aspect, l.kind = kind, l.amount = amount, l.seed = rng.f(), l.anchor = s.anchor, l.dom = reach(p + by, n, by, s);
     lays.push_back(l);
+    if (kind == 8 || spots.size() > 9000) return;
+    Spot& c = spots[cellOf(p, n)];
+    const float k = std::min(3.14f * radius * radius * aspect / (0.03f * 0.03f), 1.f);
+    if (c.wet + c.dried + c.grime == 0) c.p = p, c.n = n;
+    c.wet = std::min(1.f, c.wet + k * std::min(amount.x * 6, 1.f)), c.dried = std::min(1.f, c.dried + k * std::min(amount.z, 1.f)), c.grime = std::min(1.f, c.grime + k * std::min(amount.w, 1.f));
+}
+float Fluids::soiledAt(vec3 p, vec3 n) const {
+    float most = 0;
+    for (const Patch& k : patches) if (vec2 uv; dot(k.n, n) > 0.7f && k.at(p, 0.012f, uv)) return k.soiled(uv);
+    for (int i = 0; i < 27; i++) {
+        const auto c = spots.find(cellOf(p + vec3{float(i % 3 - 1), float(i / 3 % 3 - 1), float(i / 9 - 1)} * 0.03f, n));
+        if (c != spots.end() && std::fabs(dot(c->second.p - p, n)) < 0.02f) most = std::max(most, c->second.wet + c->second.dried + 0.8f * c->second.grime);
+    }
+    return sat(most);
+}
+float Fluids::rub(int solid, vec3 a, vec3 b, vec3 n, float radius, float clean) {
+    for (size_t k = 0; k < patches.size(); k++)
+        if (vec2 u, w; dot(patches[k].n, n) > 0.7f && patches[k].at(b, 0.012f, w)) { patches[k].at(a, 1, u); return wipe(int(k), u, w, radius, clean); }
+    if (solid < 0 || !world) return 0;
+    const vec3 way = b - a, mid = (a + b) * 0.5f;
+    const float len = length(way), big = radius + len * 0.5f, eff = sat(clean) * sat(len / 0.004f);
+    const vec3 along = len > 1e-6f ? way / len : normalize(cross(n, std::fabs(n.y) > 0.9f ? vec3{1, 0, 0} : vec3{0, 1, 0}));
+    paint(solid, mid, n, along, big, 8, {0.55f * eff, 0.75f * eff, 0.075f * eff, 0.20f * eff}, radius / big);
+    float off = 0;
+    const int m = int(big / 0.03f) + 1;
+    for (int z = -m; z <= m; z++) for (int y = -m; y <= m; y++) for (int x = -m; x <= m; x++) {
+        const auto c = spots.find(cellOf(mid + vec3{float(x), float(y), float(z)} * 0.03f, n));
+        if (c == spots.end()) continue;
+        Spot& q = c->second;
+        const vec3 e = q.p - mid;
+        if (std::fabs(dot(e, n)) > 0.02f) continue;
+        const float k = sat(1.2f - length(e) / (big + 0.02f)) * eff;
+        auto take = [&](float& v, float f) { const float t = v * f * k; v -= t, off += t; };
+        take(q.wet, 0.5f), take(q.dried, 0.075f), take(q.grime, 0.20f);
+        if (q.wet + q.dried + q.grime < 0.02f) spots.erase(c);
+    }
+    return off;
 }
 bool Fluids::soil(vec3 p, vec3 n, float reach_, float radius, int kind, vec4 amount, float rot, float aspect) {
     for (size_t k = 0; k < patches.size(); k++)

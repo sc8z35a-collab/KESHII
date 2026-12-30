@@ -66,12 +66,11 @@ void Game::project(SceneView& v) {
     const auto& strip = reel_.film[size_t(reel_.k)];
     Stage& now = stage();
     if (int(m.site) != now.site) {                         // what drips here meanwhile is not lost
-        owed_[now.site].insert(owed_[now.site].end(), v.splats.begin(), v.splats.end());
-        v.splats.clear(), v.sceneFlow = false;
+        v.splats.clear();
     }
     const Stage& then = m.site == FACTORY ? factory : m.site == PIT ? pit : home;
     v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.strands.clear(), v.puffs.clear(), v.tileFlow.clear();
-    v.scene = m.site, v.age = then.age, v.unstained = true, v.handBox = -1, v.lamp = {0, 0, 0, 0};
+    v.origin = ORIGIN[m.site], v.age = then.age, v.unstained = true, v.handBox = -1, v.lamp = {0, 0, 0, 0};
     // ---- how the time runs in it
     const float n = float(strip.size() - 1), len = q.sec, x = sat(reel_.t / len), secs = n * Moment::STEP;
     float u = 0;
@@ -100,7 +99,7 @@ void Game::project(SceneView& v) {
         v.erasers.push_back(d);
         for (int s = 0; s < 2; s++) if (p.has[s]) v.arms.push_back({p.arm[s], idx});
     }
-    v.gain = {1, 1, 1}, v.exposure = 1.18f, v.fear = 0;
+    v.exposure = 1.18f, v.fear = 0;
     if (m.site == FACTORY) drawFactory(v);
     else if (m.site == PIT) drawPit(v), v.exposure = 1.5f;
     else drawHome(v);
@@ -136,11 +135,10 @@ void Game::project(SceneView& v) {
     }
     const vec3 f = normalize(aim - at);
     v.cam.pos = at, v.cam.look(std::atan2(f.x, -f.z), std::asin(f.y), roll), v.cam.tanX = tan;
-    v.focus = length(aim - at), v.aperture = q.lens == P::Close ? 0.16f : 0.10f, v.focusPoint = aim;
+    v.focusPoint = aim;
     // ---- the colour of remembering
     static const vec4 HAZE[P::TONES] = {{0.34f, 0.26f, 0.15f, 0.9f}, {0.42f, 0.30f, 0.10f, 0.75f}, {0.20f, 0.25f, 0.31f, 0.85f}, {0.38f, 0.22f, 0.21f, 0.8f}, {0.33f, 0.33f, 0.30f, 1.15f}, {0.25f, 0.21f, 0.16f, 0.45f}};
-    static const vec3 GAIN[P::TONES] = {{1.05f, 1, 0.88f}, {1.12f, 1.02f, 0.80f}, {0.90f, 0.98f, 1.10f}, {1.10f, 0.95f, 0.95f}, {1, 1, 0.96f}, {1.05f, 1.02f, 0.98f}};
-    v.haze = HAZE[reel_.plan.tone], v.gain = GAIN[reel_.plan.tone];
+    v.haze = HAZE[reel_.plan.tone];
     if (m.kind == Moment::Afraid || m.kind == Moment::Sad) v.exposure *= 0.82f, v.haze.w *= 1.1f;
     if (m.kind == Moment::Glad) v.exposure *= 1.10f;
     v.vignette = 1, v.grain = reel_.plan.tone == P::Faint ? 0.10f : 0.070f, v.bloom = 0.34f;
@@ -153,7 +151,7 @@ void Game::project(SceneView& v) {
     if (cut == P::Dark) hue = {0.02f, 0.015f, 0.01f};
     else if (cut == P::Burn) hue = {2.4f, 0.95f, 0.25f};
     else if (cut == P::Blink) hue = {0.05f, 0.02f, 0.015f}, a = std::max(a, 0.9f * std::max(0.f, 1 - std::fabs(reel_.t - in - 0.25f) * 9));      // lids close once more
-    else if (cut == P::Melt) hue = {HAZE[reel_.plan.tone].x * 2, HAZE[reel_.plan.tone].y * 2, HAZE[reel_.plan.tone].z * 2}, v.focus *= 1 - 0.45f * a, v.aperture += 0.3f * a;
+    else if (cut == P::Melt) hue = {HAZE[reel_.plan.tone].x * 2, HAZE[reel_.plan.tone].y * 2, HAZE[reel_.plan.tone].z * 2};
     if ((first && reel_.plan.door == P::Pulse) || (last && reel_.plan.close == P::Pulse)) v.exposure *= 1 - 0.22f * std::pow(std::max(0.f, std::sin(t * 6.5f)), 6.f);
     v.fade = {hue.x, hue.y, hue.z, a};
 }

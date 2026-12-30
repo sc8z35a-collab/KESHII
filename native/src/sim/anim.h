@@ -95,7 +95,8 @@ struct Anim {
     void start(const Eraser& e);
     // g must already hold the transform and the static shape (Eraser::toGpu).
     void update(Eraser& e, EraserGpu& g, const In& in);
-    void finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2]) const;
+    // nail: where its palms are nailed down, how: 0 free .. 1 fast.
+    void finish(const Eraser& e, EraserGpu& g, ArmGpu arms[2], const vec3* nail = nullptr, const float* how = nullptr) const;
     void utter(Voice v, float force, Topic t = Topic::Count, float w = 0.6f) {
         if (force > sayForce) say = v, sayForce = force, about = t, words = t == Topic::Count ? 0.f : w;
     }

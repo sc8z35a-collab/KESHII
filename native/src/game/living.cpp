@@ -26,10 +26,6 @@ void Game::rebuildTank() {
         f.c = dispenserAt(home.plan(h)) + vec3{0, 0.041f, 0}, f.h = {0.0205f, 0.041f, 0.0150f}, f.mat = phys::M_PLASTIC, f.id = ST_FEEDER;
         home.phys.statics.push_back(f);
     }
-    phys::Static b;
-    b.c = binAt() + vec3{0, 0.05f, 0}, b.h = {0.05f, 0.05f, 0}, b.disc = true, b.id = ST_BIN;
-    home.phys.statics.push_back(b);
-    for (const vec3& j : {JAR_WHITE, JAR_BLACK}) b.c = j + vec3{0, 0.026f, 0}, b.h = {0.0265f, 0.026f, 0}, b.id = ST_WALL, home.phys.statics.push_back(b);
     boardStatics(home);
     if (!grown) return;
     // a bigger house: nobody is left standing over a hole or inside a wall
@@ -83,7 +79,7 @@ void Game::moveIn(std::unique_ptr<Actor> a) {
 
 void Game::furnish(int level, int residents) {
     house = std::clamp(level, 0, 3), feeder = true, feederWhite = 300, feederBlack = 120, jarWhite = 60, jarBlack = 25;
-    needles = 9, blades = 2, drape = true, noodles = 2, drinks = 2;
+    needles = 9, mount = true, blades = 2, drape = true, noodles = 2, drinks = 2;
     rebuildTank();
     for (int i = 0; i < residents; i++) moveIn(make(rng.range(0.55f, 0.9f), rng.range(60, 900)));
     go(Phase::Home);
@@ -135,12 +131,10 @@ void Game::dishes() {
 }
 
 void Game::living(float dt, Fx& fx) {
-    slides(dt, fx);
-    carry(dt, fx);
     doors(dt, fx);
     home.age = std::min(home.age, 0.6f), home.dark = 0.25f;
     const Cage& seen = home.cages[here_];
-    home.wall = seen.cloth ? 1.5f : seen.door ? 0.4f : seen.window ? 0.7f : 1.f;
+    home.wall = watch_ ? 1.4f : seen.cloth ? 1.5f : seen.door ? 0.4f : seen.window ? 0.7f : 1.f;
     dishes(), missing(dt, fx);
     bool shoved = false;
     for (const Touch& t : touches) shoved |= t.role == Touch::Glass && t.part && !t.up;
@@ -148,32 +142,20 @@ void Game::living(float dt, Fx& fx) {
     // heaps on the desk are brushed into the jars by a tap, or when the desk is left alone
     bool rubbingNow = held.kind == 1 && held.turnT > -1.5f;
     for (Crumbs& c : home.crumbs) {
-        if (c.food || c.p.y > DESK_Y + 0.02f || rubbingNow) continue;
-        vec3 to = (c.black ? JAR_BLACK : JAR_WHITE);
-        vec3 d = to - c.p;
-        float l = length(vec3{d.x, 0, d.z});
+        if (c.food || !c.rubbed || rubbingNow) continue;
+        // over the edge of the table into the hollow of his hand
+        const vec3 to = std::fabs(c.p.y - DESK_Y) < 0.02f ? vec3{clampf(c.p.x, -0.5f, 0.5f), DESK_Y, 0.42f} : c.p;
+        const vec3 d = to - c.p;
+        const float l = length(vec3{d.x, 0, d.z});
         if (l > 0.03f) c.p += normalize(vec3{d.x, 0, d.z}) * std::min(l, dt * 0.16f);
-        else { (c.black ? jarBlack : jarWhite) += c.ml, c.ml = 0; fx.play(Snd::Pour, to, 0.25f, 1.5f), fx.haptic(0.15f); }
+        else (c.black ? jarBlack : jarWhite) += c.ml, c.ml = 0, fx.play(Snd::Pour, to, 0.25f, 1.5f), fx.haptic(0.15f);
     }
-    // a full jar emptied into the feeder: tap the jar
-    for (Touch& t : touches) {
-        if (t.role != Touch::Look || t.t > dt * 1.5f || !feeder) continue;
-        vec3 o, d;
-        ray(t.p, o, d);
-        for (int k = 0; k < 2; k++) {
-            phys::Box b{(k ? JAR_BLACK : JAR_WHITE) + vec3{0, 0.026f, 0}, {}, {0.027f, 0.027f, 0.027f}};
-            if (phys::rayBox(o, d, b) < 0) continue;
-            float &jar = k ? jarBlack : jarWhite, &to = k ? feederBlack : feederWhite;
-            float ml = std::min(jar, DISPENSER_ML - feederWhite - feederBlack);
-            if (ml > 0.1f) jar -= ml, to += ml, fx.play(Snd::Pour, b.c, 0.6f, 1), fx.haptic(0.4f, 1);
-            t.role = Touch::Idle;
-        }
-    }
+    sheet_ = approach(sheet_, atHome() && length(eye_.p - pose(View::Desk).p) < 0.30f ? 1.f : 0.f, 7, dt);
     if (!seen.cloth && phaseT_ > 0.8f)
         for (size_t i = 0; i < home.actors.size(); i++)
             if (Actor& a = *home.actors[i]; a.reunion > 0 && !a.e.dead && (a.reunion -= dt) <= 0) meet(a, fx);
     hearth(dt, fx);
-    home.tick(dt, ghost_ ? Hand{} : hand_, fx, level_);
+    home.tick(dt, ghost_ || !atHome() ? Hand{} : hand_, fx, level_);
     home.misdeeds.clear();
     // those who look on when one of them is taken to the desk
     if (held.kind == 1 && held.t < dt * 1.5f) home.tell(S_SEE_CHOSEN, held.at, 0.6f, 0.4f, held.id, held.id);
@@ -186,7 +168,7 @@ void Game::drawTank(SceneView& v, int which) {
     const float t = TankPlan::SLAB, w = tp.w / 2, d = tp.d / 2, H = tp.h(), HD = TankPlan::HOLE_D, HW = TankPlan::HOLE_W;
     auto slab = [&](vec3 at, vec3 size, int joined = 0, int type = 0) {
         PropDraw& p = prop(v, M_SLAB, trs(at + S, {}, size));
-        p.clear = true, p.ext.x = float(joined), p.par.w = float(type);
+        p.clear = true, p.ext.x = float(joined), p.ext.z = float(which + 1), p.par.w = float(type);
     };
     auto part = [&](int mesh, vec3 at, quat q = {}, vec3 size = {1, 1, 1}) -> PropDraw& { return prop(v, mesh, trs(at + S, q, size)); };
     // ---- the shell
@@ -258,25 +240,16 @@ void Game::drawTank(SceneView& v, int which) {
     }
 }
 void Game::drawHome(SceneView& v) {
-    const vec3 X{1, 0, 0}, Y{0, 1, 0};
+    const vec3 Y{0, 1, 0};
     v.shove = home.shakeP, v.beside = annex ? home.second.x0 : 0;
     drawTank(v, 0);
     if (annex) drawTank(v, 1);
     drawHearth(v), drawTrail(v);
-    // ---- the desk
-    prop(v, M_SHEET, trs(SHEET, axisAngle(Y, -0.03f))).par.w = 5;              // soaks up what lands on the desk
-    for (int k = 0; k < 2; k++) {
-        vec3 at = k ? JAR_BLACK : JAR_WHITE;
-        float ml = k ? jarBlack : jarWhite, fill = sat(1 - std::exp(-ml / 160));
-        if (ml > 0.2f) {
-            PropDraw& h = prop(v, M_HEAP, trs(at + vec3{0, 0.003f, 0}, axisAngle(Y, float(k)), {0.0232f, 0.006f + 0.070f * fill, 0.0232f}));
-            h.par.z = k ? 0.92f : 0.f;
-        }
-        PropDraw& g = prop(v, M_JAR, trs(at, {}));
-        g.clear = true, g.par.w = 2;
+    // ---- the paper to rub them on; otherwise there is nothing on the table
+    if (sheet_ > 0.02f) {
+        PropDraw& p = prop(v, M_SHEET, trs(SHEET + vec3{0, 0, 0.45f * (1 - sheet_)}, axisAngle(Y, -0.03f)));
+        p.par.w = 1, p.par.z = 0, p.ext = {1000, 1000, 0, 0};
     }
-    prop(v, M_BIN, trs(binAt(), {}));
-    if (tool != T_KNIFE || !toolOn_) prop(v, M_KNIFE_, trs({-0.205f, DESK_Y + 0.0052f, 0.215f}, axisAngle(Y, 0.35f) * axisAngle(X, PI / 2)));
 }
 
 // Somebody has found out that the door only looks shut. What it does with that is its own affair; true: it pushes.

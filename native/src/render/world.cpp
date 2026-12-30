@@ -18,7 +18,7 @@ static Loaded& get(Sector s) {
     if (l.there) return l;
     l.there = true;
     l.raw = readAsset((std::string(NAMES[s]) + ".kwld").c_str());
-    if (l.raw.size() < sizeof(Head)) fatal("no %s", NAMES[s]);
+    if (l.raw.size() < sizeof(Head)) { l.raw.clear(), l.p.lo = l.p.hi = {}; return l; }       // a rehearsal without scenery
     memcpy(&l.h, l.raw.data(), sizeof(Head));
     const Head& h = l.h;
     if (memcmp(h.tag, "KWLD", 4) || h.version != 3) fatal("%s is not of this version", NAMES[s]);
@@ -76,6 +76,7 @@ bool WorldDraw::load() {
     if (!total_) {
         for (int s = 0; s < SECTORS; s++) {
             const Loaded& l = get(Sector(s));
+            if (l.p.chunks.empty()) fatal("no %s", NAMES[s]);
             for (uint32_t i = 0; i < l.h.nM; i++) {
                 int32_t t[3];
                 memcpy(t, l.raw.data() + l.at[2] + i * 128 + 80, 12);

@@ -107,9 +107,56 @@ def collect():
     return objs, [REG[n] for n in order]
 
 
+def unwrapped(shapes, n=3):
+    """The charts of every mesh, made by n helpers; one that no longer gets on is started again behind its last mesh."""
+    import pickle, subprocess, tempfile
+    d = tempfile.mkdtemp(dir=OUT)
+    src = d + '/in'
+    pickle.dump(shapes, open(src, 'wb'), 4)
+    out = [None] * len(shapes)
+    run = {}
+
+    def start(k):
+        run[k] = [subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + '/unwrap_part.py', src, f'{d}/{k}', str(run[k][1] if k in run else k), str(n)], stdout=subprocess.DEVNULL),
+                  run[k][1] if k in run else k, time.time(), run[k][3] if k in run else 0]
+    for k in range(n):
+        start(k)
+    while run:
+        time.sleep(.5)
+        for k in list(run):
+            pr, nxt, last, at = run[k]
+            over = pr.poll()
+            if os.path.exists(f'{d}/{k}') and os.path.getsize(f'{d}/{k}') > at:
+                with open(f'{d}/{k}', 'rb') as f:
+                    f.seek(at)
+                    while True:
+                        try:
+                            j, uv, w, h = pickle.load(f)
+                        except (EOFError, pickle.UnpicklingError):
+                            break
+                        out[j] = (uv, w, h)
+                        at, nxt, last = f.tell(), j + n, time.time()
+                run[k] = [pr, nxt, last, at]
+            if over is None and time.time() - last < 25:
+                continue
+            if over is None:
+                pr.kill()
+                pr.wait()
+                os.truncate(f'{d}/{k}', at)
+            if nxt < len(shapes):
+                if over is None or over == 0:
+                    start(k)
+                else:
+                    raise RuntimeError(f'unwrap helper {k} failed at {nxt}')
+            else:
+                del run[k]
+    import shutil
+    shutil.rmtree(d)
+    return out
+
+
 def unwrap(objs, mats, size, dens):
     """A light map rectangle for every object, then all of them on one page."""
-    import xatlas
     use = np.array([bool(k['lit'] and not k['glass'] and not k['cut'] and not k.get('mul')) for k in mats])
     jobs = []
     for i, o in enumerate(objs):
@@ -125,8 +172,8 @@ def unwrap(objs, mats, size, dens):
         area += np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1).sum() / 2 * objs[i]['dens'] ** 2
     dens = min(dens, math.sqrt(size * size * .60 / max(area, 1e-6)))
     t0 = time.time()
-    for attempt in range(6):
-        rects = []
+    for attempt in range(8):
+        rects, shapes = [], []
         for i, t in jobs:
             o = objs[i]
             p = o['p'][t]
@@ -136,44 +183,27 @@ def unwrap(objs, mats, size, dens):
             inv = inv.ravel()
             V = (p[first] * k).astype(np.float32)
             I = inv.reshape(-1, 3).astype(np.uint32)
-            at = xatlas.Atlas()
-            at.add_mesh(V, I)
-            c = xatlas.ChartOptions()
-            c.max_iterations = 1
-            c.normal_seam_weight = 4.0
-            po = xatlas.PackOptions()
-            po.padding = 1
-            po.texels_per_unit = 1.0
-            po.bilinear = True
-            po.create_image = False
-            po.rotate_charts = True
-            at.generate(c, po, False)
-            vm, idx, uv = at[0]
-            w, h = max(at.width, 1), max(at.height, 1)
-            o['lm'] = (t, uv[idx.ravel()] * np.array([w, h]))
+            shapes.append((V, I))
+        for (i, t), (uv, w, h) in zip(jobs, unwrapped(shapes)):
+            objs[i]['lm'] = (t, uv)
             rects.append((h, w, i))
         rects.sort(reverse=True)
         # shelves
         x = y = sh = 0
         pad = 1
-        ok = True
         for h, w, i in rects:
-            if w > size:
-                ok = False
-                break
             if x + w + pad > size:
                 x, y, sh = 0, y + sh + pad, 0
-            if y + h > size:
-                ok = False
-                break
             objs[i]['at'] = (x, y)
             x += w + pad
             sh = max(sh, h)
-        used = (y + sh) / size
-        print(f'unwrap: dens {dens:.2f}/m, {len(rects)} rects, filled {used:.2f}, {"ok" if ok else "too big"}, {time.time() - t0:.0f}s', flush=True)
-        if ok:
+        high = max(y + sh, max(w for _, w, _ in rects)) / size
+        print(f'unwrap: dens {dens:.2f}/m, {len(rects)} rects, filled {high:.2f}, {"ok" if high <= 1 else "too big"}, {time.time() - t0:.0f}s', flush=True)
+        if high <= 1:
             break
-        dens *= .93
+        dens *= min(.97, .985 / math.sqrt(high))
+    else:
+        raise RuntimeError('the light map does not fit')
     for o in objs:
         lm = np.full((len(o['p']), 2), -1.0)
         if o['lm'] is not None:

@@ -2,17 +2,20 @@
 #pragma once
 #include "audio/mixer.h"
 #include "game/icons.h"
+#include "game/place.h"
 #include "game/stage.h"
 
 namespace arc { struct Reader; }
 
 enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital, Sum, Chair, Leave };
-enum class View : uint8_t { Bench, Pit, Tank, Desk, Watch };      // Watch: the room at home through a small camera
+// Places he can be taken to at once instead of walking there. Watch: the room at home through a small camera.
+enum class View : uint8_t { Bench, Pit, Tank, Desk, Watch, Room, Street, Gate };
 enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
-    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90
+    B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90,
+    B_RISE = 102, B_SINK, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
@@ -20,7 +23,7 @@ enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z
 enum Spot : int { P_NONE, P_LID, P_TAPE, P_RAM, P_PARCEL, P_LIFT };
 
 struct Touch {
-    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part, Glass, Pod, Heat };
+    enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part, Glass, Pod, Heat, Stick };
     int id = -1;
     Role role = Idle;
     int button = 0, part = 0;
@@ -31,10 +34,13 @@ struct Touch {
     vec3 hit;
 };
 
-struct Gaze {                      // where the inspector looks
-    float yaw = 0, pitch = 0, lens = 0.6745f;      // lens: tangent of half the width of the picture
-    template <class A> void io(A& a) { a(yaw)(pitch)(lens); }
+struct Viewpoint {                       // where the inspector stands in the world, and where he looks: yaw 0 is north
+    vec3 p;
+    float yaw = 0, pitch = 0;
+    template <class A> void io(A& a) { a(p)(yaw)(pitch); }
 };
+const vec2 STICK{0.195f, 0.795f};  // the ring to walk with, in screen heights
+constexpr float STICK_R = 0.105f;
 struct Snip {                      // scissors or knife laid on somebody
     int id = 0;                    // on whom; 0: nobody
     int arm = -1;                  // 0, 1: through an arm, at this fraction; -1: through the body
@@ -205,7 +211,10 @@ class Game {
     float outAt = -1, larder = 0;                          // when the current will fail today, seconds into the shift; crumbs the lodgers have put by, ml
     bool hunt = false;                                     // morning, and somebody is missing
     float suspicion = 0, clock = 0;                        // clock: seconds into the shift
-    Gaze look[2] = {restGaze(false), restGaze(true)};      // on the bench and into the pit, as it was left
+    Viewpoint eye_{{-90, -2.635f, -40.73f}, 0.14f, -0.23f};      // where he was left
+    float sense = 1;                                       // how far a finger's way turns his head
+    float hour_ = 8.5f;                                    // what the clock says outside the shift
+    bool due_ = false;                                     // a morning at home, and work is waiting
     int nextId = 1;
     Stage factory, pit, home;
     Rng rng;
@@ -214,8 +223,10 @@ class Game {
 
     // ---- the moment
     float pw = 2772, ph = 1280;
-    View view = View::Bench;
-    Camera cam;
+    int site_ = FACTORY;                                   // whose stage he stands on
+    bool watch_ = false;                                   // he looks through the small camera at home instead
+    Camera cam;                                            // in the coordinates of that stage
+    Earth earth;
     TilePool tiles;
     std::vector<Touch> touches;
     int tool = T_HAND;
@@ -225,12 +236,19 @@ class Game {
     struct { float fps = 0, gpu = 0, scale = 1; } speed;   // measured by the platform, shown small on the pause screen
     Renderer* R = nullptr;
 
-    Stage& stage() { return view == View::Pit ? pit : view == View::Tank || view == View::Desk || view == View::Watch ? home : factory; }
+    Stage& of(int site) { return site == PIT ? pit : site == HOME ? home : factory; }
+    Stage& stage() { return watch_ ? home : of(site_); }
+    View view() const { return watch_ ? View::Watch : site_ == PIT ? View::Pit : site_ == HOME ? View::Tank : View::Bench; }
     const Stage& stage() const { return const_cast<Game*>(this)->stage(); }
     float aspect() const { return pw / ph; }
-    bool atHome() const { return view == View::Tank || view == View::Desk; }
-    Gaze& gaze() { return look[view == View::Pit]; }
-    static Gaze restGaze(bool below);
+    bool atHome() const { return site_ == HOME && !watch_; }
+    bool nearHouse(float r = 1.6f) const { return atHome() && length(cam.pos) < r; }        // beside the table with the glass houses
+    bool nearBench(float r = 2.4f) const { return site_ == FACTORY && !watch_ && length(cam.pos) < r; }
+    float hour() const { return phase == Phase::Work || phase == Phase::Result ? 8.5f + std::min(clock / rules::HOUR, 12.f) : hour_; }
+    Viewpoint pose(View v) const;
+    void stand(const Viewpoint& e) { eye_ = seen_ = e, gliding_ = false, site_ = siteAt(e.p), watch_ = false; }      // for scripts: there, at once
+    float depthAt(vec2 p) const;                           // how far away what lies under a point of the screen is
+    vec2 stick() const;
     void ray(vec2 p, vec3& o, vec3& d) const;
     bool project(vec3 w, vec2& p) const;                   // screen heights
     Touch* finger(int id);
@@ -250,21 +268,28 @@ class Game {
     template <class A>
     void io(A& a) {
         a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(putties)(leads)(bales)(mikans)(cupsN)(cupsD)(pod)(heater)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
-        a(suspicion)(clock)(look)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
+        a(suspicion)(clock)(eye_)(sense)(hour_)(due_)(site_)(mount)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
         a(lodgers)(notes)(outAt)(larder)(hunt);
     }
 
     void jump(Phase p) { go(p); }                          // for scripts
+    void visit(View v) { go(v); }
     std::unique_ptr<Actor> make(float quality, float ageDays);
 
   private:
     struct Region { int id; float x, y, w, h; };           // points: the screen is 1080 high
     struct Slide { int id; vec3 from, to; quat q0, q1; float t, dur; int then; vec3 via[2]; int vias = 0; };      // via: over the edge of the carton
-    struct Next { bool on = false, phase = false; Phase p{}; View v{}; };
+    struct Next { bool on = false, phase = false, stay = false; Phase p{}; View v{}; };      // stay: only the hour changes, not the place
 
     // ---- flow.cpp
-    void go(Phase p);
+    void go(Phase p, bool stay = false);
     void go(View v);
+    void grip(const Touch& t);
+    void places(float dt, Fx& fx);
+    void hall(float dt, Fx& fx);
+    bool inSight(int site) const;
+    void atmosphere(SceneView& v);
+    void paint(SceneView& v, Stage& s);
     void arrive();
     void press(int id, Fx& fx);
     void beginShift();
@@ -275,7 +300,11 @@ class Game {
     void touchMove(Touch& t, vec2 d, float dt, Fx& fx);
     void touchUp(Touch& t, Fx& fx);
     // ---- look.cpp
-    void directCamera(float dt);
+    void directCamera(float dt, Fx& fx);
+    void walk(float dt);
+    void moveEye(vec3 d);
+    void glideTo(const Viewpoint& e, float sec = 0);
+    void moveOver(int to, Fx& fx);
     void turnEye(const Touch& t, float dt);
     void tapEye(vec2 p);
     void edgePan(vec2 p, float dt);
@@ -299,7 +328,6 @@ class Game {
     void mix(float dt);
     void storeFilms();
     // ---- shift.cpp
-    void shift(float dt, Fx& fx);
     void line(float dt, Fx& fx);
     void turntable(float dt, Fx& fx);
     void packing(float dt, Fx& fx);
@@ -344,7 +372,6 @@ class Game {
     void rebuildTank();
     void toys(int level);
     vec3 freeSpot(int storey, int except = 0, int h = 0) const;
-    vec3 binAt() const;
     int roomFor() const { return rules::HOUSE_CAP[house] + (annex ? rules::ANNEX_CAP : 0); }
     int living(int h) const { return int(std::count_if(home.actors.begin(), home.actors.end(), [&](auto& a) { return !a->e.dead && !a->hidden && (a->held ? 0 : home.houseOf(home.foot(*a))) == h; })); }
     void doors(float dt, Fx& fx);
@@ -397,7 +424,6 @@ class Game {
     void treadOn(Fx& fx);
     void plug(Fx& fx);
     void begs(float dt, Fx& fx);
-    Phase morning() const { return career.off || hunt ? Phase::Home : Phase::Work; }
     void drawDen(SceneView& v);
     void drawGap(SceneView& v);
     int freed_ = 0, asked_ = 0, cameBack_ = 0, found_ = 0, trodden_ = 0;
@@ -422,8 +448,9 @@ class Game {
     void pin(Actor& a, Fx& fx);
     void unpin(Actor& a, Fx& fx);
     void shoot(Fx& fx);
-    bool unseen(const phys::Static& w) const;
-    vec3 clearDesk(vec3 foot) const;
+    vec3 clear(vec3 foot) const;
+    float under(vec3 o, vec3 d, float far, vec3& n, int* which = nullptr) const;
+    bool wipes(vec3 o, vec3 d, vec3& at, vec3& n, int& solid) const;
     float range(vec3 o, vec3 d) const;
     float reach_ = 0.75f;
     void range(float dt, Fx& fx);
@@ -443,7 +470,7 @@ class Game {
     void icon(SceneView& v, Icon i, float cx, float cy, float size, vec4 col, float rot = 0);
     void tag(SceneView& v, long n, float x, float y, float h, vec4 col, int align, int sign = 0);      // a number on a dark plate
     float number(SceneView& v, long n, float x, float y, float h, vec4 col, int align = 0, int sign = 0);     // sign: 1 yen 2 plus 4 minus 8 percent 16 times
-    void button(SceneView& v, int id, Icon i, float cx, float cy, float size, bool on = false, float alpha = 1);
+    void button(SceneView& v, int id, Icon i, float cx, float cy, float size, bool on = false, float alpha = 1, float rot = 0);
     void ringed(SceneView& v, Icon i, float cx, float cy, float size, float value, vec4 col, float alpha);
     void picture(SceneView& v, int item, float x, float y, float size, float alpha);
 
@@ -455,18 +482,23 @@ class Game {
     std::vector<Region> regions_;
     std::vector<Slide> slides_;
     SoundGate gate_;
-    std::vector<Splat> owed_[3];                           // stains made while a place was out of sight
+    std::vector<Splat> owed_;                              // on skins, made while nobody was looking
+    std::vector<Lay> owedLays_;                            // on floors and walls
+    void owe(Stage& s);
     std::vector<int> owedClear_;
     Bytes films_[3];
     bool filmsWaiting_ = false;
     // camera
-    vec3 pos_{0, 0.2f, 0.47f}, focusAt_;
-    float yawV_ = 0, pitchV_ = 0, tan_ = 0.5f, shake_ = 0, focus_ = 0.5f, aperture_ = 0, edge_ = 0;
-    float orbit_ = 0.45f, orbitV_ = 0, tilt_ = -0.30f, tiltV_ = 0, dist_ = 0.52f, distTo_ = 0.52f, glide_ = 0, since_ = 9;
-    Gaze seen_, goal_, back_;
+    Viewpoint seen_, from_, goal_, back_, near_;                 // where the picture is taken; a glide; before and after a double tap
+    float yawV_ = 0, pitchV_ = 0, shake_ = 0, focus_ = 0.5f, edge_ = 0, glide_ = 0, glideFor_ = 1, since_ = 9;
+    bool gliding_ = false, stepped_ = false;
     bool lean_ = false;                                    // bent down over the blades
     vec2 tapP_;
-    vec3 look_, pan_;
+    float grasp_ = 0.5f;                                   // how far away what two fingers hold is
+    vec3 walkV_;
+    float stride_ = 0, ground_ = -1e9f, rise_ = 0, room_ = 0.4f;
+    float doorA_[2] = {}, doorV_[2] = {};                  // the door of the flat, the shutter of the works: how far open
+    bool doorWant_[2] = {};
     // ---- comfort.cpp
     float heatA_ = 0;              // how far it glows
     struct Reel {                                          // its life, as the player sees it
@@ -481,7 +513,6 @@ class Game {
     void reel(float dt, Fx& fx);
     void project(SceneView& v);
     bool ghost_ = false;           // only to look on: nobody and nothing can be touched
-    vec3 stray_;                   // how far he has walked while looking on, in the factory and the pit
     float handled_ = 0, rough_ = 0;// how long one of them has been in the hand, and how roughly
     Actor* onHeater() const;
     bool overHeater(vec3 o, vec3 d, float* t = nullptr) const;
@@ -525,6 +556,12 @@ class Game {
     float doorHint_ = 0, latchT_ = 0, autoRoof_ = 0;
     float hover_ = 0;                                      // how long something is carried over an icon
     bool latching_ = false;
+    bool mount = false;                                    // the board to pin them to; it comes with the first needles
+    float sheet_ = 0;                                      // the paper to rub them on lies there while he sits at it
+    bool leap_ = false;                                    // he is somewhere else all at once, with what he holds
+    bool bags_ = false;                                    // the supplies are laid out along the lower edge
+    View view_ = View::Bench;                              // where he was before he looked through the camera
+    float lampsHome_ = 0, lampsPlant_ = 1;
     // screens
     int cart_[ITEMS] = {};
     float wrestT_ = 0, wrestCry_ = 0;
@@ -549,5 +586,4 @@ constexpr float RAM_TRAVEL = 0.326f;
 const vec3 PRESS{-0.455f, 0.046f, -0.235f}, LIFT{0.470f, 0.009f, -0.300f};
 constexpr float DESK_Y = -0.125f;
 const vec3 HEATER_AT{-0.225f, DESK_Y, 0.165f};
-const vec3 SHEET{0.02f, DESK_Y, 0.275f}, JAR_WHITE{0.225f, DESK_Y, 0.215f}, JAR_BLACK{0.290f, DESK_Y, 0.235f}, HOME_BIN{-0.40f, DESK_Y, 0.06f};
-inline vec3 Game::binAt() const { return annex ? vec3{-0.60f, DESK_Y, 0.25f} : HOME_BIN; }      // it makes room for the second house
+const vec3 SHEET{0.02f, DESK_Y, 0.275f}, HOME_BIN{2.52f, -0.845f, -0.30f};      // the basket beside the cupboard

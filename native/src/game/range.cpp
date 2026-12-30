@@ -5,13 +5,15 @@ using namespace mind;
 using namespace rules;
 
 constexpr float LEAN = 6 * PI / 180;
-static const vec3 PINS[4] = {{-12.5f, 58, 0}, {12.5f, 58, 0}, {-12.5f, 10, 0}, {12.5f, 10, 0}};      // rest space, mm
-constexpr float PIN_BEAT = 0.17f;                          // from one needle to the next
+// Two needles through the foot of it, one through each hand. Those four places never move; whatever lies between them may struggle.
+static const vec3 PINS[2] = {{-8, 11, 0}, {8, 11, 0}};     // rest space, mm
+static const vec3 PALM{34.5f, 57, -7.0f};                  // where a hand is nailed to the board, measured from the body as it stands there
+constexpr float PIN_BEAT = 0.22f;                          // from one needle to the next
 
 // ----------------------------------------------------------------------------------------------- the board
 bool Game::board(const Stage& s, vec3& at, quat& q) const {
-    if (s.site == PIT) return false;
-    // at home it stands under the eyes of the house, behind the paper
+    // at home there is none before he has bought his first needles
+    if (s.site == PIT || (s.site == HOME && !mount)) return false;
     at = s.site == HOME ? vec3{0.015f, DESK_Y, 0.136f} : vec3{0.435f, 0, -0.300f};
     q = axisAngle({0, 1, 0}, s.site == HOME ? -0.05f : -0.514f);
     return true;
@@ -34,10 +36,17 @@ Actor* Game::onBoard(Stage& s) const {
 }
 void Game::pin(Actor& a, Fx& fx) {
     step(a, G_PIN, fx);
-    a.pinned = true, a.bind = 1, a.pinT = 0, a.held = false, a.lying = false, a.slot = -1;
+    Stage& s = stage();
+    a.pinned = true, a.bind = 1, a.pinT = 0, a.held = false, a.lying = false, a.slot = -1, a.freed = 0;
     a.place = atHome() ? AT_HOME : AT_LOOSE;
-    stage().stopGait(a), a.will.drop();
+    s.stopGait(a), a.will.drop(), s.letGo(a);
     std::erase_if(slides_, [&](const Slide& k) { return k.id == a.e.id; });
+    vec3 at;
+    quat q;
+    board(s, at, q);
+    const quat l = q * axisAngle({1, 0, 0}, -LEAN);
+    const vec3 foot = at + vec3{0, 0.0045f, 0} + rotate(l, {0, 0.010f, 0.0090f});
+    for (int i = 0; i < 2; i++) a.nail[i] = foot + rotate(l, vec3{i ? -PALM.x : PALM.x, PALM.y, PALM.z} * 0.001f), a.nailed[i] = 0;
     fx.haptic(0.4f, 1);
 }
 void Game::unpin(Actor& a, Fx& fx) {
@@ -46,11 +55,19 @@ void Game::unpin(Actor& a, Fx& fx) {
     Stage& s = stage();
     a.pinned = false, a.bind = 0;
     s.phys.bodies[size_t(a.body)].held = false;
-    const int in = std::min(4, int(a.pinT / PIN_BEAT) + 1);
-    for (int i = 0; i < in; i++) {                         // out come the needles, and with them the blood
+    const int id = a.e.id;
+    for (int i = 0; i < std::min(4, int(a.pinT / PIN_BEAT) + 1); i++) {      // out come the needles, and with them the blood
+        if (i > 1) {
+            Limb& h = a.e.arm[size_t(i - 2)];
+            if (a.nailed[i - 2] <= 0 || h.cut < 0.97f) continue;
+            h.bleed = std::max(h.bleed, 0.16f), h.blood = sat(h.blood + 0.4f), h.sore = sat(h.sore + 0.4f);
+            s.fluids.spray(a.nail[i - 2], body::dirWorld(a.g, {0, 0.2f, 1}), 0.40f, 0.6f, 5, 0.0008f, 0, id);
+            continue;
+        }
         a.e.pierce({PINS[i].x, PINS[i].y, 8}, {0, 0, 1}, 0.30f), a.e.pierce({PINS[i].x, PINS[i].y, -8}, {0, 0, -1}, 0.22f);
-        s.fluids.spray(s.restToWorld(a, {PINS[i].x, PINS[i].y, 9}), body::dirWorld(a.g, {0, 0.2f, 1}), 0.45f, 0.6f, 6, 0.0009f, 0, a.e.id);
+        s.fluids.spray(s.restToWorld(a, {PINS[i].x, PINS[i].y, 9}), body::dirWorld(a.g, {0, 0.2f, 1}), 0.45f, 0.6f, 6, 0.0009f, 0, id);
     }
+    a.nailed[0] = a.nailed[1] = 0;
     s.feel(a, S_STABBED, 0.45f, -1, s.shoulder(a), P_CHEST), s.tended(a, Care::Free, 0.5f, fx);
     fx.play(Snd::Needle, s.shoulder(a), 0.7f, 0.9f), fx.haptic(0.5f, 1);
 }
@@ -63,19 +80,11 @@ static float rayLimb(vec3 o, vec3 d, vec3 a, vec3 b, float r) {
     const float s = clampf(den > 1e-9f ? (wu - wd * ud) / den : 0.f, 0, 1), t = dot(a + u * s - o, d);
     return t > 0 && length(o + d * t - (a + u * s)) < r ? t : -1.f;
 }
-// A wall of the world that is not there to be seen stops nothing: at home the edges of the desk are open, elsewhere the
-// one behind the inspector is.
-bool Game::unseen(const phys::Static& w) const {
-    if (!w.on) return true;
-    if (atHome()) return w.id == ST_WALL && !w.disc && w.h.y > 0.3f;
-    return w.h.x > 0.5f && w.c.z > 0.15f;
-}
 // How far it is to whatever lies under the finger, seen from its eye.
 float Game::range(vec3 o, vec3 d) const {
     const Stage& s = stage();
-    float best = 3;
-    for (const phys::Static& w : s.phys.statics)
-        if (!unseen(w)) if (const float t = phys::rayBox(o, d, {w.c, w.r, w.disc ? vec3{w.h.x, w.h.y, w.h.x} : w.h}); t > 0.01f) best = std::min(best, t);
+    float best = s.phys.cast(o, d, 24, [](int) { return true; });
+    if (best < 0) best = 24;
     for (auto& a : s.actors) if (!a->hidden) if (const float t = phys::rayBox(o, d, s.boxOf(*a)); t > 0) best = std::min(best, t);
     return best;
 }
@@ -90,15 +99,11 @@ void Game::shoot(Fx& fx) {
     ray(aim_, o, d);
     d = normalize(d + rng.dir() * (0.0012f + 0.024f * unsteady()));      // no hand is perfectly still, a starving one least of all
     // ---- what stands in its way?
-    float best = 3;
-    vec3 n = -d;
+    float best = 24;
+    vec3 n = -d, side;
+    int on = -1;
     const phys::Static* wall = nullptr;
-    for (const phys::Static& w : s.phys.statics) {
-        if (unseen(w)) continue;
-        vec3 q;
-        const float t = phys::rayBox(o, d, {w.c, w.r, w.disc ? vec3{w.h.x, w.h.y, w.h.x} : w.h}, &q);
-        if (t > 0.01f && t < best) best = t, n = q, wall = &w;
-    }
+    if (const float t = s.phys.cast(o, d, best, [](int) { return true; }, &side, &on); t > 0.01f) best = t, n = side, wall = &s.phys.statics[size_t(on)];
     Actor* hit = nullptr;
     int limb = -1;
     for (auto& up : s.actors) {
@@ -135,9 +140,7 @@ void Game::shoot(Fx& fx) {
             fx.play(Snd::Ricochet, at, 0.55f, rng.range(0.9f, 1.15f));
             if (wall->mat == phys::M_METAL) fx.play(Snd::Ping, at, 0.35f, rng.range(0.9f, 1.2f));
         }
-        vec2 uv;
-        for (size_t k = 0; k < s.fluids.patches.size(); k++)
-            if (std::fabs(dot(s.fluids.patches[k].n, n)) > 0.7f && s.fluids.patches[k].at(at, 0.006f, uv)) { s.fluids.stain(int(k), uv, 0.0014f, 0, {0, 0, 0, 1.6f}); break; }
+        s.fluids.soil(at, n, 0.006f, 0.0016f, 0, {0, 0, 0, 1.6f});
         return;
     }
     // ---- into the flesh: next to nothing is torn away, but it goes deep
@@ -162,9 +165,8 @@ void Game::shoot(Fx& fx) {
         s.fluids.ooze(id, a.tile, q + vec3{rng.range(-1, 1), rng.range(-2, 0), 0}, nl, rng.range(1.8f, 3.2f), 2, {0.10f, 0, 0.05f, 0}, rng.range(0, 6));
         s.fluids.spray(at + n * 0.001f, n * 0.8f + vec3{0, 0.22f, 0}, 1.05f, 0.65f, 26, 0.0009f, 0, id);
         if (a.pinned) {                                    // and out at the back, into the paper
-            const int k = int(s.fluids.patches.size()) - 1;
-            vec2 uv;
-            if (s.fluids.patches[size_t(k)].at(at + d * 0.018f, 0.03f, uv)) s.fluids.stain(k, uv, 0.0014f, 0, {0, 0, 0, 1.6f}), s.fluids.stain(k, uv, rng.range(0.005f, 0.009f), 2, {0.55f, 0, 0.1f, 0}, rng.range(0, 6));
+            const vec3 paper = at + d * 0.018f, back = body::dirWorld(a.g, {0, 0, 1});
+            s.fluids.soil(paper, back, 0.03f, 0.0014f, 0, {0, 0, 0, 1.6f}), s.fluids.shed(id, paper, back, 0.03f, rng.range(0.005f, 0.009f), 2, {0.55f, 0, 0.1f, 0}, rng.range(0, 6));
         }
         if (face && std::fabs(std::fabs(q.x) - e.look.spacing) < 3.0f && std::fabs(q.y - 55 - e.look.faceY) < 3.2f) e.eyes = 1, e.mind.add(PANIC, 0.4f);
         if (face && std::fabs(q.x) < 5 && std::fabs(q.y - 47.6f - e.look.faceY) < 3) e.mouth = 1;
@@ -194,25 +196,34 @@ void Game::range(float dt, Fx& fx) {
             const float was = a->pinT;
             a->pinT += dt;
             phys::Body& b = s.phys.bodies[size_t(a->body)];
-            const vec3 foot = at + vec3{0, 0.0045f, 0} + rotate(l, {0, 0.010f, 0.0090f});
+            const vec3 foot = at + vec3{0, 0.0045f, 0} + rotate(l, {0, 0.010f, 0.0090f}), out = rotate(l, {0, 0, 1});
             b.held = true, b.through = true, b.mask = 1, b.grip = {}, b.targetQ = l, b.target = foot + rotate(l, a->e.centre() * 0.001f);
             b.holdForce = 7, b.holdTorque = 0.35f, b.holdRate = 55, b.holdRateQ = 40, b.wake();
+            if (a->pinT > 0.35f) b.p = b.p0 = b.target, b.q = b.q0 = l, b.v = b.w = {};      // driven into the wood: nothing shifts it any more
+            const int id = a->e.id;
+            if (a->tile < 0) a->tile = s.tiles->take(id, fx);
             for (int i = 0; i < 4; i++) {
                 const float t = PIN_BEAT * float(i + 1);
-                if (was >= t || a->pinT < t || !a->e.holds({PINS[i].x, PINS[i].y, 0})) continue;
-                const vec3 p = s.restToWorld(*a, {PINS[i].x, PINS[i].y, 8.5f});
-                if (a->tile < 0) a->tile = s.tiles->take(a->e.id, fx);
+                Limb* h = i > 1 ? &a->e.arm[size_t(i - 2)] : nullptr;
+                if (h && h->cut < 0.97f) { a->nailed[i - 2] = 0; continue; }      // nothing there to nail down
+                if (h) a->nailed[i - 2] = smooth(t - 0.30f, t, a->pinT);
+                if (was >= t || a->pinT < t || (!h && !a->e.holds({PINS[i].x, PINS[i].y, 0}))) continue;
+                const vec3 p = h ? a->nail[i - 2] + out * 0.0014f : s.restToWorld(*a, {PINS[i].x, PINS[i].y, 8.5f});
                 fx.play(Snd::Stab, p, 0.6f, 1.2f), fx.play(Snd::Needle, p, 0.6f, 1.1f), fx.haptic(0.7f, 1);
-                s.fluids.spray(p, body::dirWorld(a->g, {0, 0.3f, 1}), 0.6f, 0.6f, 9, 0.0008f, 0, a->e.id);
-                s.fluids.ooze(a->e.id, a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 2.0f, 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
-                s.feel(*a, i ? S_STABBED : S_PINNED, i ? 0.6f : 1.f, -1, p, PINS[i].y > 40 ? P_CHEST : P_BASE);
-                if (!i) s.tell(S_SEE_CUT, p, 0.5f, 0.5f, a->e.id, a->e.id);
+                s.fluids.spray(p, body::dirWorld(a->g, {0, 0.3f, 1}), 0.6f, 0.6f, 9, 0.0008f, 0, id);
+                if (h) h->bleed = std::max(h->bleed, 0.07f), h->blood = sat(h->blood + 0.25f), h->sore = sat(h->sore + 0.4f), s.fluids.shed(id, p - out * 0.002f, out, 0.012f, 0.0035f, 2, {0.30f, 0, 0.05f, 0}, rng.range(0, 6));
+                else s.fluids.ooze(id, a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 2.0f, 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
+                s.feel(*a, i ? S_STABBED : S_PINNED, i ? 0.6f : 1.f, -1, p, i == 2 ? P_ARM_L : i == 3 ? P_ARM_R : P_BASE);
+                if (!i) s.tell(S_SEE_CUT, p, 0.5f, 0.5f, id, id);
             }
             // it bleeds a little around every needle for as long as it struggles
-            if (!a->e.dead && a->pinT > 1 && a->tile >= 0 && rng.f() < dt * (0.6f + 2.2f * a->e.mind.resistance())) {
-                const vec3 k = PINS[rng.below(4)];
-                s.fluids.ooze(a->e.id, a->tile, {k.x, k.y - 1, 8}, {0, 0, 1}, 1.3f, 5, {0.05f, 0, 0, 0});
-                if (vec2 uv; s.fluids.patches.back().at(s.restToWorld(*a, {k.x, k.y - 3, -8.5f}), 0.03f, uv)) s.fluids.stain(int(s.fluids.patches.size()) - 1, uv, rng.range(0.002f, 0.004f), 2, {0.30f, 0, 0.05f, 0}, rng.range(0, 6));
+            if (!a->e.dead && a->pinT > 1 && rng.f() < dt * (0.6f + 2.2f * a->e.mind.resistance())) {
+                const int i = rng.below(4);
+                if (i > 1) { if (a->nailed[i - 2] >= 1) s.fluids.shed(id, a->nail[i - 2] - rotate(l, {0, 0.002f, 0}), out, 0.012f, rng.range(0.0015f, 0.0028f), 9, {0.22f, 0, 0.04f, 0}, PI / 2, 0.6f); }
+                else {
+                    s.fluids.ooze(id, a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 1.3f, 5, {0.05f, 0, 0, 0});
+                    s.fluids.shed(id, s.restToWorld(*a, {PINS[i].x, PINS[i].y - 3, -8.5f}), out, 0.03f, rng.range(0.002f, 0.004f), 2, {0.30f, 0, 0.05f, 0}, rng.range(0, 6));
+                }
             }
         }
     }
@@ -258,14 +269,14 @@ void Game::drawRange(SceneView& v) {
         BoxGpu g;
         g.c = at + vec3{0, 0.0045f, 0} + rotate(l, {0, 0.060f, -0.0075f}), g.ax = r.c[0], g.ay = r.c[1], g.az = r.c[2], g.hx = 0.053f, g.hy = 0.060f, g.hz = 0.0060f;
         PropDraw& p = prop(v, M_BOARD, trs(at, q));
-        p.skipBox = int(v.extraBoxes.size()), p.par.w = s.site == HOME ? 8 : 5, p.par.z = 1;
+        p.skipBox = int(v.extraBoxes.size()), p.par.w = 1, p.par.z = 1, p.ext = {1000, 1005, 0, -64.5f};
         v.extraBoxes.push_back(g);
         if (const Actor* a = onBoard(s))
             for (int i = 0; i < 4; i++) {
                 const float k = sat((a->pinT - PIN_BEAT * (float(i) + 0.55f)) / (PIN_BEAT * 0.45f));
-                if (k <= 0 || !a->e.holds({PINS[i].x, PINS[i].y, 0})) continue;
-                const vec3 n = body::dirWorld(a->g, {0, 0, 1});
-                prop(v, M_NEEDLE, trs(s.restToWorld(*a, {PINS[i].x, PINS[i].y, 8.4f}) + n * (0.024f * (1 - k) - 0.0045f), fromTo({0, 1, 0}, -n))).par.x = 0.35f * k;
+                if (k <= 0 || (i > 1 ? a->nailed[i - 2] <= 0 : !a->e.holds({PINS[i].x, PINS[i].y, 0}))) continue;
+                const vec3 n = rotate(l, {0, 0, 1}), on = i > 1 ? a->nail[i - 2] + n * 0.0012f : s.restToWorld(*a, {PINS[i].x, PINS[i].y, 8.4f});
+                prop(v, M_NEEDLE, trs(on + n * (0.024f * (1 - k) - 0.0045f), fromTo({0, 1, 0}, -n))).par.x = 0.35f * k;
             }
     }
     if (gunShow_ > 0.02f && phase != Phase::Result) {
@@ -377,7 +388,7 @@ void Game::sweep(float dt, Fx& fx) {
 }
 void Game::drawSweep(SceneView& v) {
     const auto& w = sweep_;
-    if (view != View::Pit || w.t <= 0 || w.at.y > 0.78f) return;
+    if (w.t <= 0 || w.at.y > 0.78f) return;
     const float T = v.time;
     const vec3 rattle = vec3{noise1(T * 31, 1), noise1(T * 31, 2), noise1(T * 31, 3)} * (0.0014f * w.low);
     const vec3 at = w.at + rattle;

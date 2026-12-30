@@ -15,7 +15,7 @@ static float skyLevel(float el) {
 }
 float brightness(float hour, float day) { return sat(skyLevel(std::asin(clampf(sunAt(hour, day).y, -1, 1)) / DEG) / 6); }
 
-void daylight(const Daylight& d, SceneView& v) {
+void shine(const Daylight& d, SceneView& v) {
     const vec3 s = sunAt(d.hour, d.day);
     const float el = std::asin(clampf(s.y, -1, 1)) / DEG, cl = sat(d.cloud), shut = smooth(0.45f, 1.f, cl);
     const float level = skyLevel(el) * lerp(1.f, 0.50f, shut), dusk = smooth(13, 1, el) * smooth(-9, -1, el), night = smooth(-3, -9, el);

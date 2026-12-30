@@ -1,10 +1,11 @@
 // Days, places, fingers and the eye.
 #include "core/archive.h"
 #include "game/game.h"
+#include "render/daylight.h"
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 16;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 17;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
@@ -21,6 +22,7 @@ void Game::init(Renderer* r, uint64_t seed) {
     }
     if (pack.empty() || !bank.open(std::move(pack))) logf("no sounds");
     for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank;
+    earth.build();
     factory.build(FACTORY), pit.build(PIT), home.buildHome(0);
     for (size_t i = 0; i < factory.phys.statics.size(); i++)
         if (factory.phys.statics[i].id == ST_TABLE) tableStatic_ = int(i);
@@ -95,13 +97,11 @@ bool Game::load() {
     for (int i = 0; i < 3; i++) films_[i].clear(), readFile(g_dataDir + "/film" + char('0' + i) + ".bin", films_[i]);
     if (R) for (int i = 0; i < 3; i++) if (!films_[i].empty()) R->restoreFilm(i, films_[i]);
     // blood and dirt on the skin are painted again from what is known about each of them
-    int i = 0;
     for (Stage* s : {&factory, &pit, &home}) {
         Fx fx;
         for (auto& a : s->actors) s->repaint(*a, fx);
         owedClear_.insert(owedClear_.end(), fx.clearTiles.begin(), fx.clearTiles.end());
-        owed_[i].insert(owed_[i].end(), s->fluids.splats.begin(), s->fluids.splats.end()), i++;
-        s->fluids.clearFrame();
+        owe(*s);
     }
     moneyShown_ = float(money);
     started = true;
@@ -165,8 +165,13 @@ void Game::populatePit() {
         pit.fluids.stain(wall ? 1 : 0, uv, rng.range(0.005f, wall ? 0.014f : 0.022f), kind, {0, 0, rng.range(0.15f, 0.7f), rng.range(0, 0.4f)}, rng.range(0, 6));
     }
     for (int i = 0; i < 26; i++) pit.fluids.stain(0, {rng.f(), rng.f()}, rng.range(0.02f, 0.06f), 6, {0, 0, 0, rng.range(0.15f, 0.5f)}, rng.range(0, 6));
-    for (const Splat& s : pit.fluids.splats) owed_[PIT].push_back(s);
-    pit.fluids.clearFrame();
+    owe(pit);
+}
+// Stains made while nobody could see them are painted later, some of them with every picture.
+void Game::owe(Stage& s) {
+    if (owed_.size() < 6000) owed_.insert(owed_.end(), s.fluids.splats.begin(), s.fluids.splats.end());
+    if (owedLays_.size() < 6000) owedLays_.insert(owedLays_.end(), s.fluids.lays.begin(), s.fluids.lays.end());
+    s.fluids.clearFrame();
 }
 void Game::newGame() {
     money = START_MONEY, day = 1, wage = PAY_START, extraTally = 0, food = 70, drink = 70, house = 0, feeder = false;
@@ -175,7 +180,7 @@ void Game::newGame() {
     auditT_ = -1, auditAt_ = blame_ = praise_ = 0;
     suspicion = 0, clock = 0, nextId = 1, held = {}, snip = {}, slides_.clear();
     lodgers.clear(), notes.clear(), trail_.clear(), outAt = -1, larder = 0, hunt = false, dark_ = {}, lodgeT_ = 40, loot_[0] = loot_[1] = 0;
-    look[0] = restGaze(false), look[1] = restGaze(true);
+    hour_ = 8.5f, due_ = false, owed_.clear(), owedLays_.clear(), stand(pose(View::Bench));
     for (Stage* s : {&factory, &pit, &home}) {
         s->actors.clear(), s->bits.clear(), s->loose.clear(), s->things.clear(), s->flies.clear(), s->crumbs.clear(), s->phys.clear(), s->fluids.clearFrame(), s->misdeeds.clear(), s->den = {}, s->spider = {}, s->slipped.clear(), s->heat_ = 0, s->outage = 0;
         for (Patch& p : s->fluids.patches) memset(p.wet, 0, sizeof p.wet), memset(p.dried, 0, sizeof p.dried), memset(p.grime, 0, sizeof p.grime);
@@ -183,7 +188,7 @@ void Game::newGame() {
     }
     for (int& o : tiles.owner) o = 0;
     factory.age = 0.02f, pit.age = 0.50f, home.age = 0;
-    if (R) for (int i = 0; i < 3; i++) R->resetFilm(i, i == PIT ? 0.45f : 0.f);
+    if (R) for (int i = 0; i < 3; i++) R->resetFilm(i);
     home.cages[0] = home.cages[1] = Cage{}, sweep_ = {}, tool = T_HAND;
     rebuildTank(), toys(0);
     populatePit();
@@ -194,48 +199,56 @@ void Game::newGame() {
 }
 
 void Game::begin() {
-    if (!load()) newGame();
-    next_ = {true, true, saved, View::Bench}, arrive();
+    const bool was = load();
+    if (!was) newGame();
+    const Viewpoint e = eye_;
+    const int s = site_;
+    next_ = {true, true, was && (saved == Phase::Work || saved == Phase::Home), saved, View::Bench}, arrive();
+    if (was) eye_ = seen_ = e, site_ = s;
     fading_ = false, fade_ = 1;
 }
 
 // ------------------------------------------------------------------------------------------- days and places
-void Game::go(Phase p) {
+void Game::go(Phase p, bool stay) {
     if (next_.on) return;
-    next_ = {true, true, p, View::Bench}, fading_ = true;
+    next_ = {true, true, stay, p, View::Bench}, fading_ = true;
 }
+// To a place at once: a few steps are taken, everything farther away is a blink.
 void Game::go(View v) {
-    if (next_.on || v == view) return;
-    if (view == View::Pit || v == View::Pit || view == View::Watch || v == View::Watch) next_ = {true, false, phase, v}, fading_ = true;
-    else view = v, viewT_ = 0;
+    if (next_.on || (v == View::Watch && watch_)) return;
+    if (v != View::Watch && !watch_)
+        if (const Viewpoint e = pose(v); siteAt(e.p, site_) == site_ && length(e.p - eye_.p) < 2.6f) { glideTo(e); return; }
+    next_ = {true, false, false, phase, v}, fading_ = true;
 }
 void Game::arrive() {
-    {
-        Fx quiet;
+    const Next to = next_;
+    Fx quiet;
+    if (snip.id) liftBlade(quiet);
+    if (to.phase) {
         if (held.kind) drop({}, quiet);
-        if (snip.id) liftBlade(quiet);
-    }
-    if (next_.phase) {
-        phase = next_.p, phaseT_ = 0;
-        view = phase == Phase::Home ? View::Tank : View::Bench;
-        shown_ = 0, coinT_ = 0;
+        phase = to.p, phaseT_ = 0;
+        shown_ = 0, coinT_ = 0, watch_ = ghost_ = false;
         for (int& c : cart_) c = 0;
         for (bool& p : pick_) p = false;
         shelfOpen_ = replay_ = false;
-        ghost_ = false, stray_ = {};
-        if (phase == Phase::Home) orbit_ = 0.45f, tilt_ = -0.30f, dist_ = restDist(), pan_ = {}, here_ = 0, look_ = {0, tankSize().y * 0.42f, 0};
-    } else view = next_.v;
-    viewT_ = 0, tool = T_HAND, toolOn_ = lean_ = false, yawV_ = pitchV_ = orbitV_ = tiltV_ = glide_ = 0;
-    if (view == View::Bench && !returning.empty()) bringBack();
-    seen_ = gaze();
-    if (view == View::Pit) {
-        // life went on while nobody was looking
-        Fx unheard;
-        for (int i = 0; i < 90; i++) pit.fluids.clearFrame(), pit.tick(1.f / 60, {}, unheard, nullptr), owed_[PIT].insert(owed_[PIT].end(), pit.fluids.splats.begin(), pit.fluids.splats.end());
-        pit.fluids.clearFrame();
-        owedClear_.insert(owedClear_.end(), unheard.clearTiles.begin(), unheard.clearTiles.end());
+        if (phase == Phase::Home) here_ = 0;
     }
-    next_ = {}, touches.clear();
+    if (!to.stay && (!to.phase || phase == Phase::Work || phase == Phase::Home)) {
+        const View v = !to.phase ? to.v : phase == Phase::Home ? View::Tank : View::Bench;
+        if (watch_ = v == View::Watch; !watch_) {
+            eye_ = seen_ = pose(v);
+            moveOver(siteAt(eye_.p), quiet), leap_ = held.kind != 0;
+            if (site_ == PIT) {
+                // life went on while nobody was looking
+                for (int i = 0; i < 90; i++) pit.tick(1.f / 60, {}, quiet, nullptr), owe(pit);
+            }
+        } else if (held.kind) drop({}, quiet);
+    }
+    owedClear_.insert(owedClear_.end(), quiet.clearTiles.begin(), quiet.clearTiles.end());
+    viewT_ = 0, tool = T_HAND, toolOn_ = lean_ = gliding_ = stepped_ = false, yawV_ = pitchV_ = 0, walkV_ = {}, rise_ = 0, ground_ = -1e9f;
+    if (site_ == FACTORY && !returning.empty()) bringBack();
+    next_ = {};
+    std::erase_if(touches, [&](const Touch& t) { return to.phase || (t.role != Touch::Stick && !(held.kind && t.id == held.finger)); });
     save();
 }
 void Game::beginShift() {
@@ -252,6 +265,7 @@ void Game::finishShift() {
         for (Loose& l : pit.loose) pit.removeBody(l.body);
         pit.bits.clear(), pit.loose.clear(), sweep_ = {};
     }
+    hour_ = clampf(hour(), 17.5f, 24);
     // whoever is left on the tray was good enough, only not good enough for a box
     std::vector<int> left;
     for (auto& a : factory.actors)
@@ -297,14 +311,12 @@ void Game::sleep() {
         // what can be wiped gathers the same dust as what cannot
         for (Stage* s : {&factory, &pit})
             for (size_t i = 0; i < s->fluids.patches.size(); i++) s->fluids.veil(int(i), more[s == &pit]);
-        for (const Splat& s : pit.fluids.splats) owed_[PIT].push_back(s);
-        pit.fluids.clearFrame();
+        owe(pit);
         for (int i = 0; i < 10; i++) {
             Patch& p = factory.fluids.patches[size_t(rng.below(int(factory.fluids.patches.size())))];
             factory.fluids.stain(int(&p - factory.fluids.patches.data()), {rng.f(), rng.f()}, rng.range(0.01f, 0.05f), 6, {0, 0, 0, rng.range(0.05f, 0.16f)}, rng.range(0, 6));
         }
-        for (const Splat& s : factory.fluids.splats) owed_[FACTORY].push_back(s);
-        factory.fluids.clearFrame();
+        owe(factory);
     }
     // the pit does away with its dead by itself
     std::vector<int> gone;
@@ -319,8 +331,9 @@ void Game::sleep() {
         charge(HOSPITAL), food = std::max(food, 45.f), drink = std::max(drink, 45.f);
         home.night(0, 0), pit.night(0, 0), factory.night(0, 0), day++, dawn();
         go(Phase::Hospital);
-    } else go(career.chair == 1 ? Phase::Chair : morning());
+    } else go(career.chair == 1 ? Phase::Chair : Phase::Home);
     beginShift();
+    hour_ = 7.4f, due_ = !career.off, saved = Phase::Home;
 }
 void Game::press(int id, Fx& fx) {
     fx.play(Snd::Click, ear, 0.35f, 1), fx.haptic(0.25f);
@@ -332,13 +345,13 @@ void Game::press(int id, Fx& fx) {
         case B_RESUME: paused = false; break;
         case B_SOUND: soundOn = !soundOn; break;
         case B_BUZZ: buzzOn = !buzzOn; break;
-        case B_BELOW: go(view == View::Pit ? View::Bench : View::Pit), fx.play(Snd::Door, ear, 0.6f, 0.9f); break;
+        case B_BELOW: go(site_ == PIT ? View::Bench : View::Pit), fx.play(Snd::Door, ear, 0.6f, 0.9f); break;
         case B_SCISSORS: tool = tool == T_SCISSORS ? T_HAND : T_SCISSORS; if (tool) fx.play(Snd::Blade, ear, 0.5f, 1); break;
         case B_CLOTH: tool = tool == T_CLOTH ? T_HAND : T_CLOTH, clothBlood_ = clothDirt_ = 0; fx.play(Snd::Swish, ear, 0.4f, 0.8f); break;
         case B_KNIFE: tool = tool == T_KNIFE ? T_HAND : T_KNIFE; if (tool) fx.play(Snd::Blade, ear, 0.4f, 1.3f); break;
         case B_FINISH: finishShift(); break;
         case B_WASH: washT_ = 1.5f, fx.play(Snd::Pour, ear, 0.7f, 0.9f), fx.haptic(0.3f); break;
-        case B_WATCH: go(view == View::Watch ? View::Bench : View::Watch), fx.play(Snd::Click, ear, 0.4f, 1.4f); break;
+        case B_WATCH: go(watch_ ? view_ : View::Watch), view_ = site_ == PIT ? View::Pit : site_ == HOME ? View::Tank : View::Bench, fx.play(Snd::Click, ear, 0.4f, 1.4f); break;
         case B_POCKET:                                     // at home a tap lets them all out again
             if (phase != Phase::Home || pocket.empty()) break;
             for (auto& a : pocket) moveIn(std::move(a));
@@ -359,23 +372,28 @@ void Game::press(int id, Fx& fx) {
             if (phase == Phase::Result) go(day == LAST_DAY ? Phase::Sum : Phase::Phone), fx.play(Snd::Phone, ear, 0.18f, 1.2f);
             else if (phase == Phase::Sum) go(Phase::Phone);
             else if (phase == Phase::Phone && (shelfOpen_ || replay_)) shelfOpen_ = replay_ = false;
-            else if (phase == Phase::Phone) go(Phase::Home);
-            else if (phase == Phase::Hospital) go(career.chair == 1 ? Phase::Chair : morning());
-            else if (phase == Phase::Chair) career.chair = 2, go(morning());
+            else if (phase == Phase::Phone) go(Phase::Home, atHome());
+            else if (phase == Phase::Hospital) go(career.chair == 1 ? Phase::Chair : Phase::Home);
+            else if (phase == Phase::Chair) career.chair = 2, go(Phase::Home);
             else if (phase == Phase::Leave) newGame(), go(Phase::Work);
             break;
+        case B_WALK: if (phase == Phase::Phone) go(Phase::Home, true); break;                          // on foot, from where he stands
         case B_SHELF: shelfOpen_ = !shelfOpen_, fx.play(Snd::Swish, ear, 0.3f, 1.3f); break;
-        case B_WORK: if (hunt) treadOn(fx); career.extra = career.off, career.off = hunt = false, beginShift(), go(Phase::Work); break;      // on a free day: more pay
+        case B_WORK: if (hunt) treadOn(fx); career.extra = career.off, career.off = hunt = due_ = false, beginShift(), go(Phase::Work); break;      // on a free day: more pay
         case B_REPLAY: replay_ = !replay_, fx.play(Snd::Click, ear, 0.4f, 1.3f); break;
         case B_PLUG: plug(fx); break;
         case B_SHOP: go(Phase::Phone), fx.play(Snd::Phone, ear, 0.22f, 1.2f); break;
         case B_LIFE: startReel(fx); break;
-        case B_SPECTATE: ghost_ = !ghost_, tool = T_HAND, stray_ = {}, shown_ = 0, fx.play(Snd::Click, ear, 0.4f, ghost_ ? 0.8f : 1.1f); break;
+        case B_SPECTATE: ghost_ = !ghost_, tool = T_HAND, shown_ = 0, fx.play(Snd::Click, ear, 0.4f, ghost_ ? 0.8f : 1.1f); break;
         case B_HOUSE: turnTo(1 - here_, fx); break;
-        case B_DESK: go(view == View::Desk ? View::Tank : View::Desk), pan_ = {}, distTo_ = restDist(), glide_ = 1; break;
+        case B_DESK: go(length(eye_.p - pose(View::Desk).p) < 0.12f ? View::Tank : View::Desk); break;
+        case B_HOME: go(View::Tank), fx.play(Snd::Step, ear, 0.5f, 1); break;
+        case B_LESS: sense = std::max(0.2f, sense - (sense > 1.05f ? 0.2f : 0.1f)); break;
+        case B_MORE: sense = std::min(4.f, sense + (sense >= 0.95f ? 0.2f : 0.1f)); break;
+        case B_BAGS: bags_ = !bags_; break;
         case B_EAT: if (noodles > 0) noodles--, food = std::min(GAUGE_MAX, food + NOODLE_FOOD), fx.play(Snd::Crunch, ear, 0.4f, 0.7f); break;
         case B_SIP: if (drinks > 0) drinks--, drink = std::min(GAUGE_MAX, drink + DRINK_WATER), fx.play(Snd::Pour, ear, 0.5f, 1.1f); break;
-        case B_SLEEP: if (!hunt || career.off) sleep(); break;
+        case B_SLEEP: if (!due_ && (!hunt || career.off)) sleep(); break;
         case B_BUY: {
             int sum = shelfSum();
             for (int i = 0; i < ITEMS; i++) sum += cart_[i] * priceOf(i, house);
@@ -438,28 +456,30 @@ vec2 Game::buttonPos(int id) const {
 }
 void Game::touchDown(Touch& t, Fx& fx) {
     if (reel_.on) { t.role = Touch::Idle; if (reel_.t > 0.4f || reel_.k > 0) reel_.on = false, reel_.after = 1; return; }
+    const bool free = !paused && settled() && (phase == Phase::Work || phase == Phase::Home) && !watch_;
+    if (free && length(t.p - STICK) < STICK_R * 1.35f && std::none_of(touches.begin(), touches.end(), [](const Touch& k) { return k.role == Touch::Stick; })) { t.role = Touch::Stick; return; }
     if (int b = buttonAt(t.p)) {
         t.role = Touch::Button, t.button = b;
         if (b == B_DOOR) latching_ = home.cages[here_].door || !home.cages[here_].latched;
         return;
     }
     if (phase == Phase::Result && phaseT_ > 0.5f && settled()) { t.role = Touch::Button, t.button = B_NEXT; return; }
-    if (paused || !settled() || (phase != Phase::Work && phase != Phase::Home) || view == View::Watch) return;
-    if (ghost_) { t.role = Touch::Look; return; }
+    if (!free) return;
+    if (ghost_) { t.role = Touch::Look, grip(t); return; }
     if (held.kind) {
         // near what is held: the other hand; far away: the head turns while the hand stays
         vec2 c;
         float z = std::max(dot(held.at - cam.pos, cam.fwd), 0.05f), tall = 0.042f * aspect() / (z * 2 * cam.tanX);
         bool near = project(held.at, c) && length(t.p - c) < std::max(tall * 1.3f + 0.10f, 0.30f);
         if (held.second < 0 && held.finger >= 0 && held.kind == 1 && near) t.role = Touch::Second, secondHand(t, fx);
-        else if (!near) t.role = Touch::Look;
+        else if (!near) t.role = Touch::Look, grip(t);
         return;
     }
     // a second finger beside the first: both together turn and draw near
     for (Touch& k : touches)
-        if (k.id != t.id && !k.up && (k.role == Touch::Look || k.role == Touch::Tool || k.role == Touch::Glass || (k.role == Touch::Grab && !k.lifted))) {
+        if (k.id != t.id && !k.up && k.role != Touch::Stick && (k.role == Touch::Look || k.role == Touch::Tool || k.role == Touch::Glass || (k.role == Touch::Grab && !k.lifted))) {
             if (k.role == Touch::Tool) toolOn_ = false;
-            k.role = t.role = Touch::Look;
+            k.role = t.role = Touch::Look, grip(t);
             return;
         }
     if (tool == T_SCISSORS || tool == T_KNIFE) { bladeDown(t, fx); return; }
@@ -476,7 +496,7 @@ void Game::touchDown(Touch& t, Fx& fx) {
         return;
     }
     t.role = Touch::Look;
-    if (!atHome()) return;
+    if (!nearHouse(2.2f)) return;
     if (float q; overHeater(o, d, &q)) { t.role = Touch::Heat, t.hit = o + d * q; return; }
     if (const float q = pod ? phys::rayBox(o, d, home.podBox()) : -1; q > 0) { t.role = Touch::Pod, t.hit = o + d * q; return; }
     // the house itself: a tap knocks on the glass, held a moment it can be shaken; the other one is turned to first
@@ -488,7 +508,6 @@ void Game::touchDown(Touch& t, Fx& fx) {
     }
     if (g <= 0 || home.cages[glass].cloth) return;
     if (glass != here_) { turnTo(glass, fx); return; }
-    for (const vec3& j : {JAR_WHITE, JAR_BLACK}) if (float q = phys::rayBox(o, d, {j + vec3{0, 0.026f, 0}, {}, {0.027f, 0.027f, 0.027f}}); q > 0 && q < g) return;
     t.role = Touch::Glass, t.part = 0, t.hit = o + d * g;
     Stage::Pick behind = home.pick(o, d, 0.0045f);
     t.target = behind.kind == 1 ? behind.id : 0;
@@ -560,7 +579,8 @@ void Game::touchUp(Touch& t, Fx& fx) {
 // Where the inspector's hand is, for those who fear it.
 void Game::findHand(float dt) {
     const Touch* t = nullptr;
-    for (const Touch& k : touches) if (k.role != Touch::Button && k.role != Touch::Idle) { t = &k; break; }
+    // a finger that only turns the head or walks is no hand: nobody has to be afraid of being looked at
+    for (const Touch& k : touches) if (k.role != Touch::Button && k.role != Touch::Idle && k.role != Touch::Look && k.role != Touch::Stick) { t = &k; break; }
     Hand h;
     h.tool = tool == T_SCISSORS ? 1 : tool == T_CLOTH ? 2 : tool == T_KNIFE ? 3 : 0;
     if (held.kind) h.there = true, h.p = held.at, h.holding = held.kind == 1 ? held.id : 0;
@@ -571,9 +591,7 @@ void Game::findHand(float dt) {
         float reach = t->role == Touch::Tool ? length(toolAt_ - o) : t->role == Touch::Grab ? length(t->hit - o) : 0;
         if (reach <= 0) {
             Stage::Pick k = stage().pick(o, d, 0.03f);
-            reach = k.kind ? k.t : d.y < -0.05f ? std::min((0.04f - o.y) / d.y, 0.9f) : 0.45f;
-            // a finger only looking around keeps its distance
-            reach *= t->role == Touch::Look ? 0.72f : 1;
+            reach = k.kind ? k.t : std::min(depthAt(t->p), 0.9f);
         }
         h.there = true, h.p = o + d * reach;
         if (!reachable(h.p)) {                             // it stops at the glass
@@ -636,19 +654,18 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
             fx.play(Snd::Coin, ear, 0.7f, 1), fx.haptic(0.6f, 1);
         }
     std::erase_if(touches, [](const Touch& t) { return t.up; });
-    for (const Touch& t : touches) if (t.role != Touch::Button) beam_ = t.p;
+    for (const Touch& t : touches) if (t.role != Touch::Button && t.role != Touch::Stick) beam_ = t.p;
     findHand(dt);
-    directCamera(dt);
+    directCamera(dt, fx);
     if (!paused && !reel_.on && (phase == Phase::Work || phase == Phase::Home)) handState(dt, fx), pocketLife(dt, fx);
     shownT_ -= dt;
     if (shownT_ <= 0 && !held.kind) shown_ = 0;
     reel(dt, fx), reel_.after = std::max(0.f, reel_.after - dt * 1.1f);
     if (!paused && !reel_.on) blade(dt, fx);
-    for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos, s->lens = cam.pos + cam.fwd * 0.4f;
+    for (Stage* s : {&factory, &pit, &home}) s->eye = cam.pos + ORIGIN[stage().site] - ORIGIN[s->site], s->lens = s->eye + cam.fwd * 0.4f;
     if (!paused && !reel_.on) {                             // while its life passes, everything else stands still
         switch (phase) {
-            case Phase::Work: shift(dt, fx); break;
-            case Phase::Home: living(dt, fx); break;
+            case Phase::Work: case Phase::Home: places(dt, fx); break;
             case Phase::Leave: leaving(dt, fx); break;
             default: break;
         }
@@ -660,64 +677,127 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     gate_.pass(fx.sounds, dt);
 }
 
-void Game::compose(SceneView& v, float dt, Fx& fx) {
-    v.cam = cam, v.time = phaseT_ + shiftT_, v.dt = dt, v.fear = dread_, v.focus = focus_, v.aperture = aperture_;
-    v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.splats.clear(), v.strands.clear(), v.puffs.clear(), v.clearTiles.clear(), v.tileFlow.clear(), v.ui.clear();
-    v.filmDt = paused ? 0 : dt, v.filmOnly = false, v.exposure = 1, v.dryRate = 1;
-    Stage& s = stage();
-    v.scene = s.site, v.age = s.age, v.unstained = false;
-    v.gain = {1, 1, 1}, v.haze = {0, 0, 0, 0}, v.vignette = 0.55f, v.grain = 0.035f, v.bloom = 0.06f;
-    for (int i = 0; i < 3; i++)
-        if (i != s.site) {
-            const Stage& o = i == FACTORY ? factory : i == PIT ? pit : home;
-            if (owed_[i].size() < 3000) owed_[i].insert(owed_[i].end(), o.fluids.splats.begin(), o.fluids.splats.end());
-        }
-    v.clearTiles = owedClear_;
-    owedClear_.clear();
-    v.clearTiles.insert(v.clearTiles.end(), fx.clearTiles.begin(), fx.clearTiles.end());
-    // a limited number of old stains per frame
-    std::vector<Splat>& owe = owed_[s.site];
-    size_t n = std::min<size_t>(owe.size(), 400);
-    v.splats.insert(v.splats.end(), owe.begin(), owe.begin() + long(n));
-    owe.erase(owe.begin(), owe.begin() + long(n));
-    s.draw(v);
-    v.sceneFlow = false;
-    for (const Patch& p : s.fluids.patches) for (auto& row : p.wet) for (float w : row) v.sceneFlow |= w > 0.01f;
-    v.sceneFlow |= !v.splats.empty();
-    if (s.site == FACTORY) {
-        // tired tubes
-        v.gain = {flicker_, 0.35f + 0.65f * flicker_, 1};
-        if (bossT_ > 0) { float k = smooth(0, 1.2f, bossT_) * smooth(0, 1.5f, 14 - bossT_); v.gain = v.gain * (1 - 0.32f * k); }
-        drawFactory(v);
-    } else if (s.site == PIT) {
-        v.exposure = 1.32f;
-        float swing = 1 + 0.05f * noise1(v.time * 0.9f, 4) - 0.30f * smooth(0.55f, 0.8f, noise1(v.time * 2.3f, 6));
-        v.gain = {swing, 0.5f + 0.5f * swing, 1};
-        v.haze = {0.010f, 0.009f, 0.007f, 0.32f}, v.vignette = 0.72f;
-        drawPit(v);
-    } else {
-        v.vignette = 0.45f;
-        drawHome(v);
-        if (view == View::Watch) v.vignette = 0.95f, v.grain = 0.15f, v.gain = {0.62f, 0.70f, 0.62f}, v.bloom = 0.02f;
+// Whether what happens at one of the three places can be seen from where he stands.
+bool Game::inSight(int site) const {
+    if (watch_) return site == HOME;
+    if (site == site_) return true;
+    const vec3 p = eye_.p;
+    if (site == PIT) return site_ == FACTORY && p.y < HALL_Y + 0.9f && length(vec3{p.x - ORIGIN[PIT].x, 0, p.z - ORIGIN[PIT].z}) < 9;      // down the stairs
+    if (site == FACTORY) return site_ == PIT ? p.y > HALL_Y - 1.1f : p.x > HALL_LO.x - 3 && p.x < HALL_HI.x + 3 && p.z < HALL_HI.z + 9 && p.z > HALL_LO.z && p.y < HALL_HI.y;
+    return site_ == FACTORY && p.z > HALL_HI.z - 5;        // out through the gate
+}
+// Everything that goes on where he is and wherever he can see from there.
+void Game::places(float dt, Fx& fx) {
+    shiftT_ += dt;
+    if (phase == Phase::Work) clock += dt, outage(dt, fx), slipOut();
+    else {
+        hour_ = std::min(hour_ + dt / HOUR, 27.f);
+        // whoever walks in at the gate in the morning has begun his day
+        if (due_ && site_ == FACTORY && hour_ > 5) { if (hunt) treadOn(fx); due_ = hunt = false, beginShift(), phase = Phase::Work, fx.play(Snd::Stamp, ear, 0.5f, 1.2f), fx.haptic(0.5f, 1); }
     }
+    slides(dt, fx);
+    carry(dt, fx);
+    if (inSight(FACTORY)) hall(dt, fx);
+    else if (watch_ && phase == Phase::Work) {             // the belt goes on while he looks after those at home
+        Fx far;
+        watchers(dt, far), factory.tick(dt, {}, far, nullptr);
+        owedClear_.insert(owedClear_.end(), far.clearTiles.begin(), far.clearTiles.end());
+    } else if (phase == Phase::Work) rollers(dt, fx);
+    if (inSight(PIT)) pitWork(dt, fx);
+    else if (pitAwake_ > 0) {
+        // what happens below is heard faintly through the shaft
+        pitAwake_ -= dt;
+        Fx far;
+        pit.tick(dt, {}, far, level_);
+        if (site_ == FACTORY) for (SoundReq& s : far.sounds) if (s.gain > 0.25f) s.gain *= 0.16f, s.at = CHUTE + vec3{0, -0.15f, 0}, s.pitch *= 0.94f, fx.sounds.push_back(s);
+        fx.clearTiles.insert(fx.clearTiles.end(), far.clearTiles.begin(), far.clearTiles.end());
+    }
+    if (inSight(HOME)) living(dt, fx);
+}
+
+// The hour, the weather and the switches.
+void Game::atmosphere(SceneView& v) {
+    Daylight d;
+    d.hour = hour(), d.day = float((90 + day) % 365), d.gust = v.time;
+    Rng w(uint64_t(day) * 7919 + 101);
+    const float x = w.f(), y = w.f();
+    d.cloud = x < 0.55f ? 0.05f + 0.25f * y : x < 0.80f ? 0.30f + 0.25f * y : 0.75f + 0.25f * y, d.sheet = w.below(9);
+    if (home.heat_ > 0.4f) d.cloud = std::min(d.cloud, 0.12f);
+    if (phase == Phase::Work && dark_.left > 0) d.cloud = std::max(d.cloud, 0.95f);
+    const float out = brightness(d.hour, d.day);
+    const bool dim = out * (1 - 0.6f * smooth(0.5f, 1, d.cloud)) < 0.42f, on = phase == Phase::Work;
+    lampsHome_ = approach(lampsHome_, dim && phase != Phase::Work ? 1.f : watch_ && dim ? 0.5f : 0.f, 7, v.dt), lampsPlant_ = approach(lampsPlant_, on ? 1.f : dim ? 0.10f : 0.f, 5, v.dt);
+    if (viewT_ < 0.05f) lampsHome_ = dim && !on ? 1.f : 0.f, lampsPlant_ = on ? 1.f : dim ? 0.10f : 0.f;
+    d.home = lampsHome_, d.plant = lampsPlant_;
+    shine(d, v);
+    // tired tubes, a visitor before the lamps, a bulb that swings below
+    world::Lit& p = v.lit[world::PLANT];
+    float tubes = flicker_, bulbs = 1 + 0.05f * noise1(v.time * 0.9f, 4) - 0.30f * smooth(0.55f, 0.8f, noise1(v.time * 2.3f, 6));
+    if (bossT_ > 0) tubes *= 1 - 0.32f * smooth(0, 1.2f, bossT_) * smooth(0, 1.5f, 14 - bossT_);
+    if (on) tubes *= dark_.k, bulbs *= dark_.k, p.g[1] = p.g[1] * lerp(0.12f, 1.f, dark_.k);
+    p.g[0] = p.g[0] * tubes, p.g[2] = p.g[2] * bulbs;
+}
+
+void Game::paint(SceneView& v, Stage& s) {
+    const size_t ne = v.erasers.size(), na = v.arms.size(), nb = v.extraBoxes.size(), np = v.props.size(), ns = v.strands.size(), nf = v.puffs.size(), ng = v.glows.size();
+    // everything is drawn from where he stands, but in the measure of that place
+    const vec3 d = ORIGIN[s.site] - v.origin;
+    const Camera was = cam;
+    cam.pos = cam.pos - d;
+    s.draw(v);
+    if (s.site == FACTORY) drawFactory(v); else if (s.site == PIT) drawPit(v); else drawHome(v);
     drawSwarm(v, s);
+    cam = was;
+    if (len2(d) == 0) return;
+    for (size_t i = ne; i < v.erasers.size(); i++) { EraserDraw& e = v.erasers[i]; e.g.tx += d.x, e.g.ty += d.y, e.g.tz += d.z, e.box.c += d; }
+    for (size_t i = na; i < v.arms.size(); i++) v.arms[i].g.s += d, v.arms[i].g.e += d, v.arms[i].g.w += d;
+    for (size_t i = nb; i < v.extraBoxes.size(); i++) v.extraBoxes[i].c += d;
+    for (size_t i = np; i < v.props.size(); i++) for (int k = 0; k < 3; k++) v.props[i].m.at(k, 3) += d[k];
+    for (size_t i = ns; i < v.strands.size(); i++) v.strands[i].a += d, v.strands[i].b += d;
+    for (size_t i = nf; i < v.puffs.size(); i++) v.puffs[i].a += d, v.puffs[i].b += d;
+    for (size_t i = ng; i < v.glows.size(); i++) v.glows[i].p += d;
+}
+
+void Game::compose(SceneView& v, float dt, Fx& fx) {
+    Stage& s = stage();
+    v.cam = cam, v.origin = ORIGIN[s.site], v.time = phaseT_ + shiftT_, v.dt = dt, v.fear = dread_, v.focusPoint = cam.pos + cam.fwd * focus_;
+    v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.splats.clear(), v.lays.clear(), v.strands.clear(), v.puffs.clear(), v.glows.clear(), v.clearTiles.clear(), v.tileFlow.clear(), v.parts.clear(), v.ui.clear();
+    v.filmDt = paused ? 0 : dt, v.filmOnly = false, v.exposure = 1, v.dryRate = 1, v.age = factory.age, v.unstained = false, v.shove = {}, v.beside = 0;
+    v.vignette = 0.30f, v.grain = 0.018f, v.bloom = 0.05f;
+    atmosphere(v);
+    // ---- the doors
+    v.parts.push_back({"door_home", [&] {
+        const vec3 h{-1.78f, 0, -6.39f};
+        mat4 m = trs({}, axisAngle({0, 1, 0}, -1.75f * doorA_[0]));
+        const vec3 k = h - rotate(axisAngle({0, 1, 0}, -1.75f * doorA_[0]), h);
+        for (int i = 0; i < 3; i++) m.at(i, 3) = k[i];
+        return m;
+    }()});
+    v.parts.push_back({"door_plant", trs({0, 3.05f * doorA_[1], 0}, {})});
+    // ---- stains and wet skins, wherever they came about
+    for (Stage* o : {&factory, &pit, &home}) owe(*o);
+    v.clearTiles = std::move(owedClear_), owedClear_.clear();
+    v.clearTiles.insert(v.clearTiles.end(), fx.clearTiles.begin(), fx.clearTiles.end());
+    const size_t n = std::min<size_t>(owed_.size(), 500), m = std::min<size_t>(owedLays_.size(), 500);
+    v.splats.assign(owed_.begin(), owed_.begin() + long(n)), owed_.erase(owed_.begin(), owed_.begin() + long(n));
+    v.lays.assign(owedLays_.begin(), owedLays_.begin() + long(m)), owedLays_.erase(owedLays_.begin(), owedLays_.begin() + long(m));
+    // ---- everybody who can be seen
+    for (int i : {int(s.site), int(FACTORY), int(PIT), int(HOME)}) if (i == s.site ? v.erasers.empty() && v.props.empty() : inSight(i)) paint(v, of(i));
     drawTools(v);
-    // the inspector's lamp follows what is being looked at
+    if (watch_) v.vignette = 0.95f, v.grain = 0.15f, v.bloom = 0.02f, v.exposure = 0.8f;
+    // the inspector's lamp follows what he holds
     glow_ = approach(glow_, held.kind == 1 ? 1.f : 0.f, 7, dt);
     vec3 lp = cam.pos - cam.right * 0.11f + cam.up * 0.13f + cam.fwd * 0.04f;
-    v.lamp = {lp.x, lp.y, lp.z, glow_ > 0.01f ? glow_ * (s.site == PIT ? 0.030f : 0.055f) : 0};
-    if (dark_.k < 0.995f && s.site != HOME) {
+    v.lamp = {lp.x, lp.y, lp.z, glow_ > 0.01f ? glow_ * (s.site == PIT ? 0.022f : 0.012f) : 0};
+    if (dark_.k < 0.995f && s.site != HOME && phase == Phase::Work) {
         // no current: nothing but the lamp of his phone, wherever the finger points it
-        v.gain = v.gain * (0.012f + 0.988f * dark_.k), v.bloom = lerp(0.12f, v.bloom, dark_.k), v.vignette = lerp(1.05f, v.vignette, dark_.k), v.exposure *= lerp(1.12f, 1, dark_.k);
+        v.bloom = lerp(0.12f, v.bloom, dark_.k), v.vignette = lerp(1.05f, v.vignette, dark_.k);
         vec3 o, d;
         ray(beam_, o, d);
-        const Stage::Pick k = s.pick(o, d, 0.03f);
-        const float reach = clampf(k.kind ? k.t : d.y < -0.05f ? (0.03f - o.y) / d.y : 0.5f, 0.12f, 0.6f);
-        lp = o + d * (reach * 0.52f) + vec3{0, 0.05f, 0};
+        lp = o + d * (clampf(depthAt(beam_), 0.12f, 0.9f) * 0.52f) + vec3{0, 0.05f, 0};
         v.lamp = {lp.x, lp.y, lp.z, (1 - dark_.k) * 0.060f};
     }
     v.handBox = -1;                                        // A-11 no. 29: there is no hand, so it casts no shadow
-    v.focusPoint = cam.pos + cam.fwd * focus_;
     v.fade = {0, 0, 0, fade_};
     if (reel_.on) { project(v); return; }
     if (reel_.after > 0 && fade_ <= 0) v.fade = {1.5f, 1.25f, 0.92f, reel_.after * reel_.after};
@@ -732,22 +812,31 @@ audio::Scene Game::hearing() const {
     audio::Scene s;
     for (int i = 0; i < int(Loop::Count); i++) s.loops[i] = loops[i];
     s.ear = ear, s.right = earRight, s.muffle = muffle, s.gain = soundOn ? 1.f : 0.f;
-    s.focus = stage().focus, s.zoom = clampf(0.6745f / std::max(cam.tanX, 0.05f), 1.f, 4.f);
-    s.site = phase == Phase::Work ? (view == View::Pit ? PIT : view == View::Watch ? HOME : FACTORY) : phase == Phase::Home ? HOME : 3;
+    s.focus = stage().focus, s.zoom = 1;
+    s.site = phase == Phase::Work || phase == Phase::Home ? stage().site : 3;
     return s;
 }
 void Game::mix(float dt) {
     float to[int(Loop::Count)] = {};
     auto L = [&](Loop l) -> float& { return to[int(l)]; };
     bool work = phase == Phase::Work;
-    if (work && view != View::Pit) L(Loop::Line) = 0.55f, L(Loop::Room) = 0.5f, L(Loop::Belt) = sat(beltRun_ * 11), L(Loop::Drone) = 0.10f + 0.25f * factory.age;
-    if (work && view == View::Pit) L(Loop::Pit) = 0.8f, L(Loop::Drone) = 0.45f, L(Loop::Line) = 0.07f, L(Loop::Hydraulics) = ramPull_ ? 0.8f : ram_ < 0.98f ? 0.35f : 0, L(Loop::Lift) = liftState_ == 1 ? 0.7f : 0, L(Loop::Suction) = sweep_.on ? 0.35f + 0.65f * sweep_.low : 0;
-    if (phase == Phase::Home) L(Loop::Home) = 0.6f;
+    const bool about = work || phase == Phase::Home;
+    if (about && watch_) L(Loop::Home) = 0.5f, L(Loop::Line) = work ? 0.12f : 0, L(Loop::Room) = 0.15f;
+    else if (about) {
+        const vec3 p = eye_.p;
+        const float on = work ? 1.f : 0.f, near = sat(1 - length(p - GATE) / 26);
+        if (site_ == FACTORY) L(Loop::Line) = 0.55f * on, L(Loop::Room) = 0.25f + 0.25f * on, L(Loop::Belt) = sat(beltRun_ * 11) * sat(1.4f - 0.2f * length(cam.pos)), L(Loop::Drone) = 0.10f + 0.25f * factory.age;
+        else if (site_ == PIT) L(Loop::Pit) = 0.8f, L(Loop::Drone) = 0.45f, L(Loop::Line) = 0.07f * on, L(Loop::Hydraulics) = ramPull_ ? 0.8f : ram_ < 0.98f ? 0.35f : 0, L(Loop::Lift) = liftState_ == 1 ? 0.7f : 0, L(Loop::Suction) = sweep_.on ? 0.35f + 0.65f * sweep_.low : 0;
+        else {
+            // within his own four walls, or under the sky
+            const float in = p.x > -4.7f && p.x < 2.7f && p.z > -6.3f && p.z < 2.9f && p.y > -1 && p.y < 1.6f ? 1.f : 0.f;
+            L(Loop::Home) = 0.6f * in, L(Loop::Outside) = in > 0 ? 0.06f : 0.75f, L(Loop::Line) = 0.35f * near * on;
+        }
+    }
     if (phase == Phase::Result || phase == Phase::Phone) L(Loop::Home) = 0.35f;
     if (phase == Phase::Hospital) L(Loop::Drone) = 0.5f;
     if (phase == Phase::Chair) L(Loop::Room) = 0.35f, L(Loop::Drone) = 0.12f + 0.25f * smooth(2, 8, phaseT_);
     if (phase == Phase::Leave) L(Loop::Outside) = 0.9f * smooth(1, 5, phaseT_) * (1 - smooth(24, 28, phaseT_));
-    if (work && view == View::Watch) L(Loop::Home) = 0.5f, L(Loop::Line) = 0.12f, L(Loop::Room) = 0.15f;
     // how frightened is whoever is in the hand, and how near is the worst?
     const Stage& s = stage();
     float fear = 0, near = 0;
@@ -760,8 +849,8 @@ void Game::mix(float dt) {
         if (a->held) near = f;
         fear = std::max(fear, f * sat(1.2f - length(s.foot(*a) - cam.pos)));
     }
-    float press = view == View::Pit && inPress_ ? sat(1.1f - ram_) : 0;
-    dread_ = approach(dread_, sat(0.75f * near + 0.30f * fear * (view == View::Pit ? 1.f : 0.5f) + 0.6f * press), near > dread_ ? 3.5f : 1.2f, dt);
+    float press = site_ == PIT && inPress_ ? sat(1.1f - ram_) : 0;
+    dread_ = approach(dread_, sat(0.75f * near + 0.30f * fear * (site_ == PIT ? 1.f : 0.5f) + 0.6f * press), near > dread_ ? 3.5f : 1.2f, dt);
     L(Loop::Heart) = held.kind == 1 ? (pulse ? sat(0.15f + near * 1.1f) : 0.f) : press * 0.8f;
     L(Loop::Tension) = sat(dread_ * 1.25f - 0.28f);
     int flies = 0;
