@@ -19,7 +19,7 @@ static int fails = 0;
 static const std::map<Move, std::set<Move>> ANSWERS = {
     {Move::AskName, {Move::MyName, Move::AskName /* you first */, Move::WontTell, Move::Scoff, Move::Retort}},
     {Move::AskState, {Move::State, Move::WontTell, Move::Scoff, Move::Retort, Move::LetItBe}},
-    {Move::AskPast, {Move::Past, Move::Tide, Move::PastAt, Move::When, Move::WontTell, Move::DontKnow, Move::Tale, Move::LetItBe}},
+    {Move::AskPast, {Move::Past, Move::Tide, Move::PastAt, Move::When, Move::WontTell, Move::DontKnow, Move::Tale, Move::LetItBe, Move::State}},      // "what happened?" "it hurts so much"
     {Move::AskSource, {Move::Source, Move::WontTell, Move::DontKnow}},
     {Move::AskWhere, {Move::Where, Move::DontKnow, Move::WontTell}},
     {Move::AskGo, {Move::Going, Move::WontTell, Move::DontKnow}},
@@ -30,7 +30,7 @@ static const std::map<Move, std::set<Move>> ANSWERS = {
     {Move::Propose, {Move::Agree, Move::Decline, Move::Counter, Move::WontTell, Move::Scoff}},
     {Move::AskItem, {Move::Give, Move::Deny, Move::Trade, Move::Lack}},
     {Move::Trade, {Move::Deal, Move::NoDeal, Move::Counter}},
-    {Move::Invite, {Move::InviteBack}}, {Move::Secret, {Move::SecretBack}}, {Move::IntroAsk, {Move::Intro, Move::IntroBack, Move::WontTell, Move::MyName}},
+    {Move::Invite, {Move::InviteBack, Move::State}}, {Move::Secret, {Move::SecretBack}}, {Move::IntroAsk, {Move::Intro, Move::IntroBack, Move::WontTell, Move::MyName}},
     {Move::Accuse, {Move::Admit, Move::DenyIt, Move::Excuse, Move::Retort, Move::Blame, Move::QuarBack}}, {Move::Quar, {Move::QuarBack, Move::Quar, Move::Excuse, Move::Admit, Move::Retort}},
     {Move::Mourn, {Move::MournBack}}, {Move::OfHuman, {Move::OfHumanBack, Move::OfHuman}}, {Move::Odd, {Move::OddBack, Move::Odd}},
 };
@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
     for (int p = 0; p < 4; p++) {            // at home in peace; at home, and much goes wrong; the pit; the works
         if (part >= 0 && p != part) continue;
         std::map<std::string, int> why;
-        int questions = 0, right = 0, lines = 0, talks = 0, gestures = 0;
+        int leaves = 0, stays = 0, questions = 0, right = 0, lines = 0, talks = 0, gestures = 0;
         std::map<std::string, int> wrong;
         Stage::Slips sum;
         float watched = 0;
@@ -71,9 +71,12 @@ int main(int argc, char** argv) {
             std::map<uint64_t, std::pair<int, Line>> last;
             std::map<uint64_t, float> when;
             float t = 0;          // who spoke last between these two, and what
+            std::map<uint64_t, std::pair<int, float>> gone;       // who has said that it has to go
             s.onLine = [&](const Actor& a, const Actor& o, const Line& l) {
                 const uint64_t key = uint64_t(std::min(a.e.id, o.e.id)) << 32 | uint64_t(std::max(a.e.id, o.e.id));
                 lines++;
+                if (auto g = gone.find(key); g != gone.end()) { if (g->second.first == a.e.id && t - g->second.second < 4) stays++; gone.erase(g); }
+                if (l.move == Move::BreakOff && l.arg == says::BreakOff::Need) gone[key] = {a.e.id, t}, leaves++;
                 if (auto q = last.find(key); q != last.end() && t - when[key] < 9) {
                     if (const auto w = ANSWERS.find(q->second.second.move); w != ANSWERS.end() && q->second.first != a.e.id) {
                         questions++;
@@ -121,6 +124,8 @@ int main(int argc, char** argv) {
         // A guide and no proof (REQUIREMENTS 567): the table that stops a contradiction is the table that counts it. What it looks like from
         // outside is counted by test_witness and tools/witness, which know nothing of this table.
         CHECK(sum.all() <= 5 * watched / 600, "%d things that do not go together", sum.all());
+        printf("  %d times one says that it has to go, %d times it goes on talking all the same\n", leaves, stays);
+        CHECK(stays == 0, "%d of %d stay after saying that they have to go", stays, leaves);
         CHECK((questions > 0 || p == 2) && right == questions, "%d of %d questions left standing", questions - right, questions);
     }
     printf(fails ? "audit: FAILED\n" : "audit: ok\n");

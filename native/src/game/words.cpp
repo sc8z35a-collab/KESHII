@@ -584,6 +584,7 @@ void Stage::shelve(const Convo& c) {
     if (threads.size() > 80) threads.erase(threads.begin());
 }
 bool Stage::resume(Actor& a, Actor& b, Convo& out) {
+    if (awaited(a) || awaited(b)) return false;                    // it would only have to go again: another time
     for (size_t i = 0; i < threads.size(); i++) {
         const Convo& k = threads[i].c;
         if (!((k.who[0] == a.e.id && k.who[1] == b.e.id) || (k.who[0] == b.e.id && k.who[1] == a.e.id))) continue;
@@ -593,7 +594,7 @@ bool Stage::resume(Actor& a, Actor& b, Convo& out) {
         if (ago > 3000) return false;                              // three days: nobody remembers where they were
         if (c.open && c.at > 0) c.at--;                            // that sentence was never finished: once more from its beginning
         if (c.at >= c.n) return false;
-        c.open = c.over = c.bye = false, c.wait = 0.2f, c.t = 0, c.lull = c.chimed = 0, c.budget = std::max(c.budget, c.turns + 4);
+        c.open = c.over = c.bye = false, c.leaves = false, c.called = 0, c.from = c.turns, c.stalled = 0, c.wait = 0.2f, c.t = 0, c.lull = c.chimed = 0, c.budget = std::max(c.budget, c.turns + 4);
         Line& l = c.line[c.at];
         Actor& s = c.who[c.turn] == a.e.id ? a : b;
         if (l.topic == Topic::Count && !moved(s, heart::words(l.move, l.arg))) return false;       // it is in another mood by now

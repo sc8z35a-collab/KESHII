@@ -164,7 +164,7 @@ void Stage::impressed(Actor& a, const Actor& o, const Glimpse& r) {
     const float x = 0.06f + 0.16f * (T(TRUSTING) - 0.4f) + 0.12f * (T(SOCIAL) - 0.4f) + 0.16f * T(EMPATHY) * r.plight() - 0.12f * (T(TOUCHY) - 0.4f) + 0.12f * r.glad - 0.22f * r.angry - 0.24f * r.scorn - 0.12f * r.threat - 0.10f * float(r.bare) * (1 - T(EMPATHY)) - 0.14f * r.wound * T(CLEAN) * (1 - T(EMPATHY)) + 0.16f * taste;
     rel.like = clampf(rel.like + clampf(x, -0.22f, 0.26f), -0.3f, 0.35f), rel.fear = sat(std::max(rel.fear, 0.5f * r.threat)), rel.known = std::max(rel.known, 0.03f);
     impressions_++;
-    if (a.regardT < 0.3f && !a.held && a.talking < 0) a.regard = restToWorld(o, {0, 55, 8}), a.regardT = m.why.range(0.9f, 1.8f);           // who is that?
+    if (a.regardT < 0.3f && !a.held && a.talking < 0) a.regard = restToWorld(o, {0, 55, 8}), a.regardT = m.why.pause(0.9f, 1.8f);           // who is that?
 }
 
 // ------------------------------------------------------------------------------------------------- ears
@@ -305,7 +305,7 @@ bool Stage::regards(Actor& a, Actor& o, vec3 at, float dt, Fx& fx) {
                 // it cannot answer: spoken to all the same, and touched
                 hands({Act::Reach, Act::Pat, Act::HandOnChest}, his, 1.1f, 2.0f), a.order.lean = {0.24f, 0, 0};
                 speaks(a, {Move::AskState, sightOf(r)}, o.e.id, 0.5f, fx);
-                next(m.why.range(2.2f, 3.6f));
+                next(m.why.pause(2.2f, 3.6f));
                 break;
             }
             if (a.span < 0) { if (a.talking < 0) feel(o, S_COMFORTED, 0.25f, e.id, s), knows(0.05f), askedAfter_++, end(0.5f); break; }
@@ -317,12 +317,12 @@ bool Stage::regards(Actor& a, Actor& o, vec3 at, float dt, Fx& fx) {
             look(his, 0.4f);
             if (w.step == 0) {
                 if (!line && flat(his - f) < 0.055f && w.t < 3 && !go(aside(a, boxOf(o).c), 0.03f, 0.2f)) break;
-                hands({Act::ChinRub, Act::Peer, Act::Crossed, Act::HandsBehind, Act::RubArm, Act::TapHead, Act::TugCollar, Act::HugSelf}, his, 0.8f, m.why.range(2, 4));
-                next(m.why.range(3.5f, 9) * (0.7f + 0.6f * m.trait[PATIENT]) * (1 - 0.4f * m.trait[IMPULSE]));
+                hands({Act::ChinRub, Act::Peer, Act::Crossed, Act::HandsBehind, Act::RubArm, Act::TapHead, Act::TugCollar, Act::HugSelf}, his, 0.8f, m.why.pause(2, 4));
+                next(m.why.pause(3.5f, 9) * (0.7f + 0.6f * m.trait[PATIENT]) * (1 - 0.4f * m.trait[IMPULSE]));
                 break;
             }
             a.order.lean = {r.threat > 0.35f || m.trait[COWARD] > 0.65f ? -0.10f : 0.08f, 0.10f * std::sin(w.t * 0.9f + float(e.id)), 0};
-            if (w.t > 0.55f * a.span && w.step == 1) w.step = 2, hands({Act::ChinRub, Act::Crossed, Act::RubArm, Act::HandsHips, Act::HandsBehind}, his, 0.7f, m.why.range(1.5f, 3));
+            if (w.t > 0.55f * a.span && w.step == 1) w.step = 2, hands({Act::ChinRub, Act::Crossed, Act::RubArm, Act::HandsHips, Act::HandsBehind}, his, 0.7f, m.why.pause(1.5f, 3));
             if (o.e.dead || !r.fresh(lived_)) { r.eyed = lived_, end(-0.05f); break; }
             if (w.t < a.span) break;
             r.eyed = lived_, knows(0.07f), eyed_++, m.emo[INTEREST] *= 0.8f, end(0.35f);
@@ -333,12 +333,12 @@ bool Stage::regards(Actor& a, Actor& o, vec3 at, float dt, Fx& fx) {
             if ((w.step & 1) == 0) {
                 if (w.t < 0.6f && w.step == 0) look(his);
                 if (!go(now.at, now.reach, 0.22f + 0.5f * r.threat) && w.t < 8) break;
-                next(m.why.range(5, 13));
+                next(m.why.pause(5, 13));
                 break;
             }
             const float beat = std::fmod(w.t + 0.7f * float(e.id), 4.2f);
             if (beat < 0.9f) look(his); else look(s + normalize(vec3{f.x - c.x, 0.2f, f.z - c.z} + vec3{1e-4f, 0, 0}) * 0.2f);
-            hands({Act::RubArm, Act::Crossed, Act::HugSelf, Act::HandsBehind, Act::DrumFingers, Act::TugCollar}, a.regard, 0.7f, m.why.range(2, 4));
+            hands({Act::RubArm, Act::Crossed, Act::HugSelf, Act::HandsBehind, Act::DrumFingers, Act::TugCollar}, a.regard, 0.7f, m.why.pause(2, 4));
             if (!line && flat(c - f) < 0.085f && w.step < 5 && w.t > 1) { now.at = aside(a, c), next(); break; }        // it has come after it: on again
             if (w.t > a.span) r.kept = lived_, keptOff_++, m.need[N_PRIVACY] *= 0.7f, end(0.3f);
             break;

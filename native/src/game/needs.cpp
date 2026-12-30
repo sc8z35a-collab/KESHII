@@ -117,7 +117,7 @@ void Stage::needs(Actor& a, float dt, Fx& fx) {
             if (a.trip > 1) {
                 a.trip = m.why.range(-0.6f, 0.2f), falls_++;
                 b.wake(), b.w += cross(vec3{0, 1, 0}, body::dirWorld(a.g, normalize(vec3{0.5f * m.why.normal(), 0, 1}))) * 7.f, b.v += body::dirWorld(a.g, {0, 0, 1}) * 0.10f;
-                stopGait(a), a.will.interrupt(), a.think = m.why.range(1.5f, 4.f), m.stress += 1.2f;
+                stopGait(a), a.will.interrupt(), a.think = m.why.pause(1.5f, 4.f), m.stress += 1.2f;
                 cry(a, Voice::Yelp, 0.4f, fx);
             }
         }

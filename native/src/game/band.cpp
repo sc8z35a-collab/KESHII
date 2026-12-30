@@ -404,9 +404,10 @@ void Stage::crewing(float dt, Fx& fx) {
     for (size_t i = 0; i < crewDue_.size();) {
         auto& d = crewDue_[i];
         if ((d.wait -= dt) > 0) { i++; continue; }
+        Actor* a = find(d.id);
+        if (a && d.late < 9 && excused(*a)) { d.wait = 0.5f, d.late += 0.5f, i++; continue; }     // it is talking to somebody: it finishes that first
         const auto q = d;
         crewDue_[i] = crewDue_.back(), crewDue_.pop_back();
-        Actor* a = find(q.id);
         Crew* c = nullptr;
         for (Crew& k : crews) if (k.lead == q.crew) c = &k;
         if (!a || !c || !spare(*a)) continue;
@@ -487,7 +488,7 @@ void Stage::belong(Actor& a, float dt, Fx& fx) {
     Crew* c = crewOf(a);
     if (!c || !spare(a) || a.will.busy || a.order.left > 0) return;
     Actor* lead = find(c->lead);
-    if (!lead || lead == &a || length(shoulder(*lead) - shoulder(a)) > 0.12f || a.e.mind.why.range(0, 1) > dt * 0.05f) return;
+    if (!lead || lead == &a || length(shoulder(*lead) - shoulder(a)) > 0.12f || !a.e.mind.why.builds(dt * 0.05f)) return;
     a.regard = eyesOf(*lead), a.regardT = 1.5f;
     act(a, c->kind == Crew::Yankee ? Act::Salute : c->kind == Crew::Faith ? Act::Clasp : c->kind == Crew::Family ? Act::HoldHand : Act::Wave, eyesOf(*lead), 1, 1.4f), a.order.lean = {c->kind == Crew::Yankee || c->kind == Crew::Faith ? 0.3f : 0.1f, 0, 0};
     if (a.e.mind.why.due(0.4f)) saying(a, Move::Rally, c->kind == Crew::Yankee ? R_::YankeeYes : c->kind == Crew::Faith ? R_::FaithYes : R_::HerdYes, 0.35f, fx, lead->e.id);
@@ -700,5 +701,14 @@ vec3 Stage::onFloor(vec3 p, vec3 from) const {
     else if (penned(from)) p = inPen(p);
     else p = vmin(vmax(p, lo + vec3{0.03f, 0, 0.03f}), hi - vec3{0.03f, 0, 0.03f}), p.y = from.y;
     return p;
+}
+// It is called to something that can wait for a sentence: at its next turn it says that it has to go, and then it goes. False if it is not
+// talking to anybody. What else it had begun is put down at once.
+bool Stage::excused(Actor& a) {
+    Convo* c = a.talking >= 0 ? convoOf(a.e.id) : nullptr;
+    if (!c || c->over) return false;
+    c->called |= 1 << c->side(a.e.id);
+    if (const Deed d = a.will.now.deed; a.will.busy && d != D_CHAT && d != D_GREET && d != D_RUMOUR && d != D_ASK) a.will.interrupt();
+    return true;
 }
 void Stage::aside(Actor& a) { if (a.talking >= 0) if (Convo* c = convoOf(a.e.id)) shelve(*c), part(*c, 0); }      // it is taken up again where it was

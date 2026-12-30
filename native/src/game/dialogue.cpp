@@ -379,8 +379,9 @@ bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
     // one conversation at a time, or two where there is a crowd; after it, peace for a while
     const bool mine = a.e.id == focus || o.e.id == focus;
     int near = 0;
-    for (const Convo& k : convos_) if (const Actor* x = find(k.who[0]); x && !k.over && length(foot(*x) - foot(a)) < 0.35f) near++;
-    if ((near >= 1 || (peace_ > 0 && !convos_.empty())) && !mine) return false;
+    bool amid = false;
+    for (const Convo& k : convos_) if (const Actor* x = find(k.who[0]); x && !k.over) if (const float d = length(foot(*x) - foot(a)); d < 0.35f) near++, amid |= d < 0.07f;
+    if ((near >= 2 || amid || (near && peace_ > 0)) && !mine) return false;
     // they were broken off: they go on where they were
     if (Convo old; aim < 0 && resume(a, o, old)) {
         a.talking = o.e.id, o.talking = a.e.id, a.order.left = o.order.left = 0, a.lastTalk = o.e.id, o.lastTalk = a.e.id;
@@ -1319,8 +1320,25 @@ void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
     o.regard = restToWorld(a, {0, 55, 8}), o.regardT = 0.6f + a.speaking;
 }
 
+// The two of them have the word between them. They listen when everybody listens to one, they let a scream pass and somebody's words right
+// beside them; but they do not wait until the whole room is silent.
+bool Stage::turnIn(const Convo& c, const Actor& me) const {
+    if (me.speaking > 0.06f || me.nextClip >= 0) return false;
+    for (auto& up : actors) {
+        const Actor& k = *up;
+        if (&k == &me || k.hidden || (k.speaking <= 0.10f && k.nextClip < 0)) continue;
+        if (k.e.id == c.who[0] || k.e.id == c.who[1]) return false;
+        const float d = k.body >= 0 && me.body >= 0 ? length(foot(k) - foot(me)) : 0;
+        const bool star = k.held || k.e.id == focus || k.place == AT_PRESS;
+        if (c.stalled < (star ? 3.f : k.rank >= 3 && d < 0.35f ? 1.8f : d < 0.10f ? 0.8f : 0.f)) return false;
+    }
+    return true;
+}
+bool Stage::awaited(const Actor& a) {
+    const Deed d = a.will.chain[0].deed;
+    return a.will.chained > 0 && a.will.chain[0].meant && d != D_CHAT && d != D_GREET && d != D_RUMOUR && !Will::idle(d);
+}
 void Stage::dialogue(float dt, Fx& fx) {
-    auto due = [](const Actor& k) { const Deed d = k.will.chain[0].deed; return k.will.chained > 0 && k.will.chain[0].meant && d != D_CHAT && d != D_GREET && d != D_RUMOUR && !Will::idle(d); };
     peace_ = std::max(0.f, peace_ - dt);
     for (Happening& h : events_) h.t += dt;
     std::erase_if(events_, [](const Happening& h) { return h.t > 8; });
@@ -1361,7 +1379,7 @@ void Stage::dialogue(float dt, Fx& fx) {
         // ---- eyes on each other, feet still
         for (Actor* k : {a, b}) {
             Actor* o = k == a ? b : a;
-            k->think = std::max(k->think, 0.3f);
+            k->think = std::max(k->think, 0.3f), k->will.waits = std::max(k->will.waits, 0.2f);      // what it still means to do is not forgotten over it
             if (k->regardT < 0.2f) k->regard = restToWorld(*o, {0, 55, 8}), k->regardT = 0.35f;
             faces(*k, foot(*o), dt, fx);
         }
@@ -1381,7 +1399,7 @@ void Stage::dialogue(float dt, Fx& fx) {
                 c.wait = why.range(0.15f, 0.45f) + 0.25f * q.stiff() + 0.12f * (1 - q.trait[CLEVER]);
                 c.n = c.at = 0;
                 const bool closing = c.bye;
-                if (c.carry && !closing) { c.carry = false; c.turn ^= 1; if (c.turns >= c.budget || !purpose(c, me, you)) c.put({Move::Bye, bond(me, you.e.id) > 0.3f ? says::Bye::Friend : says::Bye::Mate}); }      // it goes on speaking after that small sound
+                if (c.carry && !closing && l.move != Move::BreakOff) { c.carry = false; c.turn ^= 1; if (c.turns >= c.budget || !purpose(c, me, you)) c.put({Move::Bye, bond(me, you.e.id) > 0.3f ? says::Bye::Friend : says::Bye::Mate}); }      // it goes on speaking after that small sound
                 else if (closing && l.move != Move::Bye) { finale(c, *a, *b, fx); part(c, 0.35f + (c.agreed ? 0.3f : 0.f) + 0.2f * you.e.mind.relation(me.e.id).like); }
                 else reply(c, you, me, l);
                 if (!c.over && !c.n) { finale(c, *a, *b, fx); part(c, 0.3f); }
@@ -1389,11 +1407,12 @@ void Stage::dialogue(float dt, Fx& fx) {
             continue;
         }
         // one of them has something to see to that has been waiting: it says so, and they go on another time, from here
-        if (c.at == 0 && !c.leaves && !c.bye && c.turns >= 2 + int(2.6f * me.e.mind.trait[POLITE] + 2.6f * me.e.mind.trait[TALKATIVE]) && due(me)) shelve(c), c.leaves = true, c.n = 0, c.put({Move::BreakOff, says::BreakOff::Need}), c.wait = std::min(c.wait, 0.2f);
+        if (c.at == 0 && !c.leaves && !c.bye && (c.called & 1 << c.side(me.e.id) || (c.turns - c.from >= 3 + int(4 * me.e.mind.trait[POLITE] + 4 * me.e.mind.trait[TALKATIVE]) && awaited(me)))) shelve(c), c.leaves = true, c.carry = false, c.n = 0, c.put({Move::BreakOff, says::BreakOff::Need}), c.wait = std::min(c.wait, 0.2f);
         if ((c.wait -= dt) > 0) continue;
         if (c.at >= c.n) { part(c, 0); continue; }
         me.breath = 0;
-        if (!hasFloor(me, 1)) { c.wait = 0.12f; continue; }       // it does not talk into somebody else's words
+        if (!turnIn(c, me)) { c.wait = 0.10f, c.stalled += 0.10f; continue; }      // it does not talk into somebody else's words
+        c.stalled = 0;
         if (Line x; remark(c, me, you, x)) { utter(c, me, you, x, fx), c.wait = 0.25f; continue; }      // what goes on round them comes first
         if (Line& l = c.line[c.at]; (l.topic == Topic::Count && !moved(me, heart::words(l.move, l.arg))) || !decent(me, you, l)) {       // it was going to say something that it does not feel
             l = instead(me, l.move);

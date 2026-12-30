@@ -603,7 +603,11 @@ bool Stage::saves(Actor& a, float dt, Fx& fx) {
         case 1: {                                                    // it weighs it up; every reason he gives has to be one that is true of it
             if (a.waitT > 0) break;
             const float x = persuaded(*o, a) + 0.14f * float(a.warN);
-            if (x > 0.52f) { speaks(*o, {Move::SaveBack, says::SaveBack::Go}, a.e.id, 0.7f, fx), next(1.2f); break; }
+            if (x > 0.52f) {
+                if (!speaks(*o, {Move::SaveBack, says::SaveBack::Go}, a.e.id, 0.7f, fx) && a.hushed++ < 6) { a.waitT = 0.4f; break; }      // it says yes, as soon as it can make itself heard
+                a.hushed = 0, next(1.2f);
+                break;
+            }
             const bool tried = a.warN >= 3;
             if (tried && bond(a, o->e.id) < 0.30f && m.trait[DOMINANT] + 0.5f * m.trait[STUBBORN] < 0.85f) {      // it does not want to
                 refusedHelp_++, o->warT = 90, o->regardT = 0, now.who = -1, w.step = 0;

@@ -127,7 +127,7 @@ float Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
     r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : a.e.mind.why.range(0.98f, 1.02f)) * (1 + 0.05f * a.agony.strain - 0.05f * a.agony.hoarse);
     r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     a.clip = clip, a.pitch = r.pitch, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
-    a.breath = a.speaking + (a.held || a.place == AT_PRESS ? a.e.mind.why.range(0.5f, 1.5f) : a.e.mind.why.range(0.15f, 0.6f));
+    a.breath = a.speaking + (a.held || a.place == AT_PRESS ? a.e.mind.why.pause(0.5f, 1.5f) : a.e.mind.why.pause(0.15f, 0.6f));
     voicesUp_ += 1;
     fx.sounds.push_back(r);
     return a.speaking;
@@ -150,7 +150,7 @@ bool Stage::hasFloor(const Actor& a, int rank) const {
     for (auto& k : actors) {
         if (k.get() == &a || k->hidden || (k->speaking <= 0.10f && k->nextClip < 0)) continue;
         // whoever talks at the other end of the room is in nobody's way, unless there are too many of them to follow anything
-        if (rank < 3 && k->body >= 0 && a.body >= 0 && !k->held && k->place != AT_PRESS && k->e.id != focus && length(foot(*k) - foot(a)) > 0.35f && ++loud < 3) continue;
+        if (rank < 3 && k->body >= 0 && a.body >= 0 && !k->held && k->place != AT_PRESS && k->e.id != focus && length(foot(*k) - foot(a)) > 0.16f && ++loud < 3) continue;
         if (rank == 2 && uproar > 0 && k->body >= 0 && a.body >= 0 && ++loud < 3) continue;      // something is after them: nobody waits for his turn
         const bool star = k->held || k->e.id == focus || k->place == AT_PRESS;               // everybody listens to that one
         if (rank < (star ? 4 : 3) && !(rank == 2 && k->rank != 1 && !star)) return false;
@@ -166,7 +166,7 @@ bool Stage::mayTalk(Actor& a, Topic t, float force) {
     const bool small = force < 0.42f;
     if (small) {
         if (a.mute > 0 || quiet_ > 0 || chatter_ < (mine ? 0.5f : 1.f) || voicesUp_ > 1.4f) return false;
-        chatter_ -= mine ? 0.5f : 1.f, quiet_ = a.e.mind.why.range(1.2f, 3.5f), a.mute = mine ? a.e.mind.why.range(4, 8) : a.e.mind.why.range(8, 20);
+        chatter_ -= mine ? 0.5f : 1.f, quiet_ = a.e.mind.why.pause(1.2f, 3.5f), a.mute = mine ? a.e.mind.why.pause(4, 8) : a.e.mind.why.pause(8, 20);
     } else if (a.mute > 0 && force < 0.6f && !mine) return false;
     else a.mute = std::max(a.mute, mine ? 1.2f : 3.f);
     return true;
@@ -192,7 +192,7 @@ void Stage::expect(Actor& a, int to, Topic t, int clip, float after, float force
     const heart::Hearer h = heart::sense(t, odd).to;
     if (h != heart::Hearer::One && h != heart::Hearer::Foe && h != heart::Hearer::All) return;
     spokenTo_++;
-    answers_.push_back({after + a.e.mind.why.range(0.10f, 0.45f), to, a.e.id, t, clampf(force, 0.15f, 0.8f), 0, odd});
+    answers_.push_back({after + a.e.mind.why.pause(0.10f, 0.45f), to, a.e.id, t, clampf(force, 0.15f, 0.8f), 0, odd});
 }
 float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to, int rank) {
     if (t == Topic::Count || !hasFloor(a, rank) || !truth(a, t, to) || !moved(a, heart::words(t))) return 0;

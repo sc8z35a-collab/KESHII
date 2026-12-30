@@ -260,8 +260,8 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, con
                            T(LAZY) + 0.4f * T(PATIENT), T(VAIN) + 0.4f * T(LOUD), T(CLEVER) + 0.4f * T(FOCUS), 1.2f * (1 - T(SOCIAL)) + 0.3f * T(TOUCHY), T(HUMOUR) + 0.4f * T(DECEIT), T(SOCIAL) + 0.4f * T(TALKATIVE), T(GRUDGE) + 0.5f * m.mood[ANGER] - 0.3f, T(CLEAN) + 0.3f * T(OBSESSIVE)};
         float top = -1e9f;
         const Aim was = aim;
-        for (int i = 1; i < int(Aim::Count); i++) if (const float k = v[i] + 0.25f * m.why.taste(i) - (Aim(i) == was ? 0.6f : 0.f); k > top) top = k, aim = Aim(i);
-        aimT = m.why.range(60, 200) * (0.7f + 0.8f * m.trait[FOCUS]);
+        for (int i = 1; i < int(Aim::Count); i++) if (const float k = v[i] + 0.25f * m.why.lean(0xA130u + uint32_t(i)) - (Aim(i) == was ? 0.6f : 0.f); k > top) top = k, aim = Aim(i);
+        aimT = m.why.pause(60, 200) * (0.7f + 0.8f * m.trait[FOCUS]);
     }
     for (size_t i = 0; i < offers.size(); i++) {
         size_t d = size_t(offers[i].deed);

@@ -51,7 +51,7 @@ void Game::intoPocket(Actor& a, Fx& fx) {
     // taking a runaway home is the one theft nobody minds
     if (!runaway && s.site == FACTORY) factory.misdeeds.push_back({2, 0.8f, at});
     fx.play(Snd::Swish, ear, 0.6f, 0.7f), fx.haptic(0.5f, 1);
-    stirT_ = a.e.mind.why.range(1.5f, 4);
+    stirT_ = a.e.mind.why.pause(1.5f, 4);
 }
 // Pulled out between two fingers, whenever he likes; what then becomes of it is up to him.
 void Game::outOfPocket(Touch& t, Fx& fx) {

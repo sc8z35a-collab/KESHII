@@ -51,7 +51,7 @@ int Stage::newsOf(Stim s) {
 // A look around, three times a second.
 void Stage::witness(Actor& a, float dt) {
     if (a.e.dead || a.hidden || (a.kenT -= dt) > 0) return;
-    a.kenT += 0.33f + 0.05f * a.e.mind.why.range(0, 1);
+    a.kenT += 0.33f + 0.05f * a.e.mind.why.pause(0, 1);
     if (a.e.mind.out() || a.e.mind.phys[AWAKE] < 0.35f || a.will.nap > 0 || !a.e.sees()) return;
     auto lies = [&](Ken::Kind k, int id, vec3 p) { if (seen(a, p)) learnt(a, k, id, 0, p, true, -1); };
     for (auto& up : actors) {

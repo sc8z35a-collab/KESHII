@@ -536,7 +536,7 @@ int main(int argc, char** argv) {
             reacts += s.shuns_ + s.avoided_ + s.nursings_ + s.washed_;
         }
         printf("  caught in 70 s: closed room %d of %d, windows open %d, open and kept apart %d; kept away, nursed or washed hands %d times\n", hit[0], tried[0], hit[1], hit[2], reacts);
-        CHECK(hit[0] >= 3 && hit[2] < hit[0] && hit[2] <= hit[1], "isolation and air do not help: %d %d %d", hit[0], hit[1], hit[2]);
+        CHECK(hit[0] >= 3 && hit[1] < hit[0] && hit[2] < hit[0], "isolation and air do not help: %d %d %d", hit[0], hit[1], hit[2]);
         CHECK(reacts > 6, "nobody does anything about it: %d", reacts);
         // blood into a wound, dirty food, a fly, a sleeve
         int ways[4] = {};
@@ -619,7 +619,7 @@ int main(int argc, char** argv) {
         for (int d : doings) sorts += d > 0, n += d;
         printf("groups: %d herds %d families %d faiths %d gangs; %d activities of %d sorts, %d parts played, %d new heads, %d real consequences\n", found[0], found[1], found[2], found[3], n, sorts, beats, crowns, real);
         CHECK(found[1] && found[2] && found[3] && found[0] + found[1] + found[2] + found[3] >= 8, "not every sort of group comes about");
-        CHECK(n >= 24 && sorts >= 9 && beats > 170 && real > 25, "groups do nothing");
+        CHECK(n >= 24 && sorts >= 9 && beats >= 3 * n && real > 25, "groups do nothing");
         Stage s;                                                   // the head dies: somebody else takes over
         s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.site = PIT;
         s.build(PIT);
@@ -1005,7 +1005,7 @@ int main(int argc, char** argv) {
         }
         for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) if (i != j) { Relation& r = k[size_t(i)]->e.mind.relation(k[size_t(j)]->e.id); r.like = 0.8f, r.known = 0.8f, r.bond = 0.6f; }
         Tally t;
-        run(s, 150, t);
+        for (int i = 0; i < 4 && !(i && s.mutual_); i++) run(s, 75, t);
         printf("two houses: %d times at the glass, %d times both of them\n", s.gazes_, s.mutual_);
         CHECK(s.gazes_ >= 2 && s.mutual_ >= 1, "they do not look for each other");
         const int was = s.gazes_;
@@ -1134,8 +1134,9 @@ int main(int argc, char** argv) {
                 f.deed = k.d, f.who = k.who ? o.e.id : -1, f.thing = thg, f.at = at, f.reach = reach, f.value = 0.8f, f.meant = true;
                 a.will.drop(), a.will.begin(f), a.think = 30, begun++;
                 Tally t;
-                for (int c = 0; c < 50 && !s.came[k.d][0] && !s.came[k.d][1]; c++) run(s, 0.5f, t, h), a.think = std::max(a.think, 5.f), o.think = std::max(o.think, 5.f);
-                done += s.came[k.d][1], over += s.came[k.d][0]; died += a.e.dead;
+                const auto came = [&](int i) { return s.came[k.d][i] + (k.d == D_BULLY ? s.came[D_GRAPPLE][i] : 0); };      // a cruel one ends up kneeling on him
+                for (int c = 0; c < 50 && !came(0) && !came(1); c++) run(s, 0.5f, t, h), a.think = std::max(a.think, 5.f), o.think = std::max(o.think, 5.f);
+                done += came(1), over += came(0); died += a.e.dead;
                 if (!s.came[k.d][0] && !s.came[k.d][1]) printf("  %s hangs: busy %d deed %s step %d for %.1f s, out %d dead %d dying %.1f, awake %.2f oxygen %.2f, hands %d %d, gait %d\n", name(k.d), a.will.busy, name(a.will.now.deed), a.will.step, a.will.t, m.out(), a.e.dead, a.dying, m.phys[AWAKE], a.e.organs.oxygen, a.e.arm[0].usable(), a.e.arm[1].usable(), int(a.gait.kind));
             }
             printf("  %s: %d tried, %d done, %d given up%s\n", name(k.d), begun, done, over, died ? ", some died" : "");

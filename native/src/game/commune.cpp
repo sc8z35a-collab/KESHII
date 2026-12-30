@@ -105,7 +105,7 @@ void Stage::councilOpen(Actor& lead, const std::vector<int>* only, Fx& fx) {
         for (int p = 0; p < Board::PLANS; p++) v.want[size_t(p)] = wants(k, Board::Plan(p)) - (able(k, Board::Plan(p)) ? 0.f : 0.45f);
         council.board.voices.push_back(v);
         const float phi = 6.2832f * float(i) / float(n);
-        aside(k), k.will.interrupt();                              // what it was at is taken up again afterwards
+        if (!excused(k)) k.will.interrupt();                       // what it was at is taken up again afterwards; and nobody runs off in the middle of a sentence
         queue(k, D_COUNCIL, -1, -1, true, onFloor(council.at + vec3{std::sin(phi), 0, std::cos(phi)} * r, council.at), 0.022f), k.think = 0;
     }
     talk(lead, Topic::MeetOpen, 0.9f, fx), act(lead, Act::Beckon, council.at, 1.2f, 1.6f);

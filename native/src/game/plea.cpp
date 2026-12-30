@@ -40,7 +40,7 @@ bool Stage::implore(Actor& a, float x, bool strike, Fx& fx) {
         implored_++, a.wear = anyOf(a, {Mien::Begging, Mien::Begging, Mien::Bawling, Mien::Howl}), a.wearT = 1.8f, w.thrash = std::max(w.thrash, 1.2f);
         const vec3 to = hand_.there ? hand_.p : shoulder(a) + a.g.r2 * 0.1f;
         a.regard = to, a.regardT = 2;
-        if (a.e.hands()) act(a, a.held ? anyOf(a, {Act::ReachOut, Act::Clasp, Act::Beg}) : anyOf(a, {Act::ReachOut, Act::Supplicate, Act::Clasp, Act::Grovel, Act::Beg}), to, 1.6f, a.e.mind.why.range(1.0f, 1.8f));
+        if (a.e.hands()) act(a, a.held ? anyOf(a, {Act::ReachOut, Act::Clasp, Act::Beg}) : anyOf(a, {Act::ReachOut, Act::Supplicate, Act::Clasp, Act::Grovel, Act::Beg}), to, 1.6f, a.e.mind.why.pause(1.0f, 1.8f));
         if (t == Topic::HumanSwear) swear(a);
     }
     return true;
@@ -62,7 +62,7 @@ void Stage::swear(Actor& a) {
     if (m.misdeed > 0.05f) what |= Oath::Steal;
     if (!what || a.wriggle > 0.1f || a.bolted || a.escapee || a.climbs) what |= Oath::Flee;
     const bool again = o.left > 0;
-    o.what |= what, o.left = a.e.mind.why.range(300, 900);
+    o.what |= what, o.left = a.e.mind.why.pause(300, 900);
     // fear keeps many a promise that honesty would not
     if (!again) o.firm = sat(0.56f + 0.50f * T(DUTIFUL) + 0.30f * T(COWARD) + 0.25f * m.belief[B_HAND_CRUEL] + 0.15f * T(TRUSTING) + 0.10f * T(LOYAL) - 0.45f * T(DECEIT) - 0.30f * T(STUBBORN) - 0.20f * T(GRUDGE) - 0.20f * T(BRAVADO) + a.e.mind.why.range(-0.15f, 0.15f));
     else o.firm = sat(o.firm + 0.08f);

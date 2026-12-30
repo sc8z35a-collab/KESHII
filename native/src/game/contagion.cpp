@@ -178,7 +178,7 @@ void Stage::ail(Actor& a, float dt, Fx& fx) {
         if (heat > 0.05f) {
             m.phys[SWEAT] = sat(m.phys[SWEAT] + 0.10f * heat * dt), m.phys[TREMOR] = std::max(m.phys[TREMOR], 0.4f * heat);
             if (free_ && a.wearT <= 0 && a.e.mind.why.builds(dt * 0.35f * heat)) {
-                a.wear = heat > 0.75f && a.e.mind.why.due(0.4f) ? Mien::Delirious : a.e.mind.why.due(0.5f) ? Mien::Shivering : Mien::Groan, a.wearT = a.e.mind.why.range(1.6f, 3.2f);
+                a.wear = heat > 0.75f && a.e.mind.why.due(0.4f) ? Mien::Delirious : a.e.mind.why.due(0.5f) ? Mien::Shivering : Mien::Groan, a.wearT = a.e.mind.why.pause(1.6f, 3.2f);
                 if (e.hands() && a.order.left <= 0.05f) act(a, a.e.mind.why.due(0.45f) ? Act::HugSelf : a.e.mind.why.due(0.5f) ? Act::WipeBrow : Act::HeadInHands, shoulder(a), 1, 2.4f);
             }
         }
@@ -194,7 +194,7 @@ void Stage::ail(Actor& a, float dt, Fx& fx) {
         // keeps away from the others, so that they do not get it
         if (s > 0.22f && free_ && a.shunT <= 0 && 0.6f * T(EMPATHY) + 0.3f * T(DUTIFUL) + 0.25f * T(CLEAN) + 0.2f * a.e.mind.why.range(0, 1) > 0.62f)
             if (Actor* o = nullptr; among(a, 0.085f, &o)) {
-                a.shunT = a.e.mind.why.range(10, 20), shuns_++;
+                a.shunT = a.e.mind.why.pause(10, 20), shuns_++;
                 a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 1.8f, act(a, a.e.mind.why.due(0.5f) ? Act::PalmsOut : Act::CoverMouth, a.regard, 1.2f, 1.8f);
                 saying(a, Move::Ill, I_::Away, 0.45f, fx, o->e.id);
                 if (!a.will.busy) queue(a, D_WANDER, -1, -1, true, refuge(a, shoulder(*o)), 0.03f);
@@ -214,7 +214,7 @@ void Stage::ail(Actor& a, float dt, Fx& fx) {
             const int g = o->e.health.worst();
             const float safe = g >= 0 ? h.guard[size_t(g)] : 0.f, tie = bond(a, o->e.id) + 0.4f * m.relation(o->e.id).like;
             const float care = 0.7f * T(EMPATHY) + 0.7f * tie + 0.4f * safe - 0.4f * T(SELFISH) + 0.2f * a.e.mind.why.range(0, 1), fear = 0.5f * T(CLEAN) + 0.45f * T(COWARD) + 0.4f * m.scarred(S_FEVER) + 0.25f * T(CLEVER) + 0.2f * a.e.mind.why.range(0, 1) - 0.4f * safe;
-            a.shunT = a.e.mind.why.range(9, 18), a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 2;
+            a.shunT = a.e.mind.why.pause(9, 18), a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 2;
             feel(a, S_SICK_NEAR, 0.5f + 0.5f * worst, o->e.id, shoulder(*o));
             if (care > fear && e.hands()) {
                 saying(a, Move::Ill, I_::Nurse, 0.45f, fx, o->e.id), nursings_++;

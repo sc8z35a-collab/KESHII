@@ -24,7 +24,7 @@ void Stage::ache(Actor& a, Stim s, Part p, float d) {
     const float x = heavy * (1.25f * d + 0.35f * a.e.mind.painTotal());
     if (s == S_SQUEEZE || s == S_PRESSED) w.choke = std::max(w.choke, d > 0.05f || a.e.mind.painTotal() > 0.5f ? 0.8f : 0.f);
     if (w.wait > 0 && x < w.hit) return;                           // the worse of two at once
-    if (w.wait <= 0) w.wait = 0.05f + 0.10f * a.e.mind.why.range(0, 1) + 0.14f * a.e.mind.stiff() + (x > 0.85f ? a.e.mind.why.range(0.15f, 0.55f) : 0.f);      // the very worst takes the breath away first
+    if (w.wait <= 0) w.wait = 0.05f + 0.10f * a.e.mind.why.pause(0, 1) + 0.14f * a.e.mind.stiff() + (x > 0.85f ? a.e.mind.why.range(0.15f, 0.55f) : 0.f);      // the very worst takes the breath away first
     w.hit = x, w.kind = k, w.part = p, a.a.voiceWait = std::max(a.a.voiceWait, 0.7f);
     if (x > 0.85f) a.wear = a.e.mind.why.due(0.5f) ? Mien::HeldBreath : Mien::AgonyWide, a.wearT = w.wait + 0.1f, hushed_++;
 }
@@ -87,14 +87,14 @@ void Stage::agony(Actor& a, float dt, Fx& fx) {
         const float f = 0.16f + 0.45f * w.level;
         const bool his = w.byHand > 0 && w.pleas < 9;
         if (fading) wail(a, Move::Pain, P_N::Fade, Voice::Moan, 0.18f, 0.7f, fx);
-        else if (his && implore(a, std::max(w.level, 0.8f * hurt), false, fx)) { w.pleas++, w.after = a.e.mind.why.range(0.4f, 1.6f) + 0.15f * float(w.pleas); return; }
-        else if (m.ordeal.rules() && a.e.mind.why.due(0.6f)) { wail(a, Move::Pain, w.kind, Voice::Scream, 0.65f + 0.4f * m.ordeal.left(), 0.35f, fx), w.after = a.e.mind.why.range(0.5f, 1.5f); return; }      // on and on
+        else if (his && implore(a, std::max(w.level, 0.8f * hurt), false, fx)) { w.pleas++, w.after = a.e.mind.why.pause(0.4f, 1.6f) + 0.15f * float(w.pleas); return; }
+        else if (m.ordeal.rules() && a.e.mind.why.due(0.6f)) { wail(a, Move::Pain, w.kind, Voice::Scream, 0.65f + 0.4f * m.ordeal.left(), 0.35f, fx), w.after = a.e.mind.why.pause(0.5f, 1.5f); return; }      // on and on
         else switch (w.step) {
             case 0: wail(a, Move::Pain, w.level > 0.6f ? w.kind : P_N::Sore, w.level > 0.6f ? Voice::Moan : Voice::Whimper, f + 0.15f, 0.7f, fx); break;         // now it has words for it
             case 1: wail(a, Move::Pain, P_N::Moan, T(TEARFUL) > 0.55f ? Voice::Sob : Voice::Moan, f, 0.5f, fx); break;
             default: wail(a, Move::Pain, P_N::Sore, T(BRAVADO) > 0.6f ? Voice::Sigh : Voice::Whimper, 0.8f * f, 0.6f, fx);
         }
-        w.step++, w.after = a.e.mind.why.range(2.4f, 5.0f) * (1 + 0.45f * float(w.step));
+        w.step++, w.after = a.e.mind.why.pause(2.4f, 5.0f) * (1 + 0.45f * float(w.step));
         if (w.step == 2 && a.e.hands() && a.order.left <= 0.05f) act(a, a.e.mind.why.due(0.5f) ? Act::RubSpot : Act::HoldWound, shoulder(a), 0.8f, 2.2f);
     }
     // ---- fear has steps too
@@ -109,23 +109,23 @@ void Stage::agony(Actor& a, float dt, Fx& fx) {
         w.stage = rise > 0.3f ? want : w.stage + 1;                // overtaken by it, or creeping up
         w.peak = std::max(w.peak, w.stage), w.last = 0;
         switch (w.stage) {
-            case 1: if (a.speaking <= 0) wail(a, Move::Dread, D_R::Uneasy, Voice::Mutter, 0.22f, 0.7f, fx); a.wear = Mien::Uneasy, a.wearT = 2.5f, a.regard = from, a.regardT = 1.4f, w.dreadT = a.e.mind.why.range(2, 4); if (a.e.hands() && a.order.left <= 0.05f) act(a, fitting(a, {Act::HugSelf, Act::Clasp, Act::TugCollar, Act::RubArm, Act::Peer}), from, 0.8f, 2); break;
-            case 2: wail(a, Move::Dread, D_R::Rising, Voice::Whimper, 0.42f + 0.2f * f, 0.75f, fx), a.wear = a.e.mind.why.due(0.5f) ? Mien::Dread : Mien::Nervous, a.wearT = 2.5f, w.dreadT = a.e.mind.why.range(1.4f, 3); if (a.e.hands()) act(a, fitting(a, {Act::BiteFist, Act::WringHands, Act::PalmsOut, Act::DragCheeks, Act::PointTremble}), from, 1.2f, 1.8f), a.order.lean = {-0.14f, 0, 0}; break;
+            case 1: if (a.speaking <= 0) wail(a, Move::Dread, D_R::Uneasy, Voice::Mutter, 0.22f, 0.7f, fx); a.wear = Mien::Uneasy, a.wearT = 2.5f, a.regard = from, a.regardT = 1.4f, w.dreadT = a.e.mind.why.pause(2, 4); if (a.e.hands() && a.order.left <= 0.05f) act(a, fitting(a, {Act::HugSelf, Act::Clasp, Act::TugCollar, Act::RubArm, Act::Peer}), from, 0.8f, 2); break;
+            case 2: wail(a, Move::Dread, D_R::Rising, Voice::Whimper, 0.42f + 0.2f * f, 0.75f, fx), a.wear = a.e.mind.why.due(0.5f) ? Mien::Dread : Mien::Nervous, a.wearT = 2.5f, w.dreadT = a.e.mind.why.pause(1.4f, 3); if (a.e.hands()) act(a, fitting(a, {Act::BiteFist, Act::WringHands, Act::PalmsOut, Act::DragCheeks, Act::PointTremble}), from, 1.2f, 1.8f), a.order.lean = {-0.14f, 0, 0}; break;
             default:
                 if (0.55f * T(COWARD) + 0.45f * T(JUMPY) + 0.35f * a.e.mind.why.range(0, 1) - 0.3f * T(TEMPER) > 0.62f && !w.froze) {       // cannot move, cannot call out
-                    w.froze = true, w.stage = 2, w.dreadT = a.e.mind.why.range(1.0f, 2.2f), a.wear = Mien::Frozen, a.wearT = w.dreadT, hush(a, fx), wail(a, Move::Dread, D_R::Frozen, Voice::Gasp, 0.26f, 0.6f, fx), froze_++;
+                    w.froze = true, w.stage = 2, w.dreadT = a.e.mind.why.pause(1.0f, 2.2f), a.wear = Mien::Frozen, a.wearT = w.dreadT, hush(a, fx), wail(a, Move::Dread, D_R::Frozen, Voice::Gasp, 0.26f, 0.6f, fx), froze_++;
                     if (!a.held) a.will.drop(), a.think = w.dreadT;
                     if (a.e.hands()) act(a, a.e.mind.why.due(0.5f) ? Act::FrozenHands : Act::Rigid, from, 1.3f, w.dreadT);
                     break;
                 }
-                hush(a, fx), wail(a, Move::Dread, D_R::Break, Voice::Scream, 0.80f + 0.35f * f, 0.45f, fx), a.wear = a.e.mind.why.due(0.5f) ? Mien::Scream : Mien::Panic, a.wearT = 1.6f, w.dreadT = a.e.mind.why.range(2.4f, 4.4f), broke_++;
+                hush(a, fx), wail(a, Move::Dread, D_R::Break, Voice::Scream, 0.80f + 0.35f * f, 0.45f, fx), a.wear = a.e.mind.why.due(0.5f) ? Mien::Scream : Mien::Panic, a.wearT = 1.6f, w.dreadT = a.e.mind.why.pause(2.4f, 4.4f), broke_++;
                 if (a.e.hands()) act(a, fitting(a, {Act::Flail, Act::ClawHead, Act::NapeCover, Act::PushAway, Act::Shield}), from, 1.5f, 1.4f);
                 if (!a.held && spare(a) && T(BRAVADO) < 0.75f && (near || a.foe >= 0)) queue(a, D_FLEE, -1, -1, true, refuge(a, from), 0.03f);
         }
         return;
     }
     if (w.stage >= 3 && (w.last += dt) > 0 && w.dreadT <= 0 && a.speaking <= 0.05f) {              // it goes on: begs, sobs, or something gives way in its head
-        w.dreadT = a.e.mind.why.range(2.6f, 5.5f);
+        w.dreadT = a.e.mind.why.pause(2.6f, 5.5f);
         if (w.last > 22 && m.emo[DESPAIR] > 0.4f && a.e.mind.why.due(0.5f)) wail(a, Move::Dread, D_R::Laugh, Voice::Laugh, 0.6f, 0.8f, fx), a.wear = Mien::Delirious, a.wearT = 3, a.order.lean = {-0.2f, 0, 0};
         else if (T(BRAVADO) > 0.7f && a.e.mind.why.due(0.5f)) wail(a, Move::Dread, D_R::Break, Voice::Angry, 0.8f, 0.3f, fx), a.wear = Mien::Roar, a.wearT = 1.5f;
         else wail(a, Move::Dread, D_R::Beg, a.held ? Voice::Beg : Voice::Plead, 0.50f + 0.35f * f, 0.65f, fx), a.wear = Mien::Begging, a.wearT = 2, a.e.hands() ? act(a, a.e.mind.why.due(0.5f) ? Act::Supplicate : Act::Clasp, from, 1.3f, 2) : void();

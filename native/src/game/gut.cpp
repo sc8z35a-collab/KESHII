@@ -110,7 +110,7 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
         if (a.clench <= 0 || alone || hard >= 1) breakWind(a, a.gas * (alone ? 1.f : 1.25f), fx);
     } else if (a.gas > a.gasMax) {
         const float manners = 0.55f * T(POLITE) + 0.5f * T(SHAMEFUL) + 0.2f * T(PRIDE) - 0.45f * T(HUMOUR) - 0.4f * T(BRAVADO);
-        if (!asleep && free_ && a.unclench <= 0 && among(a, 0.13f) && manners > 0.17f) a.clench = a.e.mind.why.range(2.5f, 7.f), a.unclench = 0.01f;
+        if (!asleep && free_ && a.unclench <= 0 && among(a, 0.13f) && manners > 0.17f) a.clench = a.e.mind.why.pause(2.5f, 7.f), a.unclench = 0.01f;
         else breakWind(a, a.gas, fx);
     }
     if (a.blush > 0 && (a.blush -= dt) <= 0 && !asleep && !m.out()) {

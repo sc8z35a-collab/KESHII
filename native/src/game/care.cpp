@@ -42,7 +42,7 @@ void Stage::tended(Actor& a, Care c, float k, Fx& fx) {
         }
     // it shows; how, depends on how far they have come with each other
     if ((a.caredT > 0 && was == m.hand.tie) || a.agony.stage >= 3 || m.painTotal() > 0.7f) return;
-    a.caredT = a.e.mind.why.range(4, 9);
+    a.caredT = a.e.mind.why.pause(4, 9);
     using enum Mien;
     const vec3 at = hand_.there ? hand_.p : eye;
     a.regard = at, a.regardT = 2;

@@ -141,6 +141,9 @@ struct Convo {
     int teller = -1, facts = 0, asked = 0;      // whose it is; what has been said of it: place, end, feeling, who
     bool carry = false;            // keeps the word after a small sound
     bool bye = false, over = false, leaves = false;        // leaves: has said that it has something to see to
+    int from = 0;                  // the turn at which they took it up again
+    int called = 0;                // bit per side: it is wanted elsewhere, and goes as soon as it has said so
+    float stalled = 0;             // so long they have been waiting for the others to be quiet
     // ---- what they are on: its subject, so that one thing leads to the next; and the piece of news that is between them
     int themeWho = -1, themeSpot = -1, known = 0;          // known: 1 he knew it 2 he knows it otherwise
     char themeTone = 'n';
@@ -341,6 +344,8 @@ struct Actor {
     float span = 0;                // how long this step is meant to take
     float wayT = 0;                // seconds the way it has found still holds
     vec3 wayTo, wayAt;             // where it wants to be; the next corner on the way there
+    struct Path { vec3 from, to; int who = -1; float far = 0, t = -9; };
+    std::array<Path, 12> paths;    // ways it has just looked along, and how long they are
     struct Did { Act act = Act::Count; double at = -1e3; };
     struct Sight { int id = -1; double at = -1e3; };
     struct Been { vec3 p; double at = 0; };
@@ -900,7 +905,7 @@ class Stage {
     // ---- band.cpp
     std::vector<Crew> crews;
     std::vector<Team> teams;
-    struct Cue_ { float wait; int id, crew, doing, beat, index; };
+    struct Cue_ { float wait; int id, crew, doing, beat, index; float late = 0; };
     std::vector<Cue_> crewDue_;
     std::vector<std::pair<int, int>> votes_;       // in which group, for whom
     float crewT_ = 0, teamT_ = 0;
@@ -1266,6 +1271,9 @@ class Stage {
     float quiet_ = 0;                                 // seconds until somebody may bring up something new
     bool mayTalk(Actor& a, Topic t, float force);
     // One of them speaks at a time, and to the end. rank: 0 a noise, 1 words, 2 a cry, 3 a scream, 4 the last one
+    bool turnIn(const Convo& c, const Actor& me) const;
+    static bool awaited(const Actor& a);           // something it has meant to do is waiting for it
+    bool excused(Actor& a);
     bool hasFloor(const Actor& a, int rank) const;
     void speech(Actor& a, float dt, Fx& fx);          // what it says keeps to what it does
     float voice(Actor& a, int clip, float gain, Fx& fx);

@@ -310,55 +310,55 @@ void Stage::throes(Actor& a, float dt, Fx& fx) {
             const float w = a.e.mind.why.range(0, 6.28f);
             b.v += vec3{std::sin(w) * 0.32f, a.e.mind.why.range(0.45f, 0.72f), std::cos(w) * 0.32f} * k;
             turn({a.e.mind.why.range(-6, 6), a.e.mind.why.range(-12, 12), a.e.mind.why.range(-5, 5)});
-            g.press = -0.15f, g.fit = a.e.mind.why.range(0.22f, 0.34f), noise(Snd::Swish, 0.08f, 1.5f, 1.9f);
+            g.press = -0.15f, g.fit = a.e.mind.why.pause(0.22f, 0.34f), noise(Snd::Swish, 0.08f, 1.5f, 1.9f);
             break;
         }
         case Fold: {                                               // doubles over the wound and goes down
             const float ahead = way == 2 && a.e.mind.why.due(0.6f) ? -1.f : 1.f;
             b.v += vec3{0, 0.10f, 0}, turn({ahead * a.e.mind.why.range(8.5f, 12), a.e.mind.why.range(-3, 3), -side * a.e.mind.why.range(0, 4)});
-            g.press = 0.18f, g.fit = a.e.mind.why.range(0.35f, 0.6f), noise(Snd::Swish, 0.08f, 1.5f, 1.9f);
+            g.press = 0.18f, g.fit = a.e.mind.why.pause(0.35f, 0.6f), noise(Snd::Swish, 0.08f, 1.5f, 1.9f);
             break;
         }
         case Stagger:                                              // reels from one corner to the other, half falling
             b.v += rotate(b.q, vec3{alt * 0.20f, 0.14f, a.e.mind.why.range(-0.12f, 0.12f)}) * k, turn({a.e.mind.why.range(-3, 3), alt * a.e.mind.why.range(3, 7), -alt * a.e.mind.why.range(4, 7) * k});
-            g.press = 0.08f * alt, g.fit = a.e.mind.why.range(0.13f, 0.21f), noise(Snd::Tap, 0.07f, 1.1f, 1.5f);
+            g.press = 0.08f * alt, g.fit = a.e.mind.why.pause(0.13f, 0.21f), noise(Snd::Tap, 0.07f, 1.1f, 1.5f);
             break;
         case Roll:                                                 // over and over its long edge, and then back
             b.v += vec3{0, 0.17f, 0} * k, turn({a.e.mind.why.range(-2, 2), s * a.e.mind.why.range(17, 30) * k, 0});
-            g.fit = a.e.mind.why.range(0.17f, 0.30f), noise(Snd::Slap, 0.09f + 0.08f * k, 0.9f, 1.3f);
+            g.fit = a.e.mind.why.pause(0.17f, 0.30f), noise(Snd::Slap, 0.09f + 0.08f * k, 0.9f, 1.3f);
             break;
         case Arch:                                                 // both ends whip, the middle leaves the floor
             b.v += vec3{0, a.e.mind.why.range(0.20f, 0.38f), 0} * k, turn({(a.e.mind.why.due(0.5f) ? 1.f : -1.f) * a.e.mind.why.range(8, 15) * k, a.e.mind.why.range(-4, 4), a.e.mind.why.range(-8, 8) * k});
-            g.press = -0.17f * k, g.fit = a.e.mind.why.range(0.15f, 0.30f), noise(Snd::Slap, 0.10f + 0.10f * k, 0.8f, 1.2f);
+            g.press = -0.17f * k, g.fit = a.e.mind.why.pause(0.15f, 0.30f), noise(Snd::Slap, 0.10f + 0.10f * k, 0.8f, 1.2f);
             break;
-        case Curl: g.press = 0.20f * k, turn({4 * k, s * 3, 0}), g.fit = a.e.mind.why.range(0.25f, 0.50f); break;                    // around it, as small as it can
+        case Curl: g.press = 0.20f * k, turn({4 * k, s * 3, 0}), g.fit = a.e.mind.why.pause(0.25f, 0.50f); break;                    // around it, as small as it can
         case Spin: {                                               // round and round on the floor
             b.v += vec3{a.e.mind.why.range(-0.08f, 0.08f), 0.10f, a.e.mind.why.range(-0.08f, 0.08f)} * k, b.w += vec3{0, s * a.e.mind.why.range(13, 22) * k, 0};
-            g.fit = a.e.mind.why.range(0.20f, 0.32f), noise(Snd::Rub, 0.12f, 1.1f, 1.5f);
+            g.fit = a.e.mind.why.pause(0.20f, 0.32f), noise(Snd::Rub, 0.12f, 1.1f, 1.5f);
             break;
         }
         case Hammer:                                               // beats its own head against the floor
             b.v += vec3{0, 0.07f, 0} * k, turn({alt * 11 * k, 0, a.e.mind.why.range(-1, 1)});
-            g.press = 0.06f, g.fit = a.e.mind.why.range(0.10f, 0.15f);
+            g.press = 0.06f, g.fit = a.e.mind.why.pause(0.10f, 0.15f);
             if (alt < 0) noise(Snd::Thud, 0.10f + 0.10f * k, 1.4f, 1.8f);
             break;
         case Kick:                                                 // the lower end drums on the floor
             b.impulse(rotate(b.q, vec3{alt * 0.0016f, 0, alt * 0.0014f}) * k + vec3{0, 0.0012f * k, 0}, foot(a)), turn({alt * 5 * k, alt * 7 * k, 0});
-            g.press = -0.07f * alt, g.fit = a.e.mind.why.range(0.07f, 0.12f);
+            g.press = -0.07f * alt, g.fit = a.e.mind.why.pause(0.07f, 0.12f);
             if (g.again & 1) noise(Snd::Slap, 0.08f + 0.06f * k, 1.2f, 1.7f);
             break;
         case Flop:                                                 // like a fish on the quay
             b.v += vec3{a.e.mind.why.range(-0.10f, 0.10f), a.e.mind.why.range(0.36f, 0.56f), a.e.mind.why.range(-0.10f, 0.10f)} * k, turn({alt * a.e.mind.why.range(9, 14) * k, s * a.e.mind.why.range(2, 9), a.e.mind.why.range(-5, 5)});
-            g.press = -0.18f * k, g.fit = a.e.mind.why.range(0.16f, 0.26f), noise(Snd::Slap, 0.14f + 0.10f * k, 0.8f, 1.1f);
+            g.press = -0.18f * k, g.fit = a.e.mind.why.pause(0.16f, 0.26f), noise(Snd::Slap, 0.14f + 0.10f * k, 0.8f, 1.1f);
             break;
         case Scrabble: {                                           // away from it, blindly, though it goes along
             const vec3 d = rotate(b.q, vec3{0, 1, 0});
             b.v += (vec3{d.x, 0, d.z} * a.e.mind.why.range(0.16f, 0.30f) + vec3{0, 0.06f, 0}) * k, turn({0, alt * 6 * k, alt * 5 * k});
-            g.press = -0.10f * alt, g.fit = a.e.mind.why.range(0.12f, 0.20f), noise(Snd::Scratch, 0.10f, 1.0f, 1.4f);
+            g.press = -0.10f * alt, g.fit = a.e.mind.why.pause(0.12f, 0.20f), noise(Snd::Scratch, 0.10f, 1.0f, 1.4f);
             break;
         }
         default:                                                   // stiff as a board, and every fibre of it trembles
-            turn({a.e.mind.why.range(-9, 9) * k, a.e.mind.why.range(-9, 9) * k, a.e.mind.why.range(-9, 9) * k}), g.press = -0.12f, g.fit = a.e.mind.why.range(0.10f, 0.4f);
+            turn({a.e.mind.why.range(-9, 9) * k, a.e.mind.why.range(-9, 9) * k, a.e.mind.why.range(-9, 9) * k}), g.press = -0.12f, g.fit = a.e.mind.why.pause(0.10f, 0.4f);
     }
 }
 // In somebody's fingers, under the press or on the needles it cannot get away; it fights all the same.
@@ -374,7 +374,7 @@ void Stage::writhe(Actor& a, float dt, Fx& fx) {
     const bool burst = a.e.mind.why.due(0.3f);
     if (a.held) b.wake(), b.w += rotate(b.q, vec3{a.e.mind.why.range(-1, 1), 0.8f * float(g.roll), a.e.mind.why.range(-1, 1)}) * ((burst ? 34.f : 20.f) * k), b.v += b.w * 0.002f + rotate(b.q, vec3{a.e.mind.why.range(-0.25f, 0.25f), a.e.mind.why.range(-0.12f, 0.25f), a.e.mind.why.range(-0.2f, 0.2f)}) * k;
     g.press = (burst ? -0.20f : 0.13f * float(g.roll)) * k;
-    g.fit = burst ? a.e.mind.why.range(0.16f, 0.34f) : a.e.mind.why.range(0.06f, 0.15f);
+    g.fit = burst ? a.e.mind.why.pause(0.16f, 0.34f) : a.e.mind.why.pause(0.06f, 0.15f);
     writhes_++;
     if (a.held) fx.haptic(0.10f + 0.35f * k, burst ? 1 : 0);
     if (a.e.mind.why.due(0.25f)) fx.play(Snd::Squish, foot(a), 0.06f + 0.12f * k, rng.range(1.2f, 1.6f));
@@ -487,7 +487,7 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
             g.press = 0.05f * std::sin(PI * u);
             // held down, or no room
             g.off = dot(a.upAxis, rotate(q, Y)) < 0.84f || length(b.target - b.p) > 0.014f ? g.off + dt : std::max(0.f, g.off - dt);
-            if (g.off > 0.28f) { stopGait(a), g.rest = a.e.mind.why.range(0.5f, 1.4f) * (1 + 0.6f * float(std::min(g.tries, 4))), g.tries++, a.will.stuck += 0.4f; break; }
+            if (g.off > 0.28f) { stopGait(a), g.rest = a.e.mind.why.pause(0.5f, 1.4f) * (1 + 0.6f * float(std::min(g.tries, 4))), g.tries++, a.will.stuck += 0.4f; break; }
             if (u >= 1 && a.upAxis.y > 0.985f) stopGait(a), b.v = carried(a), b.w = {}, g.down = 0, g.tries = 0;
             else if (g.t > g.span + 0.8f) stopGait(a), g.rest = 0.6f;
             break;
@@ -507,7 +507,7 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
     // the worst is over, but it comes back in waves: a jerk, a kick, a cramp
     if (g.kind == Gait::None && !a.air && m.ordeal.tier() >= 3 && m.ordeal.left() > 0.08f && (g.fit -= dt) <= 0) {
         const float k = (0.4f + 0.6f * m.ordeal.force) * (0.35f + 0.65f * m.ordeal.left());
-        g.fit = a.e.mind.why.range(0.35f, 1.4f), g.press = (a.e.mind.why.due(0.5f) ? 0.17f : -0.13f) * k, spasms_++;
+        g.fit = a.e.mind.why.pause(0.35f, 1.4f), g.press = (a.e.mind.why.due(0.5f) ? 0.17f : -0.13f) * k, spasms_++;
         if (phys.supported(a.body)) {
             b.wake();
             if (a.lying) b.v.y += 0.13f * k, b.w += rotate(b.q, vec3{a.e.mind.why.range(-7, 7), a.e.mind.why.range(-13, 13), a.e.mind.why.range(-3, 3)}) * k;

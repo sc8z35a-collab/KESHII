@@ -85,7 +85,7 @@ void Game::wiles(float dt, Fx& fx) {
         // ---- has it anything to hide, and is it the kind that does?
         const bool torn = e.damage() > 0.012f, bent = e.shape < 0.52f;
         if (a.tellT == 0) {
-            a.tellT = a.e.mind.why.range(5, 16);
+            a.tellT = a.e.mind.why.pause(5, 16);
             const float wants = 0.75f * m.trait[DECEIT] + 0.35f * m.need[N_SHIPPING] + 0.25f * m.trait[GREED] + 0.2f * m.trait[VAIN] - 0.45f * m.trait[DUTIFUL] - 0.8f * m.emo[DESPAIR] - 0.4f * m.emo[PANIC];
             if ((torn || bent) && wants > 0.52f && !m.contrary) a.sly = sat(0.45f + wants - 0.52f);
         }
@@ -117,7 +117,7 @@ void Game::wiles(float dt, Fx& fx) {
         if (tattleT_ > 0 || a.held || a.speaking > 0 || a.foe >= 0 || a.bolted || near > 1.1f || a.order.left > 0 || m.ordeal.rules()) continue;
         if (a.place != AT_BELT && a.place != AT_TRAY && a.place != AT_TABLE) continue;
         const float spite = 0.45f * m.trait[DECEIT] + 0.4f * m.trait[SELFISH] + 0.35f * m.trait[JEALOUS] + 0.3f * m.need[N_SHIPPING] - 0.6f * m.trait[EMPATHY] - 0.2f * m.trait[DUTIFUL] - 0.5f * m.emo[DESPAIR];
-        if (spite < 0.52f || a.e.mind.why.range(0, 1) > dt * 0.20f * spite) continue;
+        if (spite < 0.52f || !a.e.mind.why.builds(dt * 0.20f * spite)) continue;
         Actor* o = nullptr;
         float best = 0.05f;
         for (auto& q : factory.actors) {
@@ -127,7 +127,7 @@ void Game::wiles(float dt, Fx& fx) {
             if (flaw + lie > best) best = flaw + lie, o = q.get();
         }
         if (!o) continue;
-        tattleT_ = a.e.mind.why.range(9, 22);
+        tattleT_ = a.e.mind.why.pause(9, 22);
         a.order = {Act::Point, factory.restToWorld(*o, {0, 34, 8}), 1.3f, 2.8f};
         a.regard = cam.pos, a.regardT = 2.4f, a.gloat = 0.5f;
         factory.say(a, Topic::Rumour, 0.55f, fx);

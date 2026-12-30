@@ -322,7 +322,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (!go(now.at, 0.030f, 0.32f) && w.t < 16) break;
             a.load = -1, t->holder = -1, t->owner = e.id;
             if (phys::Body& b = phys.bodies[size_t(t->body)]; true) b.held = false, b.mask = 1, b.wake();
-            a.strawT = a.e.mind.why.range(150, 420), a.turf.on = true, a.turf.at = f, a.turf.had = 0, a.turf.site = site;
+            a.strawT = a.e.mind.why.pause(150, 420), a.turf.on = true, a.turf.at = f, a.turf.had = 0, a.turf.site = site;
             feel(a, S_BALE_GOT, 1, -1, p), talk(a, Topic::BaleJoy, 0.45f, fx), a.wear = Mien::Beam, a.wearT = 2.5f, act(a, Act::Hug, p, 1.1f, 2);
             end(1), queue(a, D_NEST, -1, t->id, true, p, 0.034f);
             break;
@@ -330,10 +330,10 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
         case D_NEST: {
             if (!t || t->owner != e.id || t->held || t->holder >= 0) { end(-0.2f); break; }
             const vec3 p = phys.bodies[size_t(t->body)].p;
-            if (w.step == 0) { if (go(p, 0.034f, 0.25f)) next(a.e.mind.why.range(9, 22)), fx.play(Snd::Straw, p, 0.28f, 1); break; }
+            if (w.step == 0) { if (go(p, 0.034f, 0.25f)) next(a.e.mind.why.pause(9, 22)), fx.play(Snd::Straw, p, 0.28f, 1); break; }
             if (a.e.mind.why.builds(dt / 3.5f)) fx.play(Snd::Straw, p, 0.09f, rng.range(0.95f, 1.3f));          // it rustles whenever one turns over in it
             if (!a.lying && a.gait.kind == Gait::None && able(a) && w.t > 1 && w.t < 1.1f && a.e.mind.why.due(0.5f)) lower(a);
-            if (a.order.left <= 0 && e.hands()) act(a, a.e.mind.why.due(0.5f) ? Act::HandsLap : a.e.mind.why.due(0.5f) ? Act::Hug : Act::HandOnChest, p, 0.8f, a.e.mind.why.range(2, 4));
+            if (a.order.left <= 0 && e.hands()) act(a, a.e.mind.why.due(0.5f) ? Act::HandsLap : a.e.mind.why.due(0.5f) ? Act::Hug : Act::HandOnChest, p, 0.8f, a.e.mind.why.pause(2, 4));
             m.phys[CORTISOL] *= std::exp(-0.10f * dt), m.phys[FATIGUE] = std::max(0.f, m.phys[FATIGUE] - 0.03f * dt), m.emo[FEAR] *= std::exp(-0.12f * dt), m.emo[DISTRESS] *= std::exp(-0.12f * dt);
             if (a.e.mind.why.builds(dt / 4)) feel(a, S_NEST, 0.7f, -1, p);
             if (a.e.mind.why.builds(dt / 14)) talk(a, a.e.mind.why.due(0.6f) ? Topic::BaleJoy : Topic::BaleMine, 0.25f, fx);
@@ -358,7 +358,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
                 if (a.e.mind.why.builds(dt * 0.3f)) talk(a, Topic::MikanWant, 0.45f, fx);
                 if (!go(p, 0.036f, 0.6f + 0.35f * m.trait[GREED])) break;
                 if (a.item < 0) t->holder = e.id, t->side = e.arm[0].usable() ? 0 : 1, a.item = t->id;
-                next(a.e.mind.why.range(2.4f, 3.6f));
+                next(a.e.mind.why.pause(2.4f, 3.6f));
                 break;
             }
             a.a.chew = std::max(a.a.chew, 0.4f), act(a, Act::Eat, restToWorld(a, {0, 47, 10}), 1.2f, 0.4f);
@@ -505,7 +505,7 @@ void Stage::scorch(Actor& a, float heat, float dt, Fx& fx) {
     if (heat < 0.12f) return;
     m.phys[SWEAT] = sat(m.phys[SWEAT] + 0.5f * dt), m.phys[WARMTH] = 1;
     if (a.e.mind.why.builds(dt * 1.1f * heat)) fx.play(Snd::Sizzle, shoulder(a), 0.20f * heat, rng.range(0.85f, 1.1f));
-    if ((a.burnT -= dt) <= 0) a.burnT = a.e.mind.why.range(0.7f, 1.3f), feel(a, S_BURN, 0.55f + 0.45f * heat, -1, shoulder(a), a.e.mind.why.due(0.6f) ? P_BACK : P_BASE);
+    if ((a.burnT -= dt) <= 0) a.burnT = a.e.mind.why.pause(0.7f, 1.3f), feel(a, S_BURN, 0.55f + 0.45f * heat, -1, shoulder(a), a.e.mind.why.due(0.6f) ? P_BACK : P_BASE);
     a.burnWay -= dt;
     if (a.burnWay <= 0) {                                             // no two moments of it look alike
         static const Mien FACE[] = {Mien::Scream, Mien::Howl, Mien::AgonyShut, Mien::AgonyWide, Mien::Contorted, Mien::Teeth, Mien::Groan, Mien::HeldBreath, Mien::Grimace, Mien::Begging, Mien::Despair, Mien::Weeping, Mien::Horror, Mien::Panic, Mien::Hollow, Mien::Choking, Mien::OneEye, Mien::Ouch, Mien::Terror, Mien::RolledEyes, Mien::Shivering, Mien::Furious, Mien::Roar, Mien::Cower};

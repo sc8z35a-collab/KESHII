@@ -250,7 +250,7 @@ void Stage::flashback(Actor& a, int i, Fx& fx) {
     auto hands = [&](std::initializer_list<Act> k, vec3 at, float secs) { if (a.e.hands() && a.order.left <= 0.05f) act(a, *(k.begin() + a.e.mind.why.turn(int(k.size()))), at, 0.8f, secs); };
     const Actor* o = t.who >= 0 && t.who != a.e.id ? find(t.who) : t.whom >= 0 && t.whom != a.e.id ? find(t.whom) : nullptr;
     const vec3 far = o && !o->hidden ? restToWorld(*o, {0, 55, 8}) : shoulder(a) + a.g.r2 * 0.2f + a.g.r0 * a.e.mind.why.range(-0.1f, 0.1f) + vec3{0, 0.03f, 0};
-    a.regard = far, a.regardT = a.e.mind.why.range(1.2f, 2.8f);
+    a.regard = far, a.regardT = a.e.mind.why.pause(1.2f, 2.8f);
     if (v > 0) {
         m.add(JOY, 0.10f * w), m.add(HOPE, 0.06f * w), m.emo[SADNESS] *= 0.95f;
         if (o && o->e.dead) wear({Forlorn, Tender, Sad}, 3), m.add(SADNESS, 0.12f * w);
@@ -292,7 +292,7 @@ void Stage::lifelong(Actor& a, float dt, Fx& fx) {
     if ((a.spotT -= dt) <= 0) a.spotT = 0.7f, a.spotNow = uint8_t(site * 32 + std::clamp(whereIs(a), 0, 31));
     if (a.e.dead || m.phys[AWAKE] < 0.2f || m.out() || a.dying > 0 || a.talking >= 0) return;
     if ((a.museT -= dt) > 0) return;
-    a.museT = a.e.mind.why.range(2.0f, 5.0f);
+    a.museT = a.e.mind.why.pause(2.0f, 5.0f);
     const Annals& n = m.annals;
     if (n.log.empty()) return;
     // what is there to remind it

@@ -57,7 +57,7 @@ void Stage::tapGlass(vec3 at, float force, Fx& fx) {
     fx.play(force > 0.6f ? Snd::GlassKnock : Snd::GlassTap, at, 0.35f + 0.5f * force, rng.range(0.94f, 1.06f)), fx.haptic(0.25f + 0.4f * force, 1);
     tell(S_GLASS_TAP, at, 0.30f + 0.25f * force, 0.5f + 0.5f * force);
     for (auto& a : actors)
-        if (length(foot(*a) - at) < 0.16f) a->regard = at, a->regardT = a->e.mind.why.range(0.8f, 2.5f);
+        if (length(foot(*a) - at) < 0.16f) a->regard = at, a->regardT = a->e.mind.why.pause(0.8f, 2.5f);
 }
 // Shoving the whole glass house: it is a body on elastic feet (houseShell), its floors and panes go with it (Static::rides), and
 // everybody inside is carried by nothing but the friction under their feet.
@@ -813,7 +813,7 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
                 for (Hole& h : foe.e.hole) if (length(h.at - a.lodgedAt) < 6) h.bleed = 1;
                 for (Nick& k : foe.e.nick) if (k.r > 0 && length(k.c - a.lodgedAt) < 6) k.bleed = 1;
                 if (!foe.e.dead) cry(foe, Voice::Scream, 1, fx);
-                knock(foe, out * -0.002f, at, 0.3f), a.peckT = a.e.mind.why.range(0.45f, 0.9f);
+                knock(foe, out * -0.002f, at, 0.3f), a.peckT = a.e.mind.why.pause(0.45f, 0.9f);
             }
             return false;
         }
@@ -821,7 +821,7 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
         act(a, Act::Stab, at, 1.35f, 0.25f);
         a.peckT -= dt;
         if (a.peckT > 0) return false;
-        a.peckT = a.e.mind.why.range(0.42f, 0.75f) / std::max(weak, 0.2f);
+        a.peckT = a.e.mind.why.pause(0.42f, 0.75f) / std::max(weak, 0.2f);
         if (length(at - s) > 0.046f) return false;
         m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.010f);
         foe.think = std::min(foe.think, 0.12f), foe.struckBy = e.id, foe.struckT = 3;
@@ -894,7 +894,7 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
             const float p = (0.35f + 0.65f * m.trait[VIGOUR]) * weak * FORCE[int(k)] * (1 + 0.35f * m.emo[RAGE]);
             // now and then everything goes into one blow: then one of the two goes down, sometimes the one who struck
             const bool full = !guard && a.e.mind.why.due(0.10f + 0.24f * m.emo[RAGE] + 0.10f * m.trait[IMPULSE]);
-            const float hit = p * (guard ? 0.4f : full ? a.e.mind.why.range(1.35f, 1.9f) : a.e.mind.why.range(0.7f, 1.1f));
+            const float hit = p * (guard ? 0.4f : full ? a.e.mind.why.size(1.35f, 1.9f) : a.e.mind.why.size(0.7f, 1.1f));
             const vec3 r = worldToRest(foe, at), across = normalize(cross(vec3{0, 1, 0}, dir)) * -side;
             vec3 push = dir * 0.0098f + vec3{0, 0.0012f, 0};
             switch (k) {
@@ -1106,7 +1106,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 vec3 p = eye;
                 float top = 0.02f;
                 for (auto& k : actors) if (k.get() != &a && k->body >= 0) { float v = length(phys.bodies[size_t(k->body)].v) + 0.2f * k->e.mind.arousal() - 0.3f * length(foot(*k) - f); if (v > top) top = v, p = restToWorld(*k, {0, 55, 8}); }
-                a.regard = p, a.regardT = a.e.mind.why.range(2, 4);
+                a.regard = p, a.regardT = a.e.mind.why.pause(2, 4);
                 if (a.e.mind.why.due(0.2f)) talk(a, Topic::Mutter, 0.15f, fx);
                 next();
             } else if (w.t > 3) end(0.1f);
@@ -1119,7 +1119,9 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.step == 0) {
                 if (!go(at, now.reach, haste)) break;
                 if (!converse(a, *o, now.deed == D_RUMOUR ? AIM_NEWS : now.deed == D_GREET ? AIM_NAME : now.thing >= 1000 ? now.thing - 1000 : -1, fx)) {
-                    if (now.thing >= 1000 && w.t < 14) { a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 0.4f; break; }      // it has come for something: it waits until the other one has time for it
+                    // he is talking, or somebody beside them is: it waits until he has time for it, longer if it has come for something
+                    const bool soon = o->talking >= 0 || o->speaking > 0 || a.speaking > 0 || !convos_.empty();
+                    if (w.t < (now.thing >= 1000 ? 14.f : soon && !o->held && !o->e.dead && !o->hidden ? 3 + 6 * m.trait[PATIENT] : 0.f)) { a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 0.4f; break; }
                     end(-0.02f);
                     break;
                 }
@@ -1142,7 +1144,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 if (a.e.mind.why.due(0.5f)) talk(a, Topic::Bully, 0.4f, fx, o->e.id);
                 else cry(a, Voice::Laugh, 0.45f, fx);
                 static const Act JEER[] = {Act::PointLaugh, Act::PointLaugh, Act::SlowClap, Act::Akanbe, Act::FingerWag, Act::HoldSides, Act::Dance, Act::HandsHips};
-                if (e.hands()) act(a, JEER[a.e.mind.why.turn(8)], a.regard, 1.1f, a.e.mind.why.range(1.4f, 2.4f));
+                if (e.hands()) act(a, JEER[a.e.mind.why.turn(8)], a.regard, 1.1f, a.e.mind.why.pause(1.4f, 2.4f));
                 a.gloat = std::max(a.gloat, 0.6f);
                 feel(*o, S_MOCKED, 0.65f, e.id, s), next();
             } else if (w.t > 2) end(0.4f);
@@ -1513,7 +1515,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             a.peckT -= dt;
             if (a.peckT > 0) break;
             float weak = (1 - 0.6f * m.stiff()) * (0.3f + 0.7f * e.blood);
-            a.peckT = a.e.mind.why.range(0.35f, 0.7f) / std::max(weak, 0.2f);
+            a.peckT = a.e.mind.why.pause(0.35f, 0.7f) / std::max(weak, 0.2f);
             if (length(fly->p - head) < 0.045f && a.e.mind.why.due(0.30f * weak + 0.25f * m.emo[RAGE])) {
                 fly->hp -= a.e.mind.why.range(0.2f, 0.5f) * (0.5f + m.trait[VIGOUR]);
                 fly->v = normalize(fly->p - head + a.e.mind.why.dir() * 0.01f) * 0.8f;
@@ -1574,7 +1576,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             act(a, Act::Punch, hit, 1.3f, 0.3f);
             a.peckT -= dt;
             if (a.peckT <= 0) {
-                a.peckT = a.e.mind.why.range(0.4f, 0.65f);
+                a.peckT = a.e.mind.why.pause(0.4f, 0.65f);
                 float R = m.show(RAGE);
                 if (site == PIT) {
                     vec2 uv;
@@ -1598,7 +1600,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             act(a, a.item >= 0 ? Act::Stab : Act::Punch, hand_.p, 1.35f, 0.3f), a.regard = hand_.p, a.regardT = 0.3f;
             a.peckT -= dt;
             if (a.peckT <= 0) {
-                a.peckT = a.e.mind.why.range(0.35f, 0.6f);
+                a.peckT = a.e.mind.why.pause(0.35f, 0.6f);
                 if (length(hand_.p - s) < 0.05f) {
                     fx.play(a.item >= 0 ? Snd::Stab : Snd::Slap, hand_.p, 0.4f, 1.3f), fx.haptic(a.item >= 0 ? 0.9f : 0.35f, a.item >= 0 ? 2 : 1);
                     if (++w.step > 4) end(0.6f);
@@ -1611,7 +1613,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 vec3 d = normalize(vec3{now.at.x - f.x, 0, now.at.z - f.z});
                 if (able(a) && !a.lying) leap(a, f + d * 0.14f, 1, 1.25f);        // over the edge in one bound
                 else b.wake(), b.w += cross(vec3{0, 1, 0}, d) * 9.f, b.v += d * 0.22f + vec3{0, 0.12f, 0};
-                a.bolted = true, a.place = AT_LOOSE, boltT = a.e.mind.why.range(2.5f, 9);
+                a.bolted = true, a.place = AT_LOOSE, boltT = a.e.mind.why.pause(2.5f, 9);
                 talk(a, Topic::Run, 0.7f, fx), feel(a, S_ESCAPED, 0.4f), next();
             } else if (w.t > 0.45f) {
                 if (w.step == 1) now.at = refuge(a, eye), now.reach = 0.03f, w.step = 2, w.was = f;
@@ -1623,7 +1625,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.step == 0) { if (go(now.at, now.reach, haste)) a.peckT = 0, next(); break; }
             act(a, Act::Punch, vec3{now.at.x, s.y, now.at.z}, 0.95f, 0.3f), a.regard = eye, a.regardT = 0.3f;
             a.peckT -= dt;
-            if (a.peckT <= 0) a.peckT = a.e.mind.why.range(0.25f, 0.6f), fx.play(Snd::GlassTap, vec3{now.at.x, s.y, now.at.z}, 0.30f, rng.range(1.1f, 1.35f));
+            if (a.peckT <= 0) a.peckT = a.e.mind.why.pause(0.25f, 0.6f), fx.play(Snd::GlassTap, vec3{now.at.x, s.y, now.at.z}, 0.30f, rng.range(1.1f, 1.35f));
             if (w.step == 1 && w.t > 0.8f) talk(a, a.e.mind.why.due(0.6f) ? Topic::Demand : Topic::Door, 0.45f, fx), w.step = 2;
             if (w.t > 3) end(hand_.there ? 0.4f : -0.1f);
             break;
@@ -1694,7 +1696,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (bl > 0.05f) for (Limb& l : e.arm) if (l.usable()) l.blood = sat(l.blood + 0.10f * dt);
             a.peckT -= dt;
             if (a.peckT <= 0) {
-                a.peckT = a.e.mind.why.range(1.6f, 3), feel(*o, S_NURSED, 0.6f, e.id, s);
+                a.peckT = a.e.mind.why.pause(1.6f, 3), feel(*o, S_NURSED, 0.6f, e.id, s);
                 if (o->speaking <= 0 && a.e.mind.why.due(0.3f)) talk(a, Topic::Comfort, 0.3f, fx, o->e.id);
             }
             if (w.t > 3.5f && (bl < 0.03f || w.t > 11)) {
@@ -1832,13 +1834,13 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     }
     // the dead lie where they lie, and one keeps looking
     if ((a.corpseT -= dt) <= 0) {
-        a.corpseT = a.e.mind.why.range(2.5f, 6);
+        a.corpseT = a.e.mind.why.pause(2.5f, 6);
         for (auto& o : actors)
             if (o->e.dead && !o->hidden && o.get() != &a) {
                 const float d = length(boxOf(*o).c - shoulder(a));
                 if (d > 0.17f || (site == HOME && storeyOf(foot(*o)) != storeyOf(foot(a)))) continue;
                 feel(a, S_SEE_CORPSE, sat(1.25f - d / 0.17f), o->e.id, boxOf(*o).c);
-                if (o->e.mind.why.due(0.6f)) a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = o->e.mind.why.range(0.8f, 2);
+                if (o->e.mind.why.due(0.6f)) a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = o->e.mind.why.pause(0.8f, 2);
                 break;
             }
     }

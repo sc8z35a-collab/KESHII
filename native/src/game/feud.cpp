@@ -93,7 +93,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
             const float hot = heat(a, *o);
             const bool meek = k.trait[COWARD] > 0.6f && k.emo[ANGER] < 0.4f;
             talk(x, hot > 0.5f ? Topic::Provoke : w.step == 1 ? Topic::Quarrel : Topic::QuarrelBack, 0.62f, fx, w.step == 1 ? y.e.id : -1);
-            a.span = std::max(1.5f, x.speaking + a.e.mind.why.range(0.15f, 0.7f));
+            a.span = std::max(1.5f, x.speaking + a.e.mind.why.pause(0.15f, 0.7f));
             const vec3 at = restToWorld(y, {0, 48, 8});
             if (x.e.hands()) {
                 act(x, hot > 0.5f ? one({Act::ShakeFist, Act::ShooAway, Act::CrackFists, Act::Point, Act::TapHead}) : meek ? one({Act::PalmsOut, Act::TalkHands, Act::HandOnChest}) : one({Act::Point, Act::TalkHands, Act::FingerWag, Act::HandsHips, Act::TalkSelf, Act::TapHead}), at, 1.2f, a.span * 0.9f);
@@ -209,7 +209,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
         end(1);
         return true;
     }
-    a.span = a.e.mind.why.range(0.9f, 1.7f), next();
+    a.span = a.e.mind.why.pause(0.9f, 1.7f), next();
     return true;
 }
 

@@ -275,7 +275,54 @@ static void white_goes_to_the_head() {
     CHECK(cheek[1] > cheek[0] + 0.3f && scared[1] <= scared[0], "%.2f %.2f", cheek[1], cheek[0]);
 }
 
+// Small preferences and pauses: from its character, its mood and what it has lived through, and not from where in the program the question stands.
+static void reasons_have_reasons() {
+    {   // the same question, eight thousand lines further down
+        constexpr auto here = std::source_location::current();
+#line 9000
+        constexpr auto down = std::source_location::current();
+#line 284
+        static_assert(here.line() != down.line() && Reason::Place::name(here) == Reason::Place::name(down));
+        constexpr auto other = [] { return std::source_location::current(); }();
+        static_assert(Reason::Place::name(here) != Reason::Place::name(other));
+    }
+    auto wait = [](const Mind& m) { float s = 0; for (int i = 0; i < 60; i++) s += m.why.pause(1, 3); return s / 60; };
+    auto blow = [](const Mind& m) { float s = 0; for (int i = 0; i < 60; i++) s += m.why.size(1, 3); return s / 60; };
+    float slow = 0, quick = 0, angry = 0, worn = 0, calm_ = 0, meek = 0, wild = 0;
+    int ordered = 0;
+    const int N = 40;
+    for (int i = 0; i < N; i++) {
+        auto one = [&](auto&& f) { Mind m; m.birth(700 + uint64_t(i), false); Context c = calm(); run(m, c, 0.5f); f(m); m.tick(c); return m; };
+        const Mind plain = one([](Mind&) {}), a = one([](Mind& m) { m.trait[PATIENT] = 0.95f, m.trait[IMPULSE] = 0.1f; }), b = one([](Mind& m) { m.trait[PATIENT] = 0.05f, m.trait[IMPULSE] = 0.95f; });
+        const Mind hot = one([](Mind& m) { m.emo[ANGER] = m.emo[RAGE] = 0.9f; }), tired = one([](Mind& m) { m.phys[FATIGUE] = 0.95f; });
+        const Mind weak = one([](Mind& m) { m.trait[VIGOUR] = 0.1f, m.trait[DRAMA] = 0.1f; }), strong = one([](Mind& m) { m.trait[VIGOUR] = m.trait[DRAMA] = 0.95f; });
+        const float x = wait(a), y = wait(b);
+        slow += x / N, quick += y / N, ordered += x > y, calm_ += wait(plain) / N, angry += wait(hot) / N, worn += wait(tired) / N, meek += blow(weak) / N, wild += blow(strong) / N;
+    }
+    printf("  pauses between 1 and 3 s: patient %.2f, impulsive %.2f (%d of %d the right way round); middling %.2f, angry %.2f, worn out %.2f; force: slack %.2f, vigorous %.2f\n", slow, quick, ordered, N, calm_, angry, worn, meek, wild);
+    CHECK(slow > quick + 0.5f && ordered >= N - 2, "%.2f %.2f", slow, quick);
+    CHECK(angry < calm_ - 0.05f && worn > calm_ + 0.1f, "%.2f %.2f %.2f", angry, calm_, worn);
+    CHECK(wild > meek + 0.4f, "%.2f %.2f", wild, meek);
+    // three ways of doing it: one of them hurts each time, one does it good
+    int good = 0, bad = 0, before = 0, n = 0;
+    for (int i = 0; i < N; i++) {
+        Reason w;
+        w.born(900 + uint64_t(i) * 7);
+        float t = 0, well = 0;
+        for (int k = 0; k < 80; k++) {
+            w.state({}, well, t);
+            const int way = w.turn(3);
+            t += 5, well = way == i % 3 ? -0.5f : way == (i + 1) % 3 ? 0.4f : 0.f;
+            w.state({}, well, t), t += 25, well = 0, w.state({}, well, t), t += 0.1f;
+            if (k < 6) before += way == i % 3; else if (k >= 50) good += way == (i + 1) % 3, bad += way == i % 3, n++;
+        }
+    }
+    printf("  of three ways: the one that hurts %d%% at first, %d%% later; the one that does it good %d%%\n", 100 * before / (6 * N), 100 * bad / n, 100 * good / n);
+    CHECK(bad * 6 < n && good * 2 > n, "%d %d of %d", bad, good, n);
+}
+
 int main() {
+    reasons_have_reasons();
     storm();
     garbage();
     important_gets_through();

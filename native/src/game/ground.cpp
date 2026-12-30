@@ -98,7 +98,7 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
     const vec3 home = a.turf.two && flat(a.turf.other - f) < flat(a.turf.at - f) ? a.turf.other : a.turf.at;
     // the border has been wiped away
     if (a.turfT <= 0 && !a.will.busy && flat(home - f) < 0.12f && a.e.hands()) {
-        a.turfT = a.e.mind.why.range(14, 26);
+        a.turfT = a.e.mind.why.pause(14, 26);
         if (borderLeft(home) < 0.06f) {
             saying(a, Move::Turf, T_::Mark, 0.4f, fx), act(a, Act::Scribble, home + vec3{0.03f, 0.002f, 0}, 1.2f, 2.2f), a.order.lean = {0.35f, 0, 0}, border(home, 0.9f), marked_++;
             fx.play(Snd::Rub, home, 0.18f, 1.3f);
@@ -134,13 +134,13 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
     switch (a.warnStep) {
         case 0:
             saying(a, Move::Turf, T_::Mine, 0.5f, fx, o->e.id), act(a, a.e.mind.why.due(0.4f) ? Act::Point : a.e.mind.why.due(0.5f) ? Act::HandsHips : Act::PalmsOut, a.e.mind.why.due(0.4f) ? home : eyes, 1.2f, 1.8f), a.order.lean = {0.08f, 0, 0}, a.wear = Mien::Annoyed, a.wearT = 2;
-            feel(*o, S_TRESPASS, 0.4f, a.e.id, s), a.warnStep = 1, a.warnT = a.e.mind.why.range(3.2f, 4.6f);
+            feel(*o, S_TRESPASS, 0.4f, a.e.id, s), a.warnStep = 1, a.warnT = a.e.mind.why.pause(3.2f, 4.6f);
             turfDue_.push_back({1.6f, o->e.id, a.e.id, -1});
             break;
         case 1:
             if (nerve < 0.30f) { a.warnStep = 0, a.warnT = 12, act(a, Act::WringHands, eyes, 1, 2), a.wear = Mien::Uneasy, a.wearT = 3, r.like -= 0.1f, r.fear = sat(r.fear + 0.1f); if (q.trait[DOMINANT] + q.trait[SELFISH] > 1.1f) ousted(a, o, fx); break; }
             saying(a, Move::Turf, T_::BackOff, 0.7f, fx, o->e.id), act(a, a.e.mind.why.due(0.5f) ? Act::CountFingers : Act::ShakeFist, eyes, 1.35f, 2), a.order.lean = {0.16f, 0, 0}, a.wear = Mien::Glare, a.wearT = 2.5f;
-            feel(*o, S_TRESPASS, 0.8f, a.e.id, s), a.warnStep = 2, a.warnT = a.e.mind.why.range(2.6f, 3.6f), r.like -= 0.06f;
+            feel(*o, S_TRESPASS, 0.8f, a.e.id, s), a.warnStep = 2, a.warnT = a.e.mind.why.pause(2.6f, 3.6f), r.like -= 0.06f;
             turfDue_.push_back({1.4f, o->e.id, a.e.id, -2});
             break;
         default:

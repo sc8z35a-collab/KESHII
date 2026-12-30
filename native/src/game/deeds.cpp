@@ -474,14 +474,14 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             const int legs = 2 + int(2.5f * m.trait[VIGOUR] + 1.5f * a.waitUp);
             if ((w.step & 1) == 0) {
                 if (w.step == 0 && fresh && a.e.mind.why.due(0.35f)) talk(a, Topic::Stroll, 0.22f, fx);
-                if (e.hands() && a.order.left <= 0 && !a.lying && a.e.mind.why.builds(dt * 0.4f)) act(a, one({Act::HandsBehind, Act::Hang, Act::RubHands, Act::HandsBehind}), s, 0.55f, a.e.mind.why.range(1.5f, 3));
+                if (e.hands() && a.order.left <= 0 && !a.lying && a.e.mind.why.builds(dt * 0.4f)) act(a, one({Act::HandsBehind, Act::Hang, Act::RubHands, Act::HandsBehind}), s, 0.55f, a.e.mind.why.pause(1.5f, 3));
                 if (go(now.at, now.reach, 0.10f + 0.22f * m.trait[VIGOUR]) || w.t > 10) {
                     // stops, looks about, has a scratch
                     vec3 d = a.e.mind.why.dir();
                     look(s + vec3{d.x, 0.15f * d.y, d.z} * 0.25f, a.e.mind.why.range(0.7f, 1.6f));
-                    if (e.hands()) act(a, one({Act::Scratch, Act::ChinRub, Act::HandsHips, Act::RubArm, Act::Dust, Act::HandsBehind, Act::Hang, Act::WipeBrow, Act::Stretch}), a.regard, 0.7f, a.e.mind.why.range(0.9f, 2.0f));
+                    if (e.hands()) act(a, one({Act::Scratch, Act::ChinRub, Act::HandsHips, Act::RubArm, Act::Dust, Act::HandsBehind, Act::Hang, Act::WipeBrow, Act::Stretch}), a.regard, 0.7f, a.e.mind.why.pause(0.9f, 2.0f));
                     if (m.quirk[Q_SNIFF] > 0.3f && a.e.mind.why.due(0.4f)) cry(a, Voice::Mutter, 0.12f, fx);
-                    next(a.e.mind.why.range(0.6f, 2.1f) * (1 + 0.5f * m.stiff()));
+                    next(a.e.mind.why.pause(0.6f, 2.1f) * (1 + 0.5f * m.stiff()));
                 }
             } else {
                 if (w.t > 0.5f * a.span && a.regardT <= 0 && a.e.mind.why.builds(dt * 1.2f)) { vec3 d = a.e.mind.why.dir(); look(s + vec3{d.x, 0.2f * d.y, d.z} * 0.25f, 0.8f); }
@@ -496,7 +496,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.step == 0) {
                 if (!go(at, now.reach, 0.18f + 0.3f * m.trait[CURIOUS])) { look(at + vec3{0, 0.02f, 0}); break; }
                 if (a.e.mind.why.due(0.55f)) talk(a, a.e.mind.why.due(0.6f) ? Topic::Explore : Topic::Look, 0.26f, fx);
-                next(a.e.mind.why.range(1.2f, 2.6f));
+                next(a.e.mind.why.pause(1.2f, 2.6f));
             } else if (w.step == 1) {                               // bends down to it, feels it with its fingers, knocks on it
                 const bool high = what == 1 || what == 2 || what == 3 || what == 4;
                 const vec3 p = high ? vec3{at.x, f.y + 0.030f + 0.012f * std::sin(w.t * 1.7f), at.z} : at + vec3{0.006f * std::sin(w.t * 2.3f), 0.004f, 0.006f * std::cos(w.t * 1.9f)};
@@ -504,7 +504,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (e.hands()) act(a, high ? Act::Pat : Act::Reach, p, 1.15f, 0.25f), lean(high ? 0.18f : 0.35f);
                 a.peckT -= dt;
                 if (a.peckT <= 0) {
-                    a.peckT = a.e.mind.why.range(0.35f, 0.9f);
+                    a.peckT = a.e.mind.why.pause(0.35f, 0.9f);
                     if (e.hands()) fx.play(high && site == HOME ? Snd::GlassTap : high && site == PIT ? Snd::Knock : Snd::Tap, p, 0.10f + 0.10f * rng.f(), rng.range(1.2f, 1.7f));
                 }
                 if (w.t > a.span) {
@@ -641,7 +641,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.t > a.span) end(0.4f);
             break;
         case D_PANT:                                                // it has to get its breath back first
-            if (fresh && w.step == 0) { cry(a, Voice::Gasp, 0.35f, fx), next(a.e.mind.why.range(1.8f, 3.6f) * (0.7f + m.phys[FATIGUE])); break; }
+            if (fresh && w.step == 0) { cry(a, Voice::Gasp, 0.35f, fx), next(a.e.mind.why.pause(1.8f, 3.6f) * (0.7f + m.phys[FATIGUE])); break; }
             if (e.hands()) act(a, Act::HandsKnees, s, 1.25f, 0.25f), lean(0.42f + 0.05f * std::sin(w.t * 7.5f));
             a.gait.press = 0.045f + 0.02f * std::sin(w.t * 7.5f);
             m.phys[FATIGUE] = std::max(0.f, m.phys[FATIGUE] - 0.02f * dt);
@@ -650,7 +650,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             break;
         case D_CHECKUP: {                                           // how bad is it?
             const vec3 r = sorest(a), q = restToWorld(a, r);
-            if (w.step == 0) { next(a.e.mind.why.range(1.8f, 3.2f)); if (a.e.mind.why.due(0.65f)) talk(a, Topic::CheckWound, 0.32f, fx); break; }
+            if (w.step == 0) { next(a.e.mind.why.pause(1.8f, 3.2f)); if (a.e.mind.why.due(0.65f)) talk(a, Topic::CheckWound, 0.32f, fx); break; }
             look(q);
             if (e.hands()) act(a, std::fmod(w.t, 1.5f) < 0.9f ? Act::Pat : Act::HoldWound, q, 1.2f, 0.25f), lean(0.30f, r.x > 6 ? 0.22f : r.x < -6 ? -0.22f : 0.f);
             if (a.e.mind.why.builds(dt * 0.8f) && a.speaking <= 0) cry(a, m.painTotal() > 0.5f ? Voice::Moan : Voice::Whimper, 0.28f, fx);
@@ -661,7 +661,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             Actor& v = o ? *o : a;
             if (w.step == 0) {
                 if (o) { if (!go(at, now.reach, haste + 0.2f)) break; talk(a, Topic::LickWound, 0.32f, fx, o->e.id), feel(*o, S_NURSED, 0.5f, e.id, s); }
-                next(v.e.mind.why.range(4, 7)), a.peckT = 1.2f;
+                next(v.e.mind.why.pause(4, 7)), a.peckT = 1.2f;
                 break;
             }
             const vec3 r = sorest(v), q = restToWorld(v, r);
@@ -675,7 +675,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             v.e.germs = std::max(0.f, v.e.germs - 0.012f * dt);
             a.peckT -= dt;
             if (a.peckT <= 0) {
-                a.peckT = v.e.mind.why.range(1.1f, 2.0f), fx.play(Snd::Lick, q, 0.16f, rng.range(1.2f, 1.5f));
+                a.peckT = v.e.mind.why.pause(1.1f, 2.0f), fx.play(Snd::Lick, q, 0.16f, rng.range(1.2f, 1.5f));
                 if (v.e.bleeding() > 0.08f) a.a.gore = std::max(a.a.gore, 0.35f);                 // it stays about the mouth
                 if (o) feel(*o, S_NURSED, 0.45f, e.id, s), closer(a, *o, 0.03f), o->regard = face(a), o->regardT = 1;
             }
@@ -696,7 +696,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             const vec3 q = restToWorld(v, sorest(v));
             if (w.step == 0) { talk(a, Topic::PuttyUse, 0.4f, fx), next(0.8f); break; }
             if (w.step == 1) { act(a, Act::TugCollar, s, 1.3f, 0.25f), lean(0.15f); if (w.t > a.span) next(0.8f); break; }                 // gets it out
-            if (w.step == 2) { act(a, Act::Knead, s, 1.25f, 0.25f), look(restToWorld(a, {0, 35, 18})); if (w.t > a.span) next(v.e.mind.why.range(2, 2.8f)); break; }
+            if (w.step == 2) { act(a, Act::Knead, s, 1.25f, 0.25f), look(restToWorld(a, {0, 35, 18})); if (w.t > a.span) next(v.e.mind.why.pause(2, 2.8f)); break; }
             look(q), act(a, Act::Wrap, q, 1.35f, 0.25f), lean(0.28f);
             if (v.e.mind.why.builds(dt * 3)) fx.play(Snd::Rub, q, 0.10f, rng.range(1.2f, 1.6f));
             if (w.t < a.span) break;
@@ -708,7 +708,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             break;
         }
         case D_SOB:
-            if (w.step == 0) { cry(a, Voice::Sob, 0.45f, fx), next(a.e.mind.why.range(3, 6.5f)), now.thing = a.e.mind.why.turn(4); break; }
+            if (w.step == 0) { cry(a, Voice::Sob, 0.45f, fx), next(a.e.mind.why.pause(3, 6.5f)), now.thing = a.e.mind.why.turn(4); break; }
             if (e.hands()) {
                 static const Act WAYS[] = {Act::FaceBuried, Act::HeadInHands, Act::HugLow, Act::SmearEyes}, LOUD[] = {Act::BawlRub, Act::BawlSky, Act::BawlRub, Act::PoundGround};
                 const bool loud = m.phys[TEARS] > 0.55f;
@@ -848,7 +848,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             break;
         }
         case D_RETREAT: {                                           // eyes on the foe, one step back after the other; only then does it run
-            if (w.step == 0) { talk(a, Topic::Retreat, 0.45f, fx), next(a.e.mind.why.range(0.7f, 1.2f)); break; }
+            if (w.step == 0) { talk(a, Topic::Retreat, 0.45f, fx), next(a.e.mind.why.pause(0.7f, 1.2f)); break; }
             if (w.step == 1) {
                 look(face(*o)), act(a, Act::PalmsOut, shoulder(*o), 1.25f, 0.25f), lean(-0.10f);
                 Body& b = phys.bodies[size_t(a.body)];
@@ -880,7 +880,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (!k) { end(0.2f); break; }
             const bool timid = m.trait[COWARD] > 0.55f || m.emo[FEAR] > 0.45f, cruel = m.scum() > 0.45f || m.trait[CRUEL] > 0.5f;
             const vec3 mid = (shoulder(*o) + shoulder(*k)) * 0.5f;
-            if (w.step == 0) { look(mid); if (!line && !go(now.at, now.reach, haste)) break; feel(a, S_SEE_FIGHT, 0.6f, o->e.id, mid), next(a.e.mind.why.range(4, 8)); if (a.e.mind.why.due(0.6f)) talk(a, timid ? Topic::BloodSee : Topic::WatchFight, timid ? 0.3f : 0.5f, fx); break; }
+            if (w.step == 0) { look(mid); if (!line && !go(now.at, now.reach, haste)) break; feel(a, S_SEE_FIGHT, 0.6f, o->e.id, mid), next(a.e.mind.why.pause(4, 8)); if (a.e.mind.why.due(0.6f)) talk(a, timid ? Topic::BloodSee : Topic::WatchFight, timid ? 0.3f : 0.5f, fx); break; }
             look(mid);
             if (e.hands()) act(a, timid ? (seedFloat(e.seed) < 0.5f ? Act::PeekFingers : Act::HugSelf) : cruel ? (std::fmod(w.t, 3.f) < 1.5f ? Act::Cheer : Act::ShakeFist) : Act::CoverMouth, mid, 1.1f, 0.3f), lean(timid ? -0.15f : 0.12f);
             if (a.speaking <= 0 && a.e.mind.why.builds(dt * 0.25f)) talk(a, Topic::WatchFight, 0.45f, fx);

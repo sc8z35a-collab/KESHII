@@ -56,7 +56,7 @@ void Stage::dears(Actor& a, float dt, Fx& fx) {
     d.since += dt;
     // ---- the cloth: the one it was born with, unless it has lived in another one for long
     if (!e.naked()) {
-        if (d.cloth < 0) d.cloth = e.sleeve.pattern, d.ofCloth = 0.25f + 0.4f * m.why.taste();
+        if (d.cloth < 0) d.cloth = e.sleeve.pattern, d.ofCloth = 0.25f + 0.4f * m.why.lean(0xC107u);
         if (e.sleeve.pattern == d.cloth) { d.ofCloth = std::min(1.f, d.ofCloth + dt * 0.0007f * fondness(m)); if (d.gone & 1) regained(a, 1, fx); }
         else if ((d.ofCloth -= dt * 0.0011f) < 0.12f) d.cloth = e.sleeve.pattern, d.ofCloth = 0.2f, d.gone &= 6;
     }
@@ -80,7 +80,7 @@ void Stage::dears(Actor& a, float dt, Fx& fx) {
     float& love = d.ofPlace[size_t(site)];
     const bool calm = !a.held && !a.air && m.emo[FEAR] + m.emo[PANIC] + m.emo[DISTRESS] < 0.25f && !rooted(a);
     if (calm) {
-        if (love <= 0) { if (d.since > 14 || a.turf.on) home = a.turf.on && a.turf.site == site ? a.turf.at : f, love = 0.16f + 0.2f * m.why.taste(); }
+        if (love <= 0) { if (d.since > 14 || a.turf.on) home = a.turf.on && a.turf.site == site ? a.turf.at : f, love = 0.16f + 0.2f * m.why.lean(0x40EEu); }
         else if (len2(home - f) < sq(0.05f)) love = std::min(1.f, love + dt * 0.0016f * fondness(m) * (1 + m.emo[JOY])), d.gone &= 3;
         else if (a.turf.on && a.turf.site == site && len2(home - a.turf.at) > sq(0.08f) && (love -= dt * 0.0006f) < 0.12f) home = a.turf.at, love = 0.2f;
     }
@@ -128,13 +128,13 @@ Keep::How Stage::keepsHow(const Actor& a, const Actor& o) const {
     const Mind& m = a.e.mind;
     const float love = a.loss.depth;
     if (love < 0.5f || !a.e.hands()) return Keep::None;
-    const float v[] = {0.30f + 0.7f * m.trait[LOYAL] + 0.5f * m.trait[OBSESSIVE] + 0.5f * love - 0.25f * m.trait[CLEAN] - (rooted(a) ? 9.f : 0.f),
+    const float v[] = {0.05f + 0.9f * m.trait[LOYAL] + 0.6f * m.trait[OBSESSIVE] + 0.4f * love - 0.25f * m.trait[CLEAN] - (rooted(a) ? 9.f : 0.f),
                        0.55f + 0.5f * m.trait[EMPATHY] + 0.4f * m.trait[RESILIENT] + 0.3f * m.trait[CLEVER],
-                       -0.15f + 0.5f * m.trait[OBSESSIVE] + 0.4f * m.trait[CRUEL] + 0.05f * m.hunger + 0.4f * m.phys[DEMENTIA],
+                       -0.15f + 0.5f * m.trait[OBSESSIVE] + 0.6f * m.trait[CRUEL] + 0.06f * m.hunger + 0.4f * m.phys[DEMENTIA],
                        0.40f + 0.6f * m.trait[SUPERSTITIOUS] + 0.4f * m.trait[SOCIAL] + 0.3f * m.social - (rooted(a) ? 9.f : 0.f)};
     int best = 0;
     float top = -9;
-    for (int i = 0; i < 4; i++) if (const float s = v[i] + 0.35f * m.why.taste(i); s > top) top = s, best = i;
+    for (int i = 0; i < 4; i++) if (const float s = v[i] + 0.35f * m.why.lean(0x5AD0u + uint32_t(i)); s > top) top = s, best = i;
     (void)o;
     return Keep::How(best + 1);
 }
@@ -282,7 +282,7 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (now.thing >= 0) {                                             // with its toy
                 if (!t || t->held || (t->holder >= 0 && t->holder != e.id) || t->body < 0) { end(-0.2f); break; }
                 Body& b = phys.bodies[size_t(t->body)];
-                if (w.step == 0) { if (go(b.p, 0.034f, haste)) next(m.why.range(4, 9)), talk(a, Topic::DearTell, 0.3f, fx); break; }
+                if (w.step == 0) { if (go(b.p, 0.034f, haste)) next(m.why.pause(4, 9)), talk(a, Topic::DearTell, 0.3f, fx); break; }
                 if (w.step == 1) {
                     if (flat(b.p - f) > 0.07f) { w.step = 0; break; }
                     look(b.p), act(a, w.t > 0.55f * a.span ? Act::Pat : Act::Hug, b.p, 1.1f, 0.3f), a.wear = Mien::Tender, a.wearT = 0.5f;
@@ -300,14 +300,14 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             }
             if (now.reach > 0.9f) {                                           // with its cloth, wherever it is
                 if (e.naked() || e.sleeve.pattern != d.cloth) { end(0); break; }
-                if (fresh) a.span = m.why.range(3, 5), talk(a, Topic::DearTell, 0.26f, fx);
+                if (fresh) a.span = m.why.pause(3, 5), talk(a, Topic::DearTell, 0.26f, fx);
                 look(restToWorld(a, {0, 28, 12})), act(a, w.t > 0.5f * a.span ? Act::HugSelf : Act::Pat, restToWorld(a, {4.f * std::sin(w.t * 3), 26, 9}), 1, 0.3f);
                 e.sleeve.crumple = std::max(0.f, e.sleeve.crumple - 0.03f * dt);
                 if (w.t > a.span) d.ofCloth = std::min(1.f, d.ofCloth + 0.04f), m.ease(1), end(0.6f);
                 break;
             }
             // at its place: sits, looks, is at peace
-            if (w.step == 0) { if (go(at, 0.024f, haste)) next(m.why.range(9, 22)), talk(a, Topic::DearPlace, 0.28f, fx); break; }
+            if (w.step == 0) { if (go(at, 0.024f, haste)) next(m.why.pause(9, 22)), talk(a, Topic::DearPlace, 0.28f, fx); break; }
             if (e.hands() && a.order.left <= 0.1f) act(a, anyOf(a, {Act::HandsLap, Act::Stretch, Act::HandsBehind, Act::Sway}), s, 0.8f, 3);
             m.ease(0.10f * dt), m.emo[FEAR] *= 1 - sat(0.1f * dt);
             if (w.t > a.span) d.ofPlace[size_t(site)] = std::min(1.f, d.ofPlace[size_t(site)] + 0.05f * fondness(m)), end(0.8f);
@@ -375,7 +375,7 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             const vec3 v = foot(*o), head = restToWorld(*o, {0, 64, 6});
             if (w.step >= 50) {                                               // stands round it with the others
                 const float phi = 2.39996f * float(e.id % 97);
-                if (w.step == 50) { if (travel(a, onFloor(v + vec3{std::sin(phi), 0, std::cos(phi)} * 0.062f, v), 0.018f, dt, fx, 0.4f) || w.t > 9) next(m.why.range(9, 13)); break; }
+                if (w.step == 50) { if (travel(a, onFloor(v + vec3{std::sin(phi), 0, std::cos(phi)} * 0.062f, v), 0.018f, dt, fx, 0.4f) || w.t > 9) next(m.why.pause(9, 13)); break; }
                 look(head), act(a, Act::Clasp, s + vec3{0, 0.01f, 0}, 0.9f, 0.4f), a.order.lean = {0.22f, 0, 0}, a.wear = Mien::Grief, a.wearT = 0.5f;
                 if (a.speaking <= 0 && m.why.builds(dt * 0.12f)) talk(a, Topic::KeepRite, 0.32f, fx);
                 if (w.t > a.span) memento(a, *o, 0, fx), m.emo[GRIEF] *= 0.6f, m.ease(1), end(0.7f);
@@ -420,7 +420,7 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             }
             if (w.step == 2) {
                 if (!dragDead(a, *o, now.at, 0.042f, dt, fx) && w.t < a.span) { look(m.why.turn(9) ? now.at : head, 0.4f); break; }
-                next(m.why.range(8, 18)), k.rounds++;
+                next(m.why.pause(8, 18)), k.rounds++;
                 break;
             }
             if (w.step == 3) {                                                // side by side, for as long as it likes

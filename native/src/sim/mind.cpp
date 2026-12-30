@@ -717,15 +717,17 @@ void Mind::tick(const Context& c) {
     if ((whyT_ -= dt) <= 0) {                                  // what every decision looks at
         whyT_ = 0.15f;
         if (!why.ready()) { uint64_t h = 1469598103934665603ull; for (float x : trait) h = (h ^ uint64_t(x * 65535)) * 1099511628211ull; why.born(h ^ uint64_t(self + 7) * 0x9E3779B97F4A7C15ull); }
-        float s[Reason::N];
-        int n = 0;
-        for (float x : emo) s[n++] = 1.6f * x - 0.25f;
-        for (float x : need) s[n++] = x - 0.4f;
-        for (Phys p : {FATIGUE, SLEEPDEBT, ADRENALINE, CORTISOL, WARMTH, TEARS}) s[n++] = phys[p] - 0.4f;
-        s[n++] = valence(), s[n++] = 2 * arousal() - 0.8f, s[n++] = painTotal(), s[n++] = trust;
-        for (int i = 0; n < Reason::N; i++, n++) s[n] = trait[size_t(i * 5 % TRAIT_COUNT)] - 0.45f;
-        why.state(s, Reason::N, clock);
-    }    // what it believes of the hand and how far it relies on it are one thing seen from two sides
+        // its pace, its force, and how hard it finds to keep still: character about the middle of all there are, and the mood on top
+        auto T = [&](Trait t, float middle) { return trait[t] - middle; };
+        const float up = arousal() - 0.35f, low = std::max({emo[SADNESS], emo[GRIEF], emo[DESPAIR]}), hot = std::max(emo[ANGER], emo[RAGE]), tired = std::max(phys[FATIGUE], 0.8f * phys[SLEEPDEBT]), faint = sat(1 - phys[BLOOD]);
+        Reason::Mood q;
+        auto soft = [](float x) { return 1 / (1 + std::exp(-4.5f * x)); };      // the middle one on a middling day stands at one half, and nobody at the very end
+        q.pace = soft(0.12f + 0.75f * T(IMPULSE, .64f) - 0.75f * T(PATIENT, .28f) + 0.35f * T(TEMPER, .66f) + 0.30f * T(VIGOUR, .62f) - 0.40f * T(LAZY, .50f) + 0.45f * up + 0.25f * hot + 0.30f * emo[PANIC] - 0.30f * low - 0.45f * tired - 0.25f * faint - 0.15f * phys[STIFFNESS]);
+        q.force = soft(0.04f + 0.60f * T(VIGOUR, .62f) + 0.45f * T(DRAMA, .60f) + 0.40f * T(BRAVADO, .54f) + 0.30f * T(LOUD, .62f) - 0.35f * T(COWARD, .58f) + 0.35f * up + 0.35f * hot + 0.15f * emo[JOY] - 0.30f * emo[SHAME] - 0.25f * low - 0.45f * tired - 0.40f * faint);
+        q.restless = soft(0.11f + 0.60f * T(JUMPY, .52f) + 0.45f * T(IMPULSE, .64f) - 0.45f * T(PATIENT, .28f) - 0.35f * T(FOCUS, .50f) + 0.25f * T(VIGOUR, .62f) + 0.40f * up + 0.20f * emo[BOREDOM] - 0.35f * tired - 0.25f * faint);
+        why.state(q, valence(), clock);
+    }
+    // what it believes of the hand and how far it relies on it are one thing seen from two sides
     belief[B_HAND_CRUEL] = std::max(std::min(belief[B_HAND_CRUEL], 1 - 0.95f * std::max(trust, 0.f)), -0.9f * std::min(trust, 0.f));
     belief[B_HAND_KIND] = std::min(std::max(belief[B_HAND_KIND], 0.85f * std::max(trust, 0.f)), 1 + 0.9f * std::min(trust, 0.f));
     float awake = phys[AWAKE];

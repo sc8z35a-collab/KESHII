@@ -294,7 +294,7 @@ void Stage::ringPlay(Actor& a, int beat, int index, Fx& fx) {
         const float fire = 0.75f + 0.3f * m.trait[VIGOUR] + 0.2f * m.trait[BRAVADO] - 0.25f * m.phys[FATIGUE];
         // the shy and the tired do it small, or do the quiet variant
         const int pick = m.trait[SOCIAL] + m.trait[VIGOUR] > 1.1f ? a.e.mind.why.turn(2) : m.trait[COWARD] + m.trait[LAZY] > 1.1f ? 2 : a.e.mind.why.turn(3);
-        if (a.e.hands() || b.act[pick] == Act::HandsLap) act(a, b.act[pick], to, b.urge * fire, b.sec * a.e.mind.why.range(0.85f, 1.2f));
+        if (a.e.hands() || b.act[pick] == Act::HandsLap) act(a, b.act[pick], to, b.urge * fire, b.sec * a.e.mind.why.pause(0.85f, 1.2f));
         a.order.lean = {b.lean.x * fire, b.lean.y * side * fire, b.lean.z};
         a.regard = to, a.regardT = b.sec, a.wear = b.wear == Mien::Calm ? a.wear : b.wear, a.wearT = b.wear == Mien::Calm ? a.wearT : b.sec;
         a.idle = std::max(a.idle, b.sec + a.e.mind.why.range(0.2f, 1.2f));

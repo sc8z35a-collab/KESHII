@@ -12,7 +12,7 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
     for (float& x : a.notedT) x = std::max(0.f, x - dt);
     a.caredT = std::max(0.f, a.caredT - dt);
     if ((a.awareT -= dt) > 0) return;
-    a.awareT = 0.28f + 0.35f * a.e.mind.why.range(0, 1) + 0.3f * a.e.mind.stiff();
+    a.awareT = 0.28f + 0.35f * a.e.mind.why.pause(0, 1) + 0.3f * a.e.mind.stiff();
     if (a.e.dead || a.hidden || a.air || a.place == AT_BOX || a.dying > 0 || a.saves.id >= 0) return;
     Mind& m = a.e.mind;
     if (m.out() || m.ordeal.tier() >= 3 || m.phys[AWAKE] < 0.35f || a.will.nap > 0 || a.agony.stage >= 3) return;
@@ -118,7 +118,7 @@ void Stage::aware(Actor& a, float dt, Fx& fx) {
     const float like = o ? fond(a, o->e.id) : 0;
     using enum Mien;
     auto wear = [&](std::initializer_list<Mien> l, float secs) { a.wear = *(l.begin() + a.e.mind.why.turn(int(l.size()))), a.wearT = secs; };
-    auto pose = [&](std::initializer_list<Act> l, vec3 at, float urge, float secs, vec3 lean = {}) { if (hands && (a.order.left <= 0.25f || best.w > 0.8f)) act(a, fitting(a, l), at, urge * (0.8f + 0.35f * T(VIGOUR)), secs * a.e.mind.why.range(0.85f, 1.2f)), a.order.lean = lean; };
+    auto pose = [&](std::initializer_list<Act> l, vec3 at, float urge, float secs, vec3 lean = {}) { if (hands && (a.order.left <= 0.25f || best.w > 0.8f)) act(a, fitting(a, l), at, urge * (0.8f + 0.35f * T(VIGOUR)), secs * a.e.mind.why.pause(0.85f, 1.2f)), a.order.lean = lean; };
     auto off = [&](vec3 from, float far = 0.08f) { if (still && !a.will.busy) { const vec3 to = onFloor(f + normalize(vec3{f.x - from.x, 0, f.z - from.z} + vec3{1e-4f, 0, 0}) * far, f); queue(a, D_WANDER, -1, -1, true, to, 0.02f); } };
     // most of it shows without a word; and it does not break into what others are saying to each other
     auto words = [&](Topic t, float force, int to = -1) { if (a.speaking <= 0.05f && (best.w > 0.9f || (convos_.empty() && a.e.mind.why.due(0.45f)))) talk(a, t, force, fx, to); };
@@ -209,13 +209,19 @@ void Stage::yearning(float dt, Fx& fx) {
         const bool at = std::fabs(f.x - there.x) < 0.016f && !a.air;
         if (at && a.paneT > 0) {
             // at the glass
+            // what it had meant to do next waits until they have seen enough of each other; only what is urgent takes it away
+            if (a.will.busy) {
+                if (a.perilT > 0 || will::stanceOf(a.will.now.deed) == will::Stance::Scared || will::stanceOf(a.will.now.deed) == will::Stance::Hostile) { a.paneT = 0; continue; }
+                a.will.interrupt();
+            }
+            a.will.waits = std::max(a.will.waits, 0.3f);
             a.paneT -= dt, a.think = std::max(a.think, 0.3f);
             const bool both = o->paneT > 0 && std::fabs(foot(*o).x - gate(1 - h, 0, 0).x) < 0.016f;
             const vec3 pane = vec3{0.5f * (f.x + foot(*o).x), shoulder(a).y + 0.004f, f.z};
             a.regard = eyesOf(*o), a.regardT = 0.5f;
             if (a.order.left <= 0) {
                 static const Act ALONE[] = {Act::PalmsOut, Act::Reach, Act::PalmsOut, Act::HandOnChest, Act::Wave}, BOTH[] = {Act::PalmsOut, Act::HeartArms, Act::WaveBoth, Act::PalmsOut, Act::HandOnChest, Act::Reach};
-                act(a, both ? BOTH[a.e.mind.why.turn(6)] : ALONE[a.e.mind.why.turn(5)], pane, 1.15f, a.e.mind.why.range(1.6f, 3.4f));
+                act(a, both ? BOTH[a.e.mind.why.turn(6)] : ALONE[a.e.mind.why.turn(5)], pane, 1.15f, a.e.mind.why.pause(1.6f, 3.4f));
                 a.wear = both ? a.e.mind.why.due(0.6f) ? Mien::Beam : Mien::Weeping : a.e.mind.why.due(0.5f) ? Mien::Forlorn : Mien::Despair, a.wearT = 2.2f;
                 if (a.e.mind.why.due(0.4f)) fx.play(Snd::StepGlass, pane, 0.12f, rng.range(0.8f, 1.1f));
             }
@@ -230,9 +236,9 @@ void Stage::yearning(float dt, Fx& fx) {
                 if (a.e.mind.why.builds(dt / 9) && a.speaking <= 0) cry(a, m.trait[TEARFUL] > 0.55f ? Voice::Sob : Voice::Sigh, 0.3f, fx);
             }
             // seen from over there?
-            if (o->paneT <= 0 && o->yearnT > 1.5f && a.e.mind.why.builds(dt * 0.5f) && spare(*o)) if (const Relation* r = o->e.mind.knows(a.e.id); r && std::max(r->like, r->bond) > 0.2f) o->yearnT = a.e.mind.why.range(0.2f, 1.2f), a.paneT = std::max(a.paneT, 9.f);      // it has been seen, and waits for the other
+            if (o->paneT <= 0 && o->yearnT > 1.5f && a.e.mind.why.builds(dt * 0.5f) && spare(*o)) if (const Relation* r = o->e.mind.knows(a.e.id); r && std::max(r->like, r->bond) > 0.2f) o->yearnT = a.e.mind.why.pause(0.2f, 1.2f), a.paneT = std::max(a.paneT, 9.f);      // it has been seen, and waits for the other
             if (a.paneT <= 0) {
-                a.paneT = 0, a.paired = false, a.yearnT = a.e.mind.why.range(50, 130), a.order.left = 0;
+                a.paneT = 0, a.paired = false, a.yearnT = a.e.mind.why.pause(50, 130), a.order.left = 0;
                 act(a, a.e.mind.why.due(0.5f) ? Act::Wave : Act::HugSelf, eyesOf(*o), 1.1f, 1.8f);
             }
             continue;
@@ -240,8 +246,8 @@ void Stage::yearning(float dt, Fx& fx) {
         // the friend stands there and waves: what it is at can wait, unless it is something it has set out to do
         if (a.yearnT <= 0 && o->paneT > 0 && a.will.busy && !a.will.now.meant && a.perilT <= 0 && will::stanceOf(a.will.now.deed) != will::Stance::Scared) a.will.interrupt();
         if (a.yearnT > 0 || a.will.busy || a.lying) continue;
-        if (at) { a.paneT = a.e.mind.why.range(7, 16) * (0.7f + best), gazes_++; continue; }
+        if (at) { a.paneT = a.e.mind.why.pause(7, 16) * (0.7f + best), gazes_++; continue; }
         queue(a, will::D_WANDER, -1, -1, true, there, 0.012f), a.yearnT = 0.5f;
-        if (m.trait[LAZY] > 0.8f && a.e.mind.why.due(0.02f)) a.yearnT = a.e.mind.why.range(20, 60);
+        if (m.trait[LAZY] > 0.8f && a.e.mind.why.due(0.02f)) a.yearnT = a.e.mind.why.pause(20, 60);
     }
 }

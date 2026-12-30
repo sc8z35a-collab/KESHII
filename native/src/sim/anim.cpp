@@ -294,8 +294,8 @@ void Anim::chooseActs(const Eraser& e, const EraserGpu& g, const In& in) {
             if (const float s = 0.6f * m.why.lean(q) + 0.9f * m.why.fresh(q); s > top) top = s, k = i;
         }
         m.why.done((uint32_t(mien) * 4 + uint32_t(k)) * 0x9E3779B1u + 5);
-        pairI = k, lead = m.why.taste() > 0.42f ? 1 : -1;
-        pairT = m.why.range(1.2f, 3.4f) * (d.mood == Mood::Numb ? 2.4f : d.mood == Mood::Pain ? 0.7f : 1.f) * (1 + m.stiff());
+        pairI = k, lead = m.why.lean(0x1EF7u) > 0.42f ? 1 : -1;
+        pairT = m.why.pause(1.2f, 3.4f) * (d.mood == Mood::Numb ? 2.4f : d.mood == Mood::Pain ? 0.7f : 1.f) * (1 + m.stiff());
         if (m.ordeal.kind != Ache::None && d.mood == Mood::Pain) {
             if (m.ordeal.part == P_LEFT || m.ordeal.part == P_ARM_L) lead = m.ordeal.part == P_ARM_L && !has[0] ? -1 : 1;
             if (m.ordeal.part == P_RIGHT || m.ordeal.part == P_ARM_R) lead = m.ordeal.part == P_ARM_R && !has[1] ? 1 : -1;

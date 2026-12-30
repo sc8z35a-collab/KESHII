@@ -181,7 +181,7 @@ bool Stage::speakTo(Actor& a, int what, Fx& fx) {
     a.said = Topic::Count, a.sound = Voice::None, a.rank = 1, a.breath = 0;
     if (c0 >= 0) voice(a, c0, g, fx), a.nextGain = g, a.follows(std::array<int, 2>{c1, c2}.data(), 2);
     else a.speaking = 4;
-    a.addr = int8_t(k), a.wishes = int8_t(w), a.toldHim[size_t(what)] = std::max(now(), 1u), a.sayT = 0, addressT_ = m.why.range(7, 13);
+    a.addr = int8_t(k), a.wishes = int8_t(w), a.toldHim[size_t(what)] = std::max(now(), 1u), a.sayT = 0, addressT_ = m.why.pause(7, 13);
     a.hopeT = k == 0 || k == 6 ? 0 : 25;                      // a thank-you wants nothing back
     if (what == Why::Ran) a.stole &= uint8_t(~2);
     if (what == Why::Stole) a.stole &= uint8_t(~1);

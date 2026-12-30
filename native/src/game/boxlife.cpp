@@ -14,11 +14,11 @@ void Stage::boxLife(Actor& a, float dt, Fx& fx) {
     if (boxLid > 0.25f && boxLid < 0.9f && a.e.mind.why.builds(dt * 0.7f)) {
         const bool dread = m.trait[CLAUSTRO] + m.trait[COWARD] > 1.0f;
         if (a.speaking <= 0) talk(a, Topic::BoxLid, 0.6f, fx);
-        act(a, dread ? Act::KnockUp : a.e.mind.why.due(0.5f) ? Act::Wave : Act::ArmOverBrow, restToWorld(a, {0, 80, 14}), 1.3f, 1.4f), a.idle = a.e.mind.why.range(1, 2);
+        act(a, dread ? Act::KnockUp : a.e.mind.why.due(0.5f) ? Act::Wave : Act::ArmOverBrow, restToWorld(a, {0, 80, 14}), 1.3f, 1.4f), a.idle = a.e.mind.why.pause(1, 2);
         return;
     }
     if (a.idle > 0 || (ring_.kind >= 0 && (a.e.id == ring_.lead || std::find(ring_.ids.begin(), ring_.ids.end(), a.e.id) != ring_.ids.end()))) return;
-    a.idle = a.e.mind.why.range(0.9f, 3.2f) * (1.35f - 0.5f * m.trait[VIGOUR]) * (m.phys[FATIGUE] > 0.7f ? 1.6f : 1.f);
+    a.idle = a.e.mind.why.pause(0.9f, 3.2f) * (1.35f - 0.5f * m.trait[VIGOUR]) * (m.phys[FATIGUE] > 0.7f ? 1.6f : 1.f);
 
     std::array<Actor*, 12> in{};
     int n = 0;

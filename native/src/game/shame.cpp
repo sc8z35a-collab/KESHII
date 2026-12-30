@@ -42,7 +42,7 @@ void Stage::stripped(Actor& a, int by) {
     m.shamed = std::min(40.f, m.shamed + (by == -2 ? 1.f : 2 + 8 * s));
     if (by == -2) return;
     m.add(SADNESS, 0.55f * s), m.add(PANIC, 0.20f * s), m.emo[JOY] = 0, m.emo[SWAGGER] *= 0.2f;
-    a.bare.fit = (12 + 20 * s) * a.e.mind.why.range(0.85f, 1.25f), a.bare.word = 0.12f, a.bare.gest = 0, a.bare.wait = a.e.mind.why.range(3.5f, 9);      // first it only cries
+    a.bare.fit = (12 + 20 * s) * a.e.mind.why.range(0.85f, 1.25f), a.bare.word = 0.12f, a.bare.gest = 0, a.bare.wait = a.e.mind.why.pause(3.5f, 9);      // first it only cries
     if (!line() && 0.20f + 0.45f * T(SHAMEFUL) + 0.25f * T(COWARD) + 0.15f * T(TOUCHY) - 0.25f * T(SOCIAL) - 0.30f * T(BRAVADO) > 0.38f) a.bare.hide = a.e.mind.why.range(50, 200) * s;
     // some would forgive him anything but this
     if (by == -1 && 0.30f * T(GRUDGE) + 0.30f * T(PRIDE) + 0.30f * T(SHAMEFUL) + 0.20f * T(TEMPER) - 0.30f * T(TRUSTING) - 0.20f * std::max(m.trust, 0.f) + a.e.mind.why.range(-0.10f, 0.22f) > 0.74f) {
@@ -110,7 +110,7 @@ void Stage::gape(Actor& a, float dt, Fx& fx) {
     if (!consent(a, D_MOCK, x->e.id)) return;
     jeered_++;
     a.wear = anyOf(a, {Mien::Laugh, Mien::Laugh, Mien::Gloat, Mien::Smug, Mien::Beam}), a.wearT = 2.6f, a.gloat = std::max(a.gloat, 0.7f);
-    if (a.e.hands() && (a.order.left <= 0.3f || !a.will.busy)) act(a, anyOf(a, {Act::PointLaugh, Act::PointLaugh, Act::HoldSides, Act::HoldSides, Act::SlowClap, Act::PoundGround, Act::Dance, Act::CoverMouth}), at, 1.15f, a.e.mind.why.range(1.6f, 2.8f));
+    if (a.e.hands() && (a.order.left <= 0.3f || !a.will.busy)) act(a, anyOf(a, {Act::PointLaugh, Act::PointLaugh, Act::HoldSides, Act::HoldSides, Act::SlowClap, Act::PoundGround, Act::Dance, Act::CoverMouth}), at, 1.15f, a.e.mind.why.pause(1.6f, 2.8f));
     if (!(a.e.mind.why.due(0.65f) && talk(a, Topic::BareLaugh, 0.62f, fx, x->e.id))) cry(a, Voice::Laugh, 0.6f, fx);
     // nothing lightens a hard life like somebody who is worse off
     m.add(JOY, 0.32f), m.add(SWAGGER, 0.10f), m.emo[BOREDOM] *= 0.5f, m.emo[DISTRESS] *= 0.75f, m.emo[SADNESS] *= 0.85f, m.phys[CORTISOL] *= 0.62f, m.lift(0.03f);
@@ -174,7 +174,7 @@ void Stage::shame(Actor& a, float dt, Fx& fx) {
     // away from all these eyes
     b.hide -= b.fit > 0 ? 0.f : dt;
     const bool there = a.will.busy && a.will.now.deed == D_HIDE;
-    if (!there && (b.wait -= dt) <= 0) b.wait = a.e.mind.why.range(5, 9), hid_++, a.will.chained = 0, a.will.drop(), queue(a, D_HIDE, -1, -1, true, lonely(a), 0.03f), a.think = 0;
+    if (!there && (b.wait -= dt) <= 0) b.wait = a.e.mind.why.pause(5, 9), hid_++, a.will.chained = 0, a.will.drop(), queue(a, D_HIDE, -1, -1, true, lonely(a), 0.03f), a.think = 0;
     if (there && a.will.step > 0 && b.fit <= 0) {
         m.emo[SHAME] = std::max(m.emo[SHAME], 0.35f * b.deep);
         for (auto& k : actors) if (k.get() != &a && !k->e.dead && !k->hidden && (b.found -= dt * 0.2f) <= 0 && length(shoulder(*k) - shoulder(a)) < 0.10f && seen(*k, shoulder(a))) {       // found after all

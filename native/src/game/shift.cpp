@@ -308,7 +308,7 @@ void Game::burst(Parcel& p, Fx& fx) {
         Actor& b = factory.spawn(std::move(a), at + r * vec3{(float(i % 5) - 2) * 0.034f, 0.03f + 0.02f * float(i / 5), (float(i / 5) - 0.5f) * 0.05f}, rng.range(-1, 1), v);
         factory.phys.bodies[size_t(b.body)].w = b.e.mind.why.dir() * 6;
         factory.feel(b, S_ESCAPED, 1);
-        b.think = b.e.mind.why.range(0.5f, 2);
+        b.think = b.e.mind.why.pause(0.5f, 2);
         (void)id;
     }
     p.in.clear();
@@ -333,10 +333,10 @@ void Game::squatters(float dt, Fx& fx) {
             static const vec3 GOALS[5] = {{0.085f, 0, 0.02f}, {0.14f, 0, -0.02f}, {0.41f, 0, 0.055f}, {-0.05f, 0, -0.05f}, {0.30f, 0, 0.06f}};
             vec3 goal = GOALS[a.e.mind.why.turn(5)];
             if (m.emo[FEAR] > 0.5f && hand_.there) goal = f + normalize(vec3{f.x - hand_.p.x, 0, f.z - hand_.p.z}) * 0.2f;
-            a.go = goal, a.goT = a.e.mind.why.range(4, 9), a.will.stuck = 0;
+            a.go = goal, a.goT = a.e.mind.why.pause(4, 9), a.will.stuck = 0;
             if (a.e.mind.why.due(0.4f)) a.a.utter(a.e.mind.why.due(0.5f) ? Voice::Taunt : Voice::Laugh, 0.5f);
         }
-        if (a.e.mind.why.range(0, 1) > dt * 0.8f) continue;
+        if (!a.e.mind.why.builds(dt * 0.8f)) continue;
         // within reach of something it can spoil
         for (auto& o : factory.actors) {
             if (o->held || o->escapee || (o->place != AT_TABLE && o->place != AT_TRAY)) continue;

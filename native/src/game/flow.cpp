@@ -782,10 +782,7 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
     if ((autoT_ += dt) > 3 && started && !paused && state::idle()) keepNow(false);
     phaseT_ += dt, viewT_ += dt;
     if (!why.ready()) why.born((uint64_t(rng.u32()) << 32) | rng.u32());
-    {
-        const float v[] = {std::sin(viewT_ * 0.021f), std::sin(phaseT_ * 0.0083f + 2), float(day % 7) / 3.5f - 1, clampf(float(money) * 0.0004f - 1, -1, 1), std::sin(float(day) * 1.7f)};
-        why.state(v, 5, float(day) * 1000 + phaseT_);
-    }
+    why.state({}, 0, float(day) * 1000 + phaseT_);
     for (Stage* s : {&factory, &pit, &home}) s->fluids.clearFrame();
     if (!paused) heads.fill(dt);
     // ---- blinks between places

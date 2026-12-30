@@ -592,7 +592,7 @@ void World::step(float h) {
         return 0.5f * (len2(b.v) / b.invM + l.x * l.x / std::max(b.invI.x, 1e-6f) + l.y * l.y / std::max(b.invI.y, 1e-6f) + l.z * l.z / std::max(b.invI.z, 1e-6f));
     };
     had_.assign(bodies.size(), 0);
-    for (size_t i = 0; i < bodies.size(); i++) if (bodies[i].on) had_[i] = energy(bodies[i]);
+    for (size_t i = 0; i < bodies.size(); i++) if (bodies[i].on && !bodies[i].asleep) had_[i] = energy(bodies[i]);      // (what sleeps has none)
     collide();
     may_ = had_;
     for (const Manifold& m : man_) if (m.part >= 0 && m.b >= 0) {       // whoever is in a vessel is thrown about by the hand that holds it

@@ -12,11 +12,20 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt, float* far) {
     const vec3 f = foot(a);
     if (!a.e.sees()) return via;                 // it knows nothing of edges and walls until it touches them
     const float L = flat(via - f);
+    // how long the way is to a place it looked at a moment ago, from about here: it still knows that
+    Actor::Path* path = nullptr;
+    if (far) {
+        for (Actor::Path& p : a.paths) {
+            if (p.who == target && flat(p.to - via) < 0.012f && flat(p.from - f) < 0.015f && std::fabs(p.to.y - via.y) < 0.004f && lived_ - p.t < 1.2f) { *far = std::max(p.far + L - flat(p.to - p.from), L); return via; }
+            if (!path || p.t < path->t) path = &p;
+        }
+        *path = {f, via, target, L, float(lived_)};
+    }
     if (!far) a.wayT -= dt;
     if (L < 0.026f) return via;
     const bool fresh = flat(via - a.wayTo) > 0.025f || std::fabs(via.y - a.wayTo.y) > 0.02f;
     if (!far && !fresh && a.wayT > 0 && flat(a.wayAt - f) > 0.016f) return a.wayAt;
-    if (!far) a.wayTo = via, a.wayT = a.e.mind.why.range(0.28f, 0.45f), a.wayAt = via;
+    if (!far) a.wayTo = via, a.wayT = a.e.mind.why.pause(0.28f, 0.45f), a.wayAt = via;
 
     constexpr int N = 72;
     static thread_local std::array<float, N * N> cost, best;
@@ -32,42 +41,56 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt, float* far) {
     std::fill(cost.begin(), cost.begin() + w * h, 0.f);
     auto lay = [&](vec3 c, const mat3& r, vec3 half, float grow, float price, bool round) {
         const float R = round ? half.x + grow : std::sqrt(half.x * half.x + half.y * half.y + half.z * half.z) + grow;
-        for (int z = cz(c.z - R); z <= cz(c.z + R); z++)
-            for (int x = cx(c.x - R); x <= cx(c.x + R); x++) {
-                const vec3 p = at(z * w + x) - vec3{c.x, f.y, c.z};
-                if (round) { if (p.x * p.x + p.z * p.z > R * R) continue; }
-                else {
-                    // its shadow on the floor, grown by half a body
-                    bool out = false;
-                    for (int k = 0; k < 3 && !out; k++) {
-                        const vec3 ax = r.c[k];
-                        const float n = std::sqrt(ax.x * ax.x + ax.z * ax.z);
-                        if (n < 0.25f) continue;
-                        const float e = (std::fabs(dot(ax, r.c[0])) * half.x + std::fabs(dot(ax, r.c[1])) * half.y + std::fabs(dot(ax, r.c[2])) * half.z);
-                        out = std::fabs(p.x * ax.x + p.z * ax.z) > e + grow * n;
-                    }
-                    if (out) continue;
-                }
-                float& k = cost[size_t(z * w + x)];
-                k = std::max(k, price);
+        const int x0 = cx(c.x - R), x1 = cx(c.x + R), z0 = cz(c.z - R), z1 = cz(c.z + R);
+        // its shadow on the floor, grown by half a body: how far it reaches along each of its three sides
+        float ux[3] = {}, uz[3] = {}, reach[3] = {1e9f, 1e9f, 1e9f};
+        if (!round) for (int k = 0; k < 3; k++) {
+            const vec3 ax = r.c[k];
+            const float n = std::sqrt(ax.x * ax.x + ax.z * ax.z);
+            if (n < 0.25f) continue;
+            ux[k] = ax.x, uz[k] = ax.z, reach[k] = (std::fabs(dot(ax, r.c[0])) * half.x + std::fabs(dot(ax, r.c[1])) * half.y + std::fabs(dot(ax, r.c[2])) * half.z) + grow * n;
+        }
+        for (int z = z0; z <= z1; z++) {
+            const float pz = lo.z + float(z) * cell - c.z;
+            float* row = cost.data() + z * w;
+            if (round) for (int x = x0; x <= x1; x++) { const float px = lo.x + float(x) * cell - c.x; row[x] = px * px + pz * pz > R * R ? row[x] : std::max(row[x], price); }
+            else for (int x = x0; x <= x1; x++) {
+                const float px = lo.x + float(x) * cell - c.x;
+                const bool in = (std::fabs(px * ux[0] + pz * uz[0]) <= reach[0]) & (std::fabs(px * ux[1] + pz * uz[1]) <= reach[1]) & (std::fabs(px * ux[2] + pz * uz[2]) <= reach[2]);
+                row[x] = in && row[x] < price ? price : row[x];
             }
+        }
     };
     const vec3 mid = (lo + hi) * 0.5f;
-    phys.near({mid.x, f.y + 0.03f, mid.z}, 0.5f * length(vec3{hi.x - lo.x, 0.07f, hi.z - lo.z}), [&](int i) {
+    // where there is no ground there is no way: the edge of the table, the gap beside a shelf. Looked at only where the map leads
+    static thread_local std::vector<Box> floors;
+    floors.clear();
+    bool level = storeyOf(f) >= 0 && site == HOME;                       // the glass houses have floors; their holes are pitfalls
+    phys.near({mid.x, f.y + 0.03f, mid.z}, 0.5f * length(vec3{hi.x - lo.x, 0.10f, hi.z - lo.z}), [&](int i) {
         const Static& s = phys.statics[size_t(i)];
         if (!s.on) return;
         const float tall = std::fabs(s.r.c[0].y) * s.h.x + std::fabs(s.r.c[1].y) * s.h.y + std::fabs(s.r.c[2].y) * s.h.z;
+        if (!level && s.c.y + tall > f.y - 0.016f && s.c.y - tall < f.y + 0.012f) {
+            floors.push_back({s.c, s.r, s.disc ? vec3{s.h.x, s.h.y, s.h.x} : s.h});
+            if (!s.disc && std::fabs(s.r.c[1].y) > 0.9999f && s.c.y + tall < f.y + 0.012f) {       // one floor under the whole map
+                level = true;
+                for (vec3 q : {lo, hi, vec3{lo.x, 0, hi.z}, vec3{hi.x, 0, lo.z}}) level &= std::fabs(dot(q - s.c, vec3{s.r.c[0].x, 0, s.r.c[0].z})) < s.h.x && std::fabs(dot(q - s.c, vec3{s.r.c[2].x, 0, s.r.c[2].z})) < s.h.z;
+            }
+        }
         if (s.c.y + tall < f.y + 0.007f || s.c.y - tall > f.y + 0.058f) return;
         lay(s.c, s.r, s.h, 0.0145f, SHUT, s.disc);
     });
-    // where there is no ground there is no way: the edge of the table, the gap beside a shelf. Looked at only where the map leads
     static thread_local std::array<uint8_t, N * N> firm;                  // 0 not looked yet 1 ground 2 none
     std::fill(firm.begin(), firm.begin() + w * h, uint8_t(0));
-    const bool den_ = storeyOf(f) >= 0 && site == HOME;
     auto ground = [&](int i) {
-        if (den_) return true;                                            // the glass houses have floors; their holes are pitfalls
+        if (level) return true;
         uint8_t& k = firm[size_t(i)];
-        if (!k) k = phys.cast(at(i) + vec3{0, 0.012f, 0}, {0, -1, 0}, 0.028f, [](int) { return true; }) >= 0 ? 1 : 2;
+        if (!k) {
+            k = 2;
+            const vec3 p = at(i) + vec3{0, 0.012f, 0};
+            vec3 n;
+            for (const Box& b : floors) if (const float t = rayBox(p, {0, -1, 0}, b, &n); t >= 0 && t < 0.028f) { k = 1; break; }
+        }
         return k == 1;
     };
     for (auto& k : actors) {
@@ -86,13 +109,18 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt, float* far) {
 
     const int start = cz(f.z) * w + cx(f.x), goal = cz(via.z) * w + cx(via.x);
     // where it stands and where it wants to be may well touch something
-    for (int i = 0; i < w * h; i++) if (cost[size_t(i)] >= SHUT && (flat(at(i) - f) < 0.016f || (flat(at(i) - via) < 0.012f && target >= 0))) cost[size_t(i)] = 5;
+    auto open = [&](vec3 p, float R) {
+        for (int z = std::max(cz(p.z) - 2, 0); z <= std::min(cz(p.z) + 2, h - 1); z++) for (int x = std::max(cx(p.x) - 2, 0); x <= std::min(cx(p.x) + 2, w - 1); x++)
+            if (float& k = cost[size_t(z * w + x)]; k >= SHUT && flat(at(z * w + x) - p) < R) k = 5;
+    };
+    open(f, 0.016f);
+    if (target >= 0) open(via, 0.012f);
     auto clear = [&](vec3 p, vec3 q) {
         const int n = int(flat(q - p) / (cell * 0.6f)) + 1;
         for (int i = 1; i <= n; i++) { const vec3 x = lerp(p, q, float(i) / float(n)); if (const int c = cz(x.z) * w + cx(x.x); flat(x - f) > 0.017f && (cost[size_t(c)] > 0 || (flat(x - via) > 0.012f && !ground(c)))) return false; }
         return true;
     };
-    if (clear(f, via)) { if (far) *far = L; return via; }
+    if (clear(f, via)) { if (far) *far = path->far = L; return via; }
     std::fill(best.begin(), best.begin() + w * h, 1e9f);
     using Item = std::pair<float, int>;
     static thread_local std::vector<Item> heap;
@@ -120,7 +148,7 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt, float* far) {
                 if (c < best[size_t(j)]) best[size_t(j)] = c, from[size_t(j)] = i, heap.push_back({c + guess(j), j}), std::push_heap(heap.begin(), heap.end(), more);
             }
     }
-    if (far) { *far = close > 2.5f ? 9.f : best[size_t(end)] * cell; return via; }
+    if (far) { *far = path->far = close > 2.5f ? 9.f : best[size_t(end)] * cell; return via; }
     if (end == start) { a.will.stuck += 0.25f; return via; }              // walled in: it will think of something else
     static thread_local std::vector<int> trail;
     trail.clear();

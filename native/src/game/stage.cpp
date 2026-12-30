@@ -226,7 +226,7 @@ Actor& Stage::spawn(std::unique_ptr<Actor> up, vec3 ft, float yaw, vec3 vel) {
     b.v = vel;
     b.user = a.e.id;
     a.body = phys.add(b);
-    a.held = false, a.slot = -1, a.order = {}, a.foe = -1, a.think = a.e.mind.why.range(0.2f, 2);
+    a.held = false, a.slot = -1, a.order = {}, a.foe = -1, a.think = a.e.mind.why.pause(0.2f, 2);
     a.gait = Gait{}, a.struckBy = -1, a.struckT = a.goT = 0, a.pinned = false;
     a.a.start(a.e);
     a.a.lastV = vel;
@@ -446,7 +446,7 @@ void Stage::tell(Stim s, vec3 at, float radius, float strength, int except, int 
         if (d > radius) continue;
         float k = strength * (1 - 0.65f * d / radius);
         // news takes a moment to sink in, and not the same moment for everybody
-        later_.push_back({0.05f + a->e.mind.why.range(0, 1) * (0.35f - 0.22f * a->e.mind.trait[JUMPY]) + 0.25f * a->e.mind.stiff(), a->e.id, {s, k, source, at, P_CHEST}});
+        later_.push_back({0.05f + a->e.mind.why.pause(0, 1) * (0.35f - 0.22f * a->e.mind.trait[JUMPY]) + 0.25f * a->e.mind.stiff(), a->e.id, {s, k, source, at, P_CHEST}});
     }
 }
 
@@ -836,7 +836,7 @@ void Stage::perceive(Actor& a, float dt, const Hand& hand, Fx& fx) {
         float toward = hd > 1e-3f ? dot(hand.v, c - hand.p) / hd : 0;
         // only a hand that does something frightens; one that is merely there is looked at, whatever it may have done before
         if (menaced(a)) { if (hd < 0.17f && toward > 0.05f && every(0.35f)) feel(a, S_HAND_NEAR, sat(1.2f - hd / 0.17f) * sat(0.4f + toward), -1, hand.p); }
-        else if (hd < 0.16f && a.talking < 0 && a.order.left <= 0 && every(1.8f)) a.regard = hand.p, a.regardT = a.e.mind.why.range(0.7f, 1.4f);
+        else if (hd < 0.16f && a.talking < 0 && a.order.left <= 0 && every(1.8f)) a.regard = hand.p, a.regardT = a.e.mind.why.pause(0.7f, 1.4f);
         if (hand.tool == 1) {
             if (hd < 0.15f && every(0.3f)) feel(a, S_SCISSORS_NEAR, sat(1.3f - hd / 0.15f), -1, hand.p);
             else if (hd < 0.6f && every(1.5f)) feel(a, S_SCISSORS_SEEN, 1 - hd, -1, hand.p);
@@ -986,7 +986,7 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
         if (!e.dead && e.inner > 0.12f) {
             a.retchT -= dt * (0.4f + e.inner);
             if (a.retchT <= 0 && m.phys[AWAKE] > 0.1f) {
-                a.retchT = a.e.mind.why.range(3, 7.5f), a.retch = a.e.mind.why.range(0.45f, 0.95f) * (0.5f + 0.5f * e.inner);
+                a.retchT = a.e.mind.why.pause(3, 7.5f), a.retch = a.e.mind.why.range(0.45f, 0.95f) * (0.5f + 0.5f * e.inner);
                 e.inner *= 0.78f, e.mouth = 1, a.a.gore = a.retch + 1.1f;
                 a.gait.press = 0.13f, a.gait.daze = std::max(a.gait.daze, 0.3f), a.a.reel = std::max(a.a.reel, 0.5f);
                 if (a.speaking <= 0.3f) cry(a, Voice::Disgust, 0.7f, fx);
@@ -1012,7 +1012,7 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
         a.tearT -= dt * (cry - 0.2f);
         if (a.tearT <= 0 && a.tile >= 0) {
             const float flood = smooth(0.55f, 0.95f, cry);          // in floods: they no longer run, they fly
-            a.tearT = a.e.mind.why.range(0.015f, 0.05f) * (1 - 0.55f * flood);
+            a.tearT = a.e.mind.why.pause(0.015f, 0.05f) * (1 - 0.55f * flood);
             float s = a.e.mind.why.due(0.5f) ? 1.f : -1.f;
             fluids.onBody(a.tile, {s * (e.look.spacing + a.e.mind.why.range(-0.8f, 1.6f)), 55.0f + e.look.faceY, 8}, {0, 0, 1}, 0.75f + 0.35f * flood, 5, {0, (0.05f + 0.04f * flood) * cry, 0, 0});
             if (a.e.mind.why.due(0.04f + 0.66f * flood)) {
@@ -1178,10 +1178,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     for (auto& a : actors) heads->next += claims(*a);
     {
         if (!why.ready()) why.born(uint64_t(site + 1) * 7919 + uint64_t(day));
-        float up = 0, sad = 0;
-        for (auto& k : actors) up += k->e.mind.arousal(), sad += k->e.mind.valence();
-        const float n = std::max<float>(1, float(actors.size())), v[] = {2 * up / n - 0.8f, sad / n, 2 * dark - 1, std::sin(float(time) * 0.013f), std::sin(float(time) * 0.0047f + 1), n / 10 - 0.6f, float(crumbs.size()) * 0.05f - 0.5f, float(flies.size()) * 0.3f - 0.5f};
-        why.state(v, 8, float(time));
+        why.state({}, 0, float(time));
     }
     const size_t heard = fx.sounds.size();
     harm_ = std::max(0.f, harm_ - dt / 9);

@@ -124,7 +124,7 @@ void Game::lodgersDay(float dt, Fx& fx) {
                 if (up->tile >= 0) tiles.drop(up->tile), up->tile = -1;
                 up->outT = 0, lodgers.push_back(std::move(up));
             }
-            lodgeT_ = a.e.mind.why.range(45, 130), i--;
+            lodgeT_ = a.e.mind.why.pause(45, 130), i--;
             continue;
         }
         if (late || afraid || a.goT > 0) continue;
@@ -189,7 +189,7 @@ void Game::begs(float dt, Fx& fx) {
         if (near > 1.0f || a.speaking > 0 || (a.place == AT_BELT && !factory.seen(a, cam.pos))) { a.begT = 1; continue; }
         // it looks round first whether anybody is listening; then to his pocket, and both hands
         const vec3 bag = cam.pos + cam.right * -0.16f - vec3{0, 0.24f, 0};
-        a.begT = a.e.mind.why.range(a.held || a.place == AT_TABLE ? 7 : 16, a.held || a.place == AT_TABLE ? 13 : 32);
+        a.begT = a.e.mind.why.pause(a.held || a.place == AT_TABLE ? 7 : 16, a.held || a.place == AT_TABLE ? 13 : 32);
         a.pocketAsk = !a.pocketAsk;
         a.regard = a.pocketAsk ? bag : cam.pos, a.regardT = 2.6f;
         a.order = {a.pocketAsk ? Act::Point : m.trait[PRIDE] > 0.6f ? Act::Clasp : Act::Beg, a.pocketAsk ? bag : cam.pos, 1.3f, 2.6f};
@@ -296,7 +296,7 @@ void Game::missing(float dt, Fx& fx) {
         if (a.will.busy) a.will.drop();
         const bool close = hand_.there && length(hand_.p - home.foot(a)) < 0.16f;
         if ((a.goT -= dt) > 0) continue;
-        a.goT = a.e.mind.why.range(5, 12);
+        a.goT = a.e.mind.why.pause(5, 12);
         if (!a.loud) { a.order = {close ? Act::HugLow : Act::Peer, cam.pos, 1, 3}; continue; }
         a.regard = cam.pos, a.regardT = 3, a.order = {a.e.hands() ? Act::WaveBoth : Act::Sway, cam.pos, 1.3f, 2.6f};
         home.say(a, Topic::NightCall, 0.45f, fx);

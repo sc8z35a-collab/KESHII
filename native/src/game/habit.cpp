@@ -129,7 +129,7 @@ void Stage::fidget(Actor& a, Fx& fx) {
     if (w.empty()) return;
     const Act k = fitting(a, w);
     const float side = ways(e, Act::Count) < 0.8f ? 1.f : -1.f;                      // most are right-handed
-    act(a, k, restToWorld(a, {-side * (7 + 7 * ways(e, k)), 24 + 24 * ways(e, k), 9}), 0.62f, (0.9f + 1.6f * m.trait[PATIENT] + 0.8f * bored) * a.e.mind.why.range(0.75f, 1.3f));
+    act(a, k, restToWorld(a, {-side * (7 + 7 * ways(e, k)), 24 + 24 * ways(e, k), 9}), 0.62f, (0.9f + 1.6f * m.trait[PATIENT] + 0.8f * bored) * a.e.mind.why.pause(0.75f, 1.3f));
 }
 // The next recording of a sentence, never one that has just been heard.
 // Out of those that are true; whatever was heard not long ago stays away for hours of talk, not minutes.
