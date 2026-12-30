@@ -708,7 +708,7 @@ class Stage {
     void stainAround(vec3 at, float r, int n);
     // ---- speech.cpp
     // Words and wordless sounds. `to`: whom it speaks to, who may answer. Returns the length in seconds.
-    float say(Actor& a, Topic t, float force, Fx& fx, int to = -1);
+    float say(Actor& a, Topic t, float force, Fx& fx, int to = -1, int rank = 1);
     float cry(Actor& a, Voice v, float force, Fx& fx);
     float call(Actor& a, int name, Topic rest, float force, Fx& fx, int to = -1);      // begins with somebody's number, which is their name
     void hush(Actor& a, Fx& fx);

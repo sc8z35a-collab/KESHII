@@ -167,8 +167,10 @@ void Stage::inform(Actor& a, Actor* v, Fx& fx) {
     if (den.state == 1 || den.state == 2) den.shown = 9;
     if (v && a.cheat == v->e.id) a.cheat = -1;
     for (auto& k : actors) {
-        if (k.get() == &a || k->e.dead || k->hidden || !seen(*k, shoulder(a)) || flat(foot(*k) - foot(a)) > 0.45f) continue;
+        if (k.get() == &a || k->e.dead || k->hidden || flat(foot(*k) - foot(a)) > 0.45f) continue;
         const bool concerned = k.get() == v || (!v && (k->lore & L_TUNNEL));
+        // whoever it is about hears its own name, even with its back turned
+        if (!seen(*k, shoulder(a)) && !(concerned && !k->e.mind.out() && k->e.mind.phys[AWAKE] > 0.3f && flat(foot(*k) - foot(a)) < 0.35f)) continue;
         if (!concerned && !(k->lore & L_TUNNEL)) continue;
         learnt(*k, Ken::Deed, a.e.id, N_::Traitor, foot(a), true, -1);
         Relation& r = k->e.mind.relation(a.e.id);

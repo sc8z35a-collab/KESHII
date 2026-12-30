@@ -92,7 +92,7 @@ void Stage::gape(Actor& a, float dt, Fx& fx) {
     const float care = -0.15f + 0.75f * T(EMPATHY) + 0.80f * std::max(like, 0.f) + 0.45f * bond + 0.22f * float(a.e.naked()) + 0.12f * T(POLITE) - 0.45f * T(CRUEL) - 0.25f * T(HUMOUR) + 0.35f * (seedFloat(a.e.seed * 7 + uint64_t(x->e.id)) - 0.5f);
     const vec3 at = shoulder(*x);
     a.bare.of = x->e.id, a.bare.again = lived_ + (x->bare.fit > 0 ? rng.range(7, 18) : rng.range(28, 80)), a.regard = at, a.regardT = 2.5f;
-    if (care > 0.0f) {
+    if (care > 0.10f) {
         worried_++, a.wear = anyOf({Mien::Tender, Mien::Sad, Mien::Uneasy}), a.wearT = 2.5f;
         Actor* mean = x->bare.by2 >= 0 && lived_ - x->bare.jeerAt < 5 ? find(x->bare.by2) : nullptr;
         if (mean && mean != &a && rng.f() < 0.35f + 0.5f * T(BRAVADO) + 0.3f * T(LOYAL) - 0.4f * T(COWARD)) {      // stands before it
@@ -112,7 +112,7 @@ void Stage::gape(Actor& a, float dt, Fx& fx) {
     if (a.e.hands() && (a.order.left <= 0.3f || !a.will.busy)) act(a, anyOf({Act::PointLaugh, Act::PointLaugh, Act::HoldSides, Act::HoldSides, Act::SlowClap, Act::PoundGround, Act::Dance, Act::CoverMouth}), at, 1.15f, rng.range(1.6f, 2.8f));
     if (!(rng.chance(0.65f) && talk(a, Topic::BareLaugh, 0.62f, fx, x->e.id))) cry(a, Voice::Laugh, 0.6f, fx);
     // nothing lightens a hard life like somebody who is worse off
-    m.add(JOY, 0.32f), m.add(SWAGGER, 0.10f), m.emo[BOREDOM] *= 0.5f, m.emo[DISTRESS] *= 0.75f, m.emo[SADNESS] *= 0.85f, m.phys[CORTISOL] *= 0.80f, m.lift(0.03f);
+    m.add(JOY, 0.32f), m.add(SWAGGER, 0.10f), m.emo[BOREDOM] *= 0.5f, m.emo[DISTRESS] *= 0.75f, m.emo[SADNESS] *= 0.85f, m.phys[CORTISOL] *= 0.62f, m.lift(0.03f);
     feel(*x, S_MOCKED, 0.60f, a.e.id, shoulder(a));
     x->bare.used++, x->bare.by2 = a.e.id, x->bare.jeerAt = lived_, x->bare.fit = std::min(x->bare.fit + 1.2f, 40.f);
     if (std::fabs(a.tale.charge) < 0.6f || a.tale.what == S_SEE_NAKED) a.tale = {S_SEE_NAKED, x->e.id, -0.6f, 0}, a.bare.tell = std::min(a.bare.tell, rng.range(3, 14));
@@ -164,7 +164,7 @@ void Stage::shame(Actor& a, float dt, Fx& fx) {
             else if (his && threat_ && rng.chance(0.35f)) t = Topic::StripBeg, f = 0.7f;
             else if (rng.chance(0.55f)) t = Topic::StripSob, f = 0.55f;
             a.breath = 0, a.mute = 0;
-            if (rng.chance(first ? 1.f : 0.75f) && say(a, t, f, fx) > 0) a.rank = f > 0.9f ? 3 : 2; else cry(a, Voice::Sob, 0.75f, fx), a.rank = 2;
+            if (rng.chance(first ? 1.f : 0.75f) && say(a, t, f, fx, -1, f > 0.9f ? 3 : 2) > 0) {} else cry(a, Voice::Sob, 0.75f, fx), a.rank = 2;
             if (first || t == Topic::StripWail) wailed_++;
             b.word = rng.range(0.4f, 1.5f), a.a.voiceWait = std::max(a.a.voiceWait, 2.f);
         }

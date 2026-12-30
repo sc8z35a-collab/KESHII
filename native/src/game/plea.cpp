@@ -32,7 +32,7 @@ bool Stage::implore(Actor& a, float x, bool strike, Fx& fx) {
     }
     a.breath = 0;
     const float force = strike ? 0.62f + 0.45f * x : 0.55f + 0.40f * x;
-    if (say(a, t, force, fx) <= 0) return false;
+    if (say(a, t, force, fx, -1, strike || force > 0.75f ? 3 : 2) <= 0) return false;          // it cries that out, whoever else may be talking
     w.said = t, w.force = force, w.strain = sat(1.3f * force - 0.45f), w.hoarse = sat(w.hoarse + 0.04f * force), a.rank = force > 0.75f ? 3 : 2, a.a.voiceWait = std::max(a.a.voiceWait, 1.2f + 1.5f * force);
     if (force > 0.8f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * force, a.e.id, a.e.id);
     outcries_++;
@@ -64,7 +64,7 @@ void Stage::swear(Actor& a) {
     const bool again = o.left > 0;
     o.what |= what, o.left = rng.range(300, 900);
     // fear keeps many a promise that honesty would not
-    if (!again) o.firm = sat(0.22f + 0.50f * T(DUTIFUL) + 0.30f * T(COWARD) + 0.25f * m.belief[B_HAND_CRUEL] + 0.15f * T(TRUSTING) + 0.10f * T(LOYAL) - 0.45f * T(DECEIT) - 0.30f * T(STUBBORN) - 0.20f * T(GRUDGE) - 0.20f * T(BRAVADO) + rng.range(-0.15f, 0.15f));
+    if (!again) o.firm = sat(0.56f + 0.50f * T(DUTIFUL) + 0.30f * T(COWARD) + 0.25f * m.belief[B_HAND_CRUEL] + 0.15f * T(TRUSTING) + 0.10f * T(LOYAL) - 0.45f * T(DECEIT) - 0.30f * T(STUBBORN) - 0.20f * T(GRUDGE) - 0.20f * T(BRAVADO) + rng.range(-0.15f, 0.15f));
     else o.firm = sat(o.firm + 0.08f);
     sworn_++;
 }

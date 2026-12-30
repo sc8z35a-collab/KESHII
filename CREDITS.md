@@ -6,7 +6,7 @@
 | 段ボール、紙、金属、錆、指紋、傷、汚れなどのテクスチャ | [ambientCG](https://ambientcg.com) | CC0 |
 | 画面の数字の書体 Barlow Condensed | The Barlow Project Authors | SIL Open Font License 1.1 |
 | 「自分の」の 3 文字の書体 IPA ゴシック | 情報処理推進機構(IPA) | IPA フォントライセンス v1.0 |
-| 消しゴムたちの日本語の声(1072 本) | 音声合成 [Style-Bert-VITS2](https://github.com/litagin02/Style-Bert-VITS2) と声のモデル [style_bert_vits2_jvnv](https://huggingface.co/litagin/style_bert_vits2_jvnv)(litagin 氏)の `jvnv-M1-jp`・`jvnv-M2-jp` で生成 | モデルは CC BY-SA 4.0 |
+| 消しゴムたちの日本語の声(名前 148 本を含む 10,209 本) | 音声合成 [Style-Bert-VITS2](https://github.com/litagin02/Style-Bert-VITS2) と声のモデル [style_bert_vits2_jvnv](https://huggingface.co/litagin/style_bert_vits2_jvnv)(litagin 氏)の `jvnv-M1-jp`・`jvnv-M2-jp` で生成 | モデルは CC BY-SA 4.0 |
 | 叫び、泣き声、笑い声、ため息など(578 本) | [JVNV コーパス](https://sites.google.com/site/shinnosuketakamichi/research-topics/jvnv_corpus)(Xin, Jiang, Takamichi, Saito, Aizawa, Saruwatari)の男性話者 M1・M2 から、言葉のない部分を切り出して音量と長さを調整 | CC BY-SA 4.0 |
 | Ogg Vorbis の読み取り `native/third_party/stb_vorbis.c` | Sean Barrett ほか | パブリックドメイン / MIT |
 

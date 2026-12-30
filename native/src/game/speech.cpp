@@ -182,11 +182,11 @@ float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
 static const std::pair<Topic, Topic> REPLY[] = {{Topic::Greet, Topic::GreetBack}, {Topic::Chat, Topic::ChatBack}, {Topic::Rumour, Topic::RumourBack}, {Topic::Insult, Topic::InsultBack}, {Topic::Help, Topic::HelpBack},
     {Topic::Comfort, Topic::HelpBack}, {Topic::Rent, Topic::RentBack}, {Topic::Bully, Topic::Bullied}, {Topic::Threaten, Topic::Disarm}, {Topic::Mine, Topic::InsultBack}, {Topic::Sorry, Topic::SorryBack},
     {Topic::Mediate, Topic::MediateBack}, {Topic::Command, Topic::CommandBack}, {Topic::StripRob, Topic::StripBack}, {Topic::CaughtThief, Topic::ThiefBack}, {Topic::LastWords, Topic::LastReply}};
-float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to) {
-    if (t == Topic::Count || !hasFloor(a, 1) || !truth(a, t, to)) return 0;
+float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to, int rank) {
+    if (t == Topic::Count || !hasFloor(a, rank) || !truth(a, t, to)) return 0;
     const int c = fresh(a, audio::SPOKEN, int(t), to);
     if (c < 0 && bank && bank->ready()) return 0;               // nothing it could honestly say about that
-    a.rank = 1;
+    a.rank = rank;
     a.said = t, a.sound = Voice::None, a.nextClip = -1, lately_[size_t(t)] = rng.range(14, 34), std::rotate(a.spoke.begin(), a.spoke.end() - 1, a.spoke.end()), a.spoke[0] = {t, lived_};
     if (c >= 0) voice(a, c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
     else a.speaking = 1.2f;
