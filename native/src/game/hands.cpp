@@ -309,11 +309,9 @@ void Game::cleanUp(int where) {
         Patch& p = s.fluids.patches[i];
         if (house && (i == 4) == tank) continue;
         std::memset(p.wet, 0, sizeof p.wet), std::memset(p.dried, 0, sizeof p.dried), std::memset(p.grime, 0, sizeof p.grime);
-        std::erase_if(owed_[s.site], [&](const Splat& q) { return q.patch == int(i); });
-        Splat w;
-        w.patch = int(i), w.uv = {0.5f, 0.5f}, w.size = {1.6f, 1.6f}, w.kind = 8, w.amount = {1, 1, 1, 1};
-        for (int k = 0; k < 3; k++) owed_[s.site].push_back(w);
+        if (house) for (int k = 0; k < 3; k++) s.fluids.stain(int(i), {0.5f, 0.5f}, 1.2f * std::max(p.w, p.h), 8, {1, 1, 1, 1});
     }
+    if (!house && R) R->resetFilm(s.site == PIT ? 2 : 1);
     s.fluids.drops.clear(), s.fluids.rills.clear(), s.fluids.streaks.clear(), s.flies.clear();
     std::vector<int> dead;
     for (auto& a : s.actors) if (a->e.dead && !a->held && here(s.foot(*a))) dead.push_back(a->e.id);
@@ -523,11 +521,7 @@ void Game::rubbing(Actor& a, float dt, Fx& fx) {
     if (rng.f() < dt * 3) s.feel(a, S_RUBBED, sat(0.35f + v * 0.5f), -1, f, P_BASE);
     if (rng.f() < dt * 14) fx.play(Snd::Rub, f, 0.25f + 0.25f * sat(v), rng.range(0.9f, 1.15f));
     fx.haptic(0.22f);
-    if (e.bleeding() > 0.05f && rng.f() < dt * 12) {
-        vec2 uv;
-        for (size_t k = 0; k < s.fluids.patches.size(); k++)
-            if (s.fluids.patches[k].at(f, 0.01f, uv)) s.fluids.stain(int(k), uv, 0.010f, 1, {0.03f, 0, 0.05f, 0}, std::atan2(held.vel.z, held.vel.x), 0.35f);
-    }
+    if (e.bleeding() > 0.05f && rng.f() < dt * 12) s.fluids.shed(e.id, f, {0, 1, 0}, 0.01f, 0.010f, 1, {0.02f, 0, 0.03f, 0}, std::atan2(held.vel.z, held.vel.x), 0.35f);
     if (s.site == FACTORY && !a.escapee && rng.f() < dt * 0.5f) s.misdeeds.push_back({4, 0.25f, f});
     e.dirt = sat(e.dirt + (black ? 0.05f : 0.f) * dt), e.wear = sat(e.wear + 0.01f * dt);
     if (e.dead && !a.order.left) a.order = {};

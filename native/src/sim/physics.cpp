@@ -261,6 +261,25 @@ float rayBox(vec3 o, vec3 d, const Box& b, vec3* n) {
     return std::max(t0, 0.f);
 }
 
+double World::sum() const {
+    double s = 0, k = 1;
+    for (const Static& b : statics) s += k * double(b.c.x + 1.7f * b.c.y + 2.3f * b.c.z + 5.1f * b.h.x + 7.3f * b.h.y + 11.9f * b.h.z), k = k > 1000 ? 1 : k + 0.37;
+    return s;
+}
+void World::index() const {
+    ix_.box.clear(), ix_.big.clear(), ix_.cell.clear(), ix_.seen.assign(statics.size(), 0), ix_.stamp = 0, ix_.sum = sum();
+    for (size_t i = 0; i < statics.size(); i++) {
+        const Static& s = statics[i];
+        vec3 e;
+        if (s.disc) e = {s.h.x, s.h.y, s.h.x};
+        else e = vabs(s.r.c[0]) * s.h.x + vabs(s.r.c[1]) * s.h.y + vabs(s.r.c[2]) * s.h.z;
+        ix_.box.push_back({s.c - e, s.c + e});
+        const int x0 = int(std::floor((s.c.x - e.x) / CELL)), x1 = int(std::floor((s.c.x + e.x) / CELL)), z0 = int(std::floor((s.c.z - e.z) / CELL)), z1 = int(std::floor((s.c.z + e.z) / CELL));
+        if (long(x1 - x0 + 1) * (z1 - z0 + 1) > 260) { ix_.big.push_back(int(i)); continue; }
+        for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) ix_.cell[at(x, z)].push_back(int(i));
+    }
+}
+
 void World::collide() {
     std::swap(old_, man_);
     man_.clear();
@@ -303,21 +322,19 @@ void World::collide() {
     for (size_t i = 0; i < n; i++) {
         const Body& a = bodies[i];
         if (!a.on) continue;
-        for (size_t k = 0; k < statics.size(); k++) {
-            const Static& s = statics[k];
-            if (!s.on || a.asleep || (s.open && a.held && a.through) || (a.held && a.lifted && !s.ground)) continue;
-            float r = rad[i] + (s.disc ? length(vec3{s.h.x, s.h.y, 0}) : length(s.h)) + margin;
-            if (len2(a.p - s.c) > r * r) continue;
+        if (!a.asleep) near(a.p, rad[i] + margin, [&](int k) {
+            const Static& s = statics[size_t(k)];
+            if (!s.on || (s.open && a.held && a.through) || (a.held && a.lifted && !s.ground)) return;
             Manifold m;
             if (a.ball) m.count = ballBox(a.p, a.h.x, s.disc ? Box{s.c, s.r, {s.h.x * 0.86f, s.h.y, s.h.x * 0.86f}} : Box{s.c, s.r, s.h}, margin, m.n, pts, dep);
             else m.count = s.disc ? boxDisc(box[i], s, margin, m.n, pts, dep) : boxBox(box[i], {s.c, s.r, s.h}, margin, m.n, pts, dep);
-            if (!m.count) continue;
-            m.a = int(i), m.b = ~int(k);
+            if (!m.count) return;
+            m.a = int(i), m.b = ~k;
             m.fric = std::sqrt(a.friction * s.friction), m.rest = std::max(a.restitution, s.restitution);
             m.surf = s.surfaceVel;
             if (m.n.y > 0.5f) support_[i] = 1;
             finish(m, pts, dep);
-        }
+        });
         for (size_t j = i + 1; j < n; j++) {
             const Body& b = bodies[j];
             if (!b.on || (a.asleep && b.asleep) || !(a.mask & b.layer) || !(b.mask & a.layer)) continue;
@@ -521,6 +538,7 @@ Body World::seen(const Body& b) const {
 void World::advance(float dt) {
     const float h = 1.f / 240;
     hits.clear();
+    if (ix_.box.size() == statics.size() && ix_.sum != sum()) index();
     acc_ = std::min(acc_ + dt, 0.05f);
     int n = 0;
     while (acc_ >= h) step(h), acc_ -= h, n++;

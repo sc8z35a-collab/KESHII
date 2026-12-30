@@ -226,7 +226,7 @@ void main() {
     vec3 L = normalize(kF + vec3(1e-6));
     [[dont_unroll]] for (uint i = 0; i < E.e[I].nBox; i++) {
         Box b = B.b[E.e[I].boxIdx[i]];
-        shadow *= boxShadow(P + n * 0.0006, L, b, 0.26);
+        shadow *= boxShadow(P + n * 0.0006, L, b, F.keySoft);
         s.ao *= 1.0 - boxOcc(P, n, b);
     }
     s.n = n;

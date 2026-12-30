@@ -943,7 +943,7 @@ void Stage::stab(Actor& a, Actor& v, Fx& fx) {
     fluids.spray(at, out + vec3{0, 0.3f, 0}, blade ? 1.2f : 1.0f, 0.6f, blade ? 80 : 44, 0.0011f, 0, v.e.id);
     v.e.inner = sat(v.e.inner + (blade ? 0.45f : 0.28f));
     if (r.y > 40 || rng.chance(0.4f)) v.e.mouth = 1, v.a.gore = 1;
-    if (v.tile >= 0) for (int i = 0; i < 4; i++) fluids.onBody(v.tile, r + vec3{rng.range(-3, 3), rng.range(-9, 1), 0}, n, rng.range(1, 2.8f), 5, {0.10f, 0, 0, 0}, rng.range(0, 6));
+    if (v.tile >= 0) for (int i = 0; i < 4; i++) fluids.ooze(v.e.id, v.tile, r + vec3{rng.range(-3, 3), rng.range(-9, 1), 0}, n, rng.range(1, 2.8f), 5, {0.10f, 0, 0, 0}, rng.range(0, 6));
     t->blood = sat(t->blood + 0.35f);
     for (Limb& l : a.e.arm) l.blood = sat(l.blood + 0.25f);
     feel(v, S_STABBED, 1, a.e.id, shoulder(a), r.y > 44 ? P_FACE : P_CHEST);

@@ -274,8 +274,10 @@ def lathe(name, prof, loc, m, seg=32, smooth=40, solid=False, rot=(0, 0, 0)):
             F.append((i * n + k, j * n + k, j * n + k + 1, i * n + k + 1))
             u0, u1 = i / seg * 2 * math.pi * R, (i + 1) / seg * 2 * math.pi * R
             U += [(u0, s[k]), (u1, s[k]), (u1, s[k + 1]), (u0, s[k + 1])]
-    o = mesh(name, V, F, m, U, smooth, solid)
+    o = mesh(name, V, F, m, U, smooth)
     o.location, o.rotation_euler = loc, [math.radians(a) for a in rot]
+    if solid:
+        collide(o, solid if isinstance(solid, str) else 'wall')
     return o
 
 

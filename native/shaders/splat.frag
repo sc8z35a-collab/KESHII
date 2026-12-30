@@ -1,6 +1,6 @@
 #version 460
 #include "common.glsl"
-struct S { vec4 rect; vec4 q; vec4 amt; float rot; int kind; float seed; float asp; };
+struct S { vec4 rect; vec4 ax; vec4 amt; vec2 at; int kind; float seed; };
 layout(buffer_reference, scalar) readonly buffer SRef { S s[]; };
 layout(push_constant, scalar) uniform PC { FrameRef F; SRef A; };
 layout(location = 0) in vec2 L;

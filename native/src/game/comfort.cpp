@@ -281,7 +281,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (rng.f() < dt * 0.35f) talk(*o, Topic::Unhand, 0.7f, fx);
             if (rng.f() < dt * 0.8f) fx.play(Snd::Rub, v, 0.16f, 0.8f);
             // a trail on the floor, if it bleeds
-            if (o->e.bleeding() > 0.05f && rng.f() < dt * 14) for (size_t k = 0; k < fluids.patches.size(); k++) if (vec2 uv; fluids.patches[k].at(v, 0.006f, uv)) { fluids.stain(int(k), uv, 0.006f, 0, {0.10f, 0, 0.02f, 0}); break; }
+            if (o->e.bleeding() > 0.05f && rng.f() < dt * 14) fluids.shed(o->e.id, v, {0, 1, 0}, 0.006f, 0.006f, 0, {0.05f, 0, 0.01f, 0});
             break;
         }
         default: return false;

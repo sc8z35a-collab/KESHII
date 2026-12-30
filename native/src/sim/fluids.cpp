@@ -35,6 +35,11 @@ float Patch::dirty() const {
 
 void Fluids::emit(vec3 p, vec3 v, float r, int kind, int owner, int link, int stream) {
     if (int(drops.size()) >= MOST) return;
+    if (kind == 0 && owner >= 0) {
+        const float ml = 4.18879e6f * r * r * r, got = ask(owner, ml);
+        if (got < 0.12f * ml) return;
+        r *= std::cbrt(got / ml);
+    }
     drops.push_back({p, v, r, 0, uint8_t(kind), link, owner, rng.f(), stream});
 }
 
@@ -60,10 +65,11 @@ void Fluids::pour(int patch, vec2 uv, float cc, float water) {
         const vec2 in{clampf(at.x, 0.001f, 0.999f), clampf(at.y, 0.001f, 0.999f)};
         const vec3 e = s.point(in), out = normalize(s.u * ((at.x > 0.996f) - (at.x < 0.004f)) + s.v * ((at.y > 0.996f) - (at.y < 0.004f)));
         bool wall = false;                                 // a pane or a rim keeps it in
-        if (world) for (const phys::Static& w : world->statics) {
+        if (world) world->near(e, 0.012f, [&](int k) {
+            const phys::Static& w = world->statics[size_t(k)];
             const vec3 r = e + out * 0.004f + s.n * 0.004f - w.c;
             wall |= w.on && std::fabs(dot(r, w.r.c[0])) < w.h.x + 0.004f && std::fabs(dot(r, w.r.c[1])) < w.h.y && std::fabs(dot(r, w.r.c[2])) < w.h.z + 0.004f;
-        }
+        });
         if (!wall) {
             p->cc -= cc;
             Rill q;
@@ -79,6 +85,7 @@ void Fluids::pour(int patch, vec2 uv, float cc, float water) {
 
 void Fluids::spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, int kind, int owner) {
     dir = normalize(dir);
+    if (kind == 0) n = int(std::ceil(float(n) * 0.45f)), r *= 0.80f;         // there is not that much in them
     for (int i = 0; i < n; i++) {
         vec3 d = normalize(dir + rng.dir() * spread * rng.f());
         float f = rng.f();
@@ -147,13 +154,13 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
         int hitSolid = -1, hitThing = -1;
         if (world && len > 1e-7f && d.kind < 2 && d.age > 0.01f) {
             const vec3 dir = (b - a) * (1 / len);
-            for (size_t k = 0; k < world->statics.size(); k++) {
-                const phys::Static& s = world->statics[k];
-                if (!s.on || len2(a - s.c) > sq(length(s.h) + len + 0.002f)) continue;
+            world->near((a + b) * 0.5f, 0.5f * len + 0.002f, [&](int k) {
+                const phys::Static& s = world->statics[size_t(k)];
+                if (!s.on) return;
                 vec3 n;
                 const float t = phys::rayBox(a, dir, {s.c, s.r, s.h}, &n);
-                if (t > 1e-5f && t / len < best - 0.02f) best = t / len, hitPatch = hitTarget = -1, hitSolid = int(k), hitN = n;
-            }
+                if (t > 1e-5f && t / len < best - 0.02f) best = t / len, hitPatch = hitTarget = -1, hitSolid = k, hitN = n;
+            });
             for (size_t k = 0; k < world->bodies.size(); k++) {
                 const phys::Body& s = world->bodies[k];
                 if (!s.on || s.h.y > 0.03f || len2(a - s.p) > sq(length(s.h) + len + 0.002f)) continue;       // erasers are looked at above
@@ -161,6 +168,14 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                 const float t = phys::rayBox(a, dir, {s.p, toMat(s.q), s.h}, &n);
                 if (t > 1e-5f && t / len < best - 0.02f) best = t / len, hitPatch = hitTarget = hitSolid = -1, hitThing = int(k), hitN = n;
             }
+        }
+        if (hitSolid >= 0 && hitN.y > 0.8f) {              // a floor nobody keeps an eye on: it lies there
+            const vec3 q = a + (b - a) * best, slide = d.v - hitN * dot(d.v, hitN);
+            const float sp = length(d.v), vol = 4.19f * d.r * d.r * d.r * 1e9f, spread = d.r * 1000 * (2.1f + 0.9f * std::sqrt(sp)), thick = vol / (3.1416f * spread * spread * 0.55f), asp = clampf(std::fabs(dot(d.v, hitN)) / std::max(sp, 1e-3f), 0.28f, 1);
+            landed.push_back({-1, -1, q, d.r, d.kind, d.owner});
+            paint(hitSolid, q, hitN, slide, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, d.kind == 0 ? vec4{thick, 0, 0, 0} : vec4{0, thick, 0, 0}, asp < 0.72f ? asp * 0.85f : asp);
+            drops[i] = drops.back(), drops.pop_back();
+            continue;
         }
         if (hitSolid >= 0 || hitThing >= 0) {
             Rill r;
@@ -234,7 +249,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
             continue;
         }
         d.p = b;
-        if (d.p.y < -0.6f || d.age > 4) {
+        if (d.p.y < -30 || d.age > 6) {
             drops[i] = drops.back();
             drops.pop_back();
             continue;
@@ -278,11 +293,82 @@ void Fluids::threads(std::vector<Strand>& out) const {
     }
 }
 
+// How far a box reaches on that side of it, along the two axes of the pages there.
+vec4 Fluids::reach(vec3 p, vec3 n, vec3 by, const phys::Static& s) const {
+    vec3 U, V, D;
+    Stains::axes(Stains::sideOf(n), U, V, D);
+    const vec3 c = s.c + by;
+    if (s.disc) { const float e = Stains::sideOf(n) / 2 == 1 ? s.h.x : s.h.y; return {dot(c, U) - s.h.x, dot(c, V) - e, dot(c, U) + s.h.x, dot(c, V) + e}; }
+    // the four corners of the side itself
+    int ax = 0;
+    for (int k = 1; k < 3; k++) if (std::fabs(dot(s.r.c[k], n)) > std::fabs(dot(s.r.c[ax], n))) ax = k;
+    const int i = (ax + 1) % 3, j = (ax + 2) % 3;
+    const vec3 m = p - s.r.c[i] * dot(p - c, s.r.c[i]) - s.r.c[j] * dot(p - c, s.r.c[j]);
+    vec4 o{1e6f, 1e6f, -1e6f, -1e6f};
+    for (int k = 0; k < 4; k++) {
+        const vec3 q = m + s.r.c[i] * (k & 1 ? s.h[i] : -s.h[i]) + s.r.c[j] * (k & 2 ? s.h[j] : -s.h[j]);
+        o = {std::min(o.x, dot(q, U)), std::min(o.y, dot(q, V)), std::max(o.z, dot(q, U)), std::max(o.w, dot(q, V))};
+    }
+    return o;
+}
+void Fluids::paint(int solid, vec3 p, vec3 n, vec3 along, float radius, int kind, vec4 amount, float aspect) {
+    const phys::Static& s = world->statics[size_t(solid)];
+    Lay l;
+    const vec3 by = origin - stand[s.anchor];
+    l.p = p + by, l.n = n, l.along = along, l.r = radius, l.asp = aspect, l.kind = kind, l.amount = amount, l.seed = rng.f(), l.anchor = s.anchor, l.dom = reach(p + by, n, by, s);
+    lays.push_back(l);
+}
+bool Fluids::soil(vec3 p, vec3 n, float reach_, float radius, int kind, vec4 amount, float rot, float aspect) {
+    for (size_t k = 0; k < patches.size(); k++)
+        if (vec2 uv; dot(patches[k].n, n) > 0.7f && patches[k].at(p, reach_, uv)) { stain(int(k), uv, radius, kind, amount, rot, aspect); return true; }
+    if (!world) return false;
+    int which = -1;
+    float best = reach_;
+    vec3 at, side;
+    world->near(p, reach_, [&](int k) {
+        const phys::Static& s = world->statics[size_t(k)];
+        if (!s.on) return;
+        for (int i = 0; i < 6; i++) {
+            const vec3 u = s.r.c[i / 2] * (i & 1 ? -1.f : 1.f);
+            if (dot(u, n) < 0.7f) continue;
+            const float d = dot(p - s.c, u) - s.h[i / 2];
+            const vec3 q = p - u * d, l = q - s.c;
+            const int a = (i / 2 + 1) % 3, b = (i / 2 + 2) % 3;
+            if (std::fabs(d) < best && std::fabs(dot(l, s.r.c[a])) < s.h[a] && std::fabs(dot(l, s.r.c[b])) < s.h[b]) best = std::fabs(d), which = k, at = q, side = u;
+        }
+    });
+    if (which < 0) return false;
+    vec3 U, V, D;
+    Stains::axes(Stains::sideOf(side), U, V, D);
+    paint(which, at, side, U * std::cos(rot) + V * std::sin(rot), radius, kind, amount, aspect);
+    return true;
+}
+
+void Fluids::ooze(int owner, int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot, float aspect) {
+    if (amount.x > 0) {
+        const float ml = amount.x * 3.1416f * sq(radiusMm) * aspect * 0.00045f, got = ask(owner, ml);
+        if (got <= 0) return;
+        amount.x *= got / ml;
+    }
+    if (tile >= 0) onBody(tile, rest, restN, radiusMm, kind, amount, rot, aspect);
+}
+bool Fluids::shed(int owner, vec3 p, vec3 n, float reach_, float radius, int kind, vec4 amount, float rot, float aspect) {
+    const float ml = amount.x * 3.1416f * sq(radius * 1000) * aspect * 0.00045f, got = amount.x > 0 ? ask(owner, ml) : 0;
+    if (amount.x > 0) amount.x *= got / ml;
+    return soil(p, n, reach_, radius, kind, amount, rot, aspect);
+}
+static Lay on(const Patch& s, vec3 by, vec2 uv, float radius, int kind, vec4 amount, float rot, float aspect, float seed) {
+    Lay l;
+    l.p = s.point(uv) + by, l.n = s.n, l.along = s.u * std::cos(rot) + s.v * std::sin(rot), l.r = radius, l.asp = aspect, l.kind = kind, l.amount = amount, l.seed = seed, l.anchor = s.anchor;
+    vec3 U, V, D;
+    Stains::axes(Stains::sideOf(s.n), U, V, D);
+    l.dom = {1e6f, 1e6f, -1e6f, -1e6f};
+    for (int k = 0; k < 4; k++) { const vec3 q = s.point({float(k & 1), float(k >> 1)}) + by; l.dom = {std::min(l.dom.x, dot(q, U)), std::min(l.dom.y, dot(q, V)), std::max(l.dom.z, dot(q, U)), std::max(l.dom.w, dot(q, V))}; }
+    return l;
+}
 void Fluids::stain(int patch, vec2 uv, float radius, int kind, vec4 amount, float rot, float aspect) {
     Patch& s = patches[size_t(patch)];
-    Splat w;
-    w.patch = patch, w.uv = uv, w.size = {radius / s.w, radius * aspect / s.w}, w.kind = kind, w.amount = amount, w.rot = rot, w.seed = rng.f();
-    splats.push_back(w);
+    lays.push_back(on(s, origin - stand[s.anchor], uv, radius, kind, amount, rot, aspect, rng.f()));
     int cx = int(uv.x * Patch::GX), cy = int(uv.y * Patch::GY);
     if (cx < 0 || cy < 0 || cx >= Patch::GX || cy >= Patch::GY) return;
     float cell = s.w * s.h / (Patch::GX * Patch::GY), k = std::min(3.14f * radius * radius * aspect / cell, 1.f);
@@ -292,36 +378,25 @@ void Fluids::stain(int patch, vec2 uv, float radius, int kind, vec4 amount, floa
 }
 
 void Fluids::veil(int patch, float dirt) {
-    Patch& s = patches[size_t(patch)];
-    Splat w;
-    w.patch = patch, w.uv = {0.5f, 0.5f}, w.size = {1.5f, 1.5f}, w.kind = 7, w.amount = {0, 0, 0, dirt};
-    splats.push_back(w);
-    for (auto& row : s.grime) for (float& g : row) g = sat(g + dirt);
+    for (auto& row : patches[size_t(patch)].grime) for (float& g : row) g = sat(g + dirt);       // the rooms themselves grow old in the picture
 }
 
 float Fluids::wipe(int patch, vec2 a, vec2 b, float radius, float clean) {
     Patch& s = patches[size_t(patch)];
-    vec2 d = b - a;
-    float len = std::sqrt(sq(d.x * s.w) + sq(d.y * s.h));
-    Splat w;
-    w.patch = patch, w.uv = (a + b) * 0.5f, w.size = {(radius + len * 0.5f) / s.w, radius / s.w}, w.rot = std::atan2(d.y * s.h, d.x * s.w), w.kind = 8, w.seed = rng.f();
+    const vec2 d{(b.x - a.x) * s.w, (b.y - a.y) * s.h}, mid = (a + b) * 0.5f;
+    const float len = length(d), rot = len > 1e-6f ? std::atan2(d.y, d.x) : 0, big = radius + len * 0.5f;
     // wet blood lifts easily, dried blood hardly at all
-    float eff = sat(clean) * sat(len / 0.004f);
-    w.amount = {0.55f * eff, 0.75f * eff, 0.075f * eff, 0.20f * eff};
-    splats.push_back(w);
-    if (clean < 0.5f && eff > 0) {                       // a soaked cloth smears
-        Splat m = w;
-        m.kind = 1, m.amount = {0.010f * (1 - clean), 0.004f, 0.02f * (1 - clean), 0};
-        splats.push_back(m);
-    }
+    const float eff = sat(clean) * sat(len / 0.004f);
+    lays.push_back(on(s, origin - stand[s.anchor], mid, big, 8, {0.55f * eff, 0.75f * eff, 0.075f * eff, 0.20f * eff}, rot, radius / big, rng.f()));
+    if (clean < 0.5f && eff > 0) lays.push_back(on(s, origin - stand[s.anchor], mid, big, 1, {0.010f * (1 - clean), 0.004f, 0.02f * (1 - clean), 0}, rot, radius / big, rng.f()));       // a soaked cloth smears
     float off = 0;
     for (int y = 0; y < Patch::GY; y++)
         for (int x = 0; x < Patch::GX; x++) {
             vec2 c{(float(x) + 0.5f) / Patch::GX, (float(y) + 0.5f) / Patch::GY};
-            vec2 e{(c.x - w.uv.x) * s.w, (c.y - w.uv.y) * s.h};
+            vec2 e{(c.x - mid.x) * s.w, (c.y - mid.y) * s.h};
             float l = length(e);
-            if (l > radius + len * 0.5f + 0.02f) continue;
-            float k = sat(1.2f - l / (radius + len * 0.5f + 0.02f)) * eff;
+            if (l > big + 0.02f) continue;
+            float k = sat(1.2f - l / (big + 0.02f)) * eff;
             auto take = [&](float& v, float f) { float t = v * f * k; v -= t, off += t; };
             take(s.wet[y][x], 0.5f), take(s.dried[y][x], 0.075f), take(s.grime[y][x], 0.20f);
         }

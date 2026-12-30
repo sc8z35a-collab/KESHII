@@ -1,5 +1,6 @@
 // CPU mirrors of the scalar-layout structs in shaders/*.glsl. Sizes are asserted; keep both sides in step.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 
 #include "core/math.h"
@@ -7,7 +8,6 @@
 struct uvec4 { uint32_t x = 0, y = 0, z = 0, w = 0; };
 
 struct RectLightGpu { vec3 p; float key; vec3 ux; float hx; vec3 uy; float hy; vec3 n; float pad; vec3 rad; float pad2; };
-struct FilmPatchGpu { vec3 o; float w; vec3 u; float h; vec3 v; float thick; vec4 rect; };
 struct BoxGpu { vec3 c; float pad = 0; vec3 ax{1, 0, 0}; float hx = 0; vec3 ay{0, 1, 0}; float hy = 0; vec3 az{0, 0, 1}; float hz = 0; };
 
 struct FrameGpu {
@@ -17,27 +17,34 @@ struct FrameGpu {
     vec3 camR; float tanX;
     vec3 camU; float aspect;
     vec3 camF; float dt;
-    mat4 plateVP[2];
-    uvec4 plateTex[2];
-    vec3 gain; float exposure;
-    int32_t nRect, nPoint, nFilm, nPlate;
+    float exposure; int32_t nRect, nPoint; uint32_t nStain;
     RectLightGpu rect[6];
     vec4 ptPos[4];
     vec4 ptCol[4];
     vec4 sh[9];
-    uint32_t envCube; float envGain; uint32_t occTex; uint32_t filmTex;
+    vec4 envL, envS;
+    uint32_t cubeL, cubeS, occTex, filmTex;
     uint32_t faceA, faceB, bodyFilm, detailTex;
-    uint32_t sleeveTex, fleshTex, crackTex, panoTex;
-    float age, fear, homeDesk, seed;
-    FilmPatchGpu film[8];
+    uint32_t sleeveTex, wearTex, miscTex, pad0;
+    float age, fear, keySoft, seed;
     vec4 focus;
     vec4 haze;
-    uint32_t deskTex, deskLg, miscTex, wearTex;
-    uvec4 wideTex;
-    vec3 wideAt; float pad1;
+    vec3 sunDir; float sunOn;
+    vec3 sunCol; float skyMix;
+    vec3 keyCol; float indoors;
+    vec3 origin; float pad1;
+    vec3 roomAt; float pad2;
+    vec3 roomLo; float pad3;
+    vec3 roomHi; float pad4;
+    vec3 shove; float beside;
+    mat4 sunVP[3];
+    uvec4 sunTex;
+    uvec4 skyTex;
+    vec4 skyA, skyB, cloud, cloud2;
+    uint64_t stains;
 };
-static_assert(sizeof(RectLightGpu) == 80 && sizeof(FilmPatchGpu) == 64 && sizeof(BoxGpu) == 64);
-static_assert(sizeof(FrameGpu) == 192 + 16 + 16 + 48 + 128 + 32 + 16 + 16 + 480 + 128 + 144 + 64 + 512 + 48 + 32);
+static_assert(sizeof(RectLightGpu) == 80 && sizeof(BoxGpu) == 64);
+static_assert(offsetof(FrameGpu, rect) == 192 + 16 * 6 && offsetof(FrameGpu, envL) == 288 + 480 + 128 + 144 && offsetof(FrameGpu, sunDir) == 1040 + 32 + 48 + 48 && offsetof(FrameGpu, stains) == 1168 + 128 + 192 + 96);
 
 struct EraserGpu {
     vec3 r0; float tx; vec3 r1; float ty; vec3 r2; float tz;

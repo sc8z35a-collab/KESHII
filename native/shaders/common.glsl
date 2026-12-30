@@ -18,9 +18,10 @@ vec4 texP(uint id, vec2 uv) { return textureLod(sampler2D(T2[nonuniformEXT(id)],
 vec4 fetch(uint id, ivec2 p) { return texelFetch(sampler2D(T2[nonuniformEXT(id)], SM[2]), p, 0); }
 
 struct RectLight { vec3 p; float key; vec3 ux; float hx; vec3 uy; float hy; vec3 n; float pad; vec3 rad; float pad2; };
-struct FilmPatch { vec3 o; float w; vec3 u; float h; vec3 v; float thick; vec4 rect; };  // rect: atlas uv offset, scale
 struct Box { vec3 c; float pad; vec3 ax; float hx; vec3 ay; float hy; vec3 az; float hz; };
 
+// The liquids on the world: a table from places to pages of the film atlas (render/stains.cpp).
+layout(buffer_reference, scalar) readonly buffer StainRef { uvec4 e[]; };
 layout(buffer_reference, scalar) readonly buffer FrameRef {
     mat4 vp, ivp, view;
     vec3 cam; float time;
@@ -28,24 +29,31 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     vec3 camR; float tanX;
     vec3 camU; float aspect;
     vec3 camF; float dt;
-    mat4 plateVP[2];
-    uvec4 plateTex[2];     // clean, clean light shares, aged, aged light shares
-    vec3 gain; float exposure;   // key, env, prac brightness relative to the bake
-    int nRect, nPoint, nFilm, nPlate;
+    float exposure; int nRect, nPoint; uint nStain;
     RectLight rect[6];
     vec4 ptPos[4];
     vec4 ptCol[4];
     vec4 sh[9];
-    uint envCube; float envGain; uint occTex; uint filmTex;
-    uint faceA; uint faceB; uint bodyFilm; uint detailTex;
-    uint sleeveTex; uint fleshTex; uint crackTex; uint panoTex;
-    float age; float fear; float homeDesk; float seed;
-    FilmPatch film[8];
+    vec4 envL, envS;       // what the two reflection cubes (lamps, sky) are multiplied by
+    uint cubeL, cubeS, occTex, filmTex;
+    uint faceA, faceB, bodyFilm, detailTex;
+    uint sleeveTex, wearTex, miscTex, pad0;
+    float age, fear, keySoft, seed;
     vec4 focus;            // x: focus distance, y: aperture, z: vignette, w: grain
     vec4 haze;             // rgb, density
-    uint deskTex; uint deskLg; uint miscTex; uint wearTex;
-    uvec4 wideTex;         // what lies around the plates: clean, its light shares, aged, its light shares; 0: nothing
-    vec3 wideAt; float pad1;
+    vec3 sunDir; float sunOn;
+    vec3 sunCol; float skyMix;
+    vec3 keyCol; float indoors;
+    vec3 origin; float pad1;
+    vec3 roomAt; float pad2;
+    vec3 roomLo; float pad3;
+    vec3 roomHi; float pad4;
+    vec3 shove; float beside;        // how far the two glass houses have been pushed
+    mat4 sunVP[3];
+    uvec4 sunTex;
+    uvec4 skyTex;          // now, next, clouds, clouds that follow
+    vec4 skyA, skyB, cloud, cloud2;
+    StainRef stains;
 };
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
@@ -81,7 +89,16 @@ vec3 shIrradiance(FrameRef F, vec3 n) {
              F.sh[8].rgb * 0.546274 * (n.x * n.x - n.y * n.y);
     return max(r, vec3(0));
 }
-vec3 envSpec(FrameRef F, vec3 r, float rough) { return textureLod(samplerCube(TC[nonuniformEXT(F.envCube)], SM[0]), r, sqrt(rough) * 5.0).rgb * F.envGain; }
+// Reflections: the walls of the room are where they are, not at infinity.
+vec3 inRoom(FrameRef F, vec3 p, vec3 r) {
+    vec3 w = p + F.origin, i = 1.0 / (r + step(abs(r), vec3(1e-5)) * 1e-5), t = max((F.roomLo - w) * i, (F.roomHi - w) * i);
+    float d = min(t.x, min(t.y, t.z));
+    return d > 0.0 && F.indoors > 0.5 ? w + r * d - F.roomAt : r;
+}
+vec3 envSpec(FrameRef F, vec3 r, float rough) {
+    float l = sqrt(rough) * 6.0;
+    return textureLod(samplerCube(TC[nonuniformEXT(F.cubeL)], SM[0]), r, l).rgb * F.envL.rgb + textureLod(samplerCube(TC[nonuniformEXT(F.cubeS)], SM[0]), r, l).rgb * F.envS.rgb;
+}
 // Vector irradiance of a rectangle (divided by pi), so that irradiance/pi = dot(F, n) with the horizon ignored.
 vec3 edgeF(vec3 a, vec3 b) {
     float c = clamp(dot(a, b), -0.9999, 0.9999);
@@ -151,6 +168,29 @@ vec3 worldFromDepth(FrameRef F, vec2 uv, float d) {
     return h.xyz / h.w;
 }
 
+// ------------------------------------------------------------------ the sun
+// How much of the sun's disc is seen from here: three nested maps, sixteen neighbouring texels, smooth weights.
+float sunSeen(FrameRef F, vec3 p, vec3 n) {
+    if (F.sunOn < 0.5) return 0.0;
+    float nl = dot(n, F.sunDir);
+    if (nl <= 0.0) return 0.0;
+    float up = 1.0 + 2.0 * (1.0 - nl);
+    for (int i = 0; i < 3; i++) {
+        float tx = i == 0 ? 0.0055 : i == 1 ? 0.028 : 0.115;
+        vec3 q = (F.sunVP[i] * vec4(p + n * (tx * up), 1.0)).xyz;
+        if (any(greaterThan(abs(q.xy), vec2(0.985)))) continue;
+        vec2 N = vec2(textureSize(sampler2D(T2[nonuniformEXT(F.sunTex[i])], SM[2]), 0)), t = (q.xy * 0.5 + 0.5) * N - 0.5, b = floor(t), f = t - b;
+        #define TAKE4(ox, oy) step(textureGather(sampler2D(T2[nonuniformEXT(F.sunTex[i])], SM[2]), (b + vec2(ox, oy) + 1.0) / N), vec4(q.z))
+        vec4 A = TAKE4(-1.0, -1.0), B = TAKE4(1.0, -1.0), C = TAKE4(-1.0, 1.0), D = TAKE4(1.0, 1.0);
+        // gather gives (0,1) (1,1) (1,0) (0,0); a tent three texels wide
+        vec4 wx = vec4(1.0 - f.x, 1.0, 1.0, f.x), wy = vec4(1.0 - f.y, 1.0, 1.0, f.y);
+        float s = (A.w * wx.x + A.z * wx.y + B.w * wx.z + B.z * wx.w) * wy.x + (A.x * wx.x + A.y * wx.y + B.x * wx.z + B.y * wx.w) * wy.y +
+                  (C.w * wx.x + C.z * wx.y + D.w * wx.z + D.z * wx.w) * wy.z + (C.x * wx.x + C.y * wx.y + D.x * wx.z + D.y * wx.w) * wy.w;
+        return s / 9.0;
+    }
+    return 1.0;
+}
+
 // ------------------------------------------------------------------ blood
 // Absorption per millimetre of fresh blood: thin films are bright, pools nearly black.
 const vec3 BLOOD_SIGMA = vec3(3.6, 30.0, 32.0);
@@ -162,3 +202,39 @@ vec3 bloodOver(vec3 base, float mm) {
     return base * tr + scatter * (1.0 - tr);
 }
 vec3 driedOver(vec3 base, float a) { return mix(base, vec3(0.062, 0.0115, 0.0065) * (0.7 + 0.6 * lum(base)), sat(a)); }
+
+// ------------------------------------------------------------------ liquids on the world
+// Every surface is seen along the axis it faces most and cut into squares of 8 cm. A page: 128 texels, the outer ones belong to the neighbours.
+const float PAGE = 0.08;
+bool pageAt(FrameRef F, vec3 w, vec3 n, uint anchor, out vec2 at, out vec3 U, out vec3 V) {
+    if (F.nStain == 0u) return false;
+    vec3 a = abs(n);
+    vec2 q; float d; uint side;
+    if (a.y >= max(a.x, a.z) * 0.98) side = n.y > 0.0 ? 2u : 3u, q = w.xz, d = w.y, U = vec3(1, 0, 0), V = vec3(0, 0, 1);
+    else if (a.x > a.z) side = n.x > 0.0 ? 0u : 1u, q = w.zy, d = w.x, U = vec3(0, 0, 1), V = vec3(0, 1, 0);
+    else side = n.z > 0.0 ? 4u : 5u, q = w.xy, d = w.z, U = vec3(1, 0, 0), V = vec3(0, 1, 0);
+    q /= PAGE;
+    ivec3 c = ivec3(floor(vec3(q, d / 0.02)));
+    uint lo = (uint(c.x) & 0xffffu) | (uint(c.y) << 16), hi = (uint(c.z) & 0xffffffu) | ((side | (anchor << 3)) << 24);
+    uint h = (lo * 2654435761u) ^ (hi * 2246822519u);
+    h ^= h >> 15;
+    for (int i = 0; i < 12; i++) {
+        uvec4 e = F.stains.e[(h + uint(i)) & (F.nStain - 1u)];
+        if (e.z == NOTEX) return false;
+        if (e.x == lo && e.y == hi) {
+            at = (vec2(uvec2(e.z % 16u, e.z / 16u)) * 128.0 + 1.0 + (q - vec2(c.xy)) * 126.0) / vec2(2048.0, 3328.0);
+            return true;
+        }
+    }
+    return false;
+}
+// What lies there: blood mm, water mm, dried blood, dirt; and how its surface slopes, along U and V.
+vec4 stainAt(FrameRef F, vec3 w, vec3 n, uint anchor, out vec3 slope) {
+    vec2 at; vec3 U, V;
+    slope = vec3(0.0);
+    if (!pageAt(F, w, n, anchor, at, U, V)) return vec4(0.0);
+    const vec2 tx = 1.0 / vec2(2048.0, 3328.0);
+    vec4 c = texCL(F.filmTex, at, 0.0), x = texCL(F.filmTex, at + vec2(tx.x, 0.0), 0.0), y = texCL(F.filmTex, at + vec2(0.0, tx.y), 0.0);
+    slope = (U * (x.r + x.g - c.r - c.g) + V * (y.r + y.g - c.r - c.g)) / 0.635;      // mm per texel
+    return c;
+}

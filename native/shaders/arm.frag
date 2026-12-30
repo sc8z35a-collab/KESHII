@@ -82,7 +82,7 @@ void main() {
     vec3 L = normalize(kF + vec3(1e-6));
     [[dont_unroll]] for (uint i = 0; i < a.nBox; i++) {
         Box b = B.b[a.boxIdx + i];
-        shadow *= boxShadow(P + n * 0.0016, L, b, 0.3);
+        shadow *= boxShadow(P + n * 0.0016, L, b, F.keySoft);
         s.ao *= 1.0 - 0.8 * boxOcc(P, n, b);
     }
     vec3 c = shade(F, s, kF, fF, fC, keyColor(F), mix(0.12, 1.0, shadow));

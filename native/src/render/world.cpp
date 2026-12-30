@@ -1,0 +1,240 @@
+#include "render/world.h"
+
+#include <algorithm>
+#include <cstring>
+#include <sstream>
+
+#include "render/renderer.h"
+
+using namespace gfx;
+namespace world {
+static const char* NAMES[SECTORS] = {"flat", "town", "plant"};
+struct Head { char tag[4]; uint32_t version, nV, nI, nC, nM, nS, nL, nP, nT, pad[2]; };
+struct Loaded { Place p; Bytes raw; Head h{}; size_t at[4] = {}; bool there = false; };      // raw: vertices, indices, materials until the graphics chip has them
+static Loaded s_all[SECTORS];
+
+static Loaded& get(Sector s) {
+    Loaded& l = s_all[s];
+    if (l.there) return l;
+    l.there = true;
+    l.raw = readAsset((std::string(NAMES[s]) + ".kwld").c_str());
+    if (l.raw.size() < sizeof(Head)) fatal("no %s", NAMES[s]);
+    memcpy(&l.h, l.raw.data(), sizeof(Head));
+    const Head& h = l.h;
+    if (memcmp(h.tag, "KWLD", 4) || h.version != 3) fatal("%s is not of this version", NAMES[s]);
+    size_t o = sizeof(Head);
+    l.at[0] = o, o += size_t(h.nV) * 32, l.at[1] = o, o += size_t(h.nI) * 4;
+    auto take = [&](auto& v, size_t n) { v.resize(n), memcpy(static_cast<void*>(v.data()), l.raw.data() + o, n * sizeof v[0]), o += n * sizeof v[0]; };
+    take(l.p.chunks, h.nC);
+    l.at[2] = o, o += size_t(h.nM) * 128;
+    take(l.p.solids, h.nS), take(l.p.lights, h.nL), take(l.p.probes, h.nP);
+    for (uint32_t i = 0; i < h.nT; i++, o += 24) l.p.parts.push_back(reinterpret_cast<const char*>(l.raw.data() + o));
+    l.p.lo = vec3{1e9f, 1e9f, 1e9f}, l.p.hi = l.p.lo * -1.f;
+    for (const Chunk& c : l.p.chunks) l.p.lo = vmin(l.p.lo, c.lo), l.p.hi = vmax(l.p.hi, c.hi);
+    l.p.sh.resize(l.p.probes.size());
+    Bytes t = readAsset((std::string(NAMES[s]) + ".light").c_str());
+    std::istringstream in(std::string(t.begin(), t.end()));
+    std::string line, k, g;
+    while (std::getline(in, line)) {
+        std::istringstream q(line);
+        q >> k;
+        if (k == "top") q >> l.p.top[0] >> l.p.top[1] >> l.p.top[2];
+        else if (k == "sh") {
+            size_t i;
+            q >> i >> g;
+            if (i < l.p.sh.size()) for (float& x : l.p.sh[i].c[g == "key" ? 0 : g == "env" ? 1 : 2]) q >> x;
+        }
+    }
+    return l;
+}
+const Place& place(Sector s) { return get(s).p; }
+int probeAt(Sector s, vec3 at) {
+    const Place& p = place(s);
+    int best = 0;
+    float bd = 1e18f;
+    for (size_t i = 0; i < p.probes.size(); i++) {
+        const Probe& q = p.probes[i];
+        const vec3 out = vmax(vmax(q.lo - at, at - q.hi), vec3{});
+        const float d = len2(out) * 400 + len2(at - q.at);                // inside a room its own probe counts
+        if (d < bd) bd = d, best = int(i);
+    }
+    return best;
+}
+}  // namespace world
+using namespace world;
+
+struct ProbeGpu { vec4 sh[4]; vec3 at; float gl; vec3 lo; float gs; vec3 hi; uint32_t boxed; uint32_t cubeL, cubeS; float mean, pad; vec3 colL; float p1; vec3 colS; float p2; };
+static_assert(sizeof(ProbeGpu) == 64 + 48 + 16 + 32);
+struct ChunkGpu { uint32_t probe, part; };
+struct SectorGpu { vec4 gain[3]; vec3 shift; float age; uint32_t lma, lmb, pad[2]; VkDeviceAddress c, p, t; };
+static_assert(sizeof(SectorGpu) == 48 + 16 + 16 + 24);
+
+void WorldDraw::init(Device& d) { d_ = &d; }
+
+// Slices: geometry of the three sectors, their light, then textures by eights, then skies.
+bool WorldDraw::load() {
+    if (!total_) {
+        for (int s = 0; s < SECTORS; s++) {
+            const Loaded& l = get(Sector(s));
+            for (uint32_t i = 0; i < l.h.nM; i++) {
+                int32_t t[3];
+                memcpy(t, l.raw.data() + l.at[2] + i * 128 + 80, 12);
+                nTex_ = std::max({nTex_, t[0] + 1, t[1] + 1, t[2] + 1});
+            }
+        }
+        tex_.resize(size_t(nTex_));
+        total_ = SECTORS * 2 + size_t(nTex_ + 7) / 8 + 13;
+    }
+    if (done_ >= total_) return true;
+    size_t k = done_++;
+    if (k < SECTORS) {
+        Loaded& l = get(Sector(k));
+        Gpu& g = s_[k];
+        g.v = d_->buffer(size_t(l.h.nV) * 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false), d_->uploadBuffer(g.v, l.raw.data() + l.at[0], size_t(l.h.nV) * 32);
+        g.i = d_->buffer(size_t(l.h.nI) * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, false), d_->uploadBuffer(g.i, l.raw.data() + l.at[1], size_t(l.h.nI) * 4);
+        std::vector<ChunkGpu> c;
+        for (const Chunk& q : l.p.chunks) c.push_back({q.probe, q.part});
+        g.c = d_->buffer(c.size() * sizeof(ChunkGpu), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false), d_->uploadBuffer(g.c, c.data(), c.size() * sizeof(ChunkGpu));
+        return false;
+    }
+    if ((k -= SECTORS) < SECTORS) {
+        Loaded& l = get(Sector(k));
+        Gpu& g = s_[k];
+        const std::string n = NAMES[k];
+        g.lma = loadKtex(*d_, readAsset((n + "_lma.ktex").c_str())), g.lmb = loadKtex(*d_, readAsset((n + "_lmb.ktex").c_str()));
+        for (size_t i = 0; i < l.p.probes.size(); i++)
+            for (const char* q : {"_l", "_s"}) g.cube.push_back(loadKtex(*d_, readAsset(("world/" + n + "_" + std::to_string(i) + q + ".ktex").c_str())));
+        return false;
+    }
+    k -= SECTORS;
+    if (k < size_t(nTex_ + 7) / 8) {
+        for (size_t i = k * 8; i < std::min(size_t(nTex_), k * 8 + 8); i++) tex_[i] = loadKtex(*d_, readAsset(("world/t" + std::to_string(i) + ".ktex").c_str()));
+        if (k + 1 == size_t(nTex_ + 7) / 8)                                  // now the materials can name their pictures
+            for (int s = 0; s < SECTORS; s++) {
+                Loaded& l = get(Sector(s));
+                uint8_t* m = l.raw.data() + l.at[2];
+                for (uint32_t i = 0; i < l.h.nM; i++)
+                    for (int q = 0; q < 3; q++) {
+                        int32_t t;
+                        memcpy(&t, m + i * 128 + 80 + size_t(q) * 4, 4);
+                        if (t >= 0) t = int32_t(tex_[size_t(t)].id), memcpy(m + i * 128 + 80 + size_t(q) * 4, &t, 4);
+                    }
+                s_[s].m = d_->buffer(size_t(l.h.nM) * 128, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false), d_->uploadBuffer(s_[s].m, m, size_t(l.h.nM) * 128);
+                Bytes().swap(l.raw);
+            }
+        return false;
+    }
+    k -= size_t(nTex_ + 7) / 8;
+    static const char* SKY[4] = {"day", "dusk", "night", "cloud"};
+    sky_[k] = loadKtex(*d_, readAsset((k < 4 ? std::string("sky_") + SKY[k] + ".ktex" : "world/clouds" + std::to_string(k - 4) + ".ktex").c_str()));
+    return done_ >= total_;
+}
+
+void WorldDraw::prepare(const SceneView& s) {
+    for (int k = 0; k < SECTORS; k++) {
+        const Place& p = place(Sector(k));
+        const Lit& l = s.lit[k];
+        VkDeviceAddress pa, ta;
+        auto* P = static_cast<ProbeGpu*>(d_->alloc(std::max<size_t>(1, p.probes.size()) * sizeof(ProbeGpu), pa));
+        for (size_t i = 0; i < p.probes.size(); i++) {
+            ProbeGpu q{};
+            const Probe& b = p.probes[i];
+            float mk[3];
+            for (int g = 0; g < 3; g++) {
+                const float* c = p.sh[i].c[g];
+                const vec3 col = l.g[g].xyz();
+                auto co = [&](int j) { return vec3{c[j * 3], c[j * 3 + 1], c[j * 3 + 2]} * col; };
+                q.sh[0] = {q.sh[0].xyz() + co(0) * 0.282095f, 0};
+                q.sh[1] = {q.sh[1].xyz() + co(3) * 0.488603f, 0}, q.sh[2] = {q.sh[2].xyz() + co(1) * 0.488603f, 0}, q.sh[3] = {q.sh[3].xyz() + co(2) * 0.488603f, 0};
+                mk[g] = (c[0] + c[1] + c[2]) / 3 * 0.282095f;
+            }
+            q.at = b.at, q.lo = b.lo, q.hi = b.hi;
+            q.boxed = k != TOWN || !strncmp(b.name, "shop", 4) ? 1 : 0;
+            q.cubeL = cube(Sector(k), int(i), false).id, q.cubeS = cube(Sector(k), int(i), true).id;
+            q.mean = 0.2126f * q.sh[0].x + 0.7152f * q.sh[0].y + 0.0722f * q.sh[0].z;
+            const float w = mk[0] + mk[2];
+            q.colL = w > 1e-6f ? (l.g[0].xyz() * mk[0] + l.g[2].xyz() * mk[2]) / w : l.g[0].xyz(), q.colS = l.g[1].xyz();
+            P[i] = q;
+        }
+        auto* T = static_cast<vec4*>(d_->alloc(std::max<size_t>(1, p.parts.size()) * 48, ta));
+        for (size_t i = 0; i < p.parts.size(); i++) {
+            mat4 m = trs({}, {});
+            for (const auto& q : s.parts) if (p.parts[i] == q.name) m = q.m;
+            for (int r = 0; r < 3; r++) T[i * 3 + size_t(r)] = {m.at(r, 0), m.at(r, 1), m.at(r, 2), m.at(r, 3)};
+        }
+        SectorGpu g{};
+        for (int i = 0; i < 3; i++) g.gain[i] = {l.g[i].xyz() * (p.top[i] / 400.f), l.g[i].w};
+        g.shift = s.origin, g.age = k == PLANT ? s.age : 0;
+        g.lma = s_[k].lma.id, g.lmb = s_[k].lmb.id, g.c = s_[k].c.addr, g.p = pa, g.t = ta;
+        s_[k].frame = d_->push(&g, sizeof g);
+    }
+}
+
+// near: spheres; only what touches one of them is wanted.
+void WorldDraw::cull(const mat4& vp, vec3 shift, vec3 eye, uint32_t classes, float far, bool all, List& out, const std::vector<vec4>* near, float least) const {
+    vec4 pl[4];
+    for (int i = 0; i < 4; i++) {
+        const int a = i / 2;
+        const float s = i & 1 ? 1.f : -1.f;
+        pl[i] = {vp.at(3, 0) + s * vp.at(a, 0), vp.at(3, 1) + s * vp.at(a, 1), vp.at(3, 2) + s * vp.at(a, 2), vp.at(3, 3) + s * vp.at(a, 3)};
+    }
+    for (int k = 0; k < SECTORS; k++) {
+        out.v[k].clear();
+        const Place& p = place(Sector(k));
+        const vec3 so = vmax(vmax(p.lo - eye, eye - p.hi), vec3{});
+        if (length(so) > std::min(far, k == FLAT ? 30.f : k == PLANT ? 45.f : 1e9f)) continue;
+        for (size_t i = 0; i < p.chunks.size(); i++) {
+            const Chunk& c = p.chunks[i];
+            if (!(classes >> c.cls & 1)) continue;
+            const vec3 o = vmax(vmax(c.lo - eye, eye - c.hi), vec3{});
+            const float d = length(o);
+            if (d > far || (d > c.reach && !all) || c.reach < least) continue;
+            const bool moves = c.part != 0;
+            const vec3 lo = c.lo - shift - (moves ? vec3{1, 3, 1} : vec3{}), hi = c.hi - shift + (moves ? vec3{1, 3, 1} : vec3{});
+            bool in = true;
+            for (int q = 0; q < 4 && in; q++) in = pl[q].x * (pl[q].x > 0 ? hi.x : lo.x) + pl[q].y * (pl[q].y > 0 ? hi.y : lo.y) + pl[q].z * (pl[q].z > 0 ? hi.z : lo.z) + pl[q].w > 0;
+            if (!in) continue;
+            if (near) {
+                bool any = false;
+                for (const vec4& b : *near) { const vec3 x = vmax(vmax(lo - b.xyz(), b.xyz() - hi), vec3{}); if (len2(x) < b.w * b.w) { any = true; break; } }
+                if (!any) continue;
+            }
+            out.v[k].push_back({uint32_t(i), d + (c.reach > 1e8f ? 0.f : 0.5f)});
+        }
+        std::sort(out.v[k].begin(), out.v[k].end(), [](const Item& a, const Item& b) { return a.d < b.d; });
+    }
+}
+
+void WorldDraw::draw(VkCommandBuffer c, VkDeviceAddress frame, const List& l, uint32_t cls, const mat4* sun) const {
+    for (int k = 0; k < SECTORS; k++) {
+        if (l.v[k].empty()) continue;
+        const Place& p = place(Sector(k));
+        bool bound = false;
+        auto one = [&](const Item& q) {
+            const Chunk& h = p.chunks[q.chunk];
+            if (h.cls != cls) return;
+            if (!bound) {
+                bound = true;
+                struct { VkDeviceAddress f, v, m, s; mat4 L; uint32_t sun, pad; } pc{frame, s_[k].v.addr, s_[k].m.addr, s_[k].frame, sun ? *sun : mat4{}, sun ? 1u : 0u, 0};
+                vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, 0, sizeof pc, &pc);
+                vkCmdBindIndexBuffer(c, s_[k].i.h, 0, VK_INDEX_TYPE_UINT32);
+            }
+            vkCmdDrawIndexed(c, h.count, 1, h.first, 0, q.chunk);
+            drawn_ += h.count / 3;
+        };
+        if (cls == 2) for (size_t i = l.v[k].size(); i-- > 0;) one(l.v[k][i]);
+        else for (const Item& q : l.v[k]) one(q);
+    }
+}
+
+void WorldDraw::destroy() {
+    for (Gpu& g : s_) {
+        for (Buffer* b : {&g.v, &g.i, &g.m, &g.c}) d_->destroyBuffer(*b);
+        d_->destroyImage(g.lma), d_->destroyImage(g.lmb);
+        for (Image& i : g.cube) d_->destroyImage(i);
+        g.cube.clear();
+    }
+    for (Image& i : tex_) d_->destroyImage(i);
+    for (Image& i : sky_) d_->destroyImage(i);
+    tex_.clear(), done_ = total_ = 0;
+}

@@ -32,7 +32,7 @@ void Stage::border(vec3 at, float how) {
         const float phi = 6.283f * float(k) / 40 + 0.02f * rng.f();
         if (rng.f() > how) continue;
         const vec3 p = at + vec3{std::cos(phi), 0, std::sin(phi)} * (RIM - 0.004f + 0.0015f * rng.f());
-        for (size_t i = 0; i < fluids.patches.size(); i++) if (vec2 uv; fluids.patches[i].n.y > 0.7f && fluids.patches[i].at(p, 0.012f, uv)) { fluids.stain(int(i), uv, rng.range(0.0024f, 0.0038f), 6, {0, 0, 0, rng.range(0.35f, 0.6f)}, 1.57f - phi, 2.0f); break; }
+        fluids.soil(p, {0, 1, 0}, 0.012f, rng.range(0.0024f, 0.0038f), 6, {0, 0, 0, rng.range(0.35f, 0.6f)}, 1.57f - phi, 2.0f);
     }
 }
 float Stage::borderLeft(vec3 at) const {

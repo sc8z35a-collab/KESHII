@@ -113,10 +113,7 @@ void Stage::stride(Actor& a, vec3 goal, float dt, float haste, Fx& fx, bool stil
         m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.0006f * (1 + haste) * (1.3f - m.trait[VIGOUR]));
         step(foot(a), 0.035f + 0.045f * haste, rng.range(1.5f, 1.9f), fx);
         // blood under its feet is carried along
-        vec2 uv;
-        if (a.sole > 0.02f)
-            for (size_t k = 0; k < fluids.patches.size(); k++)
-                if (fluids.patches[k].n.y > 0.7f && fluids.patches[k].at(g.at, 0.012f, uv)) fluids.stain(int(k), uv, 0.0046f, 1, {0.05f * a.sole, 0, 0.02f * a.sole, 0}, 1.57f - g.yaw, 0.34f), a.sole *= 0.86f;
+        if (a.sole > 0.02f && fluids.soil(g.at, {0, 1, 0}, 0.012f, 0.0046f, 1, {0.05f * a.sole, 0, 0.02f * a.sole, 0}, 1.57f - g.yaw, 0.34f)) a.sole *= 0.86f;
     }
     const float u = g.phase, lift = (0.12f + 0.05f * haste) * std::sin(PI * u), psi = -float(g.side) * g.amp * std::cos(PI * u);
     const quat q = axisAngle({0, 1, 0}, g.yaw + psi) * axisAngle({0, 0, 1}, -float(g.side) * lift);
@@ -414,8 +411,7 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
             m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.0022f * (0.6f + g.haste) * (1.3f - m.trait[VIGOUR]));
             fx.play(Snd::Whoosh, foot(a), 0.035f + 0.04f * g.haste, rng.range(1.6f, 2.0f));
             if (a.sole > 0.05f) {                                 // off a bloody floor
-                vec2 uv;
-                for (size_t k2 = 0; k2 < fluids.patches.size(); k2++) if (fluids.patches[k2].n.y > 0.7f && fluids.patches[k2].at(foot(a), 0.012f, uv)) fluids.stain(int(k2), uv, 0.013f, 2, {0.06f * a.sole, 0, 0, 0}, std::atan2(-g.dir.z, -g.dir.x));
+                fluids.soil(foot(a), {0, 1, 0}, 0.012f, 0.013f, 2, {0.06f * a.sole, 0, 0, 0}, std::atan2(-g.dir.z, -g.dir.x));
                 a.sole *= 0.7f;
             }
             break;

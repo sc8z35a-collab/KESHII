@@ -158,8 +158,8 @@ void Game::shoot(Fx& fx) {
         e.pierce(q, nl, SHOT_BLEED * rng.range(0.85f, 1.25f));
         if (!e.naked() && q.y < 42 + e.sleeve.shift - e.sleeve.lost) e.sleeve.pierce(q - vec3{0, e.sleeve.shift, 0}, 0.75f), fx.play(Snd::Card, at, 0.25f, 1.7f);
         e.bruise = sat(e.bruise + 0.02f), e.crack = sat(e.crack + 0.012f * (1.3f - e.tough));
-        s.fluids.onBody(a.tile, q, nl, 0.85f, 0, {0.05f, 0, 1, 0});
-        s.fluids.onBody(a.tile, q + vec3{rng.range(-1, 1), rng.range(-2, 0), 0}, nl, rng.range(1.8f, 3.2f), 2, {0.10f, 0, 0.05f, 0}, rng.range(0, 6));
+        s.fluids.ooze(id, a.tile, q, nl, 0.85f, 0, {0.05f, 0, 1, 0});
+        s.fluids.ooze(id, a.tile, q + vec3{rng.range(-1, 1), rng.range(-2, 0), 0}, nl, rng.range(1.8f, 3.2f), 2, {0.10f, 0, 0.05f, 0}, rng.range(0, 6));
         s.fluids.spray(at + n * 0.001f, n * 0.8f + vec3{0, 0.22f, 0}, 1.05f, 0.65f, 26, 0.0009f, 0, id);
         if (a.pinned) {                                    // and out at the back, into the paper
             const int k = int(s.fluids.patches.size()) - 1;
@@ -204,14 +204,14 @@ void Game::range(float dt, Fx& fx) {
                 if (a->tile < 0) a->tile = s.tiles->take(a->e.id, fx);
                 fx.play(Snd::Stab, p, 0.6f, 1.2f), fx.play(Snd::Needle, p, 0.6f, 1.1f), fx.haptic(0.7f, 1);
                 s.fluids.spray(p, body::dirWorld(a->g, {0, 0.3f, 1}), 0.6f, 0.6f, 9, 0.0008f, 0, a->e.id);
-                s.fluids.onBody(a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 2.0f, 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
+                s.fluids.ooze(a->e.id, a->tile, {PINS[i].x, PINS[i].y - 1, 8}, {0, 0, 1}, 2.0f, 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
                 s.feel(*a, i ? S_STABBED : S_PINNED, i ? 0.6f : 1.f, -1, p, PINS[i].y > 40 ? P_CHEST : P_BASE);
                 if (!i) s.tell(S_SEE_CUT, p, 0.5f, 0.5f, a->e.id, a->e.id);
             }
             // it bleeds a little around every needle for as long as it struggles
             if (!a->e.dead && a->pinT > 1 && a->tile >= 0 && rng.f() < dt * (0.6f + 2.2f * a->e.mind.resistance())) {
                 const vec3 k = PINS[rng.below(4)];
-                s.fluids.onBody(a->tile, {k.x, k.y - 1, 8}, {0, 0, 1}, 1.3f, 5, {0.05f, 0, 0, 0});
+                s.fluids.ooze(a->e.id, a->tile, {k.x, k.y - 1, 8}, {0, 0, 1}, 1.3f, 5, {0.05f, 0, 0, 0});
                 if (vec2 uv; s.fluids.patches.back().at(s.restToWorld(*a, {k.x, k.y - 3, -8.5f}), 0.03f, uv)) s.fluids.stain(int(s.fluids.patches.size()) - 1, uv, rng.range(0.002f, 0.004f), 2, {0.30f, 0, 0.05f, 0}, rng.range(0, 6));
             }
         }

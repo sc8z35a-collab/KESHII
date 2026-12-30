@@ -13,7 +13,7 @@ void main() {
     Box b = B.b[I];
     vec3 kf = vec3(0);
     for (int i = 0; i < F.nRect; i++) if (F.rect[i].key > 0.5) kf += rectF(F.rect[i], p) * lum(F.rect[i].rad);
-    float s = dot(kf, kf) > 1e-9 ? boxShadow(p + n * 0.0004, normalize(kf), b, 0.24) : 1.0;
-    float a = 1.0 - boxOcc(p, n, b);
-    o = vec4(s, a, 1.0, 1.0);
+    float s = dot(kf, kf) > 1e-9 ? boxShadow(p + n * 0.0004, normalize(kf), b, max(F.keySoft, 0.12)) : 1.0;
+    float a = 1.0 - boxOcc(p, n, b), u = F.sunOn > 0.5 && dot(n, F.sunDir) > 0.0 ? boxShadow(p + n * 0.0004, F.sunDir, b, 0.012) : 1.0;
+    o = vec4(s, a, u, 1.0);
 }

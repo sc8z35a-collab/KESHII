@@ -69,6 +69,7 @@ void Fluids::settle(const Rill& q) {
     laid_ += q.V;
     if (q.on == Rill::Patch) stain(q.which, q.uv, a, 5, am, q.seed * 6.28f, 0.9f);
     else if (q.on == Rill::Body) onBody(tileOf(q.which), q.rest, q.rn, a * 1000, 5, am, q.seed * 6.28f, 0.9f);
+    else if (q.on == Rill::Solid && world && q.which < int(world->statics.size())) paint(q.which, q.p, q.n, {}, a, 5, am, 0.9f);
     else streak(q, q.p, q.p + q.n * 1e-5f, a * 0.8f);
 }
 int Fluids::tileOf(int id) const { for (const Target& t : *now_) if (t.id == id) return t.tile; return -1; }
@@ -127,14 +128,14 @@ bool Fluids::ground(vec3 p, vec3 n, float reach, Rill& q, int notBody) const {
         return true;
     }
     if (!world) return false;
-    for (size_t k = 0; k < world->statics.size(); k++) {
-        const phys::Static& s = world->statics[k];
+    bool found = false;
+    world->near(p, reach, [&](int k) {
+        const phys::Static& s = world->statics[size_t(k)];
         vec3 at, nn;
-        if (!s.on || len2(p - s.c) > sq(length(s.h) + reach) || !on({s.c, s.r, s.h}, at, nn)) continue;
-        q.on = Rill::Solid, q.which = int(k), q.p = at, q.n = nn;
-        return true;
-    }
-    return false;
+        if (found || !s.on || !on({s.c, s.r, s.h}, at, nn)) return;
+        q.on = Rill::Solid, q.which = k, q.p = at, q.n = nn, found = true;
+    });
+    return found;
 }
 // Over the edge: round the corner, onto what is there, or to hang from it.
 void Fluids::overEdge(Rill& q, vec3 dir) {
@@ -279,7 +280,8 @@ void Fluids::mark(Rill& q, vec3 from) {
             const float x = std::fabs(q.rn.z) > 0.5f ? r.x * sgn(q.rn.z) : std::fabs(q.rn.x) > 0.5f ? -r.z * sgn(q.rn.x) : r.x, y = std::fabs(q.rn.y) > 0.5f ? r.z : -r.y;
             onBody(t.tile, q.rest - r * 500.f, q.rn, half * 1000, 10, am, std::atan2(y, x), clampf(wide / half, 0.05f, 1.f));
         }
-    } else streak(q, from, q.p, wide * 0.55f);
+    } else if (q.on == Rill::Solid) paint(q.which, m, q.n, d, half, 10, am, clampf(wide / half, 0.05f, 1.f));
+    else streak(q, from, q.p, wide * 0.55f);
     q.owed = 0, q.trail = 0, q.last = q.p;
 }
 // All the liquid that is running, hanging or falling right now, mm^3.

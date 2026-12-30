@@ -318,10 +318,15 @@ float Eraser::bleeding() const {
     return b + 0.10f * mouth + 0.06f * eyes;
 }
 
-void Eraser::bleed(float dt) {
+float Eraser::drain(float ml) {
+    const float all = volume * rules::BLOOD_ML, got = clampf(ml, 0, blood * all);
+    blood = std::max(0.f, blood - got / std::max(all, 0.05f));
+    return got;
+}
+float Eraser::bleed(float dt) {
     float clot = 0.006f + 0.022f * mind.phys[CLOTTING];
     float pressure = 0.4f + 0.9f * mind.phys[PRESSURE] + 0.5f * mind.phys[HEART];
-    blood = std::max(0.f, blood - bleeding() * pressure * 0.0042f * dt);
+    const float out = std::min(blood, bleeding() * pressure * 0.0042f * dt) * volume * rules::BLOOD_ML;
     auto calm = [&](float& b, float& fresh, float healed) {
         b = std::max(0.f, b - dt * clot * (0.35f + b));
         fresh = std::max(healed >= 1 ? 0.f : 0.12f, fresh - dt * 0.004f * (1 - b));
@@ -334,10 +339,11 @@ void Eraser::bleed(float dt) {
     for (Dent& d : dent) if (d.r > 0) d.depth = d.set + (d.depth - d.set) * std::exp(-dt / 14);      // what springs back does so within half a minute
     for (Eye& y : eye) y.bleed = std::max(0.f, y.bleed - dt * clot * (0.3f + y.bleed)), y.hurt = std::max(0.f, y.hurt - dt * 0.004f);
     inner = std::max(0.f, inner - 0.0035f * dt), mouth = std::max(0.f, mouth - (0.018f + 0.02f * mouth) * dt), eyes = std::max(0.f, eyes - (0.012f + 0.015f * eyes) * dt);
-    if (bleeding() < 0.02f) blood = std::min(1.f, blood + dt * 0.0006f);
-    if (dead) return;
+    if (bleeding() < 0.02f && !dead) blood = std::min(1.f, blood + dt * 0.00005f);      // new blood takes days, see night()
+    if (dead) return out;
     if (damage() > fatalLoss + 0.12f) dead = true;                                                      // at once
     else if (damage() > fatalLoss) blood = std::max(0.f, blood - dt * 0.012f);                            // slowly
+    return out;
 }
 
 void Eraser::restore() {

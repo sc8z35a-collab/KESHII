@@ -37,12 +37,12 @@ void main() {
         float edge = smoothstep(0.93, 1.0, max(l, abs(w - 0.5) * 2.0));
         vec3 irid = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + nv * 9.0 + l * 5.0);
         a = mix(0.16, 0.75, max(vein, edge * 0.7));
-        c = light * mix(vec3(0.32, 0.31, 0.29), vec3(0.03, 0.025, 0.02), max(vein, edge)) * a + envSpec(F, r, 0.12) * (0.05 + 0.10 * irid);
+        c = light * mix(vec3(0.32, 0.31, 0.29), vec3(0.03, 0.025, 0.02), max(vein, edge)) * a + envSpec(F, inRoom(F, P, r), 0.12) * (0.05 + 0.10 * irid);
         float blur = q.ext.y;
         a *= mix(1.0, 0.30, blur); c *= mix(1.0, 0.30, blur);
     } else {
         vec3 fr = fresnel(nv, vec3(0.042));
-        vec3 sp = envSpec(F, r, 0.03) * fr + keySpecular(F, P, r, 0.07) * fr;
+        vec3 sp = envSpec(F, inRoom(F, P, r), 0.03) * fr + keySpecular(F, P, r, 0.07) * fr;
         // handling marks catch the light
         float sm = smoothstep(0.52, 0.80, fbm(P * vec3(60.0, 45.0, 60.0))) * 0.6 + smoothstep(0.55, 0.9, vnoise(P * 420.0)) * 0.15;
         float haze = (0.010 + 0.040 * sm * (1.0 + 3.0 * q.par.y)) / max(nv, 0.25);
@@ -66,22 +66,20 @@ void main() {
                 c += light * vec3(0.40, 0.58, 0.54) * rim * 0.5; a = max(a, rim * 0.5);
             }
             if (type == 3) { c = c * 0.6 + light * vec3(0.50, 0.56, 0.55) * (0.34 + 0.06 * vnoise(P * 900.0)); a = max(a, 0.60); }
-            // whatever lies on the floors of the tank
-            else for (int i = 0; i < F.nFilm; i++) {
-                vec3 rr = P - F.film[i].o, pn = cross(F.film[i].v, F.film[i].u);
-                if (abs(dot(rr, pn)) > F.film[i].thick || abs(dot(n, pn)) < 0.6) continue;
-                vec2 fq = vec2(dot(rr, F.film[i].u) / F.film[i].w, dot(rr, F.film[i].v) / F.film[i].h);
-                if (any(lessThan(fq, vec2(0.0))) || any(greaterThan(fq, vec2(1.0)))) continue;
-                vec4 f = texCL(F.filmTex, F.film[i].rect.xy + fq * F.film[i].rect.zw, 0.0);
-                float br = 0.72 + 0.56 * vnoise(P * 850.0);
-                vec3 body = bloodOver(driedOver(vec3(0.30), f.b * 1.2 * br), f.r * br * 2.4 + 0.02 * sat(f.r * 30.0));
-                body = mix(body, vec3(0.13, 0.105, 0.075), sat(f.a) * 0.6);
-                float cov = sat(f.r * 30.0) * 0.96;
-                cov = max(cov, sat(f.b * 1.3 * br) * 0.9);
-                cov = max(cov, sat(f.a) * 0.45 * br);
-                c = mix(c, light * body + sp * sat(f.r * 20.0 + f.g * 10.0) * 2.0, cov); a = max(a, cov);
-                c += sp * sat(f.g * 10.0);
-                break;
+            // whatever lies on its floors and runs down its walls
+            else {
+                int an_ = int(q.ext.z + 0.5);
+                vec3 sl, on_ = normalize(N), w = P + F.origin - (an_ == 1 ? F.shove : an_ == 2 ? vec3(F.beside, 0.0, 0.0) : vec3(0.0));
+                vec4 f = stainAt(F, w, on_, uint(an_), sl);
+                if (f.r + f.g + f.b + f.a > 0.001) {
+                    float br = 0.72 + 0.56 * vnoise(P * 850.0);
+                    vec3 body = bloodOver(driedOver(vec3(0.30), f.b * 1.2 * br), f.r * br * 2.4 + 0.02 * sat(f.r * 30.0));
+                    body = mix(body, vec3(0.13, 0.105, 0.075), sat(f.a) * 0.6);
+                    float cov = max(max(sat(f.r * 30.0) * 0.96, sat(f.b * 1.3 * br) * 0.9), sat(f.a) * 0.45 * br);
+                    vec3 wn = normalize(n - face * sl * 0.9), wr = reflect(-v, wn), ws = envSpec(F, inRoom(F, P, wr), 0.03) * fresnel(max(dot(wn, v), 0.02), vec3(0.03));
+                    c = mix(c, light * body + ws * sat(f.r * 20.0 + f.g * 10.0) * (face > 0.0 ? 1.0 : 0.25), cov); a = max(a, cov);
+                    c += ws * sat(f.g * 10.0);
+                }
             }
         } else {
             float rim = pow(1.0 - nv, 2.5);

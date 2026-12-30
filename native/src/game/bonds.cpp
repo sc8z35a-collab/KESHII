@@ -336,9 +336,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.t > 0.62f * a.span) {
                 fx.play(Snd::Splat, q, 0.7f, 1.4f), fx.play(Snd::Squish, q, 0.6f, 1.2f), fx.haptic(0.4f, 1);
                 fluids.spray(q, {0, 1, 0}, 0.7f, 1.4f, 40, 0.0010f, 0, -1);
-                vec2 uv;
-                for (size_t k = 0; k < fluids.patches.size(); k++)
-                    if (fluids.patches[k].at(q, 0.02f, uv)) { fluids.stain(int(k), uv, 0.0075f, 2, {0.85f, 0, 0.1f, 0}, rng.range(0, 6)); break; }
+                fluids.soil(q, {0, 1, 0}, 0.02f, 0.0075f, 2, {0.35f, 0, 0.1f, 0}, rng.range(0, 6));
                 removeBody(ball->body), std::erase_if(things, [&](const Thing& t) { return &t == ball; });
                 a.sole = 1, a.gloat = 1, cry(a, Voice::Laugh, 0.7f, fx), act(a, Act::HoldSides, s, 1.2f, 1.6f), end(1);
             }

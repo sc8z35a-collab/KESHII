@@ -178,7 +178,9 @@ struct Eraser {
     void seal();                                     // kneaded eraser, rubbed in
     void fester(float dt, float filth);              // once per tick
     bool blind(int side);                            // side 0/1; false: it was gone already
-    void bleed(float dt);                            // clotting and blood loss, once per tick
+    float bleed(float dt);                           // clotting; returns the ml that its open wounds let go in this tick
+    float veins() const { return blood * volume * rules::BLOOD_ML; }      // ml left in it
+    float drain(float ml);                           // takes so much, if there is that much; returns what came
 
     // What the trade does before it sells anybody: filled up with white crumbs, scrubbed, dressed anew.
     void restore();

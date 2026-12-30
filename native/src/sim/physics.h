@@ -2,6 +2,7 @@
 // Fixed 240 Hz steps, sequential impulses with warm starting, Coulomb friction, sleeping.
 #pragma once
 #include <deque>
+#include <unordered_map>
 #include <vector>
 
 #include "core/math.h"
@@ -66,6 +67,7 @@ struct Static {
     bool on = true;
     bool open = false;      // whatever is held (and `through`) passes it
     bool ground = false;    // nothing passes it, whatever holds it
+    uint8_t anchor = 0;     // 1, 2: part of a glass house, which can be pushed about with the stains on it
     vec3 surfaceVel;        // conveyors
     float spin = 0;         // turntable, rad/s about y
 };
@@ -89,6 +91,26 @@ class World {
     void clear();                 // bodies only; the scenery stays
     void advance(float dt);
     Body seen(const Body& b) const;
+    // The scenery is large: only what stands near a place is looked at. f(index) for every fixed part whose bounds come within r of p.
+    template <class F>
+    void near(vec3 p, float r, F&& f) const {
+        if (ix_.box.size() != statics.size()) index();
+        ix_.stamp++;
+        auto by = [&](int i) {
+            const Index::Bound& b = ix_.box[size_t(i)];
+            if (p.x + r < b.lo.x || p.x - r > b.hi.x || p.y + r < b.lo.y || p.y - r > b.hi.y || p.z + r < b.lo.z || p.z - r > b.hi.z) return;
+            f(i);
+        };
+        for (int i : ix_.big) by(i);
+        const int x0 = int(std::floor((p.x - r) / CELL)), x1 = int(std::floor((p.x + r) / CELL)), z0 = int(std::floor((p.z - r) / CELL)), z1 = int(std::floor((p.z + r) / CELL));
+        for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++) {
+                const auto c = ix_.cell.find(at(x, z));
+                if (c == ix_.cell.end()) continue;
+                for (int i : c->second) if (ix_.seen[size_t(i)] != ix_.stamp) ix_.seen[size_t(i)] = ix_.stamp, by(i);
+            }
+    }
+    void index() const;
     // Touching pairs of the last step (bodies only), for social behaviour and support queries.
     struct Touch { int a, b; vec3 n; };
     std::vector<Touch> touches;
@@ -96,6 +118,19 @@ class World {
     std::vector<float> had_, may_;           // energy before a step, and the most a body may have after it
 
   private:
+    static constexpr float CELL = 0.5f;
+    static uint64_t at(int x, int z) { return uint64_t(uint32_t(x)) << 32 | uint32_t(z); }
+    struct Index {
+        struct Bound { vec3 lo, hi; };
+        std::vector<Bound> box;
+        std::vector<int> big;
+        std::vector<uint32_t> seen;
+        std::unordered_map<uint64_t, std::vector<int>> cell;
+        uint32_t stamp = 0;
+        double sum = 0;
+    };
+    mutable Index ix_;
+    double sum() const;            // changes when anything has been moved
     struct Contact {
         vec3 p, ra, rb;
         float depth, pn = 0, pt1 = 0, pt2 = 0, mn, mt1, mt2, bias, vn0, top = 0;

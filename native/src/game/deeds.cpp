@@ -372,7 +372,7 @@ void Stage::eyeOut(Actor& v, Actor& by, int side, Fx& fx) {
     const float x = side ? -1.f : 1.f;
     const vec3 r{x * v.e.look.spacing, 55.4f + v.e.look.faceY, 8}, at = restToWorld(v, r + vec3{0, 0, 2.6f}), outw = body::dirWorld(v.g, {0.15f * x, 0.1f, 1});
     if (v.tile < 0) v.tile = tiles->take(v.e.id, fx);
-    if (v.tile >= 0) for (int i = 0; i < 7; i++) fluids.onBody(v.tile, r + vec3{rng.range(-2.4f, 2.4f), rng.range(-4.5f, 2), 0}, {0, 0, 1}, rng.range(1, 2.2f), 5, {0.13f, 0, 0, 0}, rng.range(0, 6));
+    if (v.tile >= 0) for (int i = 0; i < 7; i++) fluids.ooze(v.e.id, v.tile, r + vec3{rng.range(-2.4f, 2.4f), rng.range(-4.5f, 2), 0}, {0, 0, 1}, rng.range(1, 2.2f), 5, {0.13f, 0, 0, 0}, rng.range(0, 6));
     fluids.spray(at, outw + vec3{0, 0.35f, 0}, 1.0f, 0.65f, 90, 0.0011f, 0, v.e.id);
     Thing& t = put(Thing::Eyeball, at, normalize(outw + vec3{0, 0.4f, 0}) * 0.45f + rng.dir() * 0.08f);
     t.blood = 1, t.seed = v.e.look.iris.x;
@@ -415,7 +415,7 @@ void Stage::shoot(Actor& a, Actor& o, Fx& fx) {
     if (!hit->e.naked() && q.y < 41 - hit->e.sleeve.lost) hit->e.sleeve.pierce(q, 0.9f);
     hit->e.pierce(q, n, 0.75f);
     if (hit->tile < 0) hit->tile = tiles->take(hit->e.id, fx);
-    if (hit->tile >= 0) fluids.onBody(hit->tile, q, n, 1.5f, 5, {0.12f, 0, 0, 0});
+    if (hit->tile >= 0) fluids.ooze(hit->e.id, hit->tile, q, n, 1.5f, 5, {0.12f, 0, 0, 0});
     fluids.spray(at, dir * -0.7f + vec3{0, 0.25f, 0}, 0.8f, 0.5f, 34, 0.0009f, 0, hit->e.id);
     hit->struckBy = a.e.id, hit->struckT = 4;
     feel(*hit, S_SHOT, 0.8f, a.e.id, from, q.y > 44 ? P_FACE : P_CHEST);

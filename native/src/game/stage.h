@@ -206,7 +206,8 @@ struct Actor {
     float think = 0;               // seconds until it reconsiders what to do
     int foe = -1;                  // whom it is dealing with
     float busy = 0;
-    float dripT = 0, tearT = 0, peckT = 0;
+    float tearT = 0, peckT = 0;
+    float flow[3] = {};            // ml of its blood that are out and have not been seen yet: in jets, down its skin, below it
     float hop = 0;
     float squash = 0, tall = 0.07f;              // under the press, 0..1; how high it was before
     float tug = 0;                 // someone is pulling at its sleeve
@@ -705,7 +706,7 @@ class Stage {
     void hurt(Actor& a, vec3 rest, float force, Fx& fx);      // a blow
     int press(vec3 at, vec2 half, float gap, float dt, Fx& fx);         // game/press.cpp
     std::vector<int> pressed;                                 // who is under it at the moment
-    void stainAround(vec3 at, float r, int n);
+    void stainAround(vec3 at, float r, int n, int owner);
     // ---- speech.cpp
     // Words and wordless sounds. `to`: whom it speaks to, who may answer. Returns the length in seconds.
     float say(Actor& a, Topic t, float force, Fx& fx, int to = -1, int rank = 1);

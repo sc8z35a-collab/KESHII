@@ -258,7 +258,7 @@ void Stage::rend(Actor& a, Actor& o, int nth, Fx& fx) {
         if (sever(o, n, half ? -rng.range(20, 30) : reach - rng.range(8, 14), 0, fx)) {
             fluids.spray(p, normalize(s - p + vec3{0, 0.05f, 0}), 1.2f, 1.2f, 180, 0.0013f, 0, o.e.id);
             if (a.tile < 0) a.tile = tiles->take(a.e.id, fx);
-            for (int i = 0; i < 16; i++) fluids.onBody(a.tile, {rng.range(-14, 14), rng.range(18, 62), 8}, {0, 0, 1}, rng.range(1, 3), 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
+            for (int i = 0; i < 16; i++) fluids.ooze(o.e.id, a.tile, {rng.range(-14, 14), rng.range(18, 62), 8}, {0, 0, 1}, rng.range(1, 3), 2, {0.12f, 0, 0, 0}, rng.range(0, 6));
             if (!o.e.dead) talk(o, Topic::Halved, 1, fx), o.gait.daze = 2.5f;
             fx.haptic(1, 2);
         }

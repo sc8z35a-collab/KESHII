@@ -119,8 +119,8 @@ void Device::init(bool headless, bool validate) {
         VK(vkCreateSampler(dev, &si, nullptr, &samplers[i]));
     }
     VkDescriptorSetLayoutBinding b[3] = {
-        {0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 512, VK_SHADER_STAGE_ALL, nullptr},
-        {1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 32, VK_SHADER_STAGE_ALL, nullptr},
+        {0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 3072, VK_SHADER_STAGE_ALL, nullptr},
+        {1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 160, VK_SHADER_STAGE_ALL, nullptr},
         {2, VK_DESCRIPTOR_TYPE_SAMPLER, 4, VK_SHADER_STAGE_ALL, samplers},
     };
     VkDescriptorBindingFlags bf[3] = {
@@ -135,7 +135,7 @@ void Device::init(bool headless, bool validate) {
     li.bindingCount = 3;
     li.pBindings = b;
     VK(vkCreateDescriptorSetLayout(dev, &li, nullptr, &setLayout));
-    VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 544}, {VK_DESCRIPTOR_TYPE_SAMPLER, 4}};
+    VkDescriptorPoolSize ps[2] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 3232}, {VK_DESCRIPTOR_TYPE_SAMPLER, 4}};
     VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pi.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
     pi.maxSets = 1;
@@ -182,7 +182,7 @@ void Device::init(bool headless, bool validate) {
         VK(vkCreateFence(dev, &fi, nullptr, &f.fence));
         VkSemaphoreCreateInfo se{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         VK(vkCreateSemaphore(dev, &se, nullptr, &f.acquired));
-        f.ring = buffer(6 << 20, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true);
+        f.ring = buffer(8 << 20, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true);
         VkQueryPoolCreateInfo qp{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
         qp.queryType = VK_QUERY_TYPE_TIMESTAMP;
         qp.queryCount = 32;

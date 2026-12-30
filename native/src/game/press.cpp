@@ -86,10 +86,10 @@ int Stage::press(vec3 at, vec2 half, float gap, float dt, Fx& fx) {
                     fluids.emit(vec3{mid.x, at.y, mid.z} + vec3{out.x * 0.018f, 0.006f + 0.02f * rng.f() * (1 - a.squash), out.z * 0.012f}, out * rng.range(0.3f, 1.35f) * (0.4f + a.squash), rng.range(0.0006f, 0.0017f), 0, e.id);
                 }
                 if (a.tile < 0) a.tile = tiles->take(e.id, fx);
-                fluids.onBody(a.tile, {rng.range(-15, 15), rng.range(5, 68), 8}, {0, 0, 1}, rng.range(2, 5), 2, {0.14f, 0, 0, 0}, rng.range(0, 6));
+                fluids.ooze(a.e.id, a.tile, {rng.range(-15, 15), rng.range(5, 68), 8}, {0, 0, 1}, rng.range(2, 5), 2, {0.14f, 0, 0, 0}, rng.range(0, 6));
                 if (rng.f() < dt * 9) fx.play(rng.chance(0.5f) ? Snd::Squish : Snd::Crunch, mid, 0.5f + 0.4f * a.squash, rng.range(0.75f, 1.05f));
             }
-            if (a.squash > 0.52f && !e.dead) e.toll.cause = C_CRUSH, e.blood = 0, kill(a, fx), tell(S_SEE_DEATH, at, 1.2f, 1, e.id, e.id), tell(S_SEE_CUT, at, 1.2f, 0.8f, e.id, e.id);
+            if (a.squash > 0.52f && !e.dead) e.toll.cause = C_CRUSH, kill(a, fx), tell(S_SEE_DEATH, at, 1.2f, 1, e.id, e.id), tell(S_SEE_CUT, at, 1.2f, 0.8f, e.id, e.id);
         }
         done += a.squash >= 0.80f && e.dead;
     }
@@ -99,8 +99,8 @@ int Stage::press(vec3 at, vec2 half, float gap, float dt, Fx& fx) {
             if (b.held || b.body < 0 || b.days < 0 || !under(phys.bodies[size_t(b.body)].p)) continue;
             const vec3 p = phys.bodies[size_t(b.body)].p;
             fx.play(Snd::Squish, p, 0.6f, rng.range(0.9f, 1.2f));
-            fluids.spray(p, {0, 0.3f, 0}, 1.0f, 1.0f, int(30 + 50 * b.wet), 0.0011f, 0, b.s.owner);
-            stainAround(p, 0.05f, 6);
+            fluids.spray(p, {0, 0.3f, 0}, 1.0f, 1.0f, int(30 + 50 * b.wet), 0.0011f, 0, b.id);
+            stainAround(p, 0.05f, 6, b.id);
             removeBody(b.body), tiles->drop(b.tile), b.id = 0;
         }
     std::erase_if(bits, [](const Bit& b) { return b.id == 0; });
@@ -115,10 +115,6 @@ int Stage::press(vec3 at, vec2 half, float gap, float dt, Fx& fx) {
     for (Loose& l : loose) if (l.body >= 0 && !l.held && gap < 0.012f && under(phys.bodies[size_t(l.body)].p)) l.s.crumple = 1, l.s.wear = sat(l.s.wear + 0.02f);
     return done;
 }
-void Stage::stainAround(vec3 at, float r, int n) {
-    vec2 uv;
-    for (int k = 0; k < n; k++) {
-        const vec3 p = at + vec3{rng.range(-r, r), 0, rng.range(-r, r)};
-        for (size_t i = 0; i < fluids.patches.size(); i++) if (fluids.patches[i].at(p, 0.02f, uv)) { fluids.stain(int(i), uv, rng.range(0.004f, 0.016f), k % 3 ? 0 : 5, {rng.range(0.08f, 0.22f), 0, 0, 0}, rng.range(0, 6)); break; }
-    }
+void Stage::stainAround(vec3 at, float r, int n, int owner) {
+    for (int k = 0; k < n; k++) fluids.shed(owner, at + vec3{rng.range(-r, r), 0, rng.range(-r, r)}, {0, 1, 0}, 0.02f, rng.range(0.003f, 0.012f), k % 3 ? 0 : 5, {rng.range(0.06f, 0.16f), 0, 0, 0}, rng.range(0, 6));
 }

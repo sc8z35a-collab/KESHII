@@ -48,7 +48,7 @@ def average(k):
 
 def key_of(k):
     """Two materials that look the same become one."""
-    return json.dumps([k[x] for x in ('alb', 'nor', 'rgh', 'met', 'opa', 'emap', 'scale', 'rot', 'tint', 'sat', 'rm', 'ra', 'nstr', 'metal', 'emit', 'es', 'group', 'cut', 'two', 'glass', 'scroll', 'blink', 'wear')] + [k.get('orm'), k.get('shift')], sort_keys=True)
+    return json.dumps([k[x] for x in ('alb', 'nor', 'rgh', 'met', 'opa', 'emap', 'scale', 'rot', 'tint', 'sat', 'rm', 'ra', 'nstr', 'metal', 'emit', 'es', 'group', 'cut', 'two', 'glass', 'scroll', 'blink', 'wear')] + [k.get('orm'), k.get('shift'), bool(k.get('mul'))], sort_keys=True)
 
 
 def collect():
@@ -110,7 +110,7 @@ def collect():
 def unwrap(objs, mats, size, dens):
     """A light map rectangle for every object, then all of them on one page."""
     import xatlas
-    use = np.array([bool(k['lit'] and not k['glass'] and not k['cut']) for k in mats])
+    use = np.array([bool(k['lit'] and not k['glass'] and not k['cut'] and not k.get('mul')) for k in mats])
     jobs = []
     for i, o in enumerate(objs):
         o['lm'] = None
@@ -283,7 +283,7 @@ def scene(sector, textured=False):
         ms.append(m)
     lit3 = d['luv'][:, 0].reshape(-1, 3).min(1) >= 0
     pn = J['part_names']
-    hide = np.array([n == 'door_plant' for n in pn])[d['part']]
+    hide = np.array([n == 'door_plant' for n in pn])[d['part']] | np.array([bool(k.get('mul')) for k in J['mats']])[d['m']]      # marks only darken what they lie on
     obs = []
     for nm, sel in (('lit', lit3), ('rest', ~lit3 & ~hide)):
         idx = np.nonzero(sel)[0]
@@ -366,13 +366,13 @@ def scene(sector, textured=False):
     nt.links.new(rp.outputs[0], bg.inputs[0])
     nt.links.new(bg.outputs[0], ou.inputs[0])
     bg.name = 'sky'
-    if sector == 'town':
+    if sector != 'plant':
         ld = bpy.data.lights.new('sun', 'SUN')
         ld.angle = math.radians(1.2)
         o = link(bpy.data.objects.new('sun', ld))
         o.rotation_euler = Vector(SUN).to_track_quat('Z', 'Y').to_euler()
         ld.energy = math.pi            # a surface facing it is as bright as under the white sky
-        o['grp'], o['portal'] = 'prac', 0
+        o['grp'], o['portal'] = ('prac' if sector == 'town' else 'key'), 0          # in the flat no lamp uses 'key'
     return s, J, obs, ms
 
 
@@ -420,7 +420,7 @@ def light(sector, spp, groups):
         t0 = time.time()
         img.generated_color = (0, 0, 0, 0)
         pf = {'DIRECT', 'INDIRECT'}
-        if sector == 'town' and g == 'prac':
+        if (sector, g) in (('town', 'prac'), ('flat', 'key')):
             pf = {'INDIRECT'}                # the sun itself is cast while playing
         bpy.ops.object.bake(type='DIFFUSE', pass_filter=pf, margin=0, use_clear=True)
         a = np.empty(n * n * 4, np.float32)
@@ -447,7 +447,10 @@ def probe(sector, i, n, spp=96):
     s.render.resolution_x, s.render.resolution_y = 384, 192
     s.render.image_settings.file_format = 'OPEN_EXR'
     s.render.image_settings.color_depth = '32'
-    s.render.film_transparent = False
+    s.render.film_transparent = True             # where the sky is seen, pack_world.py puts it in
+    for o in bpy.data.objects:
+        if o.type == 'LIGHT':
+            o.visible_camera = sector == 'plant' and o.get('grp') == 'env'       # lamps shine by themselves while playing
     for g in GROUPS:
         select_group(s, J, ms, g)
         for k, p in enumerate(J['probes']):
@@ -460,9 +463,23 @@ def probe(sector, i, n, spp=96):
     print(sector, 'probes done', flush=True)
 
 
+def solids(sector):
+    """Only the colliders anew."""
+    import importlib
+    mod = importlib.import_module(sector)
+    C.reset(16, 256, 256)
+    mod.build()
+    J = json.load(open(f'{OUT}/{sector}.json'))
+    J['solids'] = [q for q in SOLID if q['sector'] == sector]
+    json.dump(J, open(f'{OUT}/{sector}.json', 'w'))
+    print(sector, 'solids', len(J['solids']), flush=True)
+
+
 if __name__ == '__main__':
     cmd, sector = sys.argv[1], sys.argv[2]
-    if cmd == 'geom':
+    if cmd == 'solids':
+        solids(sector)
+    elif cmd == 'geom':
         geom(sector)
     elif cmd == 'light':
         light(sector, int(sys.argv[3]), sys.argv[4:] or GROUPS)

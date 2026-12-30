@@ -76,7 +76,7 @@ def one_tex(job):
             if im.mode in ('RGBA', 'LA', 'PA'):
                 o = rd(t[1], 'RGBA')[..., 3]
         levels = mips(np.dstack([srgb2lin(c), o]), cover=o.min() < .5)
-        texio.write_tex_mips(p, [np.dstack([lin2srgb(l[..., :3]), l[..., 3]]) for l in levels], 'bc7_srgb')
+        texio.write_tex_mips(p, [[np.dstack([lin2srgb(l[..., :3]), l[..., 3]]).astype(np.float32)] for l in levels], 'bc7_srgb')
     else:
         n = rd(t[1], 'RGB') if t[1] else np.dstack([np.full((r, r), .5), np.full((r, r), .5), np.ones((r, r))]).astype(np.float32)
         if t[4]:
@@ -94,7 +94,7 @@ def one_tex(job):
             u = q / np.maximum(m, 1e-6)
             # what the relief loses with distance comes back as roughness
             rr = np.clip(np.sqrt(np.clip(s[..., 3:4] ** 2 + (1 - np.clip(m, 0, 1)) * .55, 0, 1)), 0, 1)
-            L.append(np.dstack([u[..., :2] * .5 + .5, rr, s[..., 4:5]]))
+            L.append([np.dstack([u[..., :2] * .5 + .5, rr, s[..., 4:5]]).astype(np.float32)])
             if s.shape[0] <= 4:
                 break
             s = s.reshape(s.shape[0] // 2, 2, s.shape[1] // 2, 2, 5).mean((1, 3))
@@ -167,7 +167,7 @@ def geo(sector):
     # keep the numbers small: whole tiles do not matter
     tiled = np.array([not (k['alb'] or '').startswith(W) or k['scale'] != 1 for k in mats])[mk][:, None]
     u, v = np.where(tiled, u - np.floor(u.mean(1, keepdims=True)), u), np.where(tiled, v - np.floor(v.mean(1, keepdims=True)), v)
-    cls = np.array([2 if k['glass'] else 1 if k['cut'] else 0 for k in mats])[mk]
+    cls = np.array([3 if k.get('mul') else 2 if k['glass'] else 1 if k['cut'] else 0 for k in mats])[mk]
     cen = P.mean(1)
     cell = CELL[sector]
     lm = LU[..., 0].min(1) >= 0
@@ -215,7 +215,7 @@ def geo(sector):
     ends = np.nonzero(np.diff(inv))[0] + 1
     starts = np.concatenate([[0], ends])
     stops = np.concatenate([ends, [n]])
-    B = [struct.pack('<4s11I', b'KWLD', 2, len(V), len(idx), len(starts), len(mats), len(J['solids']), len(J['lights']), len(probes), len(J['part_names']), 0, 0)]
+    B = [struct.pack('<4s11I', b'KWLD', 3, len(V), len(idx), len(starts), len(mats), len(J['solids']), len(J['lights']), len(probes), len(J['part_names']), 0, 0)]
     B += [V.tobytes(), idx.tobytes()]
     P3 = gp.reshape(n, 3, 3)
     for a, b in zip(starts, stops):
@@ -229,10 +229,13 @@ def geo(sector):
         a, b, e = tex_keys(k)
         w = k['wear'] or {}
         em = np.array(k['emit'], float) * k['es']
+        glows = em.max() > 0 or (k['emap'] and k['es'])
+        lum = np.array([.2126, .7152, .0722])
+        mean = float((np.array(c) @ lum) / max(1e-3, np.array(k['tint'], float) @ lum))
         fl = (1 if k['cut'] else 0) | (2 if k['two'] else 0) | (4 if k['glass'] else 0) | (8 if b and (k['met'] or (k.get('orm') is not None)) else 0) | (16 if b and k['nor'] else 0) | (32 if b and (k['rgh'] or k.get('orm')) else 0)
         at = w.get('at') or [0, 0, 0]
-        B.append(struct.pack('<4f4f4f4f4f4i4f', *(k['glass'] or k['tint']), k['rm'], *em, float(GR[k['group']]), w.get('rust', 0), w.get('grime', 0), w.get('dust', 0), w.get('mold', 0), w.get('stain', 0), w.get('seed', 0), w.get('base', 0), w.get('r', 0),
-                             k['ra'], k['metal'] or 0, k['nstr'], k['sat'], ix[a] if a else -1, ix[b] if b else -1, ix[e] if e else -1, fl, *[float(q) for q in k['blink']], k['scroll']))
+        B.append(struct.pack('<4f4f4f4f4f4i4f4f', *(k['glass'] or k['tint']), k['rm'], *em, float(GR[k['group']]) if glows else -1.0, w.get('rust', 0), w.get('grime', 0), w.get('dust', 0), w.get('mold', 0), w.get('stain', 0), w.get('seed', 0), w.get('base', 0), w.get('r', 0),
+                             k['ra'], k['metal'] or 0, k['nstr'], k['sat'], ix[a] if a else -1, ix[b] if b else -1, ix[e] if e else -1, fl, *[float(q) for q in k['blink']], k['scroll'], min(max(mean, .02), 1.0), k.get('coat') or 0.0, 0.0, 0.0))
     g3 = lambda q: (q[0], q[2], -q[1])
     for s in J['solids']:
         ax = [g3(q) for q in s['ax']]
@@ -257,6 +260,12 @@ def geo(sector):
 
 
 # ---------------------------------------------------------------- light
+def rgba(path):
+    import OpenEXR
+    c = OpenEXR.File(path, separate_channels=True).channels()
+    return np.stack([np.asarray(c[k].pixels, np.float32) for k in 'RGBA' if k in c], -1)
+
+
 def light(sector):
     import oidn_lm
     J = json.load(open(f'{W}/{sector}.json'))
@@ -283,17 +292,30 @@ def light(sector):
     texio.write_tex(f'{A}/{sector}_lma.ktex', np.dstack(enc[:2]), 'bc5', mips=False)
     texio.write_tex(f'{A}/{sector}_lmb.ktex', enc[2], 'bc4', mips=False)
     L = ['top ' + ' '.join('%.6g' % t for t in top)]
-    from pack_scenes import sh9, cube, exr
+    from pack_scenes import sh9, cube
     for i, p in enumerate(J['probes']):
         fs = [f'{W}/pr_{sector}_{i}_{g}.exr' for g in ('key', 'env', 'prac')]
         if not all(map(os.path.exists, fs)):
             continue
-        im = []
-        for f in fs:
-            e = exr(f)
-            a = next(iter(e.values()))[..., :3] if isinstance(e, dict) else e[..., :3]
-            im.append(oidn_lm.clean3(np.clip(np.nan_to_num(a), 0, 60)))
-        for g, a in zip(('key', 'env', 'prac'), im):
+        im, amb = [], []
+        for g, f in zip(('key', 'env', 'prac'), fs):
+            e = rgba(f)
+            a = np.clip(np.nan_to_num(e[..., :3]), 0, 60)
+            al = np.clip(e[..., 3:4], 0, 1) if e.shape[2] > 3 else np.ones(a.shape[:2] + (1,), np.float32)
+            h = a.shape[0]
+            el = np.sin(np.pi / 2 - (np.arange(h) + .5) / h * np.pi)[:, None, None]
+            lo = .28 if sector == 'flat' else .10
+            sky = (lo + (1 - lo) * np.clip((el + .06) / .12, 0, 1)) if g == 'env' and sector != 'plant' else 0 * el
+            full = oidn_lm.clean3((a + (1 - al) * sky).astype(np.float32))
+            q = full if sector == 'town' else oidn_lm.clean3(a)
+            if sector != 'town':                        # panes and tubes are lamps of their own in the game
+                w = np.sin((np.arange(h) + .5) / h * np.pi)[:, None]
+                m = q.mean(2)
+                t = 3.5 * float((np.minimum(m, np.percentile(m, 80)) * w).sum() / (w.sum() * m.shape[1])) + 1e-4
+                q = q * np.minimum(1, t / np.maximum(m, 1e-6))[..., None]
+            im.append(full)
+            amb.append(q)
+        for g, a in zip(('key', 'env', 'prac'), amb):
             L.append(f'sh {i} {g} ' + ' '.join('%.5g' % x for x in sh9(a).reshape(-1)))
         cube(im[0] + im[2], f'{A}/world/{sector}_{i}_l.ktex')
         cube(im[1], f'{A}/world/{sector}_{i}_s.ktex')
@@ -315,8 +337,17 @@ def sky():
         cap = np.percentile(lum, 99.7)
         k = np.minimum(1, cap / np.maximum(lum, 1e-6))[..., None]
         a = a * k
+        w_ = np.sin((np.arange(h // 2) + .5) / h * math.pi)[:, None]
+        a = a / float((a[:h // 2].mean(2) * w_).sum() / (w_.sum() * w))      # the sky as a whole is worth one: how bright it is says render/daylight.cpp
         texio.write_tex(f'{A}/sky_{n}.ktex', a, 'bc6h')
         print(n, 'sun at az %.3f el %.3f' % (x / w, .5 - y / h), 'mean', mean, 'cap', cap, a.shape)
+
+    # nine photographs of clouds out of the user's own collection: sheets that drift over the sky
+    import own
+    for i in range(9):
+        c, w = own.OWN[f'sky{i}']
+        a = np.asarray(Image.open(f'{SRC}/own/{c}/diff.jpg').convert('RGB').resize((1024, 1024), Image.LANCZOS), np.float32) / 255
+        texio.write_tex(f'{A}/world/clouds{i}.ktex', a, 'bc7_srgb')
 
 
 if __name__ == '__main__':

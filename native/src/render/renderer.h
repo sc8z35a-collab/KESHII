@@ -7,6 +7,8 @@
 
 #include "gfx/vk.h"
 #include "render/gpu_types.h"
+#include "render/stains.h"
+#include "render/world.h"
 
 struct Camera {
     vec3 pos;
@@ -40,13 +42,13 @@ struct ArmDraw {
     ArmGpu g{};
     int owner = -1;  // eraser index whose neighbourhood of occluders it shares
 };
-// Splat into a scene film patch (patch>=0) or a body tile (tile>=0).
+// Onto the skin of an eraser.
 struct Splat {
-    int patch = -1, tile = -1;
-    vec2 uv;        // centre, 0..1 within patch/tile
-    vec2 size;      // half extent as a fraction of the patch width, both axes
+    int tile = -1;
+    vec2 uv;        // centre, 0..1 within the tile
+    vec2 size;      // half extent as a fraction of the width of the tile, both axes
     float rot = 0;
-    int kind = 0;   // 0 drop 1 smear 2 spray 3 knuckles 4 hand 5 welling 6 grime 7 even veil, 8+ wipe (amount = fraction removed)
+    int kind = 0;   // as Lay::kind
     vec4 amount;    // blood mm, water mm, dried, dirt
     float seed = 0;
 };
@@ -69,30 +71,39 @@ struct PropDraw {
 
 struct SceneView {
     Camera cam;
-    int scene = 0;  // 0 factory, 1 pit, 2 home
+    vec3 origin;                     // where in the world the stage stands, whose coordinates everything here has
     float time = 0, dt = 1.f / 60;
-    vec3 gain{1, 1, 1};
     float exposure = 1, age = 0, fear = 0;
-    float focus = 0.5f, aperture = 0, vignette = 0.55f, grain = 0.035f, bloom = 0.06f;
+    float adapt = 1;                 // how far the eye follows the light of the place: 1 as eyes do, 0 not at all
+    float vignette = 0.35f, grain = 0.025f, bloom = 0.05f;
     vec4 haze;
     vec4 fade;
     vec3 focusPoint;
+    // ---- what shines at this hour (render/daylight.cpp)
+    world::Lit lit[world::SECTORS];
+    vec3 sunDir{0, 1, 0}, sunCol;    // black: it does not shine
+    struct Sky { int a = 0, b = 0, sheet = 0; float mix = 0, cover = 0; vec3 ga{1, 1, 1}, gb{1, 1, 1}, clouds{1, 1, 1}; vec2 drift; } sky;
+    struct Pose { std::string name; mat4 m; };
+    std::vector<Pose> parts;         // doors and the like: how they stand in the world
+    // ---- who and what is there
     std::vector<EraserDraw> erasers;
     std::vector<ArmDraw> arms;
     std::vector<BoxGpu> extraBoxes;
-    vec4 lamp{0, 0, 0, 0};         // the inspector's own light: position, strength
-    vec3 shove;                    // how far the glass house has been pushed about, with the stains on its floors
-    float beside = 0;              // where the second house stands; 0: there is none
-    int handBox = -1;              // which of them is the hand; it does not darken what it holds
+    vec4 lamp{0, 0, 0, 0};           // the inspector's own light: position, strength
+    struct Glow { vec3 p, col; float r = 0.02f; };
+    std::vector<Glow> glows;         // small lights that are part of the scene: heater, candle, screen
+    vec3 shove;                      // how far the glass house has been pushed about, with the stains on its floors
+    float beside = 0;                // where the second house stands; 0: there is none
+    int handBox = -1;                // which of them is the hand; it does not darken what it holds
     std::vector<PropDraw> props;
     std::vector<Splat> splats;
+    std::vector<Lay> lays;           // onto the world, in its coordinates
     std::vector<Strand> strands;
     std::vector<Strand> puffs;       // kind: Puff::Kind; pad: density, age
-    std::vector<int> clearTiles;    // body tiles to blank before anything else
+    std::vector<int> clearTiles;     // body tiles to blank before anything else
     struct TileFlow { int tile; vec3 down; float seed; };
     std::vector<TileFlow> tileFlow;  // body tiles with wet liquid: direction of gravity in the eraser's axes
     bool unstained = false;          // as it was before anything was spilt
-    bool sceneFlow = false;          // scene patches hold wet liquid
     float filmDt = 0;                // seconds of drying and flow to apply this frame
     float dryRate = 1;
     bool filmOnly = false;           // advance the liquids without drawing anything
@@ -105,51 +116,27 @@ struct Mesh {
     uint32_t count = 0;
 };
 struct PropMesh { std::string name; uint32_t firstV, nV, firstI, nI; vec3 lo, hi; };
-struct ScenePlates {
-    std::string name;
-    bool around = false;             // one panorama and a close-up of the desk instead of plates
-    vec3 panoAt;
-    gfx::Image wide[4];                            // clean, its light shares, aged, its light shares
-    vec4 desk;                       // width, depth, height
-    gfx::Image pano, panoLg, deskT, deskLg;
-    bool loaded = false;
-    float dust = 0;
-    int plates = 0;
-    gfx::Image img[2][4];
-    mat4 vp[2];
-    vec3 eye;
-    std::vector<RectLightGpu> rects;
-    std::vector<int> rectGroup;
-    std::vector<vec4> ptPos, ptCol;
-    std::vector<int> ptGroup;
-    struct Probe { std::string name; vec3 pos; float sh[3][27]; gfx::Image cube; };
-    std::vector<Probe> probes;
-    Mesh proxy;
-    std::vector<FilmPatchGpu> film;  // rect in texels
-    struct Flow { vec2 g; vec2 sink; };
-    std::vector<Flow> flow;
-    uint32_t filmW = 0, filmH = 0;
-};
-
 class Renderer {
   public:
     void init(gfx::Device& dev);
     void destroy();
-    void loadScene(int scene);
     // Internal resolution of the 3D view.
     void resize(uint32_t w, uint32_t h);
     // Records everything; the final image goes to the swapchain or to `offscreen`.
     void draw(const SceneView& s, VkImageView target, VkImage targetImage, VkExtent2D ext, const float rot[4], VkFormat fmt);
     uint32_t width() const { return w_; }
     uint32_t height() const { return h_; }
-    const ScenePlates& scene(int i) const { return scenes_[i]; }
     uint32_t texture(const std::string& name);  // bindless id, loads on first use
     int mesh(const char* name) const;
     const PropMesh& propMesh(int i) const { return props_[size_t(i)]; }
-    // Persistent stains of a scene, 8 bits per channel; empty when the scene has none.
-    Bytes saveFilm(int scene);
-    void restoreFilm(int scene, const Bytes& b);
-    void resetFilm(int scene, float age);
+    // Persistent stains of a part of the world (Stains::zoneOf), 8 bits per channel; empty when there are none.
+    Bytes saveFilm(int zone);
+    void restoreFilm(int zone, const Bytes& b);
+    void resetFilm(int zone) { stains_.clear(zone); }
+    const Stains& stains() const { return stains_; }
+    // How much liquid lies on a page or on a body tile, mm^3 of blood and of water. Slow: for tests.
+    vec2 measure(int page, int tile);
+    float exposureNow() const { return exp_; }
     // Pictures have been shown without trouble, or the player left: the present programs can be trusted.
     void settle();
     // Translates one more program for this graphics chip; true when none is left. The first start takes a few seconds.
@@ -157,13 +144,13 @@ class Renderer {
     void drawProgress(VkImageView target, VkImage image, VkExtent2D ext, const float rot[4], VkFormat fmt);
 
   private:
-    struct Tile { vec4 rect; };
     void buildMeshes();
     void loadProps();
     void planPipelines(VkFormat out);
     void makeTargets();
     void drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress frame);
-    void makeSceneFilm(int idx);
+    void drawSun(VkCommandBuffer c, const SceneView& s, FrameGpu* F, VkDeviceAddress frame);
+    void light(const SceneView& s, FrameGpu* F);
     VkPipeline pipe(const char* vs, const char* fs, gfx::PipeDesc d);
     void makeNoise();
     void readSteps();
@@ -172,9 +159,16 @@ class Renderer {
 
     gfx::Device* d_ = nullptr;
     uint32_t w_ = 0, h_ = 0;
-    gfx::Image colorMs_, depthMs_, color_, depth_, preN_, preD_, occ_, faceA_, faceB_, bloom_[6], dof_;
-    gfx::Image bodyFilm_[2], film_[3][2];  // [0] is sampled, [1] is scratch for the flow step
-    ScenePlates scenes_[3];
+    gfx::Image colorMs_, depthMs_, color_, depth_, preN_, preD_, occ_, faceA_, faceB_, bloom_[6];
+    gfx::Image bodyFilm_[2], film_[2];     // [0] is sampled, [1] is scratch for the flow step
+    Stains stains_;
+    WorldDraw world_;
+    WorldDraw::List seen_, sunSeen_, low_;
+    struct Cascade { gfx::Image map; mat4 m; vec3 at, dir; bool good = false; } sun_[3];
+    std::vector<mat4> stood_;              // how the doors stood when the shadows were drawn
+    float exp_ = 0, sunAt_ = 0;            // the eye's setting; how much sun falls on what is looked at
+    vec4 sh_[9];
+    int room_ = -1;
     Mesh body_[2], sleeve_[2], arm_[2], propBuf_;
     std::vector<PropMesh> props_;
     uint32_t miscTex_ = 0;
@@ -184,8 +178,8 @@ class Renderer {
     uint64_t stepsKey_ = 0;
     int shown_ = 0;
     VkFormat outFmt_ = VK_FORMAT_UNDEFINED;
-    VkPipeline pPre_{}, pOcc_{}, pPlate_{}, pBody_{}, pSleeve_{}, pArm_{}, pFace_{}, pBloomD_{}, pBloomU_{}, pDof_{}, pPost_{}, pUi_{};
-    VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{}, pPuff_{}, pProp_{}, pGlass_{}, pHome_{}, pWound_{};
+    VkPipeline pPre_{}, pOcc_{}, pWorld_{}, pCut_{}, pMark_{}, pPane_{}, pSky_{}, pSun_{}, pSunCut_{}, pBody_{}, pSleeve_{}, pArm_{}, pFace_{}, pBloomD_{}, pBloomU_{}, pPost_{}, pUi_{};
+    VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{}, pPuff_{}, pProp_{}, pGlass_{}, pWound_{};
     std::vector<VkPipeline> all_;
     std::vector<std::function<void()>> todo_;
     size_t done_ = 0;

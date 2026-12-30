@@ -7,10 +7,11 @@
 #include "render/renderer.h"
 #include "sim/physics.h"
 
-// A flat piece of scenery that can be stained. Mirrors a film patch of the scene file.
+// A flat piece of scenery the rules keep an eye on: where they stand and live. Everything else can be stained as well.
 struct Patch {
     vec3 o, u, v, n;               // corner, unit axes, normal
     float w, h;                    // metres
+    int anchor = 0;                // 1, 2: a floor of a glass house
     // What the rules know about the stains, coarse: the picture itself lives on the GPU.
     static constexpr int GX = 24, GY = 16;
     float wet[GY][GX] = {}, dried[GY][GX] = {}, grime[GY][GX] = {};
@@ -63,11 +64,18 @@ class Fluids {
     void puff(Puff::Kind k, vec3 p, vec3 v, float r, float life, float dens);
     void clouds(std::vector<Strand>& out) const;
     std::vector<Patch> patches;
-    std::vector<Splat> splats;     // this frame's
+    std::vector<Splat> splats;     // this frame's: onto the skins
+    std::vector<Lay> lays;         // and onto the world, in its coordinates
+    vec3 origin;                   // where in the world the stage stands
+    vec3 stand[3];                 // and where its glass houses do (Lay::anchor): their stains stay with them
     struct Landing { int patch, target; vec3 p; float r; uint8_t kind; int owner; };
     std::vector<Landing> landed;   // this frame's, for sounds and feelings
     Rng rng{77};
 
+    // Blood is somebody's, and there is only so much of it. Asks its owner for so many ml and says how many it got.
+    std::function<float(int owner, float ml)> vein;
+    float drawn_ = 0;              // ml that have left anybody so far
+    float ask(int owner, float ml) { const float k = owner < 0 || !vein ? ml : vein(owner, ml); drawn_ += k; return k; }
     void emit(vec3 p, vec3 v, float r, int kind, int owner = -1, int link = -1, int stream = -1);
     // Blood that keeps arriving at one spot makes a pool, and the pool grows by every drop. cc: millilitres.
     void pour(int patch, vec2 uv, float cc, float water = 0);
@@ -77,11 +85,19 @@ class Fluids {
     void threads(std::vector<Strand>& out) const;
 
     void stain(int patch, vec2 uv, float radius, int kind, vec4 amount, float rot = 0, float aspect = 1);
+    // Onto the side n of a fixed part of the scenery.
+    void paint(int solid, vec3 p, vec3 n, vec3 along, float radius, int kind, vec4 amount, float aspect = 1);
+    // Onto whatever surface is there, if there is one that faces about that way: a floor, a wall, a pane, the ground outside.
+    bool soil(vec3 p, vec3 n, float reach, float radius, int kind, vec4 amount, float rot = 0, float aspect = 1);
     void veil(int patch, float dirt);      // an even layer of dust over all of it
     // Rubbing with something soft; returns how much came off. clean: 1 fresh cloth .. 0 useless.
     float wipe(int patch, vec2 a, vec2 b, float radius, float clean);
     // Onto the skin of an eraser: rest-space point (mm) and the normal of the side it is on.
     void onBody(int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0, float aspect = 1);
+    // The same for blood that has just come out of it: as much of it as there still is.
+    void ooze(int owner, int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0, float aspect = 1);
+    // And what somebody leaves behind where it sits, falls or is dragged.
+    bool shed(int owner, vec3 p, vec3 n, float reach, float radius, int kind, vec4 amount, float rot = 0, float aspect = 1);
     void night(float fade);        // wet blood dries
     // ---- rivulet.cpp: what runs
     struct Rill {                  // a running bead of liquid
@@ -116,6 +132,7 @@ class Fluids {
     void settle(const Rill& q);
     int tileOf(int id) const;
     void streak(const Rill& q, vec3 a, vec3 b, float r);
+    vec4 reach(vec3 p, vec3 n, vec3 by, const phys::Static& s) const;
     const Wetting& wetting(const Rill& q) const;
     bool ground(vec3 p, vec3 n, float reach, Rill& q, int notBody) const;
     void overEdge(Rill& q, vec3 dir);
@@ -123,7 +140,7 @@ class Fluids {
     std::vector<Pool> pools_;
     std::vector<Trace> traces_;
   public:
-    void clearFrame() { splats.clear(), landed.clear(); }
+    void clearFrame() { splats.clear(), lays.clear(), landed.clear(); }
 };
 namespace fluid {                  // the laws it runs by, SI units
 float density(float water), tension(float water), viscosity(float water, float rate, float age), footprint(float V, float th), grip(float V, const Wetting& w, float water), hang(float r, float water);

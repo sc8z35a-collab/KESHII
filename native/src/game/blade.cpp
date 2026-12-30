@@ -241,7 +241,7 @@ void Game::blade(float dt, Fx& fx) {
                 if (a->tile < 0) a->tile = s.tiles->take(a->e.id, fx);
                 if (snip.arm < 0) {
                     vec3 q = snip.spot + snip.u * (snip.from + snip.deep);
-                    s.fluids.onBody(a->tile, q, snip.f, rng.range(0.8f, 1.5f), 2, {0.16f, 0, 0, 0}, rng.range(0, 6));
+                    s.fluids.ooze(a->e.id, a->tile, q, snip.f, rng.range(0.8f, 1.5f), 2, {0.16f, 0, 0, 0}, rng.range(0, 6));
                 } else a->e.arm[size_t(snip.arm)].blood = sat(a->e.arm[size_t(snip.arm)].blood + 0.12f);
                 s.fluids.spray(now, F * 0.5f + vec3{0, -0.3f, 0}, 0.20f, 0.8f, 1 + int(rng.f() * 3), 0.0008f, 0, a->e.id);
                 bladeBlood_ = sat(bladeBlood_ + 0.06f);
