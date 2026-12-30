@@ -1,4 +1,5 @@
 // Days, places, fingers and the eye.
+#include "game/carry.h"
 #include "core/archive.h"
 #include "game/game.h"
 #include "game/state.h"
@@ -6,7 +7,7 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 18;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 19;        // from 19 on every file says itself what it consists of, see carry.h
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
@@ -49,6 +50,8 @@ bool Game::save() {
     arc::Writer w;
     uint32_t head[2] = {SAVE_MAGIC, SAVE_VERSION};
     w(head[0])(head[1]);
+    std::vector<char> names(carry::today(), carry::today() + strlen(carry::today()));
+    w(names);
     saved = phase;
     // whatever is in the hand goes back where it came from
     io(w);
@@ -126,8 +129,10 @@ bool Game::resume() {
     return true;
 }
 // A save from before: bodies and minds were built differently then, but what he owns can still be read, and is his.
-bool Game::salvage(arc::Reader& r) {
+bool Game::salvage(arc::Reader& r, int version) {
     Game* g = this;
+    carry::People folk;
+    const bool known = version == 16 && carry::people(carry::Names(carry::v16()), r.p, size_t(r.end - r.p), folk);        // 0.5: all of them can be read
     int m = 0, d = 1, w = 0, e = 0, h = 0, n[10] = {}, pel = 0;
     float f = 0, dr = 0, fw = 0, fb = 0, jw = 0, jb = 0, bl = 0.7f;
     bool fe = false, po = false, he = false, dp = false, ca = false, an = false;
@@ -140,10 +145,56 @@ bool Game::salvage(arc::Reader& r) {
     pod = po, heater = he, pellets = pel, drape = dp, camera = ca, annex = an, blend = clampf(bl, 0, 1), coats = co;
     for (int& c : coats) c = std::clamp(c, 0, SLEEVE_KINDS - 1);
     rebuildTank(), toys(house), career.days = d - 1, career.off = day % REST_EVERY == 0;
-    for (int i = 0; i < std::min(4, roomFor()); i++) moveIn(make(why.range(0.55f, 0.9f), why.range(60, 500)));      // somebody has to live there
+    if (known) settle(folk);
+    else for (int i = 0; i < std::min(4, roomFor()); i++) moveIn(make(why.range(0.55f, 0.9f), why.range(60, 500)));      // somebody has to live there
     moneyShown_ = float(money), saved = career.off ? Phase::Home : Phase::Work;
-    logf("belongings taken over from version %u: day %d, %d yen", 0u + 1, day, money);
+    logf("taken over from version %d: day %d, %d yen, %zu at home, %zu in the pit", version, day, money, home.actors.size(), pit.actors.size());
     return true;
+}
+// Everybody who lived in 0.5 moves over: the same body with its wounds, the same character, all it remembers, whom it likes and whom it fears.
+void Game::settle(carry::People& f) {
+    nextId = std::max(nextId, f.nextId);
+    auto whole = [&](std::unique_ptr<Actor>& a) {
+        if (!a || a->e.id <= 0) return false;          // the dead too: they are mourned
+        // what 0.5 did not know of yet grows out of the same seed
+        Eraser born;
+        born.birth(a->e.id, a->e.seed, a->e.sleeve.pattern, 0.6f);
+        a->e.organs = born.organs, a->e.look = born.look, a->e.mind.why = born.mind.why;
+        a->body = a->tile = -1, a->voiced.clear();
+        return true;
+    };
+    auto keep = [&](std::vector<std::unique_ptr<Actor>>& v) { std::erase_if(v, [&](auto& a) { return !whole(a); }); };
+    keep(f.home), keep(f.pocket), keep(f.pit), keep(f.returning), keep(f.lodgers);
+    for (auto* v : {&f.home, &f.pocket})
+        for (auto& a : *v) {
+            const int joined = a->e.joined;
+            const float turf = a->step;
+            moveIn(std::move(a));
+            home.actors.back()->e.joined = joined, home.actors.back()->step = uint8_t(turf);
+        }
+    if (!f.pit.empty()) {
+        pit.actors.clear();
+        for (size_t i = pit.phys.bodies.size(); i-- > 0;) if (pit.phys.bodies[i].user > 0) pit.phys.remove(int(i));
+        for (auto& a : f.pit) a->place = AT_PIT, pit.spawn(std::move(a), {why.range(-0.30f, 0.34f), 0.004f, why.range(-0.50f, -0.08f)}, why.range(-0.8f, 0.8f));
+    }
+    for (auto& a : f.returning) returning.push_back(std::move(a));
+    for (auto& a : f.lodgers) lodgers.push_back(std::move(a));
+    for (size_t i = 0; i < f.away.size(); i++) if (whole(f.away[i])) { Abroad b; b.a = std::move(f.away[i]), b.left = f.awayLeft[i], b.back = f.awayBack[i], b.joy = f.awayJoy[i], abroad.push_back(std::move(b)); }
+    // what they hold in their hands or have about them; the rest of his things lies where there is room
+    home.things.clear();
+    for (size_t i = home.phys.bodies.size(); i-- > 0;) if (std::any_of(f.things.begin(), f.things.end(), [&](const Thing& t) { return t.id == home.phys.bodies[i].user; })) home.phys.remove(int(i));
+    for (Thing& t : f.things) {
+        t.body = -1, t.held = false, t.away = 0;
+        if (t.holder >= 0 && !home.find(t.holder)) t.holder = -1;
+        if (t.owner >= 0 && !home.find(t.owner)) t.owner = -1;
+        t.restP = freeSpot(-1) + vec3{0, 0.012f, 0}, t.restQ = {}, home.things.push_back(t);
+    }
+    for (Loose& l : f.loose) l.body = -1, l.restP = freeSpot(-1) + vec3{0, 0.004f, 0}, l.restQ = {}, home.loose.push_back(l);
+    // nobody may have a number twice, and nobody may be told of one that is gone
+    for (Stage* s : {&home, &pit}) for (auto& a : s->actors) { nextId = std::max(nextId, a->e.id + 1); if (a->item >= 0 && std::none_of(s->things.begin(), s->things.end(), [&](const Thing& t) { return t.id == a->item; })) a->item = -1; }
+    for (const Thing& t : home.things) nextId = std::max(nextId, t.id + 1);
+    for (const Loose& l : home.loose) nextId = std::max(nextId, l.id + 1);
+    for (Stage* s : {&home, &pit}) s->settle(), s->restore();
 }
 bool Game::load() {
     Bytes b;
@@ -152,8 +203,16 @@ bool Game::load() {
     uint32_t head[2] = {};
     r(head[0])(head[1]);
     if (head[0] != SAVE_MAGIC) return false;
-    if (head[1] != SAVE_VERSION) return head[1] >= 11 && head[1] < SAVE_VERSION && salvage(r);
-    io(r);
+    if (head[1] < 11 || head[1] > 1000000) return false;
+    if (head[1] < 19) return salvage(r, int(head[1]));
+    std::vector<char> names;
+    r(names);
+    if (!r.ok) { logf("save data damaged, starting over"); return false; }
+    if (const std::string_view theirs(names.data(), names.size()); theirs == carry::today()) io(r);
+    else {                         // another version wrote it: everything that has a name still is taken over
+        logf("a save of version %u is read by its names", head[1]);
+        if (!carry::all(carry::Names(theirs), r.p, size_t(r.end - r.p), *this)) { newGame(); return false; }
+    }
     if (!r.ok) { logf("save data damaged, starting over"); return false; }
     rebuildTank();
     for (Stage* s : {&factory, &pit, &home}) s->restore();

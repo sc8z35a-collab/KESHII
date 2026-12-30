@@ -23,6 +23,7 @@
 #include <unordered_set>
 #include <vector>
 #include <zlib.h>
+#undef far          // zconf.h on Android still speaks of memory models
 #define private public
 #include "game/game.h"
 #undef private

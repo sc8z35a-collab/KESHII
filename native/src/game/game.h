@@ -6,6 +6,7 @@
 #include "game/stage.h"
 
 namespace arc { struct Reader; }
+namespace carry { struct People; }
 
 enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital, Sum, Chair, Leave };
 // Places he can be taken to at once instead of walking there. Watch: the room at home through a small camera.
@@ -175,7 +176,8 @@ class Game {
     void keepNow(bool all);                                // only the former; all: with the wet and dry stains, and waits until it is on the disk
     bool resume();                                         // exactly where it was cut off
     bool load();
-    bool salvage(arc::Reader& r);                          // what can still be read of an older one
+    bool salvage(arc::Reader& r, int version);
+    void settle(carry::People& f);                          // what can still be read of an older one
     void newGame();
     void begin();                                          // straight to where it was left, or to the first morning
     int souls() const;                                     // heads.cpp: everybody alive, wherever it is

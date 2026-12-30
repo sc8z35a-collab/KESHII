@@ -88,3 +88,4 @@ def fnv(s):
     for c in s.encode(): h = (h ^ c) * 16777619 & 0xffffffff
     return h
 main()
+subprocess.run([os.sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'schema.py'), ROOT, ROOT + '/src/game/save.gen.h'], check=True)
