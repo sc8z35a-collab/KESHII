@@ -216,7 +216,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (gap < 0.054f) go(f + normalize(vec3{d.x, 1e-4f, d.z}) * 0.05f, 0.008f, 0.22f);
             Body& q = phys.bodies[size_t(o->body)];
             const vec3 want = normalize(vec3{f.x - q.p.x, 0, f.z - q.p.z} + vec3{1e-5f, 0, 0}) * clampf((gap - 0.034f) * 6, 0, 0.060f);
-            q.wake(), q.v.x += (want.x - q.v.x) * sat(12 * dt), q.v.z += (want.z - q.v.z) * sat(12 * dt);
+            tug(*o, want, dt);
             if (a.speaking <= 0 && a.e.mind.why.builds(dt * 0.10f)) talk(a, a.e.mind.why.due(0.5f) ? Topic::DragBody : Topic::GriefTalk, 0.28f, fx);
             if (a.e.mind.why.builds(dt * 0.6f)) fx.play(Snd::Rub, v, 0.14f, 0.8f);
             break;

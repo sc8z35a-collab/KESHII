@@ -446,7 +446,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             if (gap < 0.054f) go(f + normalize(vec3{d.x, 1e-4f, d.z}) * 0.05f, 0.008f, 0.3f);
             phys::Body& q = phys.bodies[size_t(o->body)];
             const vec3 want = normalize(vec3{f.x - q.p.x, 0, f.z - q.p.z} + vec3{1e-5f, 0, 0}) * clampf((gap - 0.034f) * 6, 0, 0.070f);
-            q.wake(), q.v.x += (want.x - q.v.x) * sat(12 * dt), q.v.z += (want.z - q.v.z) * sat(12 * dt);
+            tug(*o, want, dt);
             if (!o->e.mind.out() && o->order.left <= 0.05f && o->e.hands()) act(*o, a.e.mind.why.due(0.5f) ? Act::ClawFloor : Act::PushAway, s, 1.4f, 0.8f), o->think = std::max(o->think, 0.6f);
             if (a.e.mind.why.builds(dt * 0.35f)) talk(*o, Topic::Unhand, 0.7f, fx);
             if (a.e.mind.why.builds(dt * 0.8f)) fx.play(Snd::Rub, v, 0.16f, 0.8f);

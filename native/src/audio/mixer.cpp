@@ -132,6 +132,7 @@ void Mixer::render(float* out, int frames) {
         if (!p.pcm) continue;
         src_[best] = {};
         src_[best].p = std::move(p), src_[best].on = true;
+        if (const Play& q = src_[best].p; q.r.from > 0) src_[best].at = std::min(double(q.r.from) * q.pcm->rate, double(std::max(q.pcm->frames() - 2, 0)));
     }
     tail_.store(t, std::memory_order_release);
 

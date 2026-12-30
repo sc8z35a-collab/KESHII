@@ -54,7 +54,7 @@ void Game::hall(float dt, Fx& fx) {
         if (const vec3 p = b.body >= 0 ? factory.phys.bodies[size_t(b.body)].p : vec3{}; b.body >= 0 && p.y < -0.13f && std::fabs(p.x - CHUTE.x) < 0.09f && std::fabs(p.z - CHUTE.z) < 0.09f) factory.removeBody(b.body), tiles.drop(b.tile), b.id = 0;
     std::erase_if(factory.bits, [](const Bit& b) { return b.id == 0; });
     // a pit full to the brim takes nobody
-    factory.phys.statics[size_t(chuteLid_)].on = int(pit.actors.size()) >= PIT_CAP;
+    factory.phys.statics[size_t(chuteLid_)].on = pitFull();
 }
 
 // Whoever came up in the lift stands at the head of the line when the inspector is back: the others make room.
@@ -106,14 +106,14 @@ void Game::line(float dt, Fx& fx) {
     if (go && !was && !dead) fx.play(Snd::Clank, BELT_END, 0.18f, 0.8f);
     factory.beltSpeed = beltRun_;
     spawnT_ -= dt;
-    if (!dead && n < 14 && spawnT_ <= 0 && (n == 0 || last > START + GAP) && int(factory.actors.size()) < 60) {
+    if (!dead && n < 14 && spawnT_ <= 0 && (n == 0 || last > START + GAP) && (!returning.empty() || roomToBeBorn())) {
         spawnT_ = 0.05f;
         std::unique_ptr<Actor> a;
         if (!returning.empty()) a = std::move(returning.front()), returning.erase(returning.begin());
         else a = make(0.6f, 0);
         vec3 at = BELT_END + BELT_DIR * (n == 0 ? START : std::min(START, last - GAP)) + vec3{-0.6f, 0, 0.8f} * why.range(-0.004f, 0.004f);
         a->place = AT_BELT;
-        if (why.due(ODD_ONE) && !a->visits) { oddOne(std::move(a), at, 0.42f, fx); return; }
+        if (why.due(ODD_ONE) && !a->visits && roomToBeBorn(2)) { oddOne(std::move(a), at, 0.42f, fx); return; }
         Actor& b = factory.spawn(std::move(a), at, 0.42f + rng.range(-0.22f, 0.22f));
         // still warm from the mould
         b.e.mind.phys[WARMTH] = 0.9f;
@@ -123,7 +123,7 @@ void Game::line(float dt, Fx& fx) {
     // a day begins with a full belt
     if (clock < 0.2f) factory.serverToys();
     if (n == 0 && clock < 0.2f)
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 7 && roomToBeBorn(); i++) {
             auto a = make(0.6f, 0);
             a->place = AT_BELT;
             factory.spawn(std::move(a), BELT_END + BELT_DIR * (-0.016f - GAP * float(i)), 0.42f + rng.range(-0.22f, 0.22f));

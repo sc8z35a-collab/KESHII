@@ -22,6 +22,7 @@ enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z
 // Things that react to a finger without being picked up.
 enum Spot : int { P_NONE, P_LID, P_TAPE, P_RAM, P_PARCEL, P_LIFT };
 
+constexpr int PARKED = -7;          // Touch::id of a hand that still holds something while no finger is on the glass
 struct Touch {
     enum Role : uint8_t { Idle, Button, Grab, Second, Look, Tool, Part, Glass, Pod, Heat, Cord, Stick };
     int id = -1;
@@ -170,11 +171,19 @@ class Game {
     void frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>& voiceLevel);
     bool back();                                           // system gesture; false: leave the app
     void suspend();                                        // leaving the foreground: everything is stored
-    bool save();
+    bool save();                                           // exactly as it is now, and beside it what a later version can still read
+    void keepNow(bool all);                                // only the former; all: with the wet and dry stains, and waits until it is on the disk
+    bool resume();                                         // exactly where it was cut off
     bool load();
     bool salvage(arc::Reader& r);                          // what can still be read of an older one
     void newGame();
     void begin();                                          // straight to where it was left, or to the first morning
+    int souls() const;                                     // heads.cpp: everybody alive, wherever it is
+    int pitRoom() const;
+    bool pitFull() const { int n = 0; for (auto& a : pit.actors) n += !a->e.dead; return int(pit.actors.size()) >= rules::PIT_CAP || n >= pitRoom(); }
+    bool roomToBeBorn(int n = 1) const { return souls() + n <= rules::SOULS; }
+    void lorry();
+    Heads heads;                                           // one for the three places
     void rebuildTank();
     void furnish(int level, int residents);                // for the scripted runs: at home, with company
 
@@ -337,6 +346,9 @@ class Game {
     void compose(SceneView& v, float dt, Fx& fx);
     void mix(float dt);
     void storeFilms();
+    void park();                                           // the finger is gone, but the hand still holds what it held
+    void putFilms(uint32_t stamp);
+    uint32_t build() const { return stamp_; }              // changes with whatever would make an exact state meaningless
     // ---- shift.cpp
     void line(float dt, Fx& fx);
     void turntable(float dt, Fx& fx);
@@ -474,6 +486,7 @@ class Game {
     void steps(SceneView& v, const Actor& a, vec2 at, float alpha);      // how it stands with him: the meter over its head
     void hearts(SceneView& v, float alpha);                              // and at a glance for everybody near
     void drawFactory(SceneView& v);
+    void drawBeasts(SceneView& v, const Stage& s);
     void drawPit(SceneView& v);
     void drawTools(SceneView& v);
     void drawSwarm(SceneView& v, Stage& s);
@@ -498,8 +511,10 @@ class Game {
     std::vector<Lay> owedLays_;                            // on floors and walls
     void owe(Stage& s);
     std::vector<int> owedClear_;
-    Bytes films_[3];
-    bool filmsWaiting_ = false;
+    Bytes blank_;                                          // how everything is before the first day
+    bool resound_ = false;                                 // who was in the middle of a sentence goes on with it
+    uint32_t stamp_ = 0, serial_ = 0;
+    float autoT_ = 0;
     // camera
     Viewpoint seen_, from_, goal_, back_, near_;                 // where the picture is taken; a glide; before and after a double tap
     float yawV_ = 0, pitchV_ = 0, shake_ = 0, focus_ = 0.5f, edge_ = 0, glide_ = 0, glideFor_ = 1, since_ = 9;

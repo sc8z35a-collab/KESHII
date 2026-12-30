@@ -25,6 +25,7 @@ struct SoundReq {
     int who = -1;              // speaker
     float rasp = 0, tremble = 0;        // how rough, and how much it shakes
     float wall = 0;            // 0 open air, 1 behind glass, 2 inside cardboard
+    float from = 0;            // seconds of it that are over already
 };
 
 // What two small loudspeakers can tell apart: the same effect does not start twice within a moment, and of many at once the loudest stay.

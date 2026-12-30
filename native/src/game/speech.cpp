@@ -126,7 +126,7 @@ float Stage::voice(Actor& a, int clip, float gain, Fx& fx) {
     // small throats: a little higher than people, the old ones deeper and rougher again
     r.pitch = (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 1)) * (1 - 0.07f * a.e.mind.stiff()) * (a.nextClip == -2 ? 1.f : a.e.mind.why.range(0.98f, 1.02f)) * (1 + 0.05f * a.agony.strain - 0.05f * a.agony.hoarse);
     r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
-    a.clip = clip, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
+    a.clip = clip, a.pitch = r.pitch, a.speaking = (*bank)[clip].sec / r.pitch, a.turnT = 0;
     a.breath = a.speaking + (a.held || a.place == AT_PRESS ? a.e.mind.why.range(0.5f, 1.5f) : a.e.mind.why.range(0.15f, 0.6f));
     voicesUp_ += 1;
     fx.sounds.push_back(r);
@@ -151,6 +151,7 @@ bool Stage::hasFloor(const Actor& a, int rank) const {
         if (k.get() == &a || k->hidden || (k->speaking <= 0.10f && k->nextClip < 0)) continue;
         // whoever talks at the other end of the room is in nobody's way, unless there are too many of them to follow anything
         if (rank < 3 && k->body >= 0 && a.body >= 0 && !k->held && k->place != AT_PRESS && k->e.id != focus && length(foot(*k) - foot(a)) > 0.35f && ++loud < 3) continue;
+        if (rank == 2 && uproar > 0 && k->body >= 0 && a.body >= 0 && ++loud < 3) continue;      // something is after them: nobody waits for his turn
         const bool star = k->held || k->e.id == focus || k->place == AT_PRESS;               // everybody listens to that one
         if (rank < (star ? 4 : 3) && !(rank == 2 && k->rank != 1 && !star)) return false;
     }

@@ -74,7 +74,7 @@ int Stage::placeFor(Board::Plan p, const std::vector<Actor*>& who) {
     return best;
 }
 bool Stage::maySit(const Actor& a) const {
-    return !a.e.dead && !a.held && !a.hidden && !a.pinned && !rooted(a) && a.outcast <= 0 && !a.e.mind.out() && a.e.mind.phys[AWAKE] > 0.4f && a.will.nap <= 0 && a.e.bleeding() < 0.3f && a.e.mind.emo[FEAR] < 0.6f && a.keep.how == life::Keep::None && a.guide.kind == Guide::None && a.dying <= 0;
+    return !a.e.dead && !(a.e.naked() && (a.bare.fit > 0 || a.bare.hide > 0)) && !a.held && !a.hidden && !a.pinned && !rooted(a) && a.outcast <= 0 && !a.e.mind.out() && a.e.mind.phys[AWAKE] > 0.4f && a.will.nap <= 0 && a.e.bleeding() < 0.3f && a.e.mind.emo[FEAR] < 0.6f && a.keep.how == life::Keep::None && a.guide.kind == Guide::None && a.dying <= 0;
 }
 void Stage::councilOffers(Actor& a, std::vector<Offer>& out) {
     if (council.step >= 0) return;                                 // those who sit there have been called, see councilOpen
@@ -88,7 +88,7 @@ void Stage::councilOffers(Actor& a, std::vector<Offer>& out) {
 }
 void Stage::councilOpen(Actor& lead, const std::vector<int>* only, Fx& fx) {
     std::vector<Actor*> ring{&lead};
-    for (auto& o : actors) if (o.get() != &lead && maySit(*o) && o->talking < 0 && way(foot(lead), foot(*o)) < 0.55f && (!only || std::count(only->begin(), only->end(), o->e.id))) ring.push_back(o.get());
+    for (auto& o : actors) if (o.get() != &lead && maySit(*o) && way(foot(lead), foot(*o)) < 0.55f && (!only || std::count(only->begin(), only->end(), o->e.id))) ring.push_back(o.get());
     council.wait = why.range(180, 320);
     if (ring.size() < 2) return;
     if (ring.size() > 9) ring.resize(9);

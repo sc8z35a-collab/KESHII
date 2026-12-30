@@ -582,7 +582,7 @@ void Game::hud(SceneView& v, float dt) {
         // down to the pit, or up again; whoever is carried there goes the same way
         button(v, B_BELOW, below ? Icon::Up : Icon::Pit, R, H - 206, B, over == B_BELOW, up);
         if (below) { if (!returning.empty()) tag(v, long(returning.size()), W - M - 84, H - 206, 28, fade(GREEN, up), 2); }
-        else tag(v, long(pit.actors.size()), W - M - 84, H - 206, 28, fade(int(pit.actors.size()) >= PIT_CAP ? RED : DIM, up), 2);
+        else tag(v, long(pit.actors.size()), W - M - 84, H - 206, 28, fade(pitFull() ? RED : DIM, up), 2);
         if (!works) button(v, B_HOME, Icon::House, R, H - 82, B, false, up);
         int inside = packed();
         if (vec2 c; bench && inside && !carton.shut && project(STAND_AT + STAND * vec3{0, 0.055f, -0.085f}, c) && c.x > 0.05f && c.x < aspect() - 0.22f && c.y > 0.05f)
@@ -672,7 +672,12 @@ static mat4 place(vec3 p, const mat3& r, vec3 k = {1, 1, 1}) {
     m.at(0, 3) = p.x, m.at(1, 3) = p.y, m.at(2, 3) = p.z;
     return m;
 }
+// The animals of a place, in its own coordinates.
+void Game::drawBeasts(SceneView& v, const Stage& s) {
+    s.drawWild(seen_.p, s.time, [&](int what, const mat4& m, vec4 col, float seed) { PropDraw& p = prop(v, M_CARVAN + what, m); p.tint = col, p.seed = seed; });
+}
 void Game::drawFactory(SceneView& v) {
+    drawBeasts(v, factory);
     auto box = [&](vec3 at, const mat3& r, float lid, float tape, float label, float bulge, vec2 bp, float dirt) {
         int self = int(v.extraBoxes.size());
         PropDraw& body_ = prop(v, M_CARTON, place(at, r));
@@ -733,6 +738,7 @@ void Game::drawFactory(SceneView& v) {
     prop(v, M_LED, trs(cp, q)).tint = {1, 0.04f, 0.02f, dark_.left > 0 ? 0.f : std::fmod(v.time, 1.6f) < 0.8f ? 1.6f : 0.25f};
 }
 void Game::drawPit(SceneView& v) {
+    drawBeasts(v, pit);
     float soiled = pit.fluids.patches[0].bloody();
     PropDraw& r = prop(v, M_RAM, trs(PRESS + vec3{0, ram_ * 0.326f, 0}, {}));
     r.par = {sat(0.25f + soiled + 0.5f * float(tally.recycled > 0)), 0.55f + 0.3f * pit.age, 0, 0};

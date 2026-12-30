@@ -127,9 +127,9 @@ Mask cry(Voice v) {
 }
 Sort sort(Deed d) {
     switch (d) {
-        case D_HELP: case D_COMFORT: case D_SHARE: case D_NURSE: case D_SHIELD: case D_DRAG: case D_LICKWOUND: case D_DRESS: case D_FREE: case D_HUG: case D_CONSOLE: case D_ATTEND: case D_PUTTY: case D_CHECK: return Sort::Help;
+        case D_HELP: case D_COMFORT: case D_SHARE: case D_SAVE: case D_NURSE: case D_SHIELD: case D_DRAG: case D_LICKWOUND: case D_DRESS: case D_FREE: case D_HUG: case D_CONSOLE: case D_ATTEND: case D_PUTTY: case D_CHECK: return Sort::Help;
         case D_INSULT: case D_MOCK: case D_SHOVE: case D_FIGHT: case D_BULLY: case D_SKIN: case D_STAB: case D_THREAT: case D_TRAP: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_HOLDARM: case D_HAULOFF: case D_QUARREL: case D_GRAPPLE:
-        case D_GLARE: case D_VOW: case D_OFFER: return Sort::Harm;
+        case D_GLARE: case D_VOW: case D_OFFER: case D_RAID: return Sort::Harm;
         case D_ROB: case D_TOLL: case D_BURGLE: case D_STRIPROB: case D_LOOT: case D_SWINDLE: return Sort::Take;
         case D_GREET: case D_CHAT: case D_RUMOUR: case D_TEACH: case D_HIRE: case D_BORROW: case D_TELLON: return Sort::Talk;
         case D_PLAY: case D_ADVENTURE: case D_HUM: case D_STRUT: case D_FEAST: return Sort::Fun;
@@ -237,7 +237,8 @@ Mask words(Move m, int arg) {
             if (arg == Q::Hide || arg == Q::Escape || arg == Q::Beg || arg == Q::Guard || arg == Q::Gang) return ANY & ~of(F::Numb, F::Playful);
             return OPEN | of(F::Tired);
         }
-        case Give: case PaidBack: case Welcome: case LaughOff: case Praise: case Flattered: return OPEN;
+        case PaidBack: return ANY & ~of(F::Numb, F::Grief);      // a debt is paid with a sour face too
+        case Give: case Welcome: case LaughOff: case Praise: case Flattered: return OPEN;
         case Thanks: return ANY & ~(BAD | of(F::Numb));
         case Accuse: case NoForgive: return BAD | of(F::Grief, F::Pain, F::Ashamed, F::Afraid);
         case Admit: case Excuse: return LOW | DREAD | of(F::Calm, F::Tender, F::Pain);

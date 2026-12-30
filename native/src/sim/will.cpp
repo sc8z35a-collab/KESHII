@@ -13,19 +13,19 @@ const char* name(Deed d) {
                               "stake", "stash", "burgle", "striprob", "loot", "gouge", "humiliate", "free", "appeal", "board",
                               "hug", "adventure", "attend", "check", "haul", "vow", "console", "putty",
                               "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff", "quarrel", "grapple",
-                              "dig", "slip", "web", "swindle", "body", "make", "court", "return", "warm", "cherish", "reclaim", "keep", "defend", "server", "journey", "council", "beghome"};
+                              "dig", "slip", "web", "swindle", "body", "make", "court", "return", "warm", "cherish", "reclaim", "keep", "defend", "server", "journey", "council", "beghome", "fend", "raid", "save"};
     static_assert(sizeof(N) / sizeof(N[0]) == DEED_COUNT);
     return N[d];
 }
 Stance stanceOf(Deed d) {
     switch (d) {
         case D_INSULT: case D_MOCK: case D_SHOVE: case D_FIGHT: case D_BULLY: case D_SKIN: case D_ROB: case D_TOLL: case D_GLARE: case D_SWAT: case D_STAB: case D_THREAT: case D_WALL: case D_STRIKE: case D_KNOCK: case D_TRAP:
-        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: case D_HOLDARM: case D_HAULOFF: case D_QUARREL: case D_GRAPPLE: case D_RECLAIM: case D_DEFEND: return Stance::Hostile;
+        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: case D_HOLDARM: case D_HAULOFF: case D_QUARREL: case D_GRAPPLE: case D_RECLAIM: case D_DEFEND: case D_FEND: case D_RAID: return Stance::Hostile;
         case D_FLEE: case D_HIDE: case D_BOLT: case D_RETREAT: case D_WARN: return Stance::Scared;
         case D_BEG: case D_OFFER: case D_ASKLEAD: case D_BEGHOME: return Stance::Pleading;
         case D_CHECKUP: case D_LICKWOUND: return Stance::Hurt;
         case D_SOB: case D_MOURN: case D_CHECK: case D_HAUL: case D_ATTEND: case D_SULK: case D_KEEP: return Stance::Sad;
-        case D_HELP: case D_COMFORT: case D_SHARE: case D_NURSE: case D_DRAG: case D_GREET: case D_SORRY: case D_HUG: case D_CONSOLE: case D_TEACH: case D_FREE: case D_SEEKHAND: return Stance::Warm;
+        case D_HELP: case D_COMFORT: case D_SHARE: case D_NURSE: case D_DRAG: case D_GREET: case D_SORRY: case D_HUG: case D_CONSOLE: case D_TEACH: case D_FREE: case D_SEEKHAND: case D_SAVE: return Stance::Warm;
         case D_STRUT: case D_COMMAND: case D_RALLY: case D_CLAIM: case D_STAKE: case D_LOOT: return Stance::Proud;
         case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: case D_NEST: case D_FEAST: case D_WARM: case D_CHERISH: return Stance::Joyful;
         case D_PANT: case D_DRESS: case D_PUTTY: case D_CRAFT: case D_INVENT: case D_STASH: case D_BURGLE: case D_EAT: case D_BALE: case D_PEE: case D_SERVER: return Stance::Busy;
@@ -185,10 +185,13 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_RECLAIM: s = 0.80f + 0.6f * o.value + 0.4f * hot - 0.25f * T(COWARD) * fear; break;
         case D_KEEP: s = 0.35f + 0.7f * o.value + 0.4f * E(GRIEF) - 0.4f * E(PANIC); break;
         case D_DEFEND: s = 1.5f + 0.5f * hot; break;
-        case D_SERVER: s = 0.10f + 0.55f * o.value + 0.35f * N(N_FOOD) + 0.30f * E(CRAVING) + 0.20f * T(GREED) - 0.5f * fear; break;
+        case D_SERVER: s = 0.16f + 0.80f * o.value + 0.35f * N(N_FOOD) + 0.30f * E(CRAVING) + 0.20f * T(GREED) - 0.5f * fear; break;
         case D_JOURNEY: s = 0.12f + 0.75f * o.value + 0.30f * T(CURIOUS) + 0.25f * N(N_NOVELTY) + 0.20f * T(VIGOUR) - 0.4f * fear - 0.4f * dead - 0.3f * m.phys[FATIGUE]; break;
         case D_COUNCIL: s = 0.75f + 0.5f * o.value; break;
         case D_BEGHOME: s = 1.0f + 0.4f * o.value; break;
+        case D_FEND: s = -0.15f + 1.3f * o.value * (0.4f + 0.6f * o.odds) - 0.5f * E(PANIC); break;
+        case D_RAID: s = 0.9f + 0.6f * o.value; break;
+        case D_SAVE: s = 0.9f + 0.6f * o.value; break;
         default: break;
     }
     s += aimed(aim, o.deed);
@@ -232,7 +235,7 @@ float Will::sated(Deed d) {
         case D_HUG: return 0.95f;
         case D_ADVENTURE: case D_SULK: case D_WANDER: case D_SWAT: case D_STAKE: case D_COURT: case D_RALLY: case D_COMMAND: return 0.45f;
         case D_EAT: return 0.25f;
-        case D_FLEE: case D_NURSE: case D_DRESS: case D_ATTEND: case D_SHIELD: case D_DRAG: case D_FREE: case D_REST: case D_SLEEP: case D_BOLT: case D_ESCAPE: case D_PEE: case D_SLIP: case D_RECLAIM: case D_DEFEND: case D_KEEP: case D_JOURNEY: case D_COUNCIL: case D_BEGHOME: return 0;
+        case D_FLEE: case D_NURSE: case D_DRESS: case D_ATTEND: case D_SHIELD: case D_DRAG: case D_FREE: case D_REST: case D_SLEEP: case D_BOLT: case D_ESCAPE: case D_PEE: case D_SLIP: case D_RECLAIM: case D_DEFEND: case D_KEEP: case D_JOURNEY: case D_COUNCIL: case D_BEGHOME: case D_FEND: case D_RAID: case D_SAVE: return 0;
         default: return 0.30f;
     }
 }
@@ -273,8 +276,13 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, con
         // It does not drop what it is doing for a trifle; the longer it takes, the easier it is distracted.
         float hold = pull(m, now) + 0.22f + (now.meant ? 0.16f : 0.f) + 0.16f * m.trait[FOCUS] - 0.012f * t + (now.deed == D_NEST ? 0.25f : 0.f) + (0.55f - 0.35f * m.arousal()) * std::max(0.f, 1 - t / 5);      // what has just been begun is not dropped again at once
         if (size_t(now.deed) == best || urge[best] < hold) return false;
+        // what it has set out to do is not given up for doing nothing in particular
+        if (now.meant && !idle(now.deed) && idle(Deed(best))) return false;
     }
+    const Offer was = now;
+    const bool later = busy && now.meant && lasting(now.deed);      // and what comes in between does not make it forget
     begin(offers[size_t(which[best])]);
+    if (later) first(was), chain[0].meant = true, chainT = std::max(chainT, 60.f), waits = 1;
     urge[best] *= 0.45f;
     return true;
 }
@@ -319,6 +327,12 @@ void Will::finish(Mind& m, float outcome) {
         default: break;
     }
     drop();
+}
+bool Will::idle(Deed d) {
+    switch (d) {
+        case D_REST: case D_LOOK: case D_HUM: case D_SULK: case D_GLARE: case D_WANDER: case D_STROLL: case D_GROOM: case D_PATROL: case D_STAKE: case D_STASH: case D_PLAY: case D_STRUT: case D_HOARD: return true;
+        default: return false;
+    }
 }
 bool Will::lasting(Deed d) {
     switch (d) {

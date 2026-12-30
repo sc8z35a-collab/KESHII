@@ -175,7 +175,7 @@ void Stage::traffic(float dt, Fx& fx) {
 }
 // ================================================================================================= animals
 namespace {
-enum Form : uint8_t { BIRD, FOUR, BUG, EIGHT, SNAKE, FROG, SLUG, LIZARD };
+enum Form : uint8_t { BIRD, FOUR, BUG, EIGHT, SNAKE, FROG, SLUG, LIZARD, WORM_ };
 enum Way_ : uint8_t { PECK, GRAB, SWALLOW, STING, SUCK, SWARM, PINCH };
 struct Kind {
     const char* name; Form form; float len; vec3 a, b; float pace, sky; Way_ way; float bite; bool lifts; float nerve, night; int most, pack; Spot home; uint8_t food;      // food: 1 greens and crumbs 2 insects 4 small animals
@@ -223,9 +223,13 @@ const Kind KIND[] = {
     {"earwig", BUG, .020f, {.12f, .06f, .04f}, {.34f, .17f, .08f}, .12f, 0, PINCH, 1.4f, false, .50f, .9f, 5, 2, Spot::Grounds, 3},
     {"grasshopper", BUG, .045f, {.44f, .58f, .22f}, {.62f, .52f, .30f}, .20f, .8f, PINCH, 1.6f, false, .15f, 0, 8, 3, Spot::Park, 1},
     {"slug", SLUG, .050f, {.46f, .39f, .31f}, {.60f, .54f, .46f}, .002f, 0, PINCH, .8f, false, .10f, .8f, 6, 3, Spot::Drain, 1},
+    {"giant spider", EIGHT, .210f, {.13f, .09f, .07f}, {.24f, .17f, .12f}, .45f, 0, GRAB, 3.4f, true, .92f, .8f, 2, 1, Spot::Endless, 6},
+    {"venomous ant", BUG, .017f, {.42f, .08f, .03f}, {.07f, .03f, .02f}, .055f, 0, STING, 1.2f, false, .90f, .3f, 10, 5, Spot::Grounds, 7},
+    {"earthworm", WORM_, .130f, {.50f, .24f, .21f}, {.66f, .38f, .33f}, .012f, 0, PINCH, 1.6f, false, .50f, .7f, 6, 2, Spot::Park, 1},
+    {"house spider", EIGHT, .095f, {.36f, .28f, .20f}, {.22f, .16f, .11f}, .22f, 0, GRAB, 2.2f, true, .70f, 1, 0, 1, Spot::Buildings, 2},
 };
 constexpr int KINDS = int(sizeof KIND / sizeof KIND[0]);
-static_assert(KINDS == 40);
+static_assert(KINDS == 44);
 }  // namespace
 char Stage::beastSort(int kind) {
     const Kind& k = KIND[kind];
@@ -247,6 +251,7 @@ bool eats(const Beast& a, const Beast& b) {
     return (bug && (KIND[a.kind].food & 2) && x < 1.1f) || (!bug && (KIND[a.kind].food & 4) && x < 0.62f);
 }
 }  // namespace
+float Stage::beastLen(const Beast& b) { return KIND[b.kind].len * b.size; }
 const char* Stage::beastName(int kind) { return KIND[kind].name; }
 int Stage::beastKinds() { return KINDS; }
 
@@ -295,7 +300,7 @@ void Stage::faunaNight() {
         const bool mate = std::any_of(beasts.begin(), beasts.end(), [&](const Beast& o) { return o.kind == b.kind && o.id != b.id && o.age > 6 && len2(o.p - b.p) < 900; });
         if (mate && why.due(0.30f * (1.2f - float(n[b.kind]) / float(2 * KIND[b.kind].most)))) beasts[i].fed -= 0.3f, beastBorn(b.kind, b.family, poi::NODE[b.home], 0), n[b.kind]++, born_++;
     }
-    for (int k = 0; k < KINDS; k++) if (n[size_t(k)] < std::max(1, KIND[k].most / 3)) beastBorn(k, day % 5, lairOf(k, day % 5), 7);
+    for (int k = 0; k < KINDS; k++) if (KIND[k].most && n[size_t(k)] < std::max(1, KIND[k].most / 3)) beastBorn(k, day % 5, lairOf(k, day % 5), 7);
 }
 static constexpr float SEES = 3.5f;
 void Stage::fauna(float dt, Fx& fx) {
@@ -393,6 +398,8 @@ bool Stage::spies(Beast& b) {
 void Stage::stalks(Beast& b, Fx& fx) {
     const Kind& k = KIND[b.kind];
     Actor* a = someone(b.prey);
+    const bool fierce = b.kind == CAT || b.kind == CAT + 1 || b.kind == CAT + 2 || b.kind == RAT || b.kind == GIANT;      // these do not give up before it is out of their sight
+    if (fierce && a && b.t <= 0.5f && length((a->body >= 0 ? foot(*a) : a->tour.at) - b.p) < 1.6f * SEES) b.t = 3;
     if (!a || a->held || a->hidden || b.t <= 0 || a->tour.leg == Tour::Down || a->tour.leg == Tour::Prey) { b.prey = -1, b.state = Beast::Rest, b.t = 3, b.wait = 25; return; }
     const vec3 p = a->body >= 0 ? foot(*a) : a->tour.at;
     b.to = p;
@@ -416,6 +423,11 @@ void Stage::stalks(Beast& b, Fx& fx) {
     attacks_[b.kind]++;
     if (!a->e.dead) befalls(*a, beastEvent(b.kind, 0), 0.75f, 1.2f);
     if (!a->e.dead && m.why.due(sat(0.35f * fights * (1.3f - k.nerve)))) {      // driven off
+        if (b.kind == VENOM || b.kind == WORM) {                   // killed, and eaten on the spot
+            slain_++, befalls(*a, b.kind == WORM ? says::Tide::WormWon : says::Tide::AntWon, 0.9f, 1.2f), devours(*a, b, 0, fx);
+            b.age = 1e6f, b.prey = -1, b.state = Beast::Rest, b.wait = 1e6f, b.fed = -9;
+            return;
+        }
         repelled_++, befalls(*a, with ? says::Tide::DroveOff : says::Tide::Repelled, 0.9f, 1.2f), b.prey = -1, b.state = Beast::Flee, b.t = 4, b.wait = 60, b.to = b.p + normalize(b.p - p + vec3{1e-3f, 0, 0}) * (2 + 10 * k.len), b.to.y = b.p.y;
         m.add(SWAGGER, 0.4f), m.add(RELIEF, 0.5f), m.social = std::min(0.97f, m.social + 0.02f);
         for (Actor* o : party(someoneOr(a->tour.party, *a))) if (o != a) o->e.mind.feel(S_RALLIED, 0.8f, a->e.id), closer(*a, *o, 0.05f);
@@ -436,7 +448,7 @@ void Stage::stalks(Beast& b, Fx& fx) {
         default: hurt(k.bite * std::sqrt(b.size), sat(0.3f + 1.5f * k.len)), b.fed = std::min(1.f, b.fed + 0.05f);
     }
     if (a->e.blood < rules::BLOOD_FATAL && !a->e.dead) perish(*a, b.kind, fx);
-    const bool takes = k.lifts && why.due(k.way == SWALLOW ? 0.8f : 0.45f + 0.3f * (1 - b.fed)) && length(p - watcher) > 0.9f;
+    const bool takes = k.lifts && (fierce || why.due(k.way == SWALLOW ? 0.8f : 0.45f + 0.3f * (1 - b.fed))) && length(p - watcher) > 0.9f;
     if (takes) {                                                   // off with it
         befalls(*a, beastEvent(b.kind, 1), 1, 2.5f);
         if (a->body >= 0) { cry(*a, Voice::Scream, 1, fx), say(*a, Topic::BeastGrab, 0.9f, fx); a->tour.at = p; const int id = a->e.id; if (!a->tour.away()) a->tour.leg = Tour::Lost; auto up = take(id); rovers.push_back(std::move(up)); a = rovers.back().get(); }
@@ -457,8 +469,16 @@ void Stage::carries(Beast& b, float dt, Fx& fx) {
     if (!a->e.dead) m.add(PANIC, 0.3f * dt), m.stress += 0.4f * dt, a->e.blood -= 0.0012f * dt * k.bite;
     const float struggle = a->e.dead ? 0 : 0.02f + 0.05f * m.trait[VIGOUR] + 0.03f * float(a->e.hands()) + 0.03f * m.trait[RESILIENT];
     const bool there = flat(b.to - b.p) < 0.3f;
-    const bool slips = m.why.builds(dt * struggle * (k.way == SWALLOW ? 0.5f : 1.f));
+    const bool fierce = b.kind == CAT || b.kind == CAT + 1 || b.kind == CAT + 2 || b.kind == RAT || b.kind == GIANT;
+    const bool slips = !fierce && m.why.builds(dt * struggle * (k.way == SWALLOW ? 0.5f : 1.f));
     if (!slips && !(there && b.t < 0) && b.t > -40) return;
+    if (fierce) {                                                 // at the nest: there it is torn to pieces, slowly, by all of them
+        a->e.gouge({m.why.range(-10, 10), m.why.range(10, 60), 8}, 3.f, true), a->e.blood -= 0.07f, a->e.measure(), b.t = 3.5f, b.fed = std::min(1.f, b.fed + 0.06f), m.stress += 3, m.add(PANIC, 0.4f);
+        if (a->e.blood >= rules::BLOOD_FATAL && a->e.volume > 0.35f) return;
+        if (!a->e.dead) perish(*a, b.kind, fx), eaten_++;
+        a->tour.beast = -1, b.prey = -1, b.state = Beast::Feed, b.t = 20, b.fed = 1, b.wait = 300;
+        return;
+    }
     // dropped, spat out or left lying: somewhere it has never been
     const float fall = b.high;
     a->tour.at = b.p, a->tour.beast = -1, a->tour.leg = Tour::Lost, a->tour.path.clear(), a->tour.step = a->tour.hops = 0;
@@ -480,7 +500,7 @@ void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const ma
         const float r = c.kind ? 0.28f : 0.27f;
         for (float w : {-1.12f, 1.09f}) for (float s : {-0.665f, 0.665f}) put(2, trs(c.p + rotate(q, vec3{w, r, s}), q * axisAngle({0, 0, 1}, c.roll), vec3{r, r, r}), {1, 1, 1, 1}, 0);
     }
-    for (const Beast& b : beasts) {
+    for (const std::vector<Beast>* all : {&beasts, &hunters}) for (const Beast& b : *all) {
         const Kind& k = KIND[b.kind];
         const float s = k.len * b.size;
         if (length(b.p - cam) > std::clamp(60 * s, 1.2f, 90.f)) continue;
@@ -541,6 +561,16 @@ void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const ma
                 vec3 t0{0, .05f, -.04f};
                 for (int j = 0; j < 7; j++) { const vec3 t1{.045f * std::sin(ph - float(j) * .7f), .045f - .005f * float(j), -.04f - .07f * float(j + 1)}; limb(t0, t1, .026f * (1 - .12f * float(j)), j % 2 ? A : B), t0 = t1; }
                 for (float x : {-1.f, 1.f}) { part({x * .024f, .082f, .335f}, {.008f, .008f, .008f}, dark_); for (int e = 0; e < 2; e++) { const float z = e ? 0.f : .20f, g = still ? 0 : .05f * std::sin(ph + (x > 0 ? 0.f : PI) + float(e) * PI); limb({x * .03f, .05f, z}, {x * .11f, .008f, z + g}, .012f, A); } }
+                break;
+            }
+            case WORM_: {
+                vec3 was;
+                for (int j = 0; j <= 16; j++) {
+                    const float u = float(j) / 16, pulse = still ? 0 : 0.012f * std::sin(ph * 2 - u * 9);
+                    const vec3 at{0.10f * std::sin(u * 7 - ph * .6f), .030f + (b.life <= 0 ? 0 : .02f * std::max(0.f, 1 - 3 * u) * (1 + std::sin(now * 2))), .48f - u * .96f + pulse};
+                    if (j) limb(was, at, (.030f + .5f * pulse) * (1 - .55f * std::fabs(2 * u - 1)), j == 5 || j == 6 ? B : A);
+                    was = at;
+                }
                 break;
             }
             case SLUG:

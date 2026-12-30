@@ -2,7 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <functional>
-#include <unordered_map>
+#include <map>
 #include <vector>
 
 #include "render/renderer.h"
@@ -105,7 +105,7 @@ class Fluids {
     bool soil(vec3 p, vec3 n, float reach, float radius, int kind, vec4 amount, float rot = 0, float aspect = 1);
     // What the rules know of the stains everywhere else, coarse: by cells of three centimetres and the side they face.
     struct Spot { vec3 p, n; float wet = 0, dried = 0, grime = 0; float blood() const { return wet + dried; } };
-    std::unordered_map<uint64_t, Spot> spots;
+    std::map<uint64_t, Spot> spots;                       // (in order, so that it is the same after it has been read back)
     float soiledAt(vec3 p, vec3 n) const;  // 0..1, there and right beside it
     // Something soft rubbed from a to b over the side n of a fixed part; returns how much came off.
     float rub(int solid, vec3 a, vec3 b, vec3 n, float radius, float clean, float soap = 0);      // soap: 1 takes off what has dried on as well

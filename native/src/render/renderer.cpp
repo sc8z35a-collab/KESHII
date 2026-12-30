@@ -288,6 +288,19 @@ void Renderer::restoreFilm(int zone, const Bytes& b) {
     d_->uploadImage(film_[0], all.data(), all.size() * 2, rg);
 }
 
+Bytes Renderer::saveSkins() {
+    d_->waitIdle();
+    return d_->readImage(bodyFilm_[0], 8);
+}
+void Renderer::restoreSkins(const Bytes& b) {
+    Image& i = bodyFilm_[0];
+    if (b.size() != size_t(i.w) * i.hgt * 8) return;
+    VkBufferImageCopy r{};
+    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, r.imageExtent = {i.w, i.hgt, 1};
+    d_->waitIdle();
+    d_->uploadImage(i, b.data(), b.size(), {r});
+}
+
 vec2 Renderer::measure(int page, int tile) {
     d_->waitIdle();
     vec2 v;

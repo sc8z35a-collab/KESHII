@@ -145,7 +145,7 @@ void Stage::pacts(Actor& a, float dt, Fx& fx) {
         switch (p.kind) {
             case Pact::Pay: {
                 const float have = worth(a.purse, 3);
-                if (idle && have > 0.9f * p.ml && p.asked <= 0 && (p.left < 60 || honest(a, p.to) > 0.7f) && honest(a, p.to) > 0.42f && d < 1.2f && o->talking < 0)
+                if (idle && have > 0.9f * p.ml && p.asked <= 0 && (p.left < 60 || honest(a, p.to) > 0.55f) && honest(a, p.to) > 0.42f && d < 1.2f && o->talking < 0 && a.heart.allows(heart::words(Move::PaidBack, 0)))
                     a.pacts[i].asked = 12, queue(a, D_CHAT, p.to, 1000 + AIM_PAY, true, foot(*o), 0.085f), a.think = 0;
                 if (p.left > 0) break;
                 // it is due, and the other one has not forgotten

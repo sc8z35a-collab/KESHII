@@ -178,7 +178,7 @@ class World {
     double sum() const;            // changes when anything has been moved
     struct Contact {
         vec3 p, ra, rb;
-        float depth, pn = 0, pt1 = 0, pt2 = 0, mn, mt1, mt2, bias, vn0, top = 0;
+        float depth = 0, pn = 0, pt1 = 0, pt2 = 0, mn = 0, mt1 = 0, mt2 = 0, bias = 0, vn0 = 0, top = 0;
     };
     struct Manifold {
         int a, b, part = -1;

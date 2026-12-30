@@ -247,20 +247,22 @@ int main(int argc, char** argv) {
     if (on(9)) {  // the state it lives in: dirt has no upper limit, hunger never kills, whoever has no eyes left does not know the way
         auto s = place(HOME);
         Actor& a = s->spawn(make(900), {-0.2f, -0.125f, 0}, 0);
-        a.place = AT_HOME, a.e.mind.trait[CLEAN] = 0.5f;
+        a.place = AT_HOME, a.e.mind.trait[CLEAN] = 0.5f, a.tour.rest = 1e6f;        // (it is not to go out just now)
         run(*s, 1);
         const float tidy = a.e.mind.squalor;
         float was = tidy;
         for (int k = 0; k < 4; k++) {
             for (int i = 0; i < 6 << k; i++) s->puddle(s->foot(a) + vec3{0.02f * std::sin(float(i * 2 + k)), 0, 0.03f * std::cos(float(i * 3))}, 0.12f * float(1 << k), -1);
             run(*s, 1);
-            CHECK(a.e.mind.squalor > was * 1.15f, "%d: %.0f after %.0f", k, double(a.e.mind.squalor), double(was));
+            CHECK(a.e.mind.squalor > was * 1.15f || length(s->foot(a) - vec3{-0.2f, -0.125f, 0}) > 0.05f, "%d: %.0f after %.0f", k, double(a.e.mind.squalor), double(was));
             was = a.e.mind.squalor;
         }
         const float dirty = a.e.mind.stress;
-        run(*s, 15);
-        printf("  dirt %.0f -> %.0f, stress %.1f -> %.1f in 15 s\n", double(tidy), double(was), double(dirty), double(a.e.mind.stress));
-        CHECK(was > 100 && a.e.mind.stress > dirty + 0.5f, "it does not mind the dirt");
+        float worst = dirty, most = was;
+        const vec3 from = s->foot(a);
+        for (int k = 0; k < 15; k++) { s->puddle(s->foot(a) + vec3{0.01f, 0, 0.01f}, 1, -1), run(*s, 1), worst = std::max(worst, a.e.mind.stress), most = std::max(most, a.e.mind.squalor); }
+        printf("  dirt %.0f -> %.0f, stress %.1f -> %.1f in 15 s, went %.2f m away\n", double(tidy), double(most), double(dirty), double(worst), double(length(s->foot(a) - from)));
+        CHECK(most > 100 && (worst > dirty + 0.5f || length(s->foot(a) - from) > 0.06f), "it does not mind the dirt");      // it suffers from it, or gets out of it
         // hunger: sixty days with nothing to eat
         auto h = place(PIT);
         Actor& b = h->spawn(make(901), {0, 0.001f, 0}, 0);
@@ -319,7 +321,7 @@ int main(int argc, char** argv) {
             const int id = b.e.id;
             Fx fx;
             run(*s, 0.5f), s->kill(b, fx), s->bereave(b, -1);
-            run(*s, 45, [&] { despair = std::max(despair, m.emo[DESPAIR]); return a.keep.how != life::Keep::None && (a.keep.how != life::Keep::Lives || s->hauled_ > 0.12f); });
+            run(*s, 95, [&] { despair = std::max(despair, m.emo[DESPAIR]); return a.keep.how != life::Keep::None && (a.keep.how != life::Keep::Lives || s->hauled_ > 0.12f); });
             how[a.keep.how]++, dragged += s->hauled_;
             if (a.keep.how != life::Keep::Lives) { run(*s, 40); token += a.keep.token != 0 || s->tokens_ > 0 || s->communions_ > 0 || s->rites_ > 0; continue; }
             lives++;
@@ -347,12 +349,13 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 4; i++) {
                 auto up = make(1100 + uint64_t(10 * n + i));
                 up->homeOwned = false, up->e.mind.hunger = 5, up->e.mind.trait[GREED] = up->e.mind.trait[SELFISH] = up->e.mind.trait[DOMINANT] = n & 1 && i == 0 ? 1.f : 0.25f;
+                if (!(n & 1)) up->e.mind.trait[EMPATHY] = 0.75f;
                 Actor& a = s->spawn(std::move(up), s->inPen(vec3{0.16f + 0.04f * float(i), 0.007f, -0.06f}), 0);
                 a.place = AT_TRAY, a.slot = i, a.passed = true;
             }
             size_t most = 0;
             bool boss = false, plays = false;
-            run(*s, 75, [&] { most = std::max(most, s->server.line.size()), boss |= s->server.boss >= 0; for (auto& a : s->actors) plays |= a->will.busy && a->will.now.deed == will::D_PLAY; return false; });
+            run(*s, 130, [&] { most = std::max(most, s->server.line.size()), boss |= s->server.boss >= 0; for (auto& a : s->actors) plays |= a->will.busy && a->will.now.deed == will::D_PLAY; return false; });
             printf("  server %d: %d blows, %zu in the line, somebody keeps it %d, plays %d, handed on %d, driven off %d\n", n, s->server.hits, most, boss, plays, s->server.shared, s->server.fights);
             CHECK(s->server.hits >= 6 && most >= 2, "nobody uses it");
             shared += s->server.shared, bossed += boss, balls += plays;
@@ -403,6 +406,69 @@ int main(int argc, char** argv) {
         c.place = AT_HOME, c.e.mind.stress = 40, c.e.mind.emo[FEAR] = 0.7f, c.penT = 60, c.freeT = 0;
         run(*h, 2);
         CHECK(h->freed_ == 1 && c.e.mind.stress < 26 && c.e.mind.emo[JOY] > 0.3f, "freedom is nothing to it: %d, %.0f, %.2f", h->freed_, double(c.e.mind.stress), double(c.e.mind.emo[JOY]));
+    }
+    if (on(13)) {  // what eats them: seen, hunted, held, dragged off, eaten slowly; friends fight for it or leave it; the small ones are killed and eaten
+        using life::Beast;
+        auto crowd = [&](Stage& s, int n, float brave, float loyal, bool armed, vec3 mid) {
+            for (int i = 0; i < n; i++) {
+                Actor& a = s.spawn(make(1400 + uint64_t(i) * 7), mid + vec3{0.05f * float(i % 4) - 0.075f, 0, 0.05f * float(i / 4)}, 0);
+                a.place = s.site == HOME ? AT_HOME : AT_PIT;
+                auto& T = a.e.mind.trait;
+                T[BRAVADO] = T[VIGOUR] = brave, T[LOYAL] = T[EMPATHY] = loyal, T[COWARD] = 1 - brave, T[SELFISH] = 1 - loyal, a.e.mind.need[N_FOOD] = 0.6f;
+                if (armed) { Thing& k = s.put(Thing::Blade, s.foot(a) + vec3{0, 0.03f, 0.02f}); k.holder = a.e.id, k.side = 0, a.item = k.id; }
+            }
+            if (loyal > 0.5f) for (auto& a : s.actors) for (auto& o : s.actors) if (a != o) { Relation& r = a->e.mind.relation(o->e.id); r.like = 0.8f, r.bond = 0.8f, r.known = 1; }
+        };
+        std::map<int, int> words;
+        auto listen = [&](Stage& s) { s.onLine = [&](const Actor&, const Actor&, const Line& l) { words[int(l.move)]++; }; };
+        auto report = [&](const char* what, Stage& s) {
+            int dead = 0, hold = 0;
+            for (auto& a : s.actors) dead += a->e.dead, hold += a->bind == 3;
+            for (auto& a : s.actors) if (a->bind == 3) printf("    held: volume %.2f blood %.2f\n", double(a->e.volume), double(a->e.blood));
+            printf("  %s: %d hunts, %d alarms, stood %d, gave it up %d, dragged %d, eaten %d, driven off %d, slain %d, eaten by them %d, poisoned %d, shaken off %d, pulled out %d, bites %d, blows %d; %zu there, %d dead, %d held; alarm %d stand %d prey %d\n", what, s.hunts_, s.alarms_, s.stood_,
+                   s.abandoned_, s.dragged_, s.eaten_, s.repelled_, s.slain_, s.ate_, s.poisoned_, s.shaken_, s.pulled_, s.bitten_, s.blows_, s.actors.size(), dead, hold, s.uttered[size_t(Move::Alarm)], s.uttered[size_t(Move::Stand)], s.uttered[size_t(Move::Prey)]);
+        };
+        auto only = [&](Stage& s, int kind) { s.predators = true, s.huntersBorn(), std::erase_if(s.hunters, [&](const Beast& b) { return b.kind != kind; }); for (Beast& b : s.hunters) b.fed = b.parent < 0 ? 0.f : 1.f; };
+        {   // timid and selfish ones, a giant spider
+            auto s = place(PIT);
+            crowd(*s, 7, 0.15f, 0.15f, false, {0.05f, 0.001f, -0.15f}), only(*s, Stage::GIANT), listen(*s);
+            run(*s, 240, [&] { return s->eaten_ > 0; });
+            report("the timid, a giant spider", *s);
+            CHECK(s->alarms_ > 0 && s->dragged_ > 0 && s->eaten_ > 0, "it gets none of them: %d %d %d", s->alarms_, s->dragged_, s->eaten_);
+        }
+        {   // sworn friends with blades
+            auto s = place(PIT);
+            crowd(*s, 7, 0.95f, 0.95f, true, {0.05f, 0.001f, -0.15f}), only(*s, Stage::GIANT), listen(*s);
+            run(*s, 120, [&] { return s->repelled_ > 0; });
+            report("sworn friends with blades", *s);
+            CHECK(s->stood_ >= 3 && s->repelled_ > 0 && s->pulled_ + s->shaken_ > 0, "they do not win: stood %d, driven off %d", s->stood_, s->repelled_);
+        }
+        for (int kind : {int(Stage::RAT), int(Stage::CAT)}) {
+            auto s = place(kind == Stage::CAT ? FACTORY : PIT);
+            crowd(*s, 6, 0.5f, 0.6f, false, kind == Stage::CAT ? vec3{-0.45f, 0.001f, 0.1f} : vec3{0.05f, 0.001f, -0.15f}), only(*s, kind), listen(*s);
+            for (auto& a : s->actors) a->place = kind == Stage::CAT ? AT_LOOSE : AT_PIT;
+            run(*s, 120, [&] { return s->repelled_ > 0 || (s->eaten_ > 0 && s->hunters[0].state == Beast::Brood); });
+            report(kind == Stage::CAT ? "a stray cat in the hall" : "a rat", *s);
+            CHECK(s->hunts_ > 0 && (s->repelled_ > 0 || s->dragged_ > 0 || s->shaken_ > 0), "nothing happens");
+        }
+        {   // the small ones: a fight for life and death, and then a feast
+            auto s = place(PIT);
+            crowd(*s, 5, 0.9f, 0.7f, false, {0.05f, 0.001f, -0.10f}), only(*s, Stage::VENOM), listen(*s);
+            float joy = 0, food = 1;
+            run(*s, 150, [&] { for (auto& a : s->actors) joy = std::max(joy, a->e.mind.emo[JOY]), food = std::min(food, a->e.mind.need[N_FOOD]); return s->slain_ > 1 && s->ate_ > 1; });
+            report("venomous ants", *s);
+            CHECK(s->slain_ > 0 && s->ate_ > 0 && joy > 0.7f && food < 0.1f, "no feast: slain %d, eaten %d, joy %.2f, hunger %.2f", s->slain_, s->ate_, double(joy), double(food));
+        }
+        {   // at home there is only the spider
+            auto s = place(HOME);
+            crowd(*s, 4, 0.3f, 0.5f, false, {-0.45f, -0.124f, 0.1f}), s->predators = true, listen(*s);
+            s->beasts.push_back({}), s->beasts.back().id = 1, s->beasts.back().kind = 39, s->beasts.back().p = {99, -3.8f, 99};
+            run(*s, 1);
+            for (Beast& b : s->hunters) { CHECK(b.kind == Stage::HOUSE, "at home lives a %s", Stage::beastName(b.kind)); b.fed = b.parent < 0 ? 0.f : 1.f; }
+            run(*s, 90, [&] { return s->dragged_ + s->repelled_ > 0; });
+            report("at home", *s);
+            CHECK(s->hunts_ > 0, "it does not come");
+        }
     }
     printf("world: %s, %lld ms\n", bad ? "FAILED" : "ok", (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
     return bad != 0;

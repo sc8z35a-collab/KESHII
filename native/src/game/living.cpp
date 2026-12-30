@@ -261,7 +261,7 @@ void Game::drawHome(SceneView& v) {
     drawTank(v, 0);
     if (annex) drawTank(v, 1);
     drawHearth(v), drawTrail(v);
-    home.drawWild(seen_.p, home.time, [&](int what, const mat4& m, vec4 col, float seed) { PropDraw& p = prop(v, M_CARVAN + what, m); p.tint = col, p.seed = seed; });
+    drawBeasts(v, home);
     // ---- the paper to rub them on; otherwise there is nothing on the table
     if (sheet_ > 0.02f) {
         PropDraw& p = prop(v, M_SHEET, trs(SHEET + vec3{0, 0, 0.45f * (1 - sheet_)}, axisAngle(Y, -0.03f)));

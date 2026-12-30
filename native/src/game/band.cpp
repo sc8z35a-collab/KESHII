@@ -179,14 +179,21 @@ void Stage::rollCall() {
 // What nobody is called away from: somebody else depends on it, or it means everything to it.
 bool Stage::engaging(Deed d) {
     switch (d) {
+        case D_FEND: case D_RAID: case D_SAVE:
         case D_FLEE: case D_NURSE: case D_FREE: case D_PEE: case D_COUNCIL: case D_JOURNEY: case D_KEEP: case D_BEGHOME: case D_RECLAIM: case D_DEFEND: case D_ATTEND: case D_SHIELD: case D_DRAG: case D_DRESS: case D_LICKWOUND: case D_CONSOLE: case D_TEACH: case D_COURT: return true;
         default: return false;
     }
 }
+// It is talking, but nothing would be lost if they went on another time.
+bool Stage::canWait(const Actor& a) const {
+    if (a.talking < 0) return true;
+    for (const Convo& c : convos_) if (!c.over && (c.who[0] == a.e.id || c.who[1] == a.e.id)) return c.turns >= 2 && a.speaking <= 0.05f;
+    return true;
+}
 // Is this one free for something in company?
 bool Stage::spare(const Actor& a) const {
     if (a.e.dead || a.held || a.hidden || a.air || a.squash > 0 || a.pinned || a.dying > 0 || a.guide.kind != Guide::None || a.place == AT_BOX || a.place == AT_PRESS || a.place == AT_GATE || a.place == AT_BELT) return false;
-    if (a.e.mind.out() || a.e.mind.ordeal.rules() || a.e.mind.phys[AWAKE] < 0.3f || a.e.sick() > 0.7f || a.talking >= 0) return false;
+    if (a.e.mind.out() || a.e.mind.ordeal.rules() || a.e.mind.phys[AWAKE] < 0.3f || a.e.sick() > 0.7f || !canWait(a)) return false;
     return !a.will.busy || !(stanceOf(a.will.now.deed) == Stance::Hostile || engaging(a.will.now.deed));
 }
 // In an emergency it drops whatever it was about, even a quarrel or a chat.
@@ -403,6 +410,7 @@ void Stage::crewing(float dt, Fx& fx) {
         Crew* c = nullptr;
         for (Crew& k : crews) if (k.lead == q.crew) c = &k;
         if (!a || !c || !spare(*a)) continue;
+        aside(*a);
         for (const Script& s : scripts()) if (int(s.doing) == q.doing && q.beat < int(s.beats.size())) {
             const Beat& b = s.beats[size_t(q.beat)];
             const Actor* face = find(q.id == c->lead ? (c->subject >= 0 && c->subject != q.id ? c->subject : c->cast.empty() ? -1 : c->cast[size_t(q.beat) % c->cast.size()]) : c->lead);
@@ -556,7 +564,7 @@ void Stage::muster(float dt, Fx& fx) {
         const bool reach = !v->held;
         w[Team::Press] = reach && v->e.bleeding() > 0.05f ? 1.3f : 0;
         w[Team::Cloth] = reach && v->e.openWounds() > 0 ? rags ? 1.15f : 0.8f : 0;
-        w[Team::Carry] = reach && (v->pinned || (v->e.mind.out() && (menace || filthAt(at) > 0.5f))) ? 1.2f : 0;
+        w[Team::Carry] = reach && (v->tied() || (v->e.mind.out() && (menace || filthAt(at) > 0.5f))) ? 1.2f : 0;
         w[Team::Shield] = menace && reach ? 1.1f : 0;
         w[Team::Distract] = menace || v->held ? 1.0f : 0;
         w[Team::Watch] = !menace && !v->held ? 0.55f : 0;
@@ -630,7 +638,7 @@ void Stage::muster(float dt, Fx& fx) {
                         if (best) fetchRag(*a, best->id, t.victim); else if (!a->e.naked() || a->rag >= 0) queue(*a, D_DRESS, t.victim, -1, true, at, 0.038f); else h.state = 4;
                         break;
                     }
-                    case Team::Carry: queue(*a, v->pinned ? D_FREE : D_DRAG, t.victim, -1, true, at, 0.045f); break;
+                    case Team::Carry: queue(*a, v->tied() ? D_FREE : D_DRAG, t.victim, -1, true, at, 0.045f); break;
                     case Team::Watch: { const vec3 d = normalize(foot(*a) - at + vec3{1e-3f, 0, 0}); queue(*a, D_WANDER, -1, -1, true, at + d * 0.10f, 0.025f); break; }
                     case Team::Call: { Actor* far = nullptr; float dn = 0.25f; for (auto& k : actors) if (k.get() != a && spare(*k)) if (const float d = way(foot(*k), at); d > dn && d < 2) dn = d, far = k.get(); if (far) queue(*a, D_WANDER, far->e.id, -1, true, foot(*far), 0.08f); break; }
                     case Team::Shield: queue(*a, D_SHIELD, t.victim, -1, true, at, 0.03f); break;
@@ -693,4 +701,4 @@ vec3 Stage::onFloor(vec3 p, vec3 from) const {
     else p = vmin(vmax(p, lo + vec3{0.03f, 0, 0.03f}), hi - vec3{0.03f, 0, 0.03f}), p.y = from.y;
     return p;
 }
-void Stage::aside(Actor& a) { if (a.talking >= 0) if (Convo* c = convoOf(a.e.id)) part(*c, 0); }
+void Stage::aside(Actor& a) { if (a.talking >= 0) if (Convo* c = convoOf(a.e.id)) shelve(*c), part(*c, 0); }      // it is taken up again where it was

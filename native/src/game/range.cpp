@@ -31,7 +31,7 @@ void Game::boardStatics(Stage& s) {
     s.phys.statics.push_back(b);
 }
 Actor* Game::onBoard(Stage& s) const {
-    for (auto& a : s.actors) if (a->pinned && a->bind != 2) return a.get();
+    for (auto& a : s.actors) if (a->pinned && a->bind != 2 && a->bind != 3) return a.get();
     return nullptr;
 }
 void Game::pin(Actor& a, Fx& fx) {
@@ -52,6 +52,7 @@ void Game::pin(Actor& a, Fx& fx) {
 void Game::unpin(Actor& a, Fx& fx) {
     if (!a.pinned) return;
     if (a.bind == 2) { untie(a, fx); return; }
+    if (a.bind == 3) { stage().looses(a); return; }
     Stage& s = stage();
     a.pinned = false, a.bind = 0;
     s.phys.bodies[size_t(a.body)].held = false;

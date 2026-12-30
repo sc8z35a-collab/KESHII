@@ -424,6 +424,7 @@ void Stage::down(Actor& a, float dt, Fx& fx) {
     // light above it, and strength enough to climb up to it
     const float odds = t.hops < 3 ? 0.f : 0.12f + 0.05f * float(t.hops) + 0.15f * m.trait[AGILE] + 0.1f * m.trait[CLEVER];
     if (a.e.hands() && m.why.due(sat(odds))) {
+        if (!t.path.empty()) if (const vec3 in = poi::NODE[t.path[0]], out = poi::NODE[poi::DRAIN[next]]; length(out - HOME_DOOR) < length(in - HOME_DOOR) - 4) tide(a, says::Tide::Shortcut, a.e.id, out, 0.7f);      // it comes up nearer to home than it went down
         t.at = poi::NODE[poi::DRAIN[next]], t.leg = Tour::Lost, t.path.clear(), t.step = 0, t.t = 0, climbed_++;
         m.add(RELIEF, 0.7f), m.add(JOY, 0.4f), m.ease(1), visit(a, Spot::Drain, -1, t.at, 3), tide(a, says::Tide::DrainOut, a.e.id, t.at, 0.8f);
         if (a.atlas.find(Spot::Roadside, HOME, t.at, 9) || a.atlas.find(Spot::Road, HOME, t.at, 9)) turnBack(a);

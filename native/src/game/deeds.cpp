@@ -264,9 +264,9 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         const float need = sat(o.e.bleeding() * 1.4f + 0.6f * o.e.exposed());
         // a friend in need is worth any way
         if (hands && !line && d < 1.6f && love > 0.12f && (o.dying > 0 || om.out() || o.e.bleeding() > 0.25f)) offer(D_ATTEND, c, 0.040f, sat(love + (o.dying > 0 ? 0.35f : 0.f)), o.e.id);
-        if (!line && d < 1.6f && love > 0.12f && o.pinned) offer(D_FREE, c, 0.045f, sat(0.4f + love), o.e.id, -1, sat(might(a) - 0.4f));
+        if (!line && d < 1.6f && love > 0.12f && o.tied()) offer(D_FREE, c, 0.045f, sat(0.4f + love), o.e.id, -1, sat(might(a) - 0.4f));
         if (!line && d < 1.0f && love > 0.25f && om.emo[GRIEF] > 0.35f && a.loss.stage != Loss::Pain) offer(D_CONSOLE, c, 0.040f, sat(om.emo[GRIEF]), o.e.id);
-        if (o.pinned && line && hands && love > 0.45f) offer(D_FREE, f, 1, love, o.e.id, -1, sat(might(a) - 0.4f));
+        if (o.tied() && line && hands && love > 0.45f) offer(D_FREE, f, 1, love, o.e.id, -1, sat(might(a) - 0.4f));
         // somebody else's store
         if (!line && hands && o.turf.on && flat(o.turf.at - s) < 0.5f)
             for (const Crumbs& k : crumbs) if (k.owner == o.e.id && k.ml > 0.08f && way(s, k.p) < 0.5f) { offer(D_BURGLE, k.p, 0.038f, sat(0.5f + 0.4f * k.ml) * (seen(o, k.p) ? 0.35f : 1.f), o.e.id, -1, seen(o, k.p) ? 0.35f : 0.85f, 0.4f); break; }
@@ -881,7 +881,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (w.t < a.span) break;
                 Mind& q = o->e.mind;
                 Relation& r = q.relation(e.id);
-                const bool taken = a.e.mind.why.due(0.55f + 0.4f * r.like + 0.6f * r.bond + 0.3f * q.trait[EMPATHY] - 0.5f * q.trait[GRUDGE] - 0.4f * q.emo[RAGE]);
+                const bool taken = 0.30f + 0.4f * r.like + 0.6f * r.bond + 0.3f * q.trait[EMPATHY] - 0.5f * q.trait[GRUDGE] - 0.4f * q.emo[RAGE] - 0.25f * r.hurt > 0;      // whether it is forgiven is up to the one who was hurt
                 talk(*o, taken ? Topic::SorryBack : Topic::InsultBack, 0.4f, fx, -1);
                 if (taken) feel(*o, S_CALMED, 0.7f, e.id, s), r.like = clampf(r.like + 0.3f, -1, 1), r.fear *= 0.6f, act(*o, Act::Shrug, face(a), 0.9f, 1.2f);
                 else act(*o, Act::Crossed, face(a), 1, 1.6f);

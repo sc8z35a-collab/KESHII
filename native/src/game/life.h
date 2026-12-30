@@ -109,13 +109,15 @@ struct Tour {
     template <class A> void io(A& a) { a(leg)(goal)(node)(den)(plan)(party)(path)(step)(seen)(days)(at)(t)(bug)(gps)(begs); }
 };
 struct Beast {
-    enum State : uint8_t { Rest, Roam, Stalk, Carry, Feed, Flee, Brood } state = Rest;
+    enum State : uint8_t { Rest, Roam, Stalk, Carry, Feed, Flee, Brood, Seize } state = Rest;
     uint8_t kind = 0;
     int id = 0, prey = -1, family = 0;
     int16_t node = 0, next = 0, home = 0;
     vec3 p, to;
+    int parent = -1;               // one of the young
+    float life = 1, lost = 0, bite = 0, hold = 0;      // see hunters.cpp
     float yaw = 0, t = 0, fed = 0.6f, age = 0, size = 1, gait = 0, high = 0, wait = 0, scare = 0;
-    template <class A> void io(A& a) { a(state)(kind)(id)(family)(node)(next)(home)(p)(yaw)(fed)(age)(size); }
+    template <class A> void io(A& a) { a(state)(kind)(id)(family)(node)(next)(home)(p)(yaw)(fed)(age)(size)(parent)(life); }
 };
 
 // A group that has something in mind together: one board for all of them. What each wishes and fears goes up on it, and what comes

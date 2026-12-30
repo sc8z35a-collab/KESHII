@@ -132,6 +132,8 @@ class Renderer {
     const PropMesh& propMesh(int i) const { return props_[size_t(i)]; }
     // Persistent stains of a part of the world (Stains::zoneOf), 8 bits per channel; empty when there are none.
     Bytes saveFilm(int zone);
+    Bytes saveSkins();                                     // what is on everybody's skin
+    void restoreSkins(const Bytes& b);
     void restoreFilm(int zone, const Bytes& b);
     void resetFilm(int zone) { stains_.clear(zone); }
     const Stains& stains() const { return stains_; }

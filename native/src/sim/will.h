@@ -28,6 +28,8 @@ enum Deed : uint8_t {
     D_WARM,                                                     // before the heater, when it is cold
     // ---- see game/dear.cpp, server.cpp, commune.cpp, wild.cpp: what it loves, whom it has lost, what they do together, how far they go
     D_CHERISH, D_RECLAIM, D_KEEP, D_DEFEND, D_SERVER, D_JOURNEY, D_COUNCIL, D_BEGHOME,
+    // ---- see game/hunters.cpp, raids.cpp: against what eats them; against the giant and his machines; and out with those who are still in there
+    D_FEND, D_RAID, D_SAVE,
     DEED_COUNT
 };
 const char* name(Deed d);
@@ -89,6 +91,7 @@ class Will {
     void drop() { busy = false, now = {}, step = 0; }
     // Something came between (a hand, a pain, a word): what it was at waits, and is taken up again as soon as that is over.
     static bool lasting(Deed d);
+    static bool idle(Deed d);                 // passes the time, no more
     void interrupt();
     float waits = 0;                              // it is still being kept from it: what is waiting is not forgotten
     void tick(float dt);

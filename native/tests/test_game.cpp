@@ -37,7 +37,7 @@ static void until(Game& g, Phase p) { for (int i = 0; i < 40 && (g.phase != p ||
 static std::unique_ptr<Game> fresh(uint64_t seed) {
     auto g = std::make_unique<Game>();
     g->init(nullptr, seed);
-    remove((g_dataDir + "/save.bin").c_str());
+    remove((g_dataDir + "/save.bin").c_str()), remove((g_dataDir + "/now.bin").c_str());
     g->begin();
     until(*g, Phase::Work);
     return g;

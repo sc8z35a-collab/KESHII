@@ -8,15 +8,15 @@ using namespace phys;
 
 static float flat(vec3 d) { return std::sqrt(d.x * d.x + d.z * d.z); }
 
-vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
+vec3 Stage::steer(Actor& a, vec3 via, int target, float dt, float* far) {
     const vec3 f = foot(a);
     if (!a.e.sees()) return via;                 // it knows nothing of edges and walls until it touches them
-    a.wayT -= dt;
     const float L = flat(via - f);
+    if (!far) a.wayT -= dt;
     if (L < 0.026f) return via;
     const bool fresh = flat(via - a.wayTo) > 0.025f || std::fabs(via.y - a.wayTo.y) > 0.02f;
-    if (!fresh && a.wayT > 0 && flat(a.wayAt - f) > 0.016f) return a.wayAt;
-    a.wayTo = via, a.wayT = a.e.mind.why.range(0.28f, 0.45f), a.wayAt = via;
+    if (!far && !fresh && a.wayT > 0 && flat(a.wayAt - f) > 0.016f) return a.wayAt;
+    if (!far) a.wayTo = via, a.wayT = a.e.mind.why.range(0.28f, 0.45f), a.wayAt = via;
 
     constexpr int N = 72;
     static thread_local std::array<float, N * N> cost, best;
@@ -92,7 +92,7 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
         for (int i = 1; i <= n; i++) { const vec3 x = lerp(p, q, float(i) / float(n)); if (const int c = cz(x.z) * w + cx(x.x); flat(x - f) > 0.017f && (cost[size_t(c)] > 0 || (flat(x - via) > 0.012f && !ground(c)))) return false; }
         return true;
     };
-    if (clear(f, via)) return via;
+    if (clear(f, via)) { if (far) *far = L; return via; }
     std::fill(best.begin(), best.begin() + w * h, 1e9f);
     using Item = std::pair<float, int>;
     static thread_local std::vector<Item> heap;
@@ -120,6 +120,7 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
                 if (c < best[size_t(j)]) best[size_t(j)] = c, from[size_t(j)] = i, heap.push_back({c + guess(j), j}), std::push_heap(heap.begin(), heap.end(), more);
             }
     }
+    if (far) { *far = close > 2.5f ? 9.f : best[size_t(end)] * cell; return via; }
     if (end == start) { a.will.stuck += 0.25f; return via; }              // walled in: it will think of something else
     static thread_local std::vector<int> trail;
     trail.clear();

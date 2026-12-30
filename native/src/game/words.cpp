@@ -177,6 +177,10 @@ int Stage::eventOf(Stim s, bool him, bool own) {
         case S_SLEEVE_OFF: return int(T_::Stripped);
         case S_RESCUED: case S_HELPED: return own ? int(T_::Helped) : -1;
         case S_BETRAYED: return int(T_::Betrayed);
+        case S_PARTED: return own ? int(T_::Apart) : -1;
+        case S_PLAYED: return own ? int(T_::Toy) : -1;
+        case S_BALE_GOT: case S_NEST: return own ? int(T_::Straw) : -1;
+        case S_PINNED: return him && own ? int(T_::HBoard) : -1;
         case S_WON_FIGHT: return int(T_::Won);
         case S_PUNCHED: return int(T_::Fight);
         case S_STABBED: return int(T_::Hurt);
@@ -205,6 +209,7 @@ void Stage::chronicle(Actor& a, Stim s, float strength, int source, vec3 at) {
         return;
     }
     if (s == S_SEE_CORPSE) { tide(a, T_::FoundDead, source, at, 0.7f); return; }
+    if (s == S_RELEASED && him && a.e.mind.emo[FEAR] + a.e.mind.emo[PANIC] > 0.5f && harm_ < 0.1f) { befalls(a, T_::HSpared, 0.6f, 0); return; }
     const int k = eventOf(s, him, true);
     if (k < 0) return;
     const bool nobody = !says::EVENTS[k].own;
@@ -242,10 +247,39 @@ float Stage::urgeToTell(const Actor& a, const Actor& o) const {
         top = std::max(top, t.weight * t.belief / (1 + float(now() - std::min(t.at, now())) / 1500));
     }
     for (const Thread& t : threads) if (((t.c.who[0] == a.e.id && t.c.who[1] == o.e.id) || (t.c.who[0] == o.e.id && t.c.who[1] == a.e.id)) && now() - std::min(t.at, now()) < 1500) top = std::max(top, 0.8f);
+    for (const Pact& p : a.pacts) if (p.kind == Pact::Pay && p.to == o.e.id && a.purse.x * 3 + a.purse.y > 0.9f * p.ml) top = std::max(top, honest(a, p.to));      // it owes that one something and has got it
     return sat(top);
 }
 // Now and then: who has not come home, who is starving, what has become of the place.
+// What becomes of one from one second to the next, seen from inside: well again, full, awake from a dream, shut in, hidden, among new ones.
+void Stage::turns(Actor& a) {
+    Mind& m = a.e.mind;
+    Actor::Was& w = a.was;
+    const bool ill = a.e.health.any(), hungry = m.need[N_FOOD] > 0.62f, dozes = a.will.nap > 0, board = a.pinned && a.bind == 1;
+    const bool shut = a.body >= 0 && site == HOME && !a.held && storeyOf(foot(a)) >= 0 && !cageAt(foot(a)).door;
+    int met = 0;
+    for (const Relation& r : m.relations) met += r.known > 0.12f;
+    const vec3 p = a.body >= 0 ? foot(a) : a.tour.at;
+    if (w.on) {
+        if (w.ill && !ill) befalls(a, T_::Healed, 0.6f, 0.2f);
+        if (w.hungry && m.need[N_FOOD] < 0.25f) befalls(a, T_::AteWell, 0.5f, 0);
+        if (w.dozes && !dozes && m.phys[SLEEPDEBT] < 0.5f) tide(a, m.strain() > 0.45f || m.emo[GRIEF] > 0.4f || m.emo[FEAR] > 0.4f ? T_::BadDream : T_::GoodDream, a.e.id, p, 0.4f);
+        if (board && !w.board) befalls(a, T_::HBoard, 1, 1);
+        if (shut && !w.shut && hand_.there) befalls(a, T_::HLock, 0.5f, 0);
+        if (a.hidden && !w.hidden) tide(a, T_::Hideout, a.e.id, p, 0.45f);
+        if (met > w.met) tide(a, T_::Met, a.e.id, p, 0.4f);
+    }
+    if (!w.on && a.body >= 0) for (auto& o : actors) if (o.get() != &a && o->was.on && !o->e.dead && o->e.sees() > 0.2f && !m.knows(o->e.id) && length(foot(*o) - p) < 1.2f) sighted(*o, T_::NewOnes, p, 0.4f);
+    // he looks at it, and does nothing
+    w.stared = focus == a.e.id && !a.held ? w.stared + 1 : 0;
+    if (w.stared > 20 && a.e.sees() > 0.3f && !knownTiding(a, T_::HWatch, a.e.id, 1)) befalls(a, T_::HWatch, 0.45f, 0);
+    if (away_ > 260 && site == HOME && a.body >= 0 && !dozes && !knownTiding(a, T_::HGone, -1, 1)) sighted(a, T_::HGone, p, 0.45f);
+    if (server.there && server.line.size() >= 4 && penned(p) && serverTurn(a.e.id) != 0 && !knownTiding(a, T_::ServerFull, -1, 0.5f)) sighted(a, T_::ServerFull, p, 0.4f);
+    w = {true, ill, w.hungry ? m.need[N_FOOD] > 0.25f : hungry, dozes, board, shut, a.hidden, met, w.stared};
+}
 void Stage::tidingsTick(float dt) {
+    away_ = hand_.there ? 0 : away_ + dt;
+    if ((turnT_ += dt) >= 1) { turnT_ = 0; for (auto* list : {&actors, &rovers}) for (size_t i = 0; i < list->size(); i++) if (!(*list)[i]->e.dead) turns(*(*list)[i]); }
     if ((tideT_ += dt) < 6) return;
     tideT_ = 0;
     for (auto& r : rovers) {
@@ -762,7 +796,7 @@ void Stage::lands(Convo* c, Actor& by, Actor& to, const Line& l, Fx& fx) {
     switch (l.move) {
         case Move::Intro: r.known = sat(r.known + 0.10f), r.like = std::min(1.f, r.like + 0.02f); break;
         case Move::IntroBack: if (w->tone == 'd') r.like = std::max(-1.f, r.like - 0.03f); else closer(by, to, 0.02f), q.add(JOY, 0.06f); break;
-        case Move::Secret: closer(by, to, 0.05f), q.relation(by.e.id).trust.prove(Trust::Shared, 6), m.ease(3); break;
+        case Move::Secret: tide(to, T_::HeardSecret, by.e.id, to.body >= 0 ? foot(to) : to.tour.at, 0.6f), closer(by, to, 0.05f), q.relation(by.e.id).trust.prove(Trust::Shared, 6), m.ease(3); break;
         case Move::SecretBack: if (l.arg == says::SecretBack::Swear) { if (c) pledge(by, to, Pact::Secret, 900, 0, to.e.id, c->last); closer(by, to, 0.03f); } else if (w->tone == 'c') closer(by, to, 0.04f), q.ease(3); break;
         case Move::Invite: if (l.arg == says::Invite::Reject) feel(to, S_PARTED, 0.4f, by.e.id, s); break;
         case Move::InviteBack: if (l.arg == says::InviteBack::Swear || l.arg == says::InviteBack::Yes) by.seekT = 0, by.seeks = communeOf(to.e.id) ? communeOf(to.e.id)->id : -1; break;

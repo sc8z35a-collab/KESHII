@@ -89,7 +89,7 @@ int Stage::press(vec3 at, vec2 half, float gap, float dt, Fx& fx) {
                 fluids.ooze(a.e.id, a.tile, {a.e.mind.why.range(-15, 15), a.e.mind.why.range(5, 68), 8}, {0, 0, 1}, a.e.mind.why.range(2, 5), 2, {0.14f, 0, 0, 0}, a.e.mind.why.range(0, 6));
                 if (a.e.mind.why.builds(dt * 9)) fx.play(rng.chance(0.5f) ? Snd::Squish : Snd::Crunch, mid, 0.5f + 0.4f * a.squash, rng.range(0.75f, 1.05f));
             }
-            if (a.squash > 0.52f && !e.dead) e.toll.cause = C_CRUSH, kill(a, fx), tell(S_SEE_DEATH, at, 1.2f, 1, e.id, e.id), tell(S_SEE_CUT, at, 1.2f, 0.8f, e.id, e.id);
+            if (a.squash > 0.52f && !e.dead) e.toll.cause = C_CRUSH, kill(a, fx), [&] { for (auto& o : actors) if (o.get() != &a && !o->e.dead && seen(*o, at)) sighted(*o, says::Tide::Pressed, at, 0.9f); }(), tell(S_SEE_DEATH, at, 1.2f, 1, e.id, e.id), tell(S_SEE_CUT, at, 1.2f, 0.8f, e.id, e.id);
         }
         done += a.squash >= 0.80f && e.dead;
     }

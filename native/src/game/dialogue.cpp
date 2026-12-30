@@ -254,7 +254,7 @@ void Stage::together(Actor& a, Actor& o, int plan, int who, Fx& fx) {
                 Actor* bad = nullptr;
                 for (auto& x : actors) if (victimOf(*x) == v) bad = x.get();
                 if (bad && bad != &a && bad != &o) both(D_FIGHT, bad->e.id, -1, foot(*bad), foot(*bad), 0.034f);
-                else both(v->pinned ? D_FREE : D_ATTEND, who, -1, foot(*v), foot(*v), 0.042f);
+                else both(v->tied() ? D_FREE : D_ATTEND, who, -1, foot(*v), foot(*v), 0.042f);
             }
             break;
         case P::Board: both(D_BOARD, -1, -1, boxFront, boxFront, 0.026f); break;
@@ -385,6 +385,7 @@ bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
     Convo c;
     c.who[0] = a.e.id, c.who[1] = o.e.id;
     c.budget = 5 + int(7 * m.trait[TALKATIVE] + 4 * std::max(m.relation(o.e.id).like, 0.f) + 4 * q.trait[TALKATIVE] + (mine ? 3.f : 0.f)) + a.e.mind.why.turn(4);
+    c.budget = std::max(4, c.budget - int(6 * sat(std::max(m.hunger, q.hunger) / 9)));      // with an empty stomach one keeps it short
     c.aim = aim;
     a.talking = o.e.id, o.talking = a.e.id;
     a.order.left = o.order.left = 0;
@@ -554,7 +555,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you, float least) {
         const int crime = k.what == S_ROBBED || k.what == S_BURGLED ? A::Stole : k.what == S_PUNCHED || k.what == S_STABBED ? A::Hit : k.what == S_BETRAYED ? A::Lied : k.what == S_SLEEVE_OFF ? A::Tore : k.what == S_PUSHED ? A::Pushed : k.what == S_ROOM_LOST ? A::Room : -1;
         if (crime >= 0 && !(me.settled >> crime & 1)) want(0.55f + 0.5f * T(GRUDGE) + 0.4f * E(ANGER) - 0.8f * r.fear * T(COWARD), AIM_ACCUSE, {Move::Accuse, crime});
     }
-    if (Pact* p = pact(me, you.e.id, Pact::Pay); p && worth(me.purse, 3) > 0.8f * p->ml) want(0.5f + 0.6f * honest(me, you.e.id), AIM_PAY, {Move::PaidBack});
+    if (Pact* p = pact(me, you.e.id, Pact::Pay); p && worth(me.purse, 3) > 0.8f * p->ml) want(0.5f + 0.6f * honest(me, you.e.id) + (honest(me, you.e.id) > 0.55f ? 0.9f : 0.f), AIM_PAY, {Move::PaidBack});      // an honest one brings it up before anything else
     if (const Relation* q = m.knows(you.e.id); q && q->owes > 0.15f) { const Pact* p = pact(you, me.e.id, Pact::Pay); want(!p || p->left < 0 ? 0.75f + 0.5f * T(GREED) : 0.15f + 0.4f * T(GREED), AIM_REMIND, {Move::Remind, says::Promise::Pay}); }
     else if (c.aim == AIM_REMIND) {                          // something else was promised, and has not been kept
         const bool blab = m.relation(you.e.id).like < 0.3f;
@@ -1301,6 +1302,7 @@ void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
 }
 
 void Stage::dialogue(float dt, Fx& fx) {
+    auto due = [](const Actor& k) { const Deed d = k.will.chain[0].deed; return k.will.chained > 0 && k.will.chain[0].meant && d != D_CHAT && d != D_GREET && d != D_RUMOUR && !Will::idle(d); };
     peace_ = std::max(0.f, peace_ - dt);
     for (Happening& h : events_) h.t += dt;
     std::erase_if(events_, [](const Happening& h) { return h.t > 8; });
@@ -1363,6 +1365,8 @@ void Stage::dialogue(float dt, Fx& fx) {
             }
             continue;
         }
+        // one of them has something to see to that has been waiting: they go on another time, from here
+        if (c.turns >= 2 && c.at == 0 && (due(*a) || due(*b))) { shelve(c), part(c, 0.1f); continue; }
         if ((c.wait -= dt) > 0) continue;
         if (c.at >= c.n) { part(c, 0); continue; }
         me.breath = 0;

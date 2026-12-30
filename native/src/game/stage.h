@@ -247,12 +247,18 @@ struct Actor {
     bool passed = false, escapee = false, homeOwned = false;
     bool hidden = false;           // under a lid
     float speaking = 0;            // seconds until its sentence is over
-    int clip = -1;                 // the last recording it used
+    int clip = -1;                 // the last recording it used, and how high
+    float pitch = 1;
     Topic said = Topic::Count;
     Voice sound = Voice::None;     // or the cry it is uttering
     int talking = -1;              // the other one in a conversation
     uint64_t talked = 0;           // what has been spoken about today, one bit for each kind of purpose
     int lastTalk = -1;
+    int jaws = -1;                 // the beast that has got it (pinned, bind 3)
+    float venom = 0, bellyT = 0, pleaT = 0, standT = 0, perilT = 0, tugT = 0;   // poison in it; s until a meal of a beast comes up again
+    int fled = -1, shouted = -1;   // the beast it has run away from; whom it still has something to shout at
+    bool tied() const { return pinned && bind != 3; }
+    struct Was { bool on = false, ill = false, hungry = false, dozes = false, board = false, shut = false, hidden = false; int met = 0; float stared = 0; } was;      // a second ago
     int refusedBy = -1;            // who has just told it that he does not want to talk
     float refusedT = 0;            // s it lets him be
     std::array<uint16_t, 10> gossip{};               // what it has told or been told
@@ -575,6 +581,16 @@ constexpr float POD_T = 0.0015f, POD_MASS = 0.19f;
 constexpr int POD_ID = -7, HOUSE_ID = -8;      // phys::Body::user of the two vessels
 constexpr int JUICE = -9;          // owner of a drop that is neither blood nor plain water
 
+// One head for all of them: so many units of thought a second. See heads.cpp.
+struct Heads {
+    static constexpr float LOOK = 4, WAY = 2;      // what one look at everything that can be done costs; what looking for a way costs
+    float rate = 2400;             // units a second
+    float power = 1;               // more when the machine has time to spare, less when it runs hot
+    float pool = 200, claimed = 0, next = 0;
+    float spent = 0, perSecond = 0, unused = 0, second = 1;
+    long looks = 0, through = 0;   // so many times one of them has thought; so many possibilities thought through
+    void fill(float dt);
+};
 class Stage {
   public:
     int site = FACTORY;
@@ -602,6 +618,8 @@ class Stage {
     Fluids fluids;
     std::vector<Misdeed> misdeeds;
     TilePool* tiles = nullptr;
+    Heads ownHeads;                // when it stands alone
+    Heads* heads = &ownHeads;
     Rng rng;
     Reason why;                    // for what happens to nobody in particular
     float age = 0;                 // 0 pristine .. 1 ruined
@@ -726,7 +744,7 @@ class Stage {
     // (counted for the tests)
     int trips_ = 0, solo_ = 0, detours_ = 0, lostHold_ = 0, homecomings_ = 0, reached_ = 0, strayed_ = 0, drains_ = 0, climbed_ = 0, scaled_ = 0;
     int fallen_ = 0, run_ = 0, hunted_ = 0, starved_ = 0, born_ = 0, repelled_ = 0, bitten_ = 0, ticks_ = 0, grabbed_ = 0, survived_ = 0;
-    std::array<int, 40> attacks_{};
+    std::array<int, 64> attacks_{};
     static int crossing(vec3 p);                                          // the nearest node of the net
     static bool route(int from, int to, std::vector<uint16_t>& path);
     bool setOut(Actor& a, int goal, uint8_t plan, int party);
@@ -763,6 +781,32 @@ class Stage {
     bool spies(life::Beast& b);
     void stalks(life::Beast& b, Fx& fx);
     void carries(life::Beast& b, float dt, Fx& fx);
+    // ---- hunters.cpp: what comes into the works, and at home the spider
+    enum : int { CAT = 10, RAT = 13, GIANT = 40, VENOM, WORM, HOUSE };
+    bool predators = false;                    // the game lets them in
+    std::vector<life::Beast> hunters;
+    float hunterT_ = 0, uproar = 0;             // s for which they all shout at once
+    int alarms_ = 0, stood_ = 0, abandoned_ = 0, pulled_ = 0, slain_ = 0, poisoned_ = 0, hunts_ = 0, shaken_ = 0, dragged_ = 0, eaten_ = 0, blows_ = 0, ate_ = 0, saved_ = 0;
+    vec3 denOf(const life::Beast& b) const;
+    life::Beast* hunter(int id);
+    void huntersBorn();
+    bool prowls(life::Beast& b, vec3 to, float speed, float dt);
+    bool spots(const life::Beast& b, const Actor& a) const;
+    float strengthOf(const life::Beast& b) const;
+    static int beastWord(int kind);
+    static float beastLen(const life::Beast& b);
+    void takesStand(Actor& o, life::Beast& b, Actor* prey, Fx& fx);
+    void raises(life::Beast& b, Actor* prey, Fx& fx);
+    void grips(life::Beast& b, Actor& a, Fx& fx);
+    void looses(Actor& a);
+    void bites(life::Beast& b, Actor& a, float mm, Fx& fx);
+    void beaten(life::Beast& b, Actor* prey, Fx& fx);
+    void devours(Actor& a, const life::Beast& b, int rank, Fx& fx);
+    void hunting(float dt, Fx& fx);
+    void mouths(life::Beast& b, Actor& a, float dt);
+    void pleads(life::Beast& b, Actor& a, float dt, Fx& fx);
+    bool fends(Actor& a, float dt, Fx& fx);
+    void preyOffers(Actor& a, std::vector<will::Offer>& out);
     void drawWild(vec3 cam, float now, const std::function<void(int, const mat4&, vec4, float)>& put) const;      // 0 van 1 small car 2 wheel 3 ball
     // ---- server.cpp
     Server server;
@@ -787,6 +831,7 @@ class Stage {
     void yieldDear(Actor& o, Actor& a, Fx& fx);
     void keeping(Actor& a, float dt, Fx& fx);
     life::Keep::How keepsHow(const Actor& a, const Actor& o) const;
+    void tug(Actor& o, vec3 want, float dt);
     bool dragDead(Actor& a, Actor& o, vec3 to, float reach, float dt, Fx& fx);
     bool cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx);
     void dearNight();
@@ -1122,7 +1167,7 @@ class Stage {
     Loose* looseSleeve(int id);
 
     template <class A>
-    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podThere)(podOpen)(podP)(podQ)(age)(day)(rng)(fluids.patches)(den)(spider)(heat_)(wets)(rovers)(beasts)(beastId_)(communes)(communeId_)(plans)(threads); }
+    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podThere)(podOpen)(podP)(podQ)(age)(day)(rng)(fluids.patches)(den)(spider)(heat_)(wets)(rovers)(beasts)(hunters)(beastId_)(communes)(communeId_)(plans)(threads); }
 
     void queue(Actor& a, will::Deed d, int who = -1, int thg = -1, bool first = false, vec3 at = {}, float reach = 1);
     bool seen(const Actor& by, vec3 p) const;                 // lies before its open eyes
@@ -1175,9 +1220,12 @@ class Stage {
     int beastEvent(int kind, int how) const;  // how: 0 it went for one 1 it took one 2 it was seen
     static char beastSort(int kind);
     int sightEvent(life::Spot s) const;
-    bool absorbed(const Actor& a) const;                         // at something that it does not leave for a talk
+    bool absorbed(const Actor& a) const;
+    bool canWait(const Actor& a) const;                         // at something that it does not leave for a talk
     float urgeToTell(const Actor& a, const Actor& o) const;      // 0..1
     void tidingsTick(float dt);
+    void turns(Actor& a);
+    float turnT_ = 0, away_ = 0;               // s since his hand has been here
     float tideT_ = 0;
     static int eventOf(mind::Stim s, bool him, bool own);
     void chronicle(Actor& a, mind::Stim s, float strength, int source, vec3 at);
@@ -1232,6 +1280,12 @@ class Stage {
     float opinion(const Actor& a, int view) const;
     void society(Actor& a, float dt, Fx& fx);
     void offers(Actor& a, std::vector<will::Offer>& out);
+    float claims(const Actor& a) const;                       // heads.cpp
+    float share(Actor& a, float& units);
+    void thinks(Actor& a, std::vector<will::Offer>& menu, float units);
+    static bool lifeSaving(will::Deed d);
+    will::Offer after_;                                       // what it could go on with
+    int afterOf_ = -1;
     bool propose(Actor& a, std::vector<will::Offer>& out, will::Deed d, vec3 at, float reach, float value, int who = -1, int thg = -1, float odds = 1, float risk = 0);
     void pursue(Actor& a, float dt, Fx& fx);
     float pay(Actor& from, Actor& to, float black);           // crumbs change hands
@@ -1307,7 +1361,7 @@ class Stage {
     bool unsteady(const Actor& a) const;                     // no foot holds on such a floor
     float headroom(const Actor& a) const;
     bool open(const Actor& a, vec3 dir, float dist) const;
-    vec3 steer(Actor& a, vec3 via, int target, float dt);          // game/way.cpp
+    vec3 steer(Actor& a, vec3 via, int target, float dt, float* far = nullptr);       // far: only how long the way would be; > 6: there is none          // game/way.cpp
     void stride(Actor& a, vec3 goal, float dt, float haste, Fx& fx, bool still);
     void leap(Actor& a, vec3 goal, float haste, float strong);
     void rise(Actor& a, Fx& fx);

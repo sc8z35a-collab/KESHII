@@ -102,6 +102,13 @@ void Stage::dears(Actor& a, float dt, Fx& fx) {
 }
 
 // ------------------------------------------------------------------------------------------------- the dead one it will not leave
+// Two hands under the arms carry part of the weight: what is left on the floor slides. Without that nobody could move one as heavy as himself.
+void Stage::tug(Actor& o, vec3 want, float dt) {
+    if (o.body < 0) return;
+    Body& q = phys.bodies[size_t(o.body)];
+    o.tugT = 0.12f, q.friction = 0.03f, q.wake();
+    q.v.x += (want.x - q.v.x) * sat(30 * dt), q.v.z += (want.z - q.v.z) * sat(30 * dt);
+}
 bool Stage::dragDead(Actor& a, Actor& o, vec3 to, float reach, float dt, Fx& fx) {
     const vec3 f = foot(a), v = foot(o);
     if (o.body < 0) return true;
@@ -112,7 +119,7 @@ bool Stage::dragDead(Actor& a, Actor& o, vec3 to, float reach, float dt, Fx& fx)
     if (gap < 0.058f) travel(a, to, 0.02f, dt, fx, 0.25f);
     Body& q = phys.bodies[size_t(o.body)];
     const vec3 want = normalize(vec3{f.x - q.p.x, 0, f.z - q.p.z} + vec3{1e-5f, 0, 0}) * clampf((gap - 0.034f) * 6, 0, 0.060f);
-    q.wake(), q.v.x += (want.x - q.v.x) * sat(12 * dt), q.v.z += (want.z - q.v.z) * sat(12 * dt), hauled_ += length(want) * dt;
+    tug(o, want, dt), hauled_ += std::max(0.f, dot(q.v, want) / std::max(length(want), 1e-4f)) * dt;
     if (a.e.mind.why.builds(dt * 0.6f)) fx.play(Snd::Rub, v, 0.14f, 0.8f);
     return false;
 }
@@ -233,6 +240,7 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
     if (now.deed == D_JOURNEY) return journey(a, dt, fx);
     if (now.deed == D_COUNCIL) return sits(a, dt, fx);
     if (now.deed == D_BEGHOME) return begsHome(a, dt, fx);
+    if (now.deed == D_FEND) return fends(a, dt, fx);
     switch (now.deed) {
         case D_CHERISH: {
             Thing* t = now.thing >= 0 ? thing(now.thing) : nullptr;
@@ -361,8 +369,8 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                     int n = 0;
                     for (auto& q : actors)
                         if (q.get() != &a && !q->e.dead && spare(*q) && way(foot(*q), v) < 0.7f)
-                            if (const Relation* r = q->e.mind.knows(k.who); (r && r->like > 0) || bond(*q, e.id) > 0.3f) { queue(*q, D_KEEP, k.who, -1, true, v, 0.05f); if (q->will.chained && q->will.chain[0].deed == D_KEEP) q->rite = true, n++; }
-                    rites_++, a.rite = true, k.rite = true, say(a, Topic::KeepRite, 0.45f, fx), k.how = Keep::None, m.emo[GRIEF] *= 0.75f, w.step = 51, w.t = 0, a.span = 12 + float(n);
+                            if (const Relation* r = q->e.mind.knows(k.who); (r && r->like > 0) || bond(*q, e.id) > 0.3f) { tide(*q, says::Tide::Rite, k.who, v, 0.6f), queue(*q, D_KEEP, k.who, -1, true, v, 0.05f); if (q->will.chained && q->will.chain[0].deed == D_KEEP) q->rite = true, n++; }
+                    tide(a, says::Tide::Rite, k.who, v, 0.7f), rites_++, a.rite = true, k.rite = true, say(a, Topic::KeepRite, 0.45f, fx), k.how = Keep::None, m.emo[GRIEF] *= 0.75f, w.step = 51, w.t = 0, a.span = 12 + float(n);
                     break;
                 }
                 // it goes on living with it

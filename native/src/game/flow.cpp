@@ -1,6 +1,7 @@
 // Days, places, fingers and the eye.
 #include "core/archive.h"
 #include "game/game.h"
+#include "game/state.h"
 #include "render/daylight.h"
 
 using namespace mind;
@@ -21,7 +22,7 @@ void Game::init(Renderer* r, uint64_t seed) {
         if (i) pack.insert(pack.end(), more.begin(), more.end()); else pack = std::move(more);
     }
     if (pack.empty() || !bank.open(std::move(pack))) logf("no sounds");
-    for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank;
+    for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->heads = &heads, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank, s->predators = true;
     earth.build();
     factory.build(FACTORY), pit.build(PIT), home.buildHome(0);
     for (size_t i = 0; i < factory.phys.statics.size(); i++)
@@ -33,6 +34,13 @@ void Game::init(Renderer* r, uint64_t seed) {
     factory.phys.statics.push_back(lid);
     boardStatics(factory);
     moneyShown_ = float(money);
+    // whatever an exact state refers to by number: the walls, the recordings, the list of what there is
+    stamp_ = state::key();
+    auto more = [&](const void* p, size_t n) { for (size_t i = 0; i < n; i++) stamp_ = (stamp_ ^ static_cast<const uint8_t*>(p)[i]) * 16777619u; };
+    for (Stage* s : {&factory, &pit, &home}) for (const phys::Static& k : s->phys.statics) more(&k.c, sizeof k.c), more(&k.h, sizeof k.h);
+    const int n = bank.size();
+    more(&n, sizeof n), more(&SAVE_VERSION, sizeof SAVE_VERSION);
+    blank_.clear(), state::keep(*this, blank_);
 }
 
 // ------------------------------------------------------------------------------------------------ storage
@@ -44,14 +52,78 @@ bool Game::save() {
     saved = phase;
     // whatever is in the hand goes back where it came from
     io(w);
-    return writeFileAtomic(g_dataDir + "/save.bin", w.out.data(), w.out.size());
+    const bool ok = writeFileAtomic(g_dataDir + "/save.bin", w.out.data(), w.out.size());
+    keepNow(true);
+    return ok;
+}
+void Game::keepNow(bool all) {
+    serial_++, autoT_ = 0;
+    const uint32_t head[4] = {SAVE_MAGIC, SAVE_VERSION, stamp_, serial_};
+    Bytes b = state::buffer();
+    state::keep(*this, b);
+    state::later(g_dataDir + "/now.bin", std::move(b), [head = std::array<uint32_t, 4>{head[0], head[1], head[2], head[3]}](const Bytes& b) {
+        Bytes z = state::squeeze(b), o(16 + z.size());
+        memcpy(o.data(), head.data(), 16), memcpy(o.data() + 16, z.data(), z.size());
+        return o;
+    });
+    if (all) storeFilms(), state::wait();
 }
 void Game::storeFilms() {
     if (!R) return;
-    for (int i = 0; i < 3; i++) {
-        Bytes b = R->saveFilm(i);
-        if (!b.empty()) writeFileAtomic(g_dataDir + "/film" + char('0' + i) + ".bin", b.data(), b.size());
+    Bytes o(4);
+    memcpy(o.data(), &serial_, 4);
+    for (int i = 0; i < 4; i++) {
+        const Bytes b = i < 3 ? R->saveFilm(i) : R->saveSkins(), z = state::squeeze(b);
+        const uint32_t n = uint32_t(z.size());
+        o.insert(o.end(), reinterpret_cast<const uint8_t*>(&n), reinterpret_cast<const uint8_t*>(&n) + 4), o.insert(o.end(), z.begin(), z.end());
     }
+    writeFileAtomic(g_dataDir + "/films.bin", o.data(), o.size());
+}
+// The stains come back as they were; the skins too, if they are from the same moment, and else they are painted again from what is
+// known about each of them.
+void Game::putFilms(uint32_t stamp) {
+    if (!R) return;
+    Bytes f;
+    uint32_t from = 0;
+    bool skins = false;
+    if (R && readFile(g_dataDir + "/films.bin", f) && f.size() > 4) {
+        memcpy(&from, f.data(), 4);
+        for (size_t at = 4, i = 0; i < 4 && at + 4 <= f.size(); i++) {
+            uint32_t n;
+            Bytes b;
+            memcpy(&n, f.data() + at, 4), at += 4;
+            if (n > f.size() - at) break;
+            if (!state::swell(f.data() + at, n, b)) break;
+            at += n;
+            if (i < 3) { if (!b.empty()) R->restoreFilm(int(i), b); } else if (stamp && from == stamp) R->restoreSkins(b), skins = true;
+        }
+    }
+    if (skins) return;
+    for (Stage* s : {&factory, &pit, &home}) {
+        Fx fx;
+        for (auto& a : s->actors) s->repaint(*a, fx);
+        owedClear_.insert(owedClear_.end(), fx.clearTiles.begin(), fx.clearTiles.end());
+        owe(*s);
+    }
+}
+// What he holds stays in his hand when the finger is gone: the next one that comes down takes it over.
+void Game::park() {
+    held.second = -1, held.mode = Held::None;
+    std::erase_if(touches, [&](const Touch& t) { return !held.kind || t.id != held.finger || t.up; });
+    for (Touch& t : touches) t.id = held.finger = PARKED, t.v = {};
+    if (held.kind && touches.empty()) { Fx quiet; drop({}, quiet); }
+}
+bool Game::resume() {
+    Bytes f, b;
+    uint32_t head[4];
+    if (!readFile(g_dataDir + "/now.bin", f) || f.size() < 24) return false;
+    memcpy(head, f.data(), 16);
+    if (head[0] != SAVE_MAGIC || head[1] != SAVE_VERSION || head[2] != stamp_ || !state::swell(f.data() + 16, f.size() - 16, b)) return false;
+    if (!state::back(*this, b.data(), b.size())) { logf("the exact state cannot be read"), state::back(*this, blank_.data(), blank_.size()); return false; }
+    serial_ = head[3], resound_ = true, autoT_ = 0;
+    putFilms(serial_);
+    park();
+    return true;
 }
 // A save from before: bodies and minds were built differently then, but what he owns can still be read, and is his.
 bool Game::salvage(arc::Reader& r) {
@@ -94,27 +166,15 @@ bool Game::load() {
             boxSlot(a->slot, f, k.targetQ);
             k.held = true, k.grip = {}, k.target = f + rotate(k.targetQ, a->e.centre() * 0.001f), k.holdForce = 0.9f, k.holdTorque = 0.012f, k.mask = 0, k.through = false, k.p = k.p0 = k.target, k.q = k.q0 = k.targetQ;
         }
-    for (int i = 0; i < 3; i++) films_[i].clear(), readFile(g_dataDir + "/film" + char('0' + i) + ".bin", films_[i]);
-    if (R) for (int i = 0; i < 3; i++) if (!films_[i].empty()) R->restoreFilm(i, films_[i]);
-    // blood and dirt on the skin are painted again from what is known about each of them
-    for (Stage* s : {&factory, &pit, &home}) {
-        Fx fx;
-        for (auto& a : s->actors) s->repaint(*a, fx);
-        owedClear_.insert(owedClear_.end(), fx.clearTiles.begin(), fx.clearTiles.end());
-        owe(*s);
-    }
+    putFilms(0);
     moneyShown_ = float(money);
     started = true;
     return true;
 }
 void Game::suspend() {
-    if (held.kind) {
-        Fx quiet;
-        drop({}, quiet);
-    }
-    touches.clear();
+    park();
     if (phase == Phase::Work || phase == Phase::Home) paused = true;
-    if (started) save(), storeFilms();
+    if (started) save();
 }
 bool Game::back() {
     if (phase == Phase::Work || phase == Phase::Home) { paused = !paused; return true; }
@@ -174,11 +234,17 @@ void Game::owe(Stage& s) {
     s.fluids.clearFrame();
 }
 void Game::newGame() {
+    if (!blank_.empty()) {                                 // as if nothing had ever been
+        const bool s = soundOn, b = buzzOn;
+        const Rng r = rng;
+        const Reason w = why;
+        state::back(*this, blank_.data(), blank_.size()), soundOn = s, buzzOn = b, rng = r, why = w;
+    }
     money = START_MONEY, day = 1, wage = PAY_START, extraTally = 0, food = 70, drink = 70, house = 0, feeder = false;
     feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = chips = blades = putties = leads = bales = mikans = cupsN = cupsD = 0, pod = heater = heatOn = plugged = mop = false, soap = 0, plugP_ = {}, cordThere_ = false, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
     career = {}, abroad.clear(), shelf.clear(), camera = annex = false, glove = 0, auditIn = 24, memset(routine, 0, sizeof routine);
     auditT_ = -1, auditAt_ = blame_ = praise_ = 0;
-    for (Stage* s : {&factory, &pit, &home}) s->rovers.clear(), s->beasts.clear(), s->communes.clear(), s->plans.clear(), s->cars.clear(), s->council = {}, s->parley = {};
+    for (Stage* s : {&factory, &pit, &home}) s->rovers.clear(), s->beasts.clear(), s->hunters.clear(), s->communes.clear(), s->plans.clear(), s->cars.clear(), s->council = {}, s->parley = {};
     chips = 0, map_ = false;
     suspicion = 0, clock = 0, nextId = 1, held = {}, snip = {}, slides_.clear();
     lodgers.clear(), notes.clear(), trail_.clear(), outAt = -1, larder = 0, hunt = false, dark_ = {}, lodgeT_ = 40, loot_[0] = loot_[1] = 0;
@@ -202,6 +268,7 @@ void Game::newGame() {
 }
 
 void Game::begin() {
+    if (resume()) { paused = paused || phase == Phase::Work || phase == Phase::Home; return; }
     const bool was = load();
     if (!was) newGame();
     const Viewpoint e = eye_;
@@ -471,6 +538,19 @@ void Game::touchDown(Touch& t, Fx& fx) {
     }
     if (phase == Phase::Result && phaseT_ > 0.5f && settled()) { t.role = Touch::Button, t.button = B_NEXT; return; }
     if (!free) return;
+    if (held.kind && held.finger == PARKED && t.id >= 0) {
+        // the hand still holds it: this finger goes on where the other left off
+        const int id = t.id;
+        Touch* k = finger(PARKED);
+        if (k && length(t.p - k->p) < 0.45f) {
+            const vec2 p = t.p;
+            t.role = Touch::Idle, t.id = -100 - id, t.up = t.lost = true;
+            k->id = held.finger = id, k->last = k->p, k->p = p, k->travel = 1;
+            return;
+        }
+        t.role = Touch::Look, grip(t);
+        return;
+    }
     if (ghost_) { t.role = Touch::Look, grip(t); return; }
     if (held.kind) {
         // near what is held: the other hand; far away: the head turns while the hand stays
@@ -627,6 +707,16 @@ std::string Game::inside() const {
 void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>& level) {
     dt = clampf(dt, 0.0005f, 1.f / 28);
     level_ = level;
+    if (resound_) {                                        // they go on with what they were saying, from the syllable they had come to
+        resound_ = false;
+        if (bank.ready()) for (Stage* s : {&factory, &pit, &home}) if (inSight(s->site)) for (auto& a : s->actors)
+            if (a->speaking > 0.05f && a->clip >= 0 && a->clip < bank.size()) {
+                SoundReq r;
+                r.clip = a->clip, r.at = s->restToWorld(*a, {0, 52, 9}), r.gain = 0.85f, r.who = a->e.id, r.pitch = a->pitch, r.rasp = sat(a->e.look.rasp * 0.5f), r.from = std::max(bank[a->clip].sec - a->speaking * a->pitch, 0.f), r.wall = s->wall;
+                fx.sounds.push_back(r);
+            }
+    }
+    if ((autoT_ += dt) > 3 && started && !paused && state::idle()) keepNow(false);
     phaseT_ += dt, viewT_ += dt;
     if (!why.ready()) why.born((uint64_t(rng.u32()) << 32) | rng.u32());
     {
@@ -634,6 +724,7 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
         why.state(v, 5, float(day) * 1000 + phaseT_);
     }
     for (Stage* s : {&factory, &pit, &home}) s->fluids.clearFrame();
+    if (!paused) heads.fill(dt);
     // ---- blinks between places
     if (fading_) {
         fade_ = std::min(1.f, fade_ + dt * 4.2f);

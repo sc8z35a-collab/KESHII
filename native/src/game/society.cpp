@@ -20,7 +20,7 @@ int Stage::storeyOf(vec3 p) const {
 }
 float Stage::way(vec3 a, vec3 b) const {
     float l = flat(b - a);
-    if (site == FACTORY && penned(a) != penned(b)) return 9;     // the rim
+    if (site == FACTORY && penned({a.x, 0.007f, a.z}) != penned({b.x, 0.007f, b.z})) return 9;     // the rim (measured from the shoulder)
     if (site != HOME) return l;
     if (inPod(a) != inPod(b)) return podGate() && storeyOf(a) < 0 && storeyOf(b) < 0 ? l : 9;
     int s = storeyOf(a), t = storeyOf(b);
@@ -563,6 +563,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         offer(D_PLOT, f, 1, 0);
     }
     serverOffers(a, out);
+    preyOffers(a, out);
     if (site == HOME) { journeyOffers(a, out); if (a.tour.begs && !a.tour.away()) propose(a, out, D_BEGHOME, foot(a), 1, 1.4f); }
     councilOffers(a, out);
     // ---- the others
@@ -988,7 +989,7 @@ void Stage::yield(Actor& l, Actor& w, Fx& fx) {
     rl.heat = rw.heat = 0.1f;                                      // settled, for now
     rw.fear *= 0.4f, rw.like = std::min(rw.like + 0.12f, 1.f);
     // what they fought about changes hands
-    int room = w.will.now.thing >= 100 ? w.will.now.thing - 100 : 0;
+    int room = w.will.now.deed == D_CLAIM && (w.will.now.thing == 101 || w.will.now.thing == 102) ? w.will.now.thing - 100 : 0;      // (other deeds mean other things by that number)
     if (!room && site == HOME) room = plan().room(foot(l)) && cage.owner[plan().room(foot(l)) - 1] == l.e.id && w.will.now.deed == D_CLAIM ? plan().room(foot(l)) : 0;
     if (room) {
         cage.owner[room - 1] = w.e.id;
@@ -1025,11 +1026,14 @@ void Stage::bite(Actor& a, Crumbs& k, Fx& fx) {
         return;
     }
     if (k.food == 0) {
+        const float empty = m.hunger;
         feel(a, k.black ? S_ATE_BLACK : S_ATE_WHITE, 1, -1, k.p);
+        m.hunger = std::max(0.f, empty - (k.black ? 11.5f : 14.5f) * bit);      // it fills as much as there is of it
         (k.black ? eatenBlack : eatenWhite)[e.id] += bit;
         if (!k.black) m.white += bit;
     } else {                                                      // people's food: the body cannot cope
         const float ate = eatenJunk[e.id] += k.food == 1 ? bit : 0.f;      // a little cup of it is a treat; a trough full of it makes them ill
+        m.eat((k.food == 1 ? 12.f : 3.5f) * bit);                      // it does fill, for the moment
         a.gas += (k.food == 1 ? 0.40f : 0.10f) * bit / 0.35f;
         a.bladder = sat(a.bladder + (k.food == 2 ? 0.42f : 0.15f) * bit / 0.35f), m.add(JOY, 0.18f), m.phys[CORTISOL] *= 0.9f, m.phys[WARMTH] = sat(m.phys[WARMTH] + 0.2f);
         if (a.e.mind.why.due(0.35f)) talk(a, Topic::CupJoy, 0.4f, fx);
@@ -1059,7 +1063,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         w.finish(m, 1);
         return;
     }
-    if (now.who >= 0 && (!o || (o->held && now.deed != D_DEFEND) || o->hidden || (o->e.dead && now.deed != D_BODY && now.deed != D_KEEP && now.deed != D_DEFEND && now.deed != D_MOURN && now.deed != D_SKIN && now.deed != D_CHECK && now.deed != D_HAUL && now.deed != D_LOOT && now.deed != D_STRIPROB && now.deed != D_HUG))) {
+    if (now.who >= 0 && now.deed != D_FEND && now.deed != D_RAID && now.deed != D_SAVE && (!o || (o->held && now.deed != D_DEFEND) || o->hidden || (o->e.dead && now.deed != D_BODY && now.deed != D_KEEP && now.deed != D_DEFEND && now.deed != D_MOURN && now.deed != D_SKIN && now.deed != D_CHECK && now.deed != D_HAUL && now.deed != D_LOOT && now.deed != D_STRIPROB && now.deed != D_HUG))) {
         if (o && o->e.dead && (now.deed == D_FIGHT || now.deed == D_STAB || now.deed == D_BULLY)) feel(a, S_WON_FIGHT, 0.7f, o->e.id);
         a.foe = -1, w.finish(m, o && o->e.dead ? 0.4f : -0.05f);
         return;
@@ -1098,7 +1102,11 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         case D_GREET: case D_CHAT: case D_RUMOUR:
             if (w.step == 0) {
                 if (!go(at, now.reach, haste)) break;
-                if (!converse(a, *o, now.deed == D_RUMOUR ? AIM_NEWS : now.deed == D_GREET ? AIM_NAME : now.thing >= 1000 ? now.thing - 1000 : -1, fx)) { end(-0.02f); break; }
+                if (!converse(a, *o, now.deed == D_RUMOUR ? AIM_NEWS : now.deed == D_GREET ? AIM_NAME : now.thing >= 1000 ? now.thing - 1000 : -1, fx)) {
+                    if (now.thing >= 1000 && w.t < 14) { a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 0.4f; break; }      // it has come for something: it waits until the other one has time for it
+                    end(-0.02f);
+                    break;
+                }
                 next();
             } else if (a.talking < 0) end(0.2f);
             else w.t = 1;
@@ -1275,7 +1283,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.step > 0) { if (w.t > 1.9f) end(0.8f); break; }
             Crumbs* k = nullptr;
             for (Crumbs& c : crumbs) if (c.ml > 0.02f && length(c.p - now.at) < 0.03f && (!k || length(c.p - s) < length(k->p - s))) k = &c;
-            if (!k) { end(-0.2f); break; }                                       // gone: somebody was quicker
+            if (!k) { sighted(a, says::Tide::CrumbGone, now.at, 0.3f), end(-0.2f); break; }      // gone: somebody was quicker
             if (go(k->p, now.reach, haste + 0.3f * m.emo[CRAVING])) bite(a, *k, fx), next();
             break;
         }
@@ -1737,7 +1745,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             Body& q = phys.bodies[size_t(o->body)];
             const float pull = clampf((gap - 0.034f) * 7, 0, 0.075f);
             const vec3 want = normalize(vec3{f.x - q.p.x, 0, f.z - q.p.z} + vec3{1e-5f, 0, 0}) * pull;
-            q.wake(), q.v.x += (want.x - q.v.x) * sat(12 * dt), q.v.z += (want.z - q.v.z) * sat(12 * dt);
+            tug(*o, want, dt);
             break;
         }
         default: errand(a, o, at, dt, fx); break;
@@ -1838,6 +1846,14 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         } else if (sill) pursue(a, dt, fx);
         return;
     }
+    // something is eating one of them, here, now: whoever sees it fights, runs or hides; the rest of life waits
+    const bool peril = (a.perilT = std::max(0.f, a.perilT - dt)) > 0;
+    const auto urgent = [](Deed d) { return d == D_FEND || d == D_FLEE || d == D_HIDE || d == D_BOLT || d == D_RETREAT || d == D_SHIELD || d == D_PICK || d == D_WALL; };
+    if (peril) {
+        if (a.will.busy && !urgent(a.will.now.deed)) { const Offer was = a.will.now; a.will.drop(), a.foe = -1; if (was.meant) a.will.then(was); }
+        if (!a.will.busy) for (int i = 0; i < a.will.chained; i++) if (urgent(a.will.chain[size_t(i)].deed)) { const Offer o = a.will.chain[size_t(i)]; std::rotate(a.will.chain.begin(), a.will.chain.begin() + i, a.will.chain.begin() + i + 1), a.will.chain[0] = o; break; }
+        if (!a.will.busy && a.will.chained > 0 && !urgent(a.will.chain[0].deed)) { a.will.chainT = std::max(a.will.chainT, 20.f), a.regardT = std::max(a.regardT, 0.2f); return; }
+    }
     // one thing leads to the next
     while (!a.will.busy && a.will.chained > 0 && a.will.chain[0].who >= 0 && (a.will.chain[0].deed == D_FIGHT || a.will.chain[0].deed == D_BULLY || a.will.chain[0].deed == D_STAB)) {
         const Actor* k = find(a.will.chain[0].who);                 // what it meant to do a while ago: does it still want to?
@@ -1854,18 +1870,24 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if ((k == D_REST || k == D_LOOK || k == D_SULK || k == D_GLARE || k == D_HOLD) && (a.idle -= dt) <= 0) fidget(a, fx);
     }
     if (a.think <= 0) {
-        float gap = a.e.mind.why.range(0.20f, 0.42f) * (1 + 0.8f * m.stiff());
+        float units = 0;
+        const float gap = share(a, units);
         a.think = gap;
         // something to tell: the strongest thing it remembers about somebody
         if (std::fabs(a.tale.charge) < 0.12f && a.e.mind.why.due(0.04f)) {
             const Memory& k = m.memory[size_t(a.e.mind.why.turn(int(m.memory.size())))];
             if (k.weight > 70 && k.what != S_NONE) a.tale = {k.what, k.who, float(k.valence) * 0.01f, 0};
         }
-        if (!asleep || m.arousal() > 0.45f) {
+        if ((!asleep || m.arousal() > 0.45f) && !(a.will.busy && a.will.now.deed == D_FEND)) {
             offers(a, menu_);
             if (a.oath.left > 0) minds(a, menu_);
+            if (peril) std::erase_if(menu_, [&](const Offer& o) { return !urgent(o.deed); });
             for (int d = 0; d < DEED_COUNT; d++) rare_[d] = smooth(15, 240, lived_ - lastDone_[d]);
-            if (a.will.decide(m, menu_, gap, rare_)) counts[a.will.now.deed]++, lastDone_[a.will.now.deed] = lived_, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
+            afterOf_ = -1, thinks(a, menu_, units);
+            if (a.will.decide(m, menu_, gap, rare_)) {
+                counts[a.will.now.deed]++, lastDone_[a.will.now.deed] = lived_, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
+                if (afterOf_ == e.id && a.will.chained == 0 && after_.deed != a.will.now.deed && !Will::idle(a.will.now.deed)) a.will.then(after_);
+            }
         }
     }
     if (a.will.busy) pursue(a, dt, fx);

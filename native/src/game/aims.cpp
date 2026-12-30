@@ -162,6 +162,7 @@ float Stage::serves(const Actor& a, Deed d, int who) const {
         case D_SERVER: return g(Goal::Ease);
         case D_COMMAND: case D_PATROL: case D_TEACH: case D_MEDIATE: case D_RALLY: case D_WARN: return g(Goal::Role);
         case D_EXPLORE: case D_ADVENTURE: case D_JOURNEY: return g(Goal::Travel);
+        case D_FEND: case D_SAVE: return std::max(g(Goal::Friends), g(Goal::Survive));
         case D_COUNCIL: return std::max(g(Goal::Travel), g(Goal::Friends));
         case D_SEEKHAND: return m.trust > -0.2f ? std::max(g(Goal::Human), g(Goal::Lifted)) : 0;
         case D_BEG: case D_APPEAL: return std::max(g(Goal::Lifted), 0.7f * g(Goal::Box));

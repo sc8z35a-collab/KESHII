@@ -43,7 +43,7 @@ void Stage::stripped(Actor& a, int by) {
     if (by == -2) return;
     m.add(SADNESS, 0.55f * s), m.add(PANIC, 0.20f * s), m.emo[JOY] = 0, m.emo[SWAGGER] *= 0.2f;
     a.bare.fit = (12 + 20 * s) * a.e.mind.why.range(0.85f, 1.25f), a.bare.word = 0.12f, a.bare.gest = 0, a.bare.wait = a.e.mind.why.range(3.5f, 9);      // first it only cries
-    if (!line() && 0.20f + 0.45f * T(SHAMEFUL) + 0.25f * T(COWARD) + 0.15f * T(TOUCHY) - 0.25f * T(SOCIAL) - 0.30f * T(BRAVADO) > 0.85f * a.e.mind.why.range(0, 1)) a.bare.hide = a.e.mind.why.range(50, 200) * s;
+    if (!line() && 0.20f + 0.45f * T(SHAMEFUL) + 0.25f * T(COWARD) + 0.15f * T(TOUCHY) - 0.25f * T(SOCIAL) - 0.30f * T(BRAVADO) > 0.38f) a.bare.hide = a.e.mind.why.range(50, 200) * s;
     // some would forgive him anything but this
     if (by == -1 && 0.30f * T(GRUDGE) + 0.30f * T(PRIDE) + 0.30f * T(SHAMEFUL) + 0.20f * T(TEMPER) - 0.30f * T(TRUSTING) - 0.20f * std::max(m.trust, 0.f) + a.e.mind.why.range(-0.10f, 0.22f) > 0.74f) {
         a.bare.hates = true, hated_++;

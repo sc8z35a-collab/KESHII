@@ -1163,6 +1163,8 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     };
     boltT = std::max(0.f, boltT - dt);
     time += dt;
+    if (heads == &ownHeads) heads->fill(dt);
+    for (auto& a : actors) heads->next += claims(*a);
     {
         if (!why.ready()) why.born(uint64_t(site + 1) * 7919 + uint64_t(day));
         float up = 0, sad = 0;
@@ -1260,7 +1262,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         Actor& a = *actors[i];
         Eraser& e = a.e;
         Body& b = phys.bodies[size_t(a.body)];
-        b.friction = Body{}.friction;
+        b.friction = (a.tugT -= dt) > 0 ? 0.03f : Body{}.friction;
         bool sup = phys.supported(a.body) || b.asleep || a.guide.kind != Guide::None;
         a.airT = sup || a.held ? 0 : a.airT + dt;
         a.air = a.airT > 0.07f;
@@ -1359,7 +1361,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         a.a.say = Voice::None, a.a.sayForce = 0;
         a.tug = std::max(0.f, a.tug - dt * 3);
     }
-    dialogue(dt, fx), serverTick(dt, fx), roam(dt, fx), counselling(dt, fx), community(dt, fx), address(dt, fx), repartee(dt, fx), tidingsTick(dt);
+    dialogue(dt, fx), serverTick(dt, fx), roam(dt, fx), hunting(dt, fx), counselling(dt, fx), community(dt, fx), address(dt, fx), repartee(dt, fx), tidingsTick(dt);
     for (Bit& b : bits) {
         b.wet = std::max(0.f, b.wet - dt * 0.02f);
         // nothing stays lying on top of somebody who sways and bends: it slides off

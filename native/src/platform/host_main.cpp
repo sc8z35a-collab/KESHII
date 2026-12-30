@@ -807,7 +807,7 @@ struct Player {
                 else if (x == "steal") { for (int i = 0; i < int(t); i++) { auto a = G.make(0.6f, 300); if (a) G.pocket.push_back(std::move(a)); } }
                 else if (x == "phase") G.jump(Phase(int(t)));
             } else if (c == "save") ok &= G.save();
-            else if (c == "load") { bool r = G.load(); logf("load: %d", r), ok &= r; }
+            else if (c == "load") { bool r = G.resume() || G.load(); logf("load: %d", r), ok &= r; }
             else logf("unknown command %s", c.c_str());
         }
     }

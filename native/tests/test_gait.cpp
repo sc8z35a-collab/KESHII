@@ -34,9 +34,9 @@ struct World1 {
     void step(const std::function<void(float)>& drive) {
         const float dt = 1 / 120.f;
         for (auto& a : s.actors) a->think = 1e9f, a->will.busy = false;
+        drive(dt);                                                 // it wants to; then the world moves on, as in the game
         s.tick(dt, Hand{}, fx, nullptr);
         for (auto& a : s.actors) a->e.mind.phys[FATIGUE] = 0;
-        drive(dt);
         fx = {};
     }
 };
@@ -56,7 +56,6 @@ int main() {
             w.step([&](float dt) {
                 a.will.busy = false;
                 if (t > 0.5f && w.s.travel(a, goal, 0.02f, dt, w.fx, haste)) there = t;
-                w.s.gait(a, 0, w.fx);
                 leaps += a.gait.kind == Gait::Air && was != Gait::Air, was = a.gait.kind;
                 falls += a.lying && !wasLying, wasLying = a.lying, lay += a.lying * dt;
                 high = std::max(high, w.s.foot(a).y);
@@ -104,7 +103,7 @@ int main() {
         int leg = 0;
         const vec3 legs[4] = {{-0.10f, tp.level(1), 0.02f}, {0.12f, tp.level(1), 0.03f}, {-0.05f, 0, 0.03f}, {0.12f, 0, 0.0f}};
         float mark[4] = {};
-        for (; t < 90 && leg < 4; t += 1 / 120.f) w.step([&](float dt) { if (w.s.travel(a, legs[leg], 0.03f, dt, w.fx, 0.5f)) mark[leg++] = t; w.s.gait(a, 0, w.fx); });
+        for (; t < 90 && leg < 4; t += 1 / 120.f) w.step([&](float dt) { if (w.s.travel(a, legs[leg], 0.03f, dt, w.fx, 0.5f)) mark[leg++] = t; });
         std::printf("tank: legs done %d at %.1f %.1f %.1f %.1f s\n", leg, mark[0], mark[1], mark[2], mark[3]);
         check(leg == 4, "ladder tour");
     }
