@@ -135,11 +135,16 @@ vec3 mould(EraserRef R, uint k, vec3 p) {
     return p;
 }
 
+// Onto the face of a cut, but never out of the block: first along the axis that meets it most directly, as far as the block goes, then along
+// the next ones. Whatever lies beyond the end of the cut so runs together in its last edge.
 vec3 slide(vec3 p, vec3 n, float d) {
-    vec3 a = abs(n);
-    if (a.y >= a.x && a.y >= a.z) p.y -= d / n.y;
-    else if (a.x >= a.z) p.x -= d / n.x;
-    else p.z -= d / n.z;
+    vec3 a = abs(n), lo = min(p, vec3(-HALF.x, 0.0, -HALF.z)), hi = max(p, vec3(HALF.x, 70.0, HALF.z));
+    [[dont_unroll]] for (int i = 0; i < 3 && d > 0.0; i++) {
+        int k = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
+        if (a[k] < 1e-3) break;
+        float q = p[k] - d / n[k], c = clamp(q, lo[k], hi[k]);
+        p[k] = c, d = (c - q) * n[k], a[k] = -1.0;
+    }
     return p;
 }
 // Slides removed vertices onto the cut faces so that the mesh closes itself with a cross-section: first to where the

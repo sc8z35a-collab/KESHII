@@ -1,5 +1,7 @@
 #include "game/heart.h"
 
+#include "audio/words.h"
+
 namespace heart {
 using F = Feel;
 using namespace will;
@@ -150,24 +152,27 @@ Mask deed(Deed d) {
         case D_ROB: case D_TOLL: case D_BURGLE: case D_STRIPROB: case D_LOOT: case D_SWINDLE: case D_TRAP: return ANY & ~(of(F::Worried, F::Tender, F::Sorry, F::Grief, F::Numb, F::Glad));
         case D_THREAT: case D_STAB: case D_SHOOT: return ANY & ~of(F::Worried, F::Tender, F::Sorry, F::Glad, F::Playful, F::Numb);
         case D_SORRY: return ANY & ~BAD;
+        case D_CHERISH: return ANY & ~(BAD | of(F::Worried, F::Afraid, F::Numb));
+        case D_KEEP: return ANY & ~(BAD | of(F::Playful));
+        case D_JOURNEY: case D_SERVER: return ANY & ~(of(F::Worried, F::Pain) | of(F::Grief));
         case D_SLEEP: return ANY & ~(BAD | of(F::Worried, F::Afraid));
         default: return ANY;
     }
 }
 Feel brings(Deed d) {
     switch (d) {
-        case D_INSULT: case D_SHOVE: case D_FIGHT: case D_GLARE: case D_SWAT: case D_STAB: case D_WALL: case D_STRIKE: case D_THREAT: case D_VOW: case D_SHOOT: case D_QUARREL: case D_GRAPPLE: case D_KNOCK: return F::Angry;
+        case D_INSULT: case D_SHOVE: case D_FIGHT: case D_GLARE: case D_SWAT: case D_STAB: case D_WALL: case D_STRIKE: case D_THREAT: case D_VOW: case D_SHOOT: case D_QUARREL: case D_GRAPPLE: case D_KNOCK: case D_RECLAIM: case D_DEFEND: return F::Angry;
         case D_MOCK: case D_BULLY: case D_SKIN: case D_TRAP: case D_GOUGE: case D_HUMILIATE: case D_STRIPROB: case D_ROB: case D_TOLL: case D_HOLDARM: case D_HAULOFF: case D_SWINDLE: return F::Spite;
         case D_FLEE: case D_HIDE: case D_BOLT: case D_RETREAT: case D_OFFER: case D_BEG: case D_SLIP: return F::Afraid;
         case D_HELP: case D_NURSE: case D_DRAG: case D_FREE: case D_CHECK: case D_SHIELD: case D_MEDIATE: case D_WARN: return F::Worried;
-        case D_COMFORT: case D_SHARE: case D_HUG: case D_CONSOLE: case D_SEEKHAND: return F::Tender;
-        case D_SOB: case D_MOURN: case D_ATTEND: case D_HAUL: case D_SULK: return F::Grief;
+        case D_COMFORT: case D_SHARE: case D_HUG: case D_CONSOLE: case D_SEEKHAND: case D_CHERISH: return F::Tender;
+        case D_SOB: case D_MOURN: case D_ATTEND: case D_HAUL: case D_SULK: case D_KEEP: case D_BEGHOME: return F::Grief;
         case D_SORRY: return F::Sorry;
         case D_STRUT: case D_COMMAND: case D_RALLY: case D_CLAIM: case D_STAKE: case D_TEACH: return F::Proud;
         case D_PLAY: return F::Playful;
         case D_HUM: case D_FEAST: case D_NEST: case D_WARM: return F::Glad;
-        case D_EAT: case D_SEEK: case D_HOARD: case D_APPEAL: case D_BOARD: case D_ASKLEAD: case D_ESCAPE: case D_PLOT: case D_BALE: case D_BURGLE: case D_LOOT: case D_DIG: case D_STASH: return F::Eager;
-        case D_LOOK: case D_EXPLORE: case D_ADVENTURE: case D_WATCH: case D_CRAFT: case D_INVENT: return F::Curious;
+        case D_EAT: case D_SEEK: case D_HOARD: case D_APPEAL: case D_BOARD: case D_ASKLEAD: case D_ESCAPE: case D_PLOT: case D_BALE: case D_BURGLE: case D_LOOT: case D_DIG: case D_STASH: case D_SERVER: return F::Eager;
+        case D_LOOK: case D_EXPLORE: case D_ADVENTURE: case D_WATCH: case D_CRAFT: case D_INVENT: case D_JOURNEY: return F::Curious;
         case D_SLEEP: case D_PANT: return F::Tired;
         case D_CHECKUP: case D_LICKWOUND: return F::Pain;
         default: return F::Count;
@@ -181,7 +186,25 @@ Sense sense(Topic t, int odd) {
     return {Speech(m.act), Hearer(m.to)};
 }
 static_assert(std::size(moods::FEELS) == size_t(Topic::Count));
+Mask tone(char t) {
+    switch (t) {
+        case 'h': return of(F::Glad, F::Tender, F::Playful, F::Eager, F::Calm, F::Curious, F::Proud);
+        case 's': return of(F::Grief, F::Worried, F::Tired, F::Sorry, F::Calm, F::Numb, F::Tender, F::Afraid, F::Pain);
+        case 'a': return of(F::Angry, F::Spite, F::Grief, F::Pain, F::Proud, F::Ashamed);
+        case 'f': return of(F::Afraid, F::Worried, F::Pain, F::Grief, F::Curious, F::Calm, F::Tired);
+        case 'd': return of(F::Spite, F::Angry, F::Proud, F::Calm, F::Tired, F::Curious, F::Afraid);
+        case 'u': return ANY & ~of(F::Numb);
+        case 'c': return of(F::Tender, F::Worried, F::Calm, F::Glad, F::Sorry, F::Curious, F::Grief, F::Tired);
+        case 'p': return of(F::Proud, F::Eager, F::Glad, F::Calm, F::Angry, F::Curious, F::Tender);
+        case 'g': return of(F::Sorry, F::Ashamed, F::Grief, F::Tender, F::Worried, F::Afraid, F::Calm);
+        case 'k': return ANY & ~of(F::Numb, F::Pain);
+        case 'x': return of(F::Numb, F::Grief, F::Afraid, F::Tired, F::Worried, F::Pain, F::Playful, F::Calm);
+        case 'e': return of(F::Pain, F::Tired, F::Grief, F::Afraid, F::Numb, F::Worried, F::Calm);
+        default: return ANY;
+    }
+}
 Mask words(Move m, int arg) {
+    if (m >= says::WORD_FIRST && m < Move::Count) return tone(says::WORDS[says::BASE[int(m)] + arg - says::BASE[int(says::WORD_FIRST)]].tone);
     using enum Move;
     constexpr Mask OPEN = ANY & ~(HURTING | BAD | of(F::Numb)), CARING = of(F::Tender, F::Worried, F::Calm, F::Sorry, F::Glad, F::Curious, F::Grief, F::Tired);
     auto state = [](int s) {

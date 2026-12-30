@@ -80,7 +80,7 @@ void Game::button(SceneView& v, int id, Icon i, float cx, float cy, float size, 
 void Game::picture(SceneView& v, int item, float x, float y, float size, float alpha) {
     if (item >= I_PUTTY) {                                 // drawn, not photographed
         const vec4 ink{0.10f, 0.11f, 0.14f, alpha};
-        static const Icon WHAT[] = {Icon::Putty, Icon::Lead, Icon::Bale, Icon::Mikan, Icon::Pod, Icon::Heater, Icon::Broom, Icon::Soap};
+        static const Icon WHAT[] = {Icon::Putty, Icon::Lead, Icon::Bale, Icon::Mikan, Icon::Pod, Icon::Heater, Icon::Broom, Icon::Soap, Icon::Gps};
         const vec4 col = item == I_BALE ? vec4{0.62f, 0.44f, 0.12f, alpha} : item == I_MIKAN ? vec4{0.88f, 0.40f, 0.02f, alpha} : item == I_HEATER ? vec4{0.70f, 0.10f, 0.04f, alpha} : item == I_SOAP || item == I_MOP ? vec4{0.10f, 0.42f, 0.72f, alpha} : ink;
         quad(v, 0, x, y, size, size, col, {0, 0, 0, 0}, uiTex_, cell(int(WHAT[item - I_PUTTY])));
         return;
@@ -182,6 +182,15 @@ void Game::steps(SceneView& v, const Actor& a, vec2 at, float alpha) {
         const float cx = px + 6 + float(i) * d, s = i == n ? r + 3 : r;
         if (i <= n) quad(v, 1, cx - s / 2, y + 18 - s / 2, s, s, fade(c, alpha), {s / 2, 0, 0, 0});
         else quad(v, 1, cx - s / 2, y + 18 - s / 2, s, s, fade(PAPER_, 0.40f * alpha), {s / 2, 1.6f, 0, 0});
+    }
+    // how dirty it is about it (that has no upper end), what weighs on it, how hungry it is
+    {
+        const float yy = y - h / 2 - 27, cw = w / 3;
+        quad(v, 1, x - w / 2, yy - 21, w, 42, {0.02f, 0.02f, 0.02f, 0.50f * alpha}, {21, 0, 0, 0});
+        const float bads[3] = {sat(m.squalor / 60), sat(m.stress / 60), sat(m.starved())};
+        const long num[3] = {lround(m.squalor), lround(m.stress), lround(100 * m.starved())};
+        const Icon ic[3] = {Icon::Filth, Icon::Stress, Icon::Hunger};
+        for (int i = 0; i < 3; i++) { const vec4 q = lerp(PAPER_, RED, bads[i]); icon(v, ic[i], x - w / 2 + cw * float(i) + 24, yy, 30, fade(q, alpha)), number(v, num[i], x - w / 2 + cw * float(i) + 44, yy, 24, fade(q, alpha), 0); }
     }
     if (moved) {
         const float k = alpha * sat((3.5f - m.handAgo) * 2), ax = x + w / 2 - 26;
@@ -500,13 +509,19 @@ void Game::hud(SceneView& v, float dt) {
             }
         }
     }
+    // ---- where they are
+    {
+        bool any = false;
+        for (Stage* s : {&factory, &pit, &home}) { for (auto& a : s->actors) any |= a->tour.gps && !a->e.dead; for (auto& a : s->rovers) any |= a->tour.gps && !a->e.dead; }
+        if (any) { button(v, B_MAP, Icon::Gps, 78, 330, 88, map_, up); if (map_) radar(v, 78 + 70 + 180, 330 + 40, 170, up); }
+    }
     // ---- what he carries about with him: one bag, laid out along the lower edge when he opens it
     {
         const struct { int id; Icon i; bool there; long n; vec4 c; } BAG[] = {
             {B_JAR_WHITE, Icon::Jar, jarWhite >= 0.5f, lround(jarWhite), PAPER_}, {B_JAR_BLACK, Icon::Jar, jarBlack >= 0.5f, lround(jarBlack), {0.62f, 0.62f, 0.64f, 1}},
             {B_EAT, Icon::Food, noodles > 0 || cupsN > 0, noodles * CUPS + cupsN, PAPER_}, {B_SIP, Icon::Drink, drinks > 0 || cupsD > 0, drinks * CUPS + cupsD, PAPER_},
             {B_COATS, Icon::Coat, !coats.empty(), long(coats.size()), PAPER_}, {B_MIKAN, Icon::Mikan, mikans > 0, mikans, AMBER}, {B_BALE, Icon::Bale, bales > 0, bales, PAPER_},
-            {B_PUTTY, Icon::Putty, putties > 0, putties, PAPER_}, {B_LEAD, Icon::Lead, leads > 0, leads, PAPER_}, {B_NEEDLE, Icon::Needle, needles > 0, needles, PAPER_}, {B_BLADE, Icon::Dagger, blades > 0, blades, PAPER_}};
+            {B_PUTTY, Icon::Putty, putties > 0, putties, PAPER_}, {B_LEAD, Icon::Lead, leads > 0, leads, PAPER_}, {B_NEEDLE, Icon::Needle, needles > 0, needles, PAPER_}, {B_GPS, Icon::Gps, chips > 0, chips, PAPER_}, {B_BLADE, Icon::Dagger, blades > 0, blades, PAPER_}};
         float sx = 520;
         if (std::any_of(std::begin(BAG), std::end(BAG), [](auto& b) { return b.there; })) button(v, B_BAGS, Icon::Cart, sx, H - 82, B, bags_, up);
         if (bags_) for (auto& b : BAG) if (b.there) sx += 124, button(v, b.id, b.i, sx, H - 82, 96, false, up), tag(v, b.n, sx + 40, H - 122, 21, fade(b.c, up), 0);
@@ -702,6 +717,15 @@ void Game::drawFactory(SceneView& v) {
         d.tint = {0.20f, 0.20f, 0.21f, 0}, d.par.y = 0.4f;
     }
     drawGap(v);
+    if (const Server& k = factory.server; k.there) {                  // the crumb server; its knob goes in at every blow
+        const vec3 one{0.62f, 0.62f, 0.62f};
+        prop(v, M_FEEDER, trs(k.at, {}, one));
+        PropDraw& g = prop(v, M_HOPPER, trs(k.at, {}, one));
+        g.clear = true, g.par.w = 2;
+        prop(v, M_HEAP, trs(k.at + vec3{0, 0.013f, -0.0037f}, {}, vec3{0.0088f, 0.036f, 0.0088f}));
+        prop(v, M_KNOB, trs(k.at + vec3{0, 0.044f, 0.0125f - 0.003f * k.push}, axisAngle({1, 0, 0}, PI / 2)));
+        for (const Server::Drop& d : k.falling) prop(v, M_HEAP, trs(d.p, axisAngle(normalize(vec3{1, 0.3f, d.t}), d.t * 20), {0.0032f, 0.0026f, 0.0032f})).seed = d.v.x;
+    }
     // the eye under the ceiling
     const vec3 cp{-0.262f, 0.198f, -0.50f};
     quat q = axisAngle({0, 1, 0}, camYaw_) * axisAngle({1, 0, 0}, 0.26f);
@@ -794,8 +818,9 @@ void Game::drawSwarm(SceneView& v, Stage& s) {
     for (const Thing& t : s.things) {
         if (t.body < 0) continue;
         const phys::Body& b = s.phys.bodies[size_t(t.body)];
-        const int MESH[] = {M_BALL, M_TOYBLOCK, M_EYEBALL, M_PUTTY, M_LEADGUN, M_NEEDLE, M_BLADE_, M_LEAD, M_BALE, M_MIKAN};
-        PropDraw& p = prop(v, MESH[int(t.kind)], trs(b.p, b.q));
+        const int MESH[] = {M_BALL, M_TOYBLOCK, M_EYEBALL, M_PUTTY, M_LEADGUN, M_NEEDLE, M_BLADE_, M_LEAD, M_BALE, M_MIKAN, M_BLOCK};
+        PropDraw& p = prop(v, MESH[int(t.kind)], t.kind == Thing::Chip ? trs(b.p, b.q, b.h * 2.f) : trs(b.p, b.q));
+        if (t.kind == Thing::Chip) p.tint = {0.10f, 0.34f, 0.20f, 1};
         p.par.x = t.blood, p.seed = t.seed;
     }
     for (const Crumbs& c : s.crumbs) {

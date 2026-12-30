@@ -32,7 +32,7 @@ void Stage::tended(Actor& a, Care c, float k, Fx& fx) {
     if (c == Care::Free) m.hand.prove(Trust::Saved, 30);
     if (c == Care::Feed && m.need[N_FOOD] > 0.6f) m.hand.prove(Trust::Shared, 10);
     m.add(JOY, 1.5f * by), m.emo[FEAR] *= 1 - std::min(2 * by, 0.4f);
-    cares_[size_t(c)]++;
+    cares_[size_t(c)]++, heardBy(a, c, fx);
     // and those who stand by draw their own conclusions
     for (auto& o : actors)
         if (o.get() != &a && !o->e.dead && !o->hidden && length(shoulder(*o) - shoulder(a)) < 0.30f && seen(*o, shoulder(a))) {

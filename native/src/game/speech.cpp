@@ -146,8 +146,11 @@ bool Stage::hasFloor(const Actor& a, int rank) const {
     // its own sentence comes first: nothing but real pain breaks it off, and one scream does not cut another
     if ((a.speaking > 0.06f || a.nextClip >= 0) && (rank < 3 || rank <= a.rank || (rank < 4 && a.cutT > 0))) return false;
     if (rank < 3 && a.breath > 0) return false;
+    int loud = 0;
     for (auto& k : actors) {
         if (k.get() == &a || k->hidden || (k->speaking <= 0.10f && k->nextClip < 0)) continue;
+        // whoever talks at the other end of the room is in nobody's way, unless there are too many of them to follow anything
+        if (rank < 3 && k->body >= 0 && a.body >= 0 && !k->held && k->place != AT_PRESS && k->e.id != focus && length(foot(*k) - foot(a)) > 0.35f && ++loud < 3) continue;
         const bool star = k->held || k->e.id == focus || k->place == AT_PRESS;               // everybody listens to that one
         if (rank < (star ? 4 : 3) && !(rank == 2 && k->rank != 1 && !star)) return false;
     }
@@ -229,12 +232,18 @@ void Stage::hush(Actor& a, Fx& fx) {
 }
 // Word and deed: the rest of a sentence follows its beginning, and a sentence that no longer belongs here is not finished.
 void Stage::speech(Actor& a, float dt, Fx& fx) {
-    a.mute = std::max(0.f, a.mute - dt), a.breath = std::max(0.f, a.breath - dt), a.cutT = std::max(0.f, a.cutT - dt);
+    a.mute = std::max(0.f, a.mute - dt), a.refusedT = std::max(0.f, a.refusedT - dt), a.breath = std::max(0.f, a.breath - dt), a.cutT = std::max(0.f, a.cutT - dt);
     if (a.nextClip >= 0 && a.speaking <= 0.02f) {
         const int c = a.nextClip;
         a.nextClip = -2;                                          // same throat, same pitch
         const Topic t = a.said;
         voice(a, c, a.nextGain, fx), a.nextClip = -1, a.said = t;
+        if (a.queueAfter == c) { a.nextClip = a.queueAfter = a.queue_[0]; std::rotate(a.queue_.begin(), a.queue_.begin() + 1, a.queue_.end()), a.queue_.back() = -1; }
+    }
+    // something quite different has got hold of it while it was still speaking to him: it does not go on
+    if (a.addr >= 0) {
+        if (a.nextClip >= 0 && !moved0(a, a.addr)) a.nextClip = a.queueAfter = -1;
+        if (a.nextClip < 0 && a.speaking <= 0.02f) a.addr = -1;
     }
     if (a.speaking <= 0.15f || a.e.dead) { a.turnT = 0; return; }
     if (a.said == Topic::Count && a.sound == Voice::None) return;  // part of a conversation, which looks after itself

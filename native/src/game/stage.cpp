@@ -86,6 +86,7 @@ void Stage::build(int s) {
         for (vec3 c : {vec3{0.62f, 0.045f, -0.40f}, vec3{0.83f, 0.045f, -0.43f}, vec3{0.72f, 0.132f, -0.42f}, vec3{0.60f, 0.045f, -0.55f}}) addStatic(c, {0.095f, 0.0425f, 0.045f}, M_CARD, ST_WALL, -0.14f);
         addStatic({1.195f, 0.024f, -0.38f}, {0.50f, 0.024f, 0.13f}, M_METAL, ST_FLOOR, 0.5932f);
         exitDir = {1, 0.1f, -0.2f};
+        serverBuild();
         fluids.patches = {patch({-0.90f, 0, -0.17f}, {1, 0, 0}, 1.62f, {0, 0, 1}, 0.555f, {0, 1, 0}), patch({-0.075f, 0.036f, -0.075f}, {1, 0, 0}, 0.15f, {0, 0, 1}, 0.15f, {0, 1, 0}),
                           patch({-0.25f, 0.006f, -0.515f}, {1, 0, 0}, 0.60f, {0, 0, 1}, 0.34f, {0, 1, 0}), patch({-0.28f, 0.40f, -0.52f}, {1, 0, 0}, 0.66f, {0, -1, 0}, 0.40f, {0, 0, 1})};
         fluids.patches.push_back(targetPatch({0.435f, 0, -0.300f}, -0.514f));
@@ -419,6 +420,7 @@ void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part 
     const float was = a.e.mind.painTotal();
     a.e.mind.feel(ev);
     ledger(a, s, strength, source);
+    chronicle(a, s, strength, source, len2(where) > 0 ? where : a.body >= 0 ? foot(a) : a.tour.at);
     a.a.jolt(a.e, ev);
     if ((s == S_IMPACT || s == S_FALL) && strength > 0.55f) happen(Happening::Fall, a.e.id, foot(a));
     if (const float d = a.e.mind.painTotal() - was; d > 0.03f) ache(a, s, part, d);
@@ -464,6 +466,7 @@ Loose* Stage::strip(Actor& a, Fx& fx, bool byForce, int by) {
     refit(a);
     if (by != -2) feel(a, S_SLEEVE_OFF, byForce ? 1.f : 0.7f, by), a.sly = 0;
     stripped(a, by);
+    if (l.s.pattern == a.dear.cloth && by != -2) bereft(a, 1, by, fx);
     fx.play(Snd::SleevePop, foot(a), 0.8f, rng.range(0.92f, 1.1f));
     tell(S_SEE_NAKED, foot(a), 0.45f, 0.8f, a.e.id, a.e.id);
     return &loose.back();
@@ -479,7 +482,7 @@ void Stage::kill(Actor& a, Fx& fx) {
     if (a.e.dead) return;
     if (!a.e.toll.cause) a.e.doom(&a.e.toll.cause);
     if (!a.e.toll.cause) a.e.toll.cause = C_WORN;
-    a.e.dead = true, deaths++;
+    a.e.dead = true, deaths++, a.tour.gps = false;                  // nothing comes from it any more
     a.e.mind.phys[mind::HEART] = 0;
     a.order = {}, a.dying = 0, a.talking = -1, a.blow.on = false;
     cry(a, Voice::Death, 0.8f, fx);
@@ -1243,7 +1246,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
 
     targets_.clear();
     for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo, &a->e});
-    fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx), yearning(dt, fx);
+    fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), drying(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx), yearning(dt, fx);
     for (const Fluids::Landing& l : fluids.landed) {
         if (l.target < 0 && din_ < 1.5f && why.due(0.06f)) din_ += 0.7f, fx.play(Snd::Drip, l.p, 0.07f, rng.range(0.85f, 1.25f));
         if (l.target >= 0 && l.kind == 0)
@@ -1269,7 +1272,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         Context c = e.context(a.place);
         c.dt = dt, c.held = a.held, c.lying = a.lying, c.watched = hand.there || a.held, c.day = day;
         c.now = now(), c.spot = a.spotNow;
-        c.dirt = filthAt(foot(a)), c.dark = dark, c.company = float(actors.size() - 1);
+        c.dirt = filthAt(foot(a)), c.dark = a.e.sees() ? dark : 1.f, c.company = float(actors.size() - 1);
         c.asleep = a.will.nap > 0 && a.lying;
         // a room with a door of one's own, or at least a cloth between oneself and the giant
         bool own = site == HOME && ((cage.owner[0] == e.id && plan().room(foot(a)) == 1) || (cage.owner[1] == e.id && plan().room(foot(a)) == 2));
@@ -1356,7 +1359,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         a.a.say = Voice::None, a.a.sayForce = 0;
         a.tug = std::max(0.f, a.tug - dt * 3);
     }
-    dialogue(dt, fx);
+    dialogue(dt, fx), serverTick(dt, fx), roam(dt, fx), counselling(dt, fx), community(dt, fx), address(dt, fx), repartee(dt, fx), tidingsTick(dt);
     for (Bit& b : bits) {
         b.wet = std::max(0.f, b.wet - dt * 0.02f);
         // nothing stays lying on top of somebody who sways and bends: it slides off
@@ -1465,10 +1468,12 @@ void Stage::night(float white, float black) {
         for (int k = 0; k < rules::LIFE_SPEED && !(k && a->e.dead); k++) a->e.night(a->place, filth, w, b, int(actors.size()) - 1);      // their week is his day
         a->order = {}, a->foe = -1, a->talked = 0, a->gossip = {}, a->marks = 0;
         a->bladder = 0, a->belly *= 0.3f;
+        a->e.mind.hunger += 6, a->e.mind.eat(9 * (w + b));           // what it found in the night has to last
         if (nestOf(*a)) a->e.life = std::min(a->e.life + 2.f, rules::LIFE_MAX), a->e.healthy = std::min(a->e.healthy + 2.f, rules::HEALTHY_MAX);      // sleeps well, lives longer
         refit(*a);
     }
-    tiesNight(), outlawsNight();
+    tiesNight(), outlawsNight(), needsNight(), dearNight(), hearsayNight();
+    if (Fx quiet; site == HOME) roamNight(quiet);
     eatenWhite.clear(), eatenBlack.clear(), eatenJunk.clear();
     for (Bit& b : bits) b.days += 1, b.s.rot = sat(b.s.rot + 0.09f), b.wet = 0;
     fluids.night(site == PIT ? 0.0f : 0.01f);

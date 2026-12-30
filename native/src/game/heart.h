@@ -26,6 +26,7 @@ Mask deed(will::Deed d);                // under which feelings one would begin 
 Feel brings(will::Deed d);              // the feeling somebody has who is doing it; Count: whatever he feels anyway
 Mask words(Topic t);                    // of a whole subject, before the single sentence is looked at
 const moods::Mood& mood(Topic t, int odd);        // ... and of one sentence of it (Clip::odd)
+Mask tone(char t);                                          // what one has to feel for words that sound like that (tools/voice/world.py)
 Mask words(Move m, int arg);            // of a move in a conversation
 const bool* faces(Feel f);              // for every Mien whether it can be worn with that
 Act gesture(Feel f, int k);             // the k-th of what the hands do by themselves then

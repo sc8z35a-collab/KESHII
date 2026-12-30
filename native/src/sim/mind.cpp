@@ -456,6 +456,19 @@ void Mind::feel(const Event& in) {
     Event e = in;
     e.strength = std::min(e.strength, 1.f);
     if (phys[AWAKE] < 0.05f && appraisal(e.type).rank < 2) return;
+    // what fills it, and what takes a load off its mind
+    switch (e.type) {
+        case S_ATE_WHITE: eat(5 * e.strength); break;
+        case S_ATE_BLACK: eat(4 * e.strength); break;
+        case S_ATE_JUNK: eat(6 * e.strength); break;
+        case S_ATE_MIKAN: eat(8 * e.strength); break;
+        case S_FLY_EATEN: eat(2); break;
+        case S_STROKE: case S_HUSHED: case S_TALKED: case S_NURSED: ease(0.35f * e.strength); break;
+        case S_PLAYED: case S_COMFORTED: case S_CONSOLED: case S_HUGGED: case S_NEST: ease(0.8f * e.strength); break;
+        case S_CLEANED_PLACE: case S_WIPED: case S_SLEEVE_ON: ease(0.8f * e.strength); break;
+        case S_ESCAPED: case S_HOME: case S_FAMILY: case S_RESCUED: ease(3 * e.strength); break;
+        default: break;
+    }
     const Appraisal& a = appraisal(e.type);
     // How much this kind of thing concerns this one.
     float rel = 1 + habit[e.type];
@@ -729,7 +742,8 @@ void Mind::tick(const Context& c) {
     }
 
     // ---- standing circumstances press gently all the time
-    float filth = std::max(c.dirt, c.dirtOnMe) * trait[CLEAN];
+    const float dirty = std::log1p(squalor / 25), starving = starved();
+    float filth = std::max({c.dirt, c.dirtOnMe, sat(0.40f * dirty)}) * trait[CLEAN];
     emo[DISGUST] = approach(emo[DISGUST], std::max(emo[DISGUST], 0.55f * filth), 0.25f, dt);
     if (c.place == AT_PIT) emo[DESPAIR] = approach(emo[DESPAIR], std::max(emo[DESPAIR], mood[DESPAIR]), 0.1f, dt);
     if (c.held) add(FEAR, dt * 0.10f * dread() * (1 - emo[DESPAIR]));
@@ -744,6 +758,23 @@ void Mind::tick(const Context& c) {
     if (c.naked) {
         float used = std::min(nakedDays / 20.f, 1.f);
         emo[SHAME] = approach(emo[SHAME], std::max(emo[SHAME], trait[SHAMEFUL] * (1 - trait[BRAVADO] * 0.7f) * (1 - 0.85f * used) * (0.35f + 0.4f * (c.watched ? 1.f : 0.3f))), 0.8f, dt);
+    }
+
+    // the state it lives in: every reason for stress adds to it, second by second, and only where there is none does it wear off again
+    hunger += dt / 60;
+    {
+        const float up = (0.055f * dirty * (0.4f + 0.8f * trait[CLEAN]) + 0.045f * starving + 0.050f * emo[PANIC] + 0.020f * emo[FEAR] + 0.050f * std::max(painTotal() - 0.3f, 0.f) + 0.012f * emo[LONELY] + 0.014f * emo[SHAME] +
+                          0.016f * emo[GRIEF] + (blind ? 0.10f : 0.f)) * (1.25f - 0.5f * trait[RESILIENT]);
+        if (up > 0.02f) stress += dt * (up - 0.012f);
+        else if (!blind) ease(dt * (c.asleep ? 0.05f : 0.018f) * (0.6f + trait[RESILIENT] + 0.8f * emo[JOY]));
+        const float s = strain();
+        if (s > 0.15f) {
+            auto press = [&](Emo e, float v) { v = std::min(v, 0.88f); if (emo[e] < v) emo[e] = approach(emo[e], v, 0.12f, dt); };
+            press(SADNESS, 0.30f * s * (0.35f + trait[TEARFUL])), press(FEAR, 0.24f * s * (0.35f + trait[COWARD])), press(ANGER, 0.27f * s * (0.25f + trait[TEMPER])), press(DISTRESS, 0.24f * s);
+            for (Emo e : {JOY, HOPE, INTEREST}) emo[e] = std::max(0.f, emo[e] - dt * 0.05f * s * emo[e]);
+            if (s > 1) mood[DESPAIR] = sat(mood[DESPAIR] + dt * 0.0007f * (s - 1) * (1.2f - trait[RESILIENT]));
+            phys[SLEEPDEBT] = sat(phys[SLEEPDEBT] + dt * 0.0005f * s), phys[CORTISOL] = sat(phys[CORTISOL] + dt * 0.0016f * s);
+        }
     }
 
     // long after the sleeve is back on, it still feels everybody's eyes
@@ -834,13 +865,13 @@ void Mind::tick(const Context& c) {
     auto grow = [&](Need n, float to, float rate) { need[n] = approach(need[n], sat(to), rate, dt); };
     grow(N_SAFETY, 0.9f * emo[FEAR] + emo[PANIC] + 0.4f * pt, 0.5f);
     grow(N_SHIPPING, (0.45f + 0.5f * trait[GREED]) * (c.place == AT_HOME ? 0.25f : 1.f) * (1 - 0.7f * emo[DESPAIR]), 0.05f);
-    grow(N_CLEAN, trait[CLEAN] * (0.8f * std::max(c.dirtOnMe, c.dirt) + 0.2f), 0.05f);
+    grow(N_CLEAN, trait[CLEAN] * (0.8f * std::max(c.dirtOnMe, c.dirt) + 0.2f) + 0.25f * dirty, 0.05f);
     grow(N_COVER, c.naked ? emo[SHAME] + 0.2f : 0, 0.8f);
     grow(N_REST, phys[FATIGUE] * 0.8f + 0.3f * trait[LAZY] + 0.4f * phys[SLEEPDEBT], 0.03f);
-    grow(N_COMPANY, (0.2f + 0.5f * trait[SOCIAL] + 0.4f * social) * (1 - sat(c.company * 0.4f)) + 0.3f * emo[LONELY], 0.02f);
+    grow(N_COMPANY, (0.2f + 0.5f * trait[SOCIAL] + 0.4f * social) * (1 - sat(c.company * 0.4f)) * (1 - 0.6f * sat(starving)) + 0.3f * emo[LONELY], 0.02f);
     grow(N_STATUS, 0.7f * trait[DOMINANT] * (1 - belief[B_WORTH]) + 0.4f * emo[ENVY], 0.03f);
     grow(N_NOVELTY, emo[BOREDOM] * 0.8f + 0.3f * trait[CURIOUS], 0.03f);
-    grow(N_FOOD, (1 - belief[B_FED]) * (0.3f + 0.5f * trait[GREED]) + 0.5f * emo[CRAVING], 0.05f);
+    grow(N_FOOD, (1 - belief[B_FED]) * (0.3f + 0.5f * trait[GREED]) + 0.5f * emo[CRAVING] + 0.6f * starving, 0.05f);
     // everybody wants a corner of its own; glass on all sides means there is none
     float exposed = (0.40f + 0.35f * trait[TOUCHY] + 0.15f * trait[SHAMEFUL] + 0.10f * trait[CLAUSTRO]) * (0.65f + 0.35f * sat(c.company * 0.12f) + (c.watched ? 0.15f : 0.f)) * (1 - 0.6f * trait[SOCIAL] * social);
     grow(N_PRIVACY, exposed * (1 - c.privacy), c.privacy > 0.3f ? 0.06f : 0.02f);

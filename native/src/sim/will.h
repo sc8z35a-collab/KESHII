@@ -26,6 +26,8 @@ enum Deed : uint8_t {
     // ---- see game/outlaws.cpp
     D_DIG, D_SLIP, D_WEB, D_SWINDLE, D_BODY, D_MAKE, D_COURT, D_RETURN,
     D_WARM,                                                     // before the heater, when it is cold
+    // ---- see game/dear.cpp, server.cpp, commune.cpp, wild.cpp: what it loves, whom it has lost, what they do together, how far they go
+    D_CHERISH, D_RECLAIM, D_KEEP, D_DEFEND, D_SERVER, D_JOURNEY, D_COUNCIL, D_BEGHOME,
     DEED_COUNT
 };
 const char* name(Deed d);
@@ -66,7 +68,9 @@ class Will {
     int step = 0;
     float clock = 0, stuck = 0, nap = 0;
     vec3 was;                                     // where it was when it last got anywhere
-    int done = 0;                                 // what it has seen through, for the tests
+    int done = 0;                                 // what it has seen through
+    Deed over = D_REST;                           // the last of them, and how it went
+    float overWas = 0;
     // What it will do as soon as this is over: one thing leads to the next, nobody stands about waiting for an idea.
     std::array<Offer, 5> chain;
     int chained = 0;

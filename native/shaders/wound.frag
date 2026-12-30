@@ -20,6 +20,10 @@ layout(location = 0) out vec4 o;
 void main() {
     int which;
     float mis = missing(E, I, rest, which);
+    if (mis > -0.05 && which < 10) {                          // of several cuts, the one on whose face this lies
+        int on;
+        if (missing(E, I, carved, on) > -0.6) which = on;
+    }
     vec4 wi;                                                  // how raw, healed, grey, fresh
     if (which < 0) wi = vec4(0);
     else if (which < 4) wi = vec4(1.0, E.e[I].cutI[which].yzw);
@@ -36,7 +40,9 @@ void main() {
     float fr = 0.2;
     vec4 fl = flesh(F, carved, seed, E.e[I].beat, wi.w, fr);
     float relief = mix(fl.w, ridge * 0.35, wi.y);
-    vec3 gr = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * 0.001;
+    // what is finer than a pixel is not seen as relief but evens out: no grain of light and dark points
+    float px = max(length(dFdx(carved)), length(dFdy(carved)));
+    vec3 gr = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * (0.001 / (1.0 + sq(px * 11.0)));
     if (a < 0.004) discard;
     if (abs(det) > 1e-14) n = normalize(abs(det) * n - gr * 0.9);
 

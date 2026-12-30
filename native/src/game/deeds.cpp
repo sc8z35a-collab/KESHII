@@ -56,7 +56,7 @@ void Stage::closer(Actor& a, Actor& o, float by) {
     a.e.mind.relation(o.e.id).trust.gain(110 * by), o.e.mind.relation(a.e.id).trust.gain(110 * by);
     if (bond(a, o.e.id) > 0.8f && bond(o, a.e.id) > 0.8f && a.mate != o.e.id) {                 // from now on wherever the one goes, the other goes
         Actor* before = a.mate >= 0 ? find(a.mate) : nullptr;
-        if (!before || before->e.dead || bond(a, a.mate) < bond(a, o.e.id)) a.mate = o.e.id, o.mate = a.e.id;
+        if (!before || before->e.dead || bond(a, a.mate) < bond(a, o.e.id)) a.mate = o.e.id, o.mate = a.e.id, tide(a, says::Tide::InLove, a.e.id, foot(a), 0.8f), tide(o, says::Tide::InLove, o.e.id, foot(o), 0.8f);
     }
 }
 void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float reach) {
@@ -90,7 +90,9 @@ vec3 Stage::spot(const Actor& a, float near, float far) {
         } else {
             const vec3 d = a.e.mind.why.dir();
             p = f + normalize(vec3{d.x, 0, d.z} + vec3{1e-4f, 0, 0}) * a.e.mind.why.range(near, far);
-            if (site == HOME) p.x = clampf(p.x, -0.42f, 0.42f), p.z = clampf(p.z, -0.18f, 0.36f);
+            if (site == HOME && !onTable(f)) p = onFloor(p, f);
+            else if (site == HOME) p.x = clampf(p.x, -0.42f, 0.42f), p.z = clampf(p.z, -0.18f, 0.36f);
+            else if (penned(f)) p = inPen(p);
             else p = vmin(vmax(p, lo + vec3{0.04f, 0, 0.04f}), hi - vec3{0.04f, 0, 0.04f});
             p.y = f.y;
         }
@@ -164,7 +166,7 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
     Mind& m = e.mind;
     const vec3 f = foot(a), s = shoulder(a);
     const int hands = e.hands(), my = storeyOf(f);
-    const bool walks = corners(a) > 0, line = site == FACTORY && a.place != AT_LOOSE, inside = site != HOME || my >= 0;
+    const bool walks = corners(a) > 0, line = rooted(a), inside = site != HOME || my >= 0;
     const float hd = hand_.there ? length(hand_.p - s) : 10;
     auto offer = [&](Deed d, vec3 at, float reach, float value, int who = -1, int thg = -1, float odds = 1, float risk = 0) { return propose(a, out, d, at, reach, value, who, thg, odds, risk); };
 
@@ -187,6 +189,12 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
             if (free) offer(D_STAKE, f, 1, 0.3f);
         }
     }
+    // what it loves: its toy, its place, its cloth
+    if (!a.dear.gone) {
+        if (const Thing* t = a.dear.toy >= 0 ? thing(a.dear.toy) : nullptr; t && hands && !t->held && t->holder < 0 && t->body >= 0) offer(D_CHERISH, phys.bodies[size_t(t->body)].p, 0.034f, 0.3f + 0.7f * a.dear.ofToy, -1, t->id);
+        if (const float x = a.dear.ofPlace[size_t(site)]; !line && x > 0.2f && flat(a.dear.place[size_t(site)] - f) > 0.03f) offer(D_CHERISH, a.dear.place[size_t(site)], 0.024f, 0.25f + 0.6f * x);
+    }
+    if (hands && !e.naked() && e.sleeve.pattern == a.dear.cloth && a.dear.ofCloth > 0.4f) offer(D_CHERISH, f, 1, 0.45f * a.dear.ofCloth);
     if (m.emo[SWAGGER] > 0.25f || m.high > 0.2f) offer(D_STRUT, f, 1, 0.4f);
     if (m.phys[BREATH] * m.phys[FATIGUE] > 0.12f || a.foeT > 0) offer(D_PANT, f, 1, sat(a.foeT * 0.2f + m.phys[FATIGUE]));
     // ---- its own wounds
@@ -246,7 +254,8 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
                 if (a.loss.stage == Loss::Denial) offer(D_CHECK, c, 0.040f, sat(0.6f + love), o.e.id);
                 else if (a.loss.stage == Loss::Pain) {
                     offer(D_MOURN, c, 0.045f, 1, o.e.id);
-                    if (hands && a.loss.path == Loss::Hauls && o.e.deadDays < 3) offer(D_HAUL, c, 0.040f, 1, o.e.id);
+                    if (hands && a.keepsWith(o.e.id) && a.keep.how == life::Keep::Lives) offer(D_KEEP, c, 0.042f, sat(0.4f + 0.6f * m.emo[GRIEF]), o.e.id);
+                    else if (hands && a.loss.path == Loss::Hauls && o.e.deadDays < 3) offer(D_HAUL, c, 0.040f, 1, o.e.id);
                 }
             } else if (hands && d < 0.4f && !line && (worth(o.purse, 3) > 0.1f || o.item >= 0 || o.putty > 0 || o.ammo > 0)) offer(D_LOOT, c, 0.040f, sat(0.4f + 0.3f * worth(o.purse, 3) + (o.item >= 0 ? 0.4f : 0.f)), o.e.id);
             continue;
@@ -433,7 +442,7 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
     Mind& m = e.mind;
     Offer& now = w.now;
     const vec3 f = foot(a), s = shoulder(a);
-    const bool line = site == FACTORY && a.place != AT_LOOSE;
+    const bool line = rooted(a);
     const float haste = 0.25f + 0.6f * m.arousal();
     auto end = [&](float outcome) { a.foe = -1, a.waitT = 0, a.span = 0; came[now.deed][outcome > 0]++; w.finish(m, outcome); };
     auto next = [&](float span = 0) { w.step++, w.t = 0, a.waitT = 0, a.span = span; };

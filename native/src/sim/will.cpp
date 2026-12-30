@@ -13,23 +13,23 @@ const char* name(Deed d) {
                               "stake", "stash", "burgle", "striprob", "loot", "gouge", "humiliate", "free", "appeal", "board",
                               "hug", "adventure", "attend", "check", "haul", "vow", "console", "putty",
                               "shoot", "craft", "invent", "asklead", "teach", "warn", "seekhand", "bale", "nest", "feast", "pee", "holdarm", "hauloff", "quarrel", "grapple",
-                              "dig", "slip", "web", "swindle", "body", "make", "court", "return", "warm"};
+                              "dig", "slip", "web", "swindle", "body", "make", "court", "return", "warm", "cherish", "reclaim", "keep", "defend", "server", "journey", "council", "beghome"};
     static_assert(sizeof(N) / sizeof(N[0]) == DEED_COUNT);
     return N[d];
 }
 Stance stanceOf(Deed d) {
     switch (d) {
         case D_INSULT: case D_MOCK: case D_SHOVE: case D_FIGHT: case D_BULLY: case D_SKIN: case D_ROB: case D_TOLL: case D_GLARE: case D_SWAT: case D_STAB: case D_THREAT: case D_WALL: case D_STRIKE: case D_KNOCK: case D_TRAP:
-        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: case D_HOLDARM: case D_HAULOFF: case D_QUARREL: case D_GRAPPLE: return Stance::Hostile;
+        case D_SHIELD: case D_STRIPROB: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_VOW: case D_HOLDARM: case D_HAULOFF: case D_QUARREL: case D_GRAPPLE: case D_RECLAIM: case D_DEFEND: return Stance::Hostile;
         case D_FLEE: case D_HIDE: case D_BOLT: case D_RETREAT: case D_WARN: return Stance::Scared;
-        case D_BEG: case D_OFFER: case D_ASKLEAD: return Stance::Pleading;
+        case D_BEG: case D_OFFER: case D_ASKLEAD: case D_BEGHOME: return Stance::Pleading;
         case D_CHECKUP: case D_LICKWOUND: return Stance::Hurt;
-        case D_SOB: case D_MOURN: case D_CHECK: case D_HAUL: case D_ATTEND: case D_SULK: return Stance::Sad;
+        case D_SOB: case D_MOURN: case D_CHECK: case D_HAUL: case D_ATTEND: case D_SULK: case D_KEEP: return Stance::Sad;
         case D_HELP: case D_COMFORT: case D_SHARE: case D_NURSE: case D_DRAG: case D_GREET: case D_SORRY: case D_HUG: case D_CONSOLE: case D_TEACH: case D_FREE: case D_SEEKHAND: return Stance::Warm;
         case D_STRUT: case D_COMMAND: case D_RALLY: case D_CLAIM: case D_STAKE: case D_LOOT: return Stance::Proud;
-        case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: case D_NEST: case D_FEAST: case D_WARM: return Stance::Joyful;
-        case D_PANT: case D_DRESS: case D_PUTTY: case D_CRAFT: case D_INVENT: case D_STASH: case D_BURGLE: case D_EAT: case D_BALE: case D_PEE: return Stance::Busy;
-        case D_MEDIATE: case D_NEGOTIATE: case D_TELLON: case D_PATROL: case D_CHAT: case D_RUMOUR: case D_STROLL: case D_EXPLORE: case D_ADVENTURE: return Stance::Calm;
+        case D_PLAY: case D_HUM: case D_APPEAL: case D_BOARD: case D_NEST: case D_FEAST: case D_WARM: case D_CHERISH: return Stance::Joyful;
+        case D_PANT: case D_DRESS: case D_PUTTY: case D_CRAFT: case D_INVENT: case D_STASH: case D_BURGLE: case D_EAT: case D_BALE: case D_PEE: case D_SERVER: return Stance::Busy;
+        case D_MEDIATE: case D_NEGOTIATE: case D_TELLON: case D_PATROL: case D_CHAT: case D_RUMOUR: case D_STROLL: case D_EXPLORE: case D_ADVENTURE: case D_JOURNEY: case D_COUNCIL: return Stance::Calm;
         case D_DIG: case D_MAKE: case D_WEB: return Stance::Busy;
         case D_SWINDLE: return Stance::Calm;
         case D_SLIP: return Stance::Scared;
@@ -72,14 +72,14 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_LOOK: s = 0.10f + 0.55f * E(INTEREST) + 0.12f * T(CURIOUS) + 0.45f * o.value - 0.3f * dead; break;
         case D_WANDER: s = 0.16f + 0.50f * E(BOREDOM) + 0.28f * N(N_NOVELTY) + 0.18f * T(VIGOUR) + 0.12f * T(CURIOUS) + 0.75f * o.value + 0.25f * N(N_PRIVACY) * o.value - 0.35f * m.phys[FATIGUE] - 0.25f * T(LAZY) - 0.5f * dead; break;
         case D_GREET: s = 0.32f + 0.30f * N(N_COMPANY) + 0.25f * T(POLITE) + 0.2f * T(SOCIAL) + 0.25f * fond + 0.15f * o.value - 0.6f * hate - 0.5f * fear; break;
-        case D_CHAT: s = 0.24f + 0.50f * N(N_COMPANY) + 0.30f * T(TALKATIVE) + 0.35f * fond + 0.30f * E(BOREDOM) + 0.25f * m.social - 0.6f * hate - 0.5f * fear - 0.4f * hot; break;
+        case D_CHAT: s = 0.24f + 0.55f * o.value + 0.50f * N(N_COMPANY) + 0.30f * T(TALKATIVE) + 0.35f * fond + 0.30f * E(BOREDOM) + 0.25f * m.social - 0.6f * hate - 0.5f * fear - 0.4f * hot; break;
         case D_RUMOUR: s = 0.10f + 0.40f * T(TALKATIVE) + 0.45f * o.value + 0.20f * T(DECEIT) + 0.15f * E(BOREDOM) - 0.4f * hate - 0.3f * fear; break;
         case D_INSULT: s = 0.65f * E(ANGER) + 0.30f * E(CONTEMPT) + 0.45f * hate + 0.15f * strain - 0.45f * T(POLITE) - 0.5f * awe - 0.3f * fond; break;
         case D_MOCK: s = 0.40f * E(CONTEMPT) + 0.20f * T(HUMOUR) + 0.35f * o.value + 0.18f * E(BOREDOM) + 0.20f * T(DOMINANT) * cold + 0.2f * hate - 0.35f * T(EMPATHY) - 0.6f * awe - 0.5f * fond - 0.3f * T(POLITE); break;
         case D_SHOVE: s = -0.10f + 0.50f * E(ANGER) + 0.25f * T(IMPULSE) * E(ANGER) + 0.35f * hate + 0.40f * o.value - 0.6f * awe - 0.4f * fond - 0.3f * T(PATIENT); break;
         case D_FIGHT: s = -0.13f + 0.95f * E(RAGE) + 0.55f * E(ANGER) + 0.45f * hate * (0.5f + T(GRUDGE)) + 0.35f * o.value + 0.15f * strain - 0.45f * E(FEAR) - 0.55f * awe * T(COWARD) - 0.5f * fond - 0.2f * T(PATIENT) - 0.45f * m.phys[FATIGUE]; break;
         case D_BULLY: s = 0.40f * strain + 0.35f * T(DOMINANT) + 0.25f * E(BOREDOM) + 0.25f * E(CONTEMPT) + 0.30f * o.value + 0.2f * hate - 0.75f * (1 - cold) - 0.4f * fond - 0.5f * E(FEAR); break;
-        case D_SKIN: s = -0.12f + 0.70f * T(GREED) * o.value + 0.25f * T(SELFISH) + 0.25f * E(CRAVING) + 0.2f * hate - 0.95f * (1 - cold) - 0.5f * fond - 0.2f * T(CLEAN) * E(DISGUST); break;
+        case D_SKIN: s = -0.12f + 0.70f * T(GREED) * o.value + 0.25f * T(SELFISH) + 0.25f * E(CRAVING) + 0.2f * hate - 0.95f * (1 - cold) * (1 - 0.75f * sat(0.8f * m.starved())) - 0.5f * fond - 0.2f * T(CLEAN) * E(DISGUST) + 0.55f * std::min(m.starved(), 1.6f); break;
         case D_ROB: s = 0.65f * T(GREED) * o.value + 0.25f * E(CRAVING) + 0.25f * E(ENVY) + 0.2f * hate - 0.35f * (1 - cold) - 0.45f * fond - 0.4f * awe; break;
         case D_FLEE: s = 0.55f * E(FEAR) + 0.80f * E(PANIC) + 0.75f * awe * o.value + 0.35f * o.value - 0.65f * E(RAGE) - 0.4f * T(STUBBORN) * E(ANGER) - 0.25f * T(BRAVADO); break;
         case D_HIDE: s = 0.60f * E(SHAME) * o.value + 0.40f * E(FEAR) + 0.45f * std::max(N(N_PRIVACY) - 0.35f, 0.f) + 0.15f * T(TOUCHY) - 0.35f * hot - 0.35f * T(BRAVADO) * o.value; break;
@@ -181,6 +181,14 @@ float Will::pull(const Mind& m, const Offer& o) const {
         case D_COURT: s = 1.6f; break;
         case D_WARM: s = -0.05f + 1.0f * o.value + 0.15f * E(LONELY) + 0.10f * m.phys[FATIGUE] - 0.5f * hot - 0.6f * E(PANIC); break;
         case D_RETURN: s = 0.85f + 0.3f * m.phys[FATIGUE]; break;
+        case D_CHERISH: s = 0.06f + 0.45f * o.value + 0.25f * m.strain() + 0.18f * E(BOREDOM) + 0.18f * E(LONELY) + 0.10f * T(OBSESSIVE) - 0.5f * fear - 0.4f * hot; break;
+        case D_RECLAIM: s = 0.80f + 0.6f * o.value + 0.4f * hot - 0.25f * T(COWARD) * fear; break;
+        case D_KEEP: s = 0.35f + 0.7f * o.value + 0.4f * E(GRIEF) - 0.4f * E(PANIC); break;
+        case D_DEFEND: s = 1.5f + 0.5f * hot; break;
+        case D_SERVER: s = 0.10f + 0.55f * o.value + 0.35f * N(N_FOOD) + 0.30f * E(CRAVING) + 0.20f * T(GREED) - 0.5f * fear; break;
+        case D_JOURNEY: s = 0.12f + 0.75f * o.value + 0.30f * T(CURIOUS) + 0.25f * N(N_NOVELTY) + 0.20f * T(VIGOUR) - 0.4f * fear - 0.4f * dead - 0.3f * m.phys[FATIGUE]; break;
+        case D_COUNCIL: s = 0.75f + 0.5f * o.value; break;
+        case D_BEGHOME: s = 1.0f + 0.4f * o.value; break;
         default: break;
     }
     s += aimed(aim, o.deed);
@@ -224,7 +232,7 @@ float Will::sated(Deed d) {
         case D_HUG: return 0.95f;
         case D_ADVENTURE: case D_SULK: case D_WANDER: case D_SWAT: case D_STAKE: case D_COURT: case D_RALLY: case D_COMMAND: return 0.45f;
         case D_EAT: return 0.25f;
-        case D_FLEE: case D_NURSE: case D_DRESS: case D_ATTEND: case D_SHIELD: case D_DRAG: case D_FREE: case D_REST: case D_SLEEP: case D_BOLT: case D_ESCAPE: case D_PEE: case D_SLIP: return 0;
+        case D_FLEE: case D_NURSE: case D_DRESS: case D_ATTEND: case D_SHIELD: case D_DRAG: case D_FREE: case D_REST: case D_SLEEP: case D_BOLT: case D_ESCAPE: case D_PEE: case D_SLIP: case D_RECLAIM: case D_DEFEND: case D_KEEP: case D_JOURNEY: case D_COUNCIL: case D_BEGHOME: return 0;
         default: return 0.30f;
     }
 }
@@ -274,6 +282,7 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt, con
 void Will::finish(Mind& m, float outcome) {
     size_t d = size_t(now.deed);
     outcome = clampf(outcome, -1, 1);
+    over = now.deed, overWas = outcome;
     float learn = (0.10f + 0.22f * m.trait[LEARNING]) * (1 - 0.6f * m.phys[DEMENTIA]);
     luck[d] = clampf(luck[d] + learn * (outcome - luck[d]), -1, 1);
     tired[d] = sat(tired[d] + (outcome > 0 ? 0.30f : 0.42f) * (1.25f - 0.8f * m.trait[OBSESSIVE]) + (outcome > 0 ? 0.55f * smooth(0.5f, 0.9f, sated(now.deed)) : 0.f));

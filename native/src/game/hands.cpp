@@ -311,7 +311,7 @@ bool Game::wrest(Touch& t, Actor& w, Fx& fx) {
 void Game::takeOut(Touch& t, int kind, Fx& fx) {
     Held h;
     h.kind = kind, h.finger = t.id;
-    int& stock = kind == 11 ? needles : kind == 12 ? blades : kind == 13 ? putties : kind == 14 ? leads : kind == 15 ? bales : mikans;
+    int& stock = kind == 11 ? needles : kind == 12 ? blades : kind == 13 ? putties : kind == 14 ? leads : kind == 15 ? bales : kind == 17 ? chips : mikans;
     if (kind == 5 || kind == 6) {
         float& jar = kind == 5 ? jarWhite : jarBlack;
         if (jar < 0.05f) return;
@@ -330,9 +330,9 @@ void Game::takeOut(Touch& t, int kind, Fx& fx) {
     h.at = o + d * h.dist;
     if (kind >= 11) {                                      // from now on it is a thing like any other
         stock--;
-        Thing& k = stage().put(kind == 11 ? Thing::Needle : kind == 12 ? Thing::Blade : kind == 13 ? Thing::Putty : kind == 14 ? Thing::Lead : kind == 15 ? Thing::Bale : Thing::Mikan, h.at);
+        Thing& k = stage().put(kind == 11 ? Thing::Needle : kind == 12 ? Thing::Blade : kind == 13 ? Thing::Putty : kind == 14 ? Thing::Lead : kind == 15 ? Thing::Bale : kind == 17 ? Thing::Chip : Thing::Mikan, h.at);
         k.held = true, h.kind = 10, h.id = k.id, h.q = axisAngle({0, 0, 1}, -0.5f), held = h;
-        if (kind >= 15) held.q = {};
+        if (kind == 15 || kind == 16) held.q = {};
         fx.play(kind == 13 || kind == 16 ? Snd::Squish : kind == 15 ? Snd::Cloth : Snd::Needle, h.at, 0.5f, kind == 11 ? 1.1f : kind == 14 ? 1.5f : 0.8f), fx.haptic(0.3f);
         return;
     }
@@ -571,7 +571,12 @@ void Game::twoHands(float dt, Fx& fx) {
     pull = std::max(pull, 0.f);
     if (held.mode == Held::Coat) {
         // friction first, then it slips
-        float slip = std::max(0.f, pull * 1000 - 2.0f) * (0.75f + 0.5f * e.sleeve.loose);
+        const float dear = e.sleeve.pattern == a->dear.cloth && !e.dead && e.hands() ? a->dear.ofCloth : 0.f;      // this one it does not let go of so easily
+        float slip = std::max(0.f, pull * 1000 - 2.0f - 6 * dear) * (0.75f + 0.5f * e.sleeve.loose) * (1 - 0.35f * dear);
+        if (dear > 0.3f && pull > 0.0008f) {
+            a->order = {Act::Grip, s.restToWorld(*a, {0, 38, 9}), 1.5f, 0.2f}, a->wear = Mien::Bawling, a->wearT = 0.4f;
+            if (a->speaking <= 0 && a->e.mind.why.builds(dt * 0.9f)) s.say(*a, Topic::DearTaken, 0.9f, fx, -1, 2);
+        }
         a->tug = pull > 0.0008f ? 1.f : a->tug;
         if (pull > 0.0008f && held.feelT < 0) held.feelT = 0.30f, s.feel(*a, S_SLEEVE_TUG, sat(0.4f + slip / 20), -1, held.at), fx.haptic(0.18f);
         float target = -std::min(slip, 40.f), before = e.sleeve.shift;
@@ -741,6 +746,46 @@ void Game::drop(vec3 vel, Fx& fx) {
     held = {};
 }
 // A dead one goes into the bin. Those who see it do not forget it.
+// Under its skin, in the back, where its arms do not reach. It hurts, and it never likes it.
+void Game::implant(int thing, Actor& w, Fx& fx) {
+    Stage& s = stage();
+    Thing* k = s.thing(thing);
+    if (!k || w.tour.gps) return;
+    s.removeBody(k->body), std::erase_if(s.things, [&](const Thing& q) { return q.id == thing; });
+    Mind& m = w.e.mind;
+    w.tour.gps = true;
+    const vec3 rest{2, 24, -8}, at = s.restToWorld(w, rest);
+    w.e.gouge(rest, 1.1f, true), s.refit(w);
+    s.fluids.ooze(w.e.id, w.tile, rest, {0, 0, -1}, 2.2f, 2, {0.30f, 0, 0, 0}), s.fluids.spray(at, body::dirWorld(w.g, {0, 0.1f, -1}), 0.35f, 0.7f, 9, 0.0008f, 0, w.e.id);
+    s.feel(w, S_STABBED, 0.55f, -1, at), m.handWhy = S_PINNED, m.trust = clampf(m.trust - 0.10f, -1, 1), m.stress += 4, s.befalls(w, says::Tide::HTag, 0.9f);
+    s.say(w, Topic::GpsIn, 0.9f, fx), w.order = {Act::RubSpot, at, 1.3f, 2.5f};
+    fx.play(Snd::Needle, at, 0.8f, 0.8f), fx.play(Snd::Squish, at, 0.3f, 1.5f), fx.haptic(0.7f, 1);
+    shown_ = w.e.id, shownT_ = 4;
+}
+// Where those with a transmitter in them are: from above, he in the middle, ahead is up. Whoever is dead sends nothing.
+void Game::radar(SceneView& v, float x, float y, float r, float alpha) {
+    struct Blip { vec3 p; bool trouble; };
+    std::vector<Blip> b;
+    for (Stage* s : {&factory, &pit, &home}) {
+        for (auto& a : s->actors) if (a->tour.gps && !a->e.dead) b.push_back({s->foot(*a) + ORIGIN[s->site], a->e.blood < 0.55f || a->e.bleeding() > 0.15f});
+        for (auto& a : s->rovers) if (a->tour.gps && !a->e.dead) b.push_back({a->tour.at, a->tour.leg == life::Tour::Prey || a->tour.leg == life::Tour::Down || a->tour.leg == life::Tour::Lost || a->e.blood < 0.55f});
+    }
+    float far = 1;
+    for (const Blip& q : b) far = std::max(far, std::hypot(q.p.x - seen_.p.x, q.p.z - seen_.p.z));
+    far = std::pow(2.f, std::ceil(std::log2(far * 1.05f)));
+    quad(v, 1, x - r, y - r, 2 * r, 2 * r, {0.02f, 0.03f, 0.03f, 0.62f * alpha}, {r, 0, 0, 0});
+    for (float k : {1.f, 0.5f}) quad(v, 1, x - r * k, y - r * k, 2 * r * k, 2 * r * k, {0.90f, 0.88f, 0.82f, 0.22f * alpha}, {r * k, 1.6f, 0, 0});
+    icon(v, Icon::Up, x, y, 26, {0.90f, 0.88f, 0.82f, alpha});
+    number(v, lround(far), x + r * 0.72f, y - r * 0.82f, 22, {0.90f, 0.88f, 0.82f, 0.8f * alpha}, 0);
+    const float c = std::cos(seen_.yaw), s = std::sin(seen_.yaw);
+    for (const Blip& q : b) {
+        const float dx = q.p.x - seen_.p.x, dz = q.p.z - seen_.p.z, rx = dx * c - dz * s, up = -dx * s - dz * c;
+        const float px = x + rx / far * r, py = y - up / far * r, beat = q.trouble ? 0.55f + 0.45f * std::sin(phaseT_ * 8) : 1;
+        const vec4 col = q.trouble ? vec4{0.95f, 0.16f, 0.10f, alpha * beat} : vec4{0.98f, 0.70f, 0.16f, alpha};
+        quad(v, 1, px - 8, py - 8, 16, 16, col, {8, 0, 0, 0});
+        number(v, lround(length(q.p - seen_.p)), px + 12, py - 2, 20, col, 0);
+    }
+}
 // Into its hand. For somebody of this size a needle is a sword.
 void Game::give(int thing, Actor& w, Fx& fx) {
     Stage& s = stage();
@@ -865,8 +910,10 @@ void Game::release(vec2 v, Fx& fx) {
             phys::Box x = s.boxOf(*q);
             x.h += vec3{0.012f, 0.006f, 0.012f};
             float l = phys::rayBox(o, d, x);
+            if (k && k->kind == Thing::Chip) { if (l > 0 && l < best && !q->e.dead && !q->held && !q->tour.gps && reachable(x.c)) best = l, w = q.get(); continue; }
             if (l > 0 && l < best && !q->e.dead && !q->held && (q->item < 0 || (k && (k->kind == Thing::Putty || k->kind == Thing::Lead || k->kind == Thing::Mikan))) && (!k || k->kind != Thing::Mikan || q->belly < 1.2f) && q->e.hands() && reachable(x.c)) best = l, w = q.get();
         }
+        if (k && k->kind == Thing::Chip && w) { drop({}, fx), implant(h.id, *w, fx); return; }
         if (k && (k->sharp() || k->kind == Thing::Gun || k->kind == Thing::Putty || k->kind == Thing::Mikan) && w) { drop({}, fx), give(h.id, *w, fx); return; }
         if (k && zone == Z_POD) { const vec3 in = s.podPoint({0.012f, POD_H.y + 0.012f, 0}); drop({}, fx), s.podLid = 0.8f, s.phys.bodies[size_t(k->body)].p = s.phys.bodies[size_t(k->body)].p0 = in, s.phys.bodies[size_t(k->body)].v = {}; return; }
         if (k && zone == Z_TANK) { drop({}, fx), s.phys.bodies[size_t(k->body)].p = foot + vec3{0, 0.030f, 0}; return; }
@@ -878,8 +925,9 @@ void Game::release(vec2 v, Fx& fx) {
             const bool putty = k->kind == Thing::Putty, lead = k->kind == Thing::Lead;
             if (putty) putties++;
             if (lead) leads++;
-            const bool bale = k->kind == Thing::Bale, mikan = k->kind == Thing::Mikan;
-            if (needle || blade || putty || lead || bale || mikan || k->kind == Thing::Eyeball || k->kind == Thing::Gun) {
+            const bool bale = k->kind == Thing::Bale, mikan = k->kind == Thing::Mikan, chip = k->kind == Thing::Chip;
+            if (chip) chips++;
+            if (chip || needle || blade || putty || lead || bale || mikan || k->kind == Thing::Eyeball || k->kind == Thing::Gun) {
                 s.removeBody(k->body), std::erase_if(s.things, [&](const Thing& q) { return q.id == h.id; });
                 held = {}, fx.play(Snd::Needle, h.at, 0.4f, 1);
                 return;
@@ -991,7 +1039,8 @@ void Game::release(vec2 v, Fx& fx) {
             float bd = 1e9f;
             for (int i = 0; i < TRAY_COLS * TRAY_ROWS; i++) {
                 bool used = false;
-                for (auto& w : s.actors) used |= w->place == AT_TRAY && w->slot == i;
+                for (auto& w : s.actors) used |= w.get() != a && !w->held && len2(s.foot(*w) - trayFoot(i)) < sq(0.027f);        // they walk about in there
+                used |= s.server.there && std::fabs(s.server.at.x - trayFoot(i).x) < 0.030f && std::fabs(s.server.at.z - trayFoot(i).z) < 0.022f;
                 float q = len2(trayFoot(i) - foot);
                 if (!used && q < bd) bd = q, best = i;
             }

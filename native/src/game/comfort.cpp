@@ -266,7 +266,7 @@ void Stage::sweets(Actor& a, std::vector<Offer>& out) {
             offer(D_BALE, p, 0.036f, o ? 0.35f + 0.4f * m.trait[GREED] : nest ? 0.5f : 1.1f, -1, t.id, guarded ? chance(a, *o) : 1, guarded ? 0.4f : 0.1f);
         }
     }
-    if (a.bladder > 0.40f && a.urge >= 0 && e.organs.feelsBelow() > 0.3f && e.organs.works(anat::O_URETHRA) > 0.4f) offer(D_PEE, a.bladder > 0.9f ? f : refuge(a, f), 0.03f, a.bladder);
+    if (a.bladder > 0.40f && a.urge >= 0 && e.organs.feelsBelow() > 0.3f && e.organs.works(anat::O_URETHRA) > 0.4f) offer(D_PEE, a.bladder > 0.9f ? f : abroadFrom(a, f), 0.03f, a.bladder);
     // ---- cold, and there is something warm: to its place before the bars, each beside the others
     if (stove > 0.3f && m.phys[WARMTH] < 0.52f) {
         const float side = 0.030f * (float(e.id % 7) - 3);
@@ -337,7 +337,7 @@ bool Stage::treat(Actor& a, Actor* o, float dt, Fx& fx) {
             m.phys[CORTISOL] *= std::exp(-0.10f * dt), m.phys[FATIGUE] = std::max(0.f, m.phys[FATIGUE] - 0.03f * dt), m.emo[FEAR] *= std::exp(-0.12f * dt), m.emo[DISTRESS] *= std::exp(-0.12f * dt);
             if (a.e.mind.why.builds(dt / 4)) feel(a, S_NEST, 0.7f, -1, p);
             if (a.e.mind.why.builds(dt / 14)) talk(a, a.e.mind.why.due(0.6f) ? Topic::BaleJoy : Topic::BaleMine, 0.25f, fx);
-            if (w.t > a.span) end(0.6f);
+            if (w.t > a.span) befalls(a, says::Tide::Nest, 0.4f, 0.2f), end(0.6f);
             break;
         }
         case D_WARM: {                                                // hands held out to the bars, then rubbed, then in the lap; it stays till it is warm through

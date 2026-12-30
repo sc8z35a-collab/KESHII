@@ -15,7 +15,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
     Mind& m = e.mind;
     Offer& now = w.now;
     const vec3 f = foot(a), s = shoulder(a);
-    const bool line = site == FACTORY && a.place != AT_LOOSE;
+    const bool line = rooted(a);
     const float haste = 0.25f + 0.6f * m.arousal();
     auto end = [&](float outcome) { a.foe = -1, a.waitT = 0, a.span = 0; came[now.deed][outcome > 0]++; w.finish(m, outcome); };
     auto next = [&](float span = 0) { w.step++, w.t = 0, a.waitT = 0, a.span = span; };
@@ -69,7 +69,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 talk(a, Topic::Together, 0.36f, fx, o->e.id);
                 Offer q;
                 q.deed = D_ADVENTURE, q.who = e.id, q.at = f, q.reach = 0.05f;
-                o->will.begin(q), o->will.step = 100, o->will.was = foot(*o), o->think = 3;
+                o->will.interrupt(), o->will.begin(q), o->will.step = 100, o->will.was = foot(*o), o->think = 3;       // what it was at waits till they are back
                 now.at = curio(a, now.thing), next(1.2f);
                 break;
             }
@@ -111,6 +111,8 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
         }
         case D_TEACH: {
             if (w.step == 0) { if (go(at, now.reach, haste)) talk(a, a.lore & ~o->lore & ~uint32_t(L_FLYCURE) ? a.e.mind.why.due(0.5f) ? Topic::Teach : Topic::Lore : Topic::WrongLore, 0.24f, fx, o->e.id), next(3.4f), o->think = 3; break; }
+            if (flat(foot(*o) - f) > 0.085f) { now.at = foot(*o), w.step = 0; break; }       // it has walked off: after it, and once more from the beginning
+            o->think = std::max(o->think, 0.6f);
             look(std::fmod(w.t, 1.6f) < 0.8f ? face(*o) : restToWorld(a, {0, 34, 17})), o->regard = restToWorld(a, {0, 34, 17}), o->regardT = 0.4f;
             act(a, w.t < 1.2f ? Act::CoverMouth : Act::Scribble, restToWorld(a, {0, 34, 17}), 1.2f, 0.3f), lean(0.14f);
             if (w.t > a.span) {
@@ -194,7 +196,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             break;
         }
         case D_HAUL: {                                               // it will not leave it lying there
-            if (o->body < 0 || o->e.deadDays > 3) { a.loss.path = Loss::Talks, end(0); break; }
+            if (o->body < 0 || o->e.deadDays > 9) { a.loss.path = Loss::Talks, end(0); break; }
             const vec3 v = foot(*o);
             if (w.step == 0) { look(face(*o)); if (!go(at, now.reach, 0.5f)) break; talk(a, Topic::DragBody, 0.36f, fx), now.at = spot(a, 0.12f, 0.3f), next(a.e.mind.why.range(12, 26)); break; }
             const float gap = flat(v - f);
@@ -534,7 +536,7 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
     w.lastFoe = l.e.id, w.foeT = 45, l.lastFoe = w.e.id, l.foeT = 90;
     l.tale = {S_PUNCHED, w.e.id, -0.8f, 0};
     const vec3 there = foot(l);
-    const bool line = site == FACTORY && w.place != AT_LOOSE;
+    const bool line = rooted(w);
     const float scum = m.scum();
     const bool hurt = w.e.exposed() > 0.05f || w.e.bleeding() > 0.05f, bare = l.e.naked();
     if (line) { queue(w, D_PANT); if (scum > 0.4f) queue(w, D_STRUT); }
@@ -658,6 +660,15 @@ void Stage::grieve(Actor& a, float dt, Fx& fx) {
     if (l.stage != Loss::Pain) return;
     m.emo[GRIEF] = std::max(m.emo[GRIEF], (l.path == Loss::Empty ? 0.65f : 0.45f) * l.depth * std::exp(-l.t / 400));
     if (l.path == Loss::Open && l.t > 5) {
+        // somebody who was everything to it is not left lying there
+        if (d && a.keep.how == life::Keep::None && a.keep.who != l.who) if (const auto how = keepsHow(a, *d); how != life::Keep::None) {
+            const int token = a.keep.token;
+            a.keep = {}, a.keep.how = how, a.keep.who = l.who, a.keep.token = token;
+            m.add(DESPAIR, 0.9f * l.depth), m.stress += 6 * l.depth;
+            l.path = how == life::Keep::Lives ? Loss::Hauls : Loss::Talks;
+            queue(a, D_KEEP, d->e.id, -1, true, foot(*d), 0.042f);
+            return;
+        }
         // which way it goes
         struct Way { Loss::Path p; float w; } ways[] = {
             {Loss::Keeps, 0.45f + 0.5f * m.trait[LOYAL] + 0.3f * m.trait[OBSESSIVE]},

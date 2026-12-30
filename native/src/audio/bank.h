@@ -44,6 +44,7 @@ class Bank {
         return got;
     }
     int pick(Kind k, int id, int family, const float persona[PERSONAS], Rng& rng, int avoid = -1) const;
+    const std::vector<int>& all(Kind k, int id) const { return of(k, id); }
     int variations(Kind k, int id) const { return int(of(k, id).size()); }
     bool decode(int i, Pcm& out) const;
 

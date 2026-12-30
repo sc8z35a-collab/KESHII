@@ -2410,6 +2410,8 @@ w うん…もうすこし、がんばってみる…
 t …いつまでも、すわってられねえな。
 p すこし、気もちが、軽くなりました。''')
 
+import sys as _s; _s.modules.setdefault('lines', _s.modules[__name__])
+import life
 NAMES = list(T)
 # Every eraser is born with a number, and the others call it by that. Three figures, read one by one.
 import random as _r

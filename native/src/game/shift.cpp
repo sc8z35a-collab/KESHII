@@ -88,6 +88,7 @@ void Game::line(float dt, Fx& fx) {
     int n = 0;
     for (auto& up : factory.actors) {
         Actor& a = *up;
+        if (a.place == AT_TRAY && !a.held && !a.air && !factory.penned(factory.foot(a))) a.place = AT_LOOSE, a.slot = -1, a.passed = false, a.escapee = a.bolted = true;      // over the rim
         if (a.held || a.place == AT_BOX || a.place == AT_TRAY) continue;
         vec3 r = factory.foot(a) - BELT_END;
         float s = dot(r, BELT_DIR), side = std::fabs(r.x * -0.6f + r.z * 0.8f);
@@ -120,6 +121,7 @@ void Game::line(float dt, Fx& fx) {
         fx.play(Snd::Steam, at, 0.12f, rng.range(0.9f, 1.1f));
     }
     // a day begins with a full belt
+    if (clock < 0.2f) factory.serverToys();
     if (n == 0 && clock < 0.2f)
         for (int i = 0; i < 7; i++) {
             auto a = make(0.6f, 0);
@@ -265,7 +267,7 @@ void Game::rollers(float dt, Fx& fx) {
                 p.knock = p.wild ? why.range(0.25f, 0.9f) : why.range(1.5f, 4);
                 p.shake = 0.35f + 0.65f * mood, p.bulgeTo = 0.4f + 0.6f * mood, p.at = {why.range(-0.06f, 0.06f), why.range(-0.05f, 0.05f)};
                 fx.play(Snd::Knock, at, 0.18f + 0.6f * mood, rng.range(0.85f, 1.2f));
-                Actor& a = *p.in[size_t(a.e.mind.why.turn(int(p.in.size())))];
+                Actor& a = *p.in[size_t(why.turn(int(p.in.size())))];
                 if (a.e.mind.why.due(0.4f + 0.4f * mood)) {
                     // nobody can be seen in there, only heard through the cardboard
                     size_t n = fx.sounds.size();

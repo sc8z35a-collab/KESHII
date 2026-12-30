@@ -127,6 +127,7 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
     a.regard = eyes, a.regardT = 2, trespasses_++;
     // from its straw, or over its meal, it tells the other one so without getting up; only for the last step does it leave that
     const bool sits = a.warnStep < 2 && (a.will.now.deed == D_NEST || a.will.now.deed == D_EAT || a.will.now.deed == D_FEAST || a.will.now.deed == D_DRESS || a.will.now.deed == D_LICKWOUND);
+    if (a.will.busy && engaging(a.will.now.deed)) return;
     if (a.will.busy && a.will.now.deed != D_PATROL && !sits) a.will.drop();
     a.think = 2;
     const float nerve = 0.5f + 0.5f * (might(a) - might(*o)) + 0.3f * T(BRAVADO) + 0.25f * T(TEMPER) - 0.45f * T(COWARD);

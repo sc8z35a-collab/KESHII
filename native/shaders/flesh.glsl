@@ -14,6 +14,7 @@ vec4 flesh(FrameRef F, vec3 p, float seed, float beat, float fresh, out float ro
     rough = 0.2;
 #else
     vec4 r = tissueAt(s, p, seed, beat, rough);
+    r.rgb = mix(r.rgb, tissuePlain(s.tissue), 0.55 * smoothstep(0.08, 0.40, max(length(dFdx(p)), length(dFdy(p)))));      // fibres finer than a pixel
 #endif
     float n1 = vnoise(p * 1.3 + seed * 9.0);
     vec3 c = r.rgb * (0.80 + 0.32 * smoothstep(0.25, 0.7, n1));                    // it is never dry in there

@@ -25,6 +25,15 @@ int main(int argc, char** argv) {
         a->purse = {s.rng.chance(0.5f) ? 0.6f : 0.f, s.rng.chance(0.6f) ? 0.9f : 0.1f};
         s.spawn(std::move(a), {-0.12f + 0.05f * float(i), where == HOME ? s.plan().level(0) : 0, where == HOME ? 0.02f : -0.2f}, s.rng.range(-1, 1));
     }
+    // what some of them have been through before we look in
+    if (where == HOME) {
+        namespace T = says::Tide;
+        const int EVENTS_[] = {T::CatChase, T::CrumbFound, T::HStroke, T::SpiderSeen, T::View, T::Lost, T::AntSeen, T::HCrush, T::Hideout, T::BadDream, T::Repelled, T::Robbed};
+        for (int i = 0; i < 6; i++) for (int k = 0; k < 2; k++) {
+            const int w = EVENTS_[(int(seed) * 5 + i * 2 + k) % 12];
+            s.tide(*s.actors[size_t(i)], w, says::EVENTS[w].own ? s.actors[size_t(i)]->e.id : -1, {-1.36f + 6 * float(k), -3.8f * float(k), -6.0f - 8 * float(k)}, 0.6f + 0.3f * float(k));
+        }
+    }
     float clock = 0;
     std::map<uint64_t, int> pairs;
     int lines = 0;
@@ -35,7 +44,7 @@ int main(int argc, char** argv) {
         a.e.mind.persona(w);
         int p = 0;
         for (int i = 1; i < audio::PERSONAS; i++) if (w[i] > w[p]) p = i;
-        printf("L %.1f %d %d %d %d %d %d %d\n", double(clock), a.e.id, o.e.id, int(l.move), l.arg, l.about, int(l.topic), p);
+        printf("L %.1f %d %d %d %d %d %d %d %d %d %d %d\n", double(clock), a.e.id, o.e.id, int(l.move), l.arg, l.about, int(l.topic), p, l.link, l.subj, l.spot, l.so);
     };
     std::map<int, std::string> last;
     s.eye = {0, 0.15f, 0.5f}, s.lens = {0, 0.05f, 0};
@@ -53,5 +62,6 @@ int main(int argc, char** argv) {
             if (d != last[a->e.id]) last[a->e.id] = d, printf("D %.1f %d %s %d\n", double(clock), a->e.id, d.c_str(), a->will.busy ? a->will.now.who : -1);
         }
     }
+    printf("W passed %d doubted %d farthest %d echoed %d bridged %d parts %d joint %d shelved %d resumed %d peace %d kinds %zu swayed %.2f\n", s.passed_, s.doubted_, s.farthest_, s.echoed_, s.bridged_, s.parts_, s.joint_, s.shelved_, s.resumed_, s.peaces_, s.kinds_.size(), double(s.swayed_));
     printf("E lines %d cries %d words %d alive %d\n", lines, cries, words, int(std::count_if(s.actors.begin(), s.actors.end(), [](auto& a) { return !a->e.dead; })));
 }

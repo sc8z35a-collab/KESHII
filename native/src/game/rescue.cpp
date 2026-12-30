@@ -34,16 +34,16 @@ void Stage::rescue(Actor& a, float dt, Fx& fx) {
             const bool harm = threat_ || q.show(PANIC) > 0.3f || q.show(FEAR) > 0.5f || q.painTotal() > 0.3f;
             if (!harm || length(shoulder(*k) - shoulder(a)) > 0.7f) continue;
             const float x = devotion(a, *k);
-            if (x < 0.34f + 0.25f * k->e.mind.why.range(0, 1)) { w.wait = 1.5f; continue; }
+            if (x < 0.34f + 0.25f * m.why.range(0, 1)) { w.wait = 1.5f; continue; }
             w = {}, w.id = k->e.id, w.love = x;
             // what it does about it is its own affair
             const float dare = 0.5f * T(BRAVADO) + 0.35f * T(TEMPER) + 0.6f * x - 0.7f * T(COWARD) - 0.3f * m.show(PANIC);
             std::array<float, 5> v{0.30f + dare + 0.2f * T(AGILE), 0.55f * T(POLITE) + 0.4f * T(EMPATHY) + 0.35f * T(COWARD) + 0.2f, x > 0.7f ? 0.6f * T(LOYAL) + 0.5f * T(EMPATHY) - 0.5f * T(SELFISH) : -1, 0.7f * T(COWARD) + 0.4f * T(TEARFUL), 0.45f * T(CLEVER) + 0.35f * T(DOMINANT) + 0.3f * T(SOCIAL)};
             int best = 0;
-            for (int i = 0; i < 5; i++) if ((v[size_t(i)] += 0.35f * k->e.mind.why.range(0, 1)) > v[size_t(best)]) best = i;
+            for (int i = 0; i < 5; i++) if ((v[size_t(i)] += 0.35f * m.why.range(0, 1)) > v[size_t(best)]) best = i;
             w.how = best, w.rounds = 0, a.will.drop(), a.think = 1.5f, saves_[best]++;
             a.regard = shoulder(*k), a.regardT = 2, a.wear = best == 0 ? Mien::Roar : best == 3 ? Mien::Weeping : Mien::Horror, a.wearT = 2;
-            saying(a, Move::Free, best == 0 ? (k->e.mind.why.due(0.5f) ? F_::LetGo : F_::HoldOn) : best == 1 ? F_::Please : best == 2 ? F_::TakeMe : best == 3 ? F_::Please : F_::HoldOn, 0.8f, fx, k->e.id);
+            saying(a, Move::Free, best == 0 ? (m.why.due(0.5f) ? F_::LetGo : F_::HoldOn) : best == 1 ? F_::Please : best == 2 ? F_::TakeMe : best == 3 ? F_::Please : F_::HoldOn, 0.8f, fx, k->e.id);
             return;
         }
         return;

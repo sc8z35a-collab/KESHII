@@ -1,5 +1,6 @@
 // What becomes of the inspector: pay, promotion, rent, free days, what the customers want, and the shop where his own turn up again.
 #include "game/game.h"
+#include "game/poi.h"
 
 using namespace mind;
 using namespace rules;
@@ -206,7 +207,18 @@ void Game::meet(Actor& a, Fx& fx) {
 }
 
 // ------------------------------------------------------------------------------------------------- a new day
+// Some have lived out there for as long as they can remember, and there are always a few of them.
+void Game::townsfolk(int most) {
+    int n = 0;
+    for (auto& a : home.rovers) n += !a->e.dead && !a->homeOwned;
+    for (; n < most; n++) {
+        auto a = make(why.range(0.3f, 0.8f), why.range(20, 90));
+        a->e.sleeve.pattern = why.due(0.5f) ? -1 : a->e.sleeve.pattern;
+        home.settle(std::move(a), why.turn(poi::OUTSIDE));
+    }
+}
 void Game::dawn() {
+    townsfolk(day % 3 ? 3 : 6);
     if (day > 1 && (day - 1) % MONTH == 0) monthEnd();
     for (size_t i = 0; i < abroad.size(); i++) {
         if (!abroad[i].back || abroad[i].back > day) continue;
@@ -323,7 +335,7 @@ void Game::leaving(float dt, Fx& fx) {
     if ((stepT_ -= dt) <= 0 && t > 1.5f && t < 25) stepT_ = 0.60f, fx.play(Snd::Step, ear + vec3{rng.chance(0.5f) ? 0.1f : -0.1f, -0.8f, -0.1f}, 0.34f * (1 - smooth(19, 25, t)), rng.range(1.0f, 1.12f));
     if ((stirT_ -= dt) > 0 || t < 4 || t > 24 || pocket.empty()) return;
     stirT_ = why.range(1.1f, 3.2f);
-    Actor& a = *pocket[size_t(a.e.mind.why.turn(int(pocket.size())))];
+    Actor& a = *pocket[size_t(why.turn(int(pocket.size())))];
     const Topic T[] = {Topic::Leaving, Topic::Leaving, Topic::KnowKind, Topic::Calm, Topic::Hum, Topic::Chat, Topic::Greet};
     const size_t n = fx.sounds.size();
     home.say(a, T[a.e.mind.why.turn(7)], 0.35f, fx);

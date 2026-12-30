@@ -86,6 +86,12 @@ void main() {
         q[3] = flux(c, D, P, P + vec2(0, 1), self, m + d + e + wet(at(p + ivec2(0, 2))), false);
         #define PASS(k, X) w += q[k] > 0.0 ? -c.rg * (q[k] / max(h, 1e-5)) : X.rg * (-q[k] / max(X.r + X.g, 1e-5));
         PASS(0, L) PASS(1, R) PASS(2, U) PASS(3, D)
+        // blood and water that touch run into each other: as much blood goes over as clear liquid comes back
+        float x = c.r / max(h, 1e-5), mixed = 0.0;
+        #define MIX(X) if (X.r + X.g > 0.004) mixed += min(h, X.r + X.g) * (X.r / (X.r + X.g) - x);
+        MIX(L) MIX(R) MIX(U) MIX(D)
+        mixed = clamp(mixed * min(dt * 4.5, 0.2), -w.r, w.g);
+        w += vec2(mixed, -mixed);
         w = max(w, vec2(0.0));
     }
     // it dries from the rim inward and leaves a darker line there; water just goes

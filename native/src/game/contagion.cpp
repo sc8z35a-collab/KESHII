@@ -24,6 +24,7 @@ void Stage::foul(vec3 p, int germ, float s) {
 // Wiped, with a clean cloth: gone. With a dirty one some of it only gets spread about.
 void Stage::cleanse(vec3 p, float r, float how) {
     for (Taint& t : taints_) if (len2(t.p - p) < sq(r)) t.s *= 1 - 0.8f * sat(how);
+    for (life::Wet& w : wets) if (len2(w.p - p) < sq(r + 0.012f)) w.ml *= 1 - 0.7f * sat(how), w.trace *= 1 - 0.7f * sat(how);
     for (float& g : handGerm_) g *= 1 - 0.3f * how;
 }
 // What it holds before its mouth, or has tied over it.
@@ -34,7 +35,7 @@ float Stage::muzzle(const Actor& a) const {
 }
 void Stage::dose(Actor& a, int g, float d) {
     if (a.e.dead || d <= 0) return;
-    if (a.e.health.expose(g, d, a.e.strength(), rng)) caught_[g]++;
+    if (a.e.health.expose(g, d * (1 + a.e.mind.squalor / 100), a.e.strength(), rng)) caught_[g]++;
 }
 void Stage::coughs(Actor& a, bool sneeze, Fx& fx) {
     Eraser& e = a.e;

@@ -289,6 +289,14 @@ class Mind {
     float high = 0;                               // 0..1: beside itself with them
     std::array<float, 5> bent{};                  // how fear takes it, see Nerve
     float clock = 0;
+    // ---- what wears it down, none of it with an upper limit: how dirty it is around it (Stage::squalor), minutes since it was full,
+    // and what has piled up from all of that. `blind`: both eyes are gone, and there is no light any more.
+    float stress = 0, hunger = 0, squalor = 0;
+    bool blind = false;
+    float strain() const { return std::log1p(stress / 30); }                             // 0 at ease, 1 at the end of its tether, and on
+    float starved() const { return std::log1p(std::max(hunger - 6, 0.f) / 6); }          // 0 not hungry, 1 hungry enough for anything, and on
+    void ease(float x) { stress = std::max(0.f, stress - x * (1 + 0.04f * stress)); }
+    void eat(float x) { hunger = std::max(0.f, hunger - x); }
 
     void birth(uint64_t seed, bool rareQuiet);
     void feel(const Event& e);                    // something happened
@@ -330,7 +338,7 @@ class Mind {
 
     template <class A>
     void io(A& a) {
-        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(contrary)(trust)(hand)(handWas)(shamed)(grip)(bent)(self);
+        a(trait)(phys)(pain)(emo)(mood)(belief)(need)(quirk)(assoc)(habit)(memory)(memoryAt)(relations)(rng)(quiet)(snapped)(suppressed)(social)(nakedDays)(misdeed)(clock)(wept)(dry)(weeper)(contrary)(trust)(hand)(handWas)(shamed)(grip)(bent)(self)(stress)(hunger)(squalor);
         traffic.io(a), annals.io(a);
     }
 

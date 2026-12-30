@@ -377,6 +377,20 @@ def Plug(p):            # the plug of a cord
 @icon
 def Socket(p):
     p.frame(8, 8, 92, 92, 10, 7); p.box(30, 30, 41, 62, 1); p.box(59, 30, 70, 62, 1)
+@icon
+def Gps(p):             # a pin, and waves from it
+    p.disc(50, 34, 24); p.poly([(30, 46), (70, 46), (50, 82)], 255, 3); p.disc(50, 34, 10, 0)
+    p.arc(50, 74, 34, 25, 155, 8)
+@icon
+def Filth(p):           # something on the floor, and what rises from it
+    p.poly([(6, 90), (18, 70), (36, 74), (50, 60), (68, 72), (84, 68), (94, 90)], 255, 5)
+    for x in (28, 50, 72): p.line([(x, 52), (x + 7, 41), (x - 5, 29), (x + 4, 16)], 8)
+@icon
+def Stress(p):          # a head with a storm in it
+    p.disc(50, 44, 38); p.box(38, 72, 62, 96, 4); p.line([(60, 16), (40, 42), (60, 46), (42, 72)], 9, 0)
+@icon
+def Hunger(p):          # an empty bowl
+    p.poly([(6, 48), (94, 48), (84, 74), (66, 88), (34, 88), (16, 74)], 255, 5); p.poly([(20, 55), (80, 55), (72, 70), (60, 79), (40, 79), (28, 70)], 0, 3); p.box(34, 88, 66, 97, 2); p.line([(36, 34), (46, 8)], 7); p.line([(54, 36), (72, 10)], 7)
 
 
 def sdf(im):

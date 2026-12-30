@@ -184,7 +184,7 @@ static void showProps(SceneView& s, Renderer& R, bool pit) {
 static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char* out, uint32_t w, uint32_t h) {
     SceneView s;
     const bool pit = strstr(mode, "pit");
-    s.origin = ORIGIN[pit ? PIT : !strncmp(mode, "inside", 6) ? HOME : FACTORY];
+    s.origin = ORIGIN[pit ? PIT : (!strncmp(mode, "inside", 6) || !strcmp(mode, "cuts")) ? HOME : FACTORY];
     s.cam.pos = {0, 0.2f, 0.47f};
     s.cam.look(0, -12 * PI / 180, 0);
     s.cam.tanX = std::tan(27.f * PI / 180);
@@ -213,6 +213,17 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
             s.erasers.push_back(e);
         }
         s.cam.pos = top ? vec3{0, 0.42f, 0.24f} : vec3{0, 0.125f, 0.46f}, s.cam.look(0, top ? -75 * PI / 180 : 0, 0), s.cam.tanX = top ? 0.37f : 0.42f, s.lamp = {-0.08f, 0.30f, 0.44f, 0.17f};
+    } else if (!strcmp(mode, "cuts")) {                        // aslant, twice, thin, right through the sleeve: always one closed face
+        struct Case { vec4 a, b; float healed; };
+        static const Case C[10] = {{{-0.72f, 0.69f, 0, 24.f}, {0, 0, 0, 1000}, 0}, {{-0.60f, 0.72f, 0.35f, 26.f}, {0, 0, 0, 1000}, 0}, {{0.62f, 0.60f, 0.50f, 30.f}, {0, 0, 0, 1000}, 0}, {{-0.95f, 0.30f, 0, 8.f}, {0, 0, 0, 1000}, 0}, {{0, 0.60f, 0.80f, 26.f}, {0, 0, 0, 1000}, 0},
+                                       {{-0.70f, 0.71f, 0, 30.f}, {0.72f, 0.69f, 0.1f, 33.f}, 0}, {{-0.72f, 0.69f, 0, 24.f}, {-0.45f, 0.88f, 0.1f, 38.f}, 1}, {{0.70f, 0.71f, 0, 21.f}, {0.72f, 0.69f, 0.1f, 40.f}, 0}, {{0, 0.10f, 0.99f, 5.f}, {0.1f, 0.10f, -0.99f, 2.f}, 0}, {{-0.9f, 0.43f, 0.1f, -2.f}, {0, 0, 0, 1000}, 0}};
+        for (int i = 0; i < 10; i++) {
+            auto e = makeEraser({(float(i % 5) - 2) * 0.050f, i < 5 ? 0.13f : 0.045f, 0.2f}, i % 5 == 4 ? 0.5f : 0.12f * (float(i % 5) - 2), 3 + uint32_t(i), i % 5);
+            e.showFace = false, e.g.flags = 16;
+            for (int k = 0; k < 2; k++) if (const vec4 c = k ? C[i].b : C[i].a; c.w < 900) { const float l = length(vec3{c.x, c.y, c.z}); e.g.cut[k] = {c.x / l, c.y / l, c.z / l, c.w / l}, e.g.cutI[k] = {k ? 0.8f : 1.2f, k ? C[i].healed : 0.f, 0, 1}; }
+            s.erasers.push_back(e);
+        }
+        s.cam.pos = {0, 0.17f, 0.52f}, s.cam.look(0, -10 * PI / 180, 0), s.cam.tanX = 0.44f, s.lamp = {-0.08f, 0.30f, 0.44f, 0.17f};
     } else if (!strcmp(mode, "emote")) emotes(s);
     else if (!strcmp(mode, "mien")) miens(s);
     else if (close) {

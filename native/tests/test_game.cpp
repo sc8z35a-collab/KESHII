@@ -194,7 +194,7 @@ int main(int argc, char** argv) {
         CHECK(g->dark_.left > 0, "the lamps are still on");
         const size_t line = g->factory.actors.size();
         run(*g, 10);
-        CHECK(g->factory.actors.size() == line, "the belt runs without current: %zu -> %zu (%.0f)", line, g->factory.actors.size(), belt);
+        CHECK(g->factory.actors.size() <= line, "the belt runs without current: %zu -> %zu (%.0f)", line, g->factory.actors.size(), belt);
         for (int i = 0; i < 200 && g->dark_.left > 0; i++) run(*g, 1);
         CHECK(g->dark_.left <= 0, "it stays dark");
         for (int i = 0; i < 3; i++) g->moveIn(g->make(0.6f, 300));

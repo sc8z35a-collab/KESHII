@@ -103,6 +103,8 @@ bool Stage::consent(const Actor& a, Deed d, int who) const {
         if (best < 0.8f * h.power) return false;
     }
     if (who < 0) return true;
+    // so hungry that nobody matters any more, except those who are everything to it
+    if (famished(a) > 0.9f && bond(a, who) < 0.5f) switch (heart::sort(d)) { case Sort::Help: case Sort::Talk: case Sort::Fun: return false; default: break; }
     const Actor* o = nullptr;
     for (auto& k : actors) if (k->e.id == who) o = k.get();
     const Relation* r = m.knows(who);
@@ -123,11 +125,11 @@ bool Stage::consent(const Actor& a, Deed d, int who) const {
             if (r->sorry && r->tHarm < 180) return false;                                         // I have only just asked its pardon
             if (r->tHelp < 45 && r->tHurt > r->tHelp) return false;                              // I have just been looking after it
             if (r->tHelped < 90 && r->tHurt > r->tHelped && m.scum() < 0.6f) return false;       // it has just looked after me
-            if (bad && !(callous(a) || r->like < -0.6f || a.vow == who || r->tHurt < 20)) return false;      // one does not hit somebody who is down
+            if (bad && !(callous(a) || r->like < -0.6f || a.vow == who || r->tHurt < 20 || (d == D_SKIN && famished(a) > 1.1f))) return false;      // one does not hit somebody who is down
             return true;
         case Sort::Take:
             if (r->bond > 0.45f || (r->tHelp < 60 && r->help > 0.1f) || (r->tHelped < 120 && r->helped > 0.1f && m.scum() < 0.7f)) return false;
-            return !bad || callous(a);
+            return !bad || callous(a) || famished(a) > 1.1f;
         case Sort::Talk: case Sort::Fun:
             return !((r->tHarm < 35 && r->harm > 0.1f && !r->sorry) || (r->tHurt < 45 && r->hurt > 0.1f && !r->eased));
         default: return true;

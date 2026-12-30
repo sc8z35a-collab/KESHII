@@ -7,7 +7,7 @@ from scipy import signal as sg
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..', 'native', 'src')
 sys.path.insert(0, HERE)
 from lines import T, NUMBERS, NEED, need
-import talk, feel
+import talk, feel, human, world
 
 VSR = 32000
 SHOUT = {'HumanOw', 'HumanStop', 'HumanWhy', 'HumanSwear', 'HumanSorry', 'Writhe', 'StripWail', 'BareDefend', 'Halved', 'TearYou', 'Pinned2', 'Hot', 'HotHelp', 'BaleLost', 'BloodSee', 'PanicBig', 'WarnHand', 'WarnGun', 'Shot', 'CaughtThief', 'EyeGouge', 'EyeLost', 'DontDie', 'GriefNo', 'BoxWar', 'Retreat', 'Vacuum', 'Vow', 'Found', 'Rescue', 'Revenge', 'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}
@@ -98,6 +98,7 @@ def topics():
         f.write('inline constexpr uint8_t TALE_LINES[] = {' + ', '.join(str(len(t)) for t in talk.TURNS) + '};\n')
         f.write('inline constexpr uint8_t TALE_SETTING[] = {' + ', '.join(map(str, talk.SETTING)) + '};\n')
         f.write('inline constexpr const char* NAMES[] = {' + ', '.join(f'"{m}"' for m in k) + '};\n')
+        f.write('// What moves it to speak to the human, by feeling (HuCall); the wishes that go with it are twice that number and one more.\ninline constexpr uint8_t HU_FEELING[] = {' + ', '.join(map(str, human.FEELING)) + '};\n')
         seen = {}
         for m in k:
             a = tuple(talk.ARGS[m])
@@ -105,6 +106,19 @@ def topics():
             if a in seen: f.write(f'namespace {m} = {seen[a]};\n'); continue
             seen[a] = m; f.write(f'namespace {m} {{ enum : int {{ {", ".join(a)} }}; }}\n')
         f.write('}  // namespace says\n')
+    with open(os.path.join(ROOT, 'audio', 'words.h'), 'w') as f:
+        first = min(k.index(m) for m, _ in world.WORDS); order = [(m, a) for m in k[first:] for a in range(len(talk.ARGS[m]))]
+        assert set(order) == set(world.WORDS), 'the moves of world.py must come last'
+        f.write('// Written by tools/voice/pack.py from tools/voice/world.py: what every one of these meanings comes out of, how it is answered and by whom.\n#pragma once\n#include "audio/moves.h"\n\nnamespace says {\n')
+        f.write(f'// tone: one of "{world.TONES}"; who answers so: one of "{world.COND}"\nstruct Reply {{ char who; Move move; uint8_t arg; }};\nstruct Word {{ char tone; uint8_t n; uint16_t first; }};\n')
+        f.write(f'inline constexpr Move WORD_FIRST = Move::{k[first]};\n'); rep = []; words = []
+        for q in order:
+            tone, to = world.WORDS[q]; words.append(f"{{'{tone}', {len(to)}, {len(rep)}}}"); rep += [f"{{'{w}', Move::{m}, {talk.ARGS[m].index(a)}}}" for w, m, a in to]
+        for name, t, v in (('WORDS', 'Word', words), ('REPLIES', 'Reply', rep)):
+            f.write(f'inline constexpr {t} {name}[] = {{\n'); f.write(''.join('    ' + ', '.join(v[i:i + 10]) + ',\n' for i in range(0, len(v), 10))); f.write('};\n')
+        f.write('// What there is to report. where: the kinds of places it can happen at (letters, see world.py); own: it happens to somebody; so: what follows from it\nstruct Event { const char* where; char tone; bool own; int8_t so[6]; };\ninline constexpr Event EVENTS[] = {\n')
+        for n, s, tone, places, so, own in world.TIDES: f.write(f'    {{"{places}", \'{tone}\', {str(own).lower()}, {{{", ".join(str(talk.ARGS["So"].index(x)) for x in so + ["Near"] * 0)}{", -1" * (6 - len(so))}}}}},      // {n}\n')
+        f.write('};\n}  // namespace says\n')
     with open(os.path.join(ROOT, 'audio', 'moods.h'), 'w') as f:
         base, kinds = feel.topics(), feel.kinds()
         f.write('// Written by tools/voice/pack.py from tools/voice/feel.py: what a sentence comes out of (bits in the order of heart::Feel), what it\n// does (heart::Speech) and to whom it is said: 0 somebody 1 himself 2 all 3 the human 4 the one it fights with. FEELS is by situation;\n// ODD holds the sentences that differ from the rest of theirs, Clip::odd says which. cold: only from one who does not care.\n#pragma once\n#include <cstdint>\n\nnamespace moods {\nstruct Mood { uint32_t feel; uint8_t act, to, cold; };\n')
@@ -161,6 +175,7 @@ if __name__ == '__main__':
     clips = [c for c in got if c]
     needs = [need(list(T.values())[j[1]][3][int(os.path.basename(j[4]).split('_')[1])][1]) if j[0] == 2 else 0 for j, c in zip(jobs, got) if c]
     odd = feel.odd(); odds = [odd.get((list(T)[j[1]], list(T.values())[j[1]][3][int(os.path.basename(j[4]).split('_')[1])][1]), 0) if j[0] == 2 else 0 for j, c in zip(jobs, got) if c]
+    odds = [int(bool(talk.opens(text[j[4]]))) if j[0] == 4 else k for (j, c), k in zip([(j, c) for j, c in zip(jobs, got) if c], odds)]
     if len(sys.argv) > 5:                                              # what every clip says, to read a conversation
         spoken_ = lambda j: text.get(j[4]) or (T[list(T)[j[1]]][3][int(os.path.basename(j[4]).split('_')[1])][1] if j[0] == 2 else f'<{NUMBERS[j[1]]}>' if j[0] == 5 else f'({names("Voice")[j[1]]})' if j[0] == 3 else '')
         open(sys.argv[5], 'w').write('\n'.join(spoken_(j) for j, c in zip(jobs, got) if c))

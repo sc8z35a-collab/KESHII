@@ -8,6 +8,10 @@ ARGS = {}      # move -> names of its arguments, in order
 LINES = []     # (move, argument index, who, style, text, voice): voice 0, 1, or 2 for both
 ORDER = []
 
+# a call for attention at its beginning: it cannot stand in the middle of a sentence ("by the way, hey, ...")
+OPENS = re.compile(r'^(おい|おっ?|なあ|ねえ|ね、ねえ|で|なに|いやあ|えっ|あの|あっ|いいか|ほら|よし|よーし|ひっ|うわっ|つーか|てめえら|失礼ですが|まあ……|マジで|そんな……)[、…]')
+def opens(line): return OPENS.match(line)
+
 def spread(row):
     parts = re.split(r'\[(.*?)\]', row)
     alts = [p.split('/') if i & 1 else [p] for i, p in enumerate(parts)]
@@ -1025,7 +1029,7 @@ for i, t in enumerate(TURNS):
 
 import sys as _s; _s.modules.setdefault('talk', _s.modules[__name__])       # also when it is run by itself
 OLD = len(ORDER)
-import more
+import more, human, world
 LATEST = set(ORDER[OLD:])
 
 def jobs():

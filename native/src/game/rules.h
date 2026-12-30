@@ -88,7 +88,7 @@ constexpr int CUPS = 6;                 // little cups out of one bowl or one bo
 constexpr float CUP_ML = 1.2f;
 
 // ---- to clean with: a mop, broad, for floors and walls, and a bottle that takes off what no water does
-constexpr int MOP_PRICE = 800, SOAP_PRICE = 200;
+constexpr int MOP_PRICE = 800, SOAP_PRICE = 200, GPS_PRICE = 50;
 constexpr float SOAP_ML = 500;          // in one bottle
 constexpr float SOAP_PER_M = 5;         // so much of it goes for a metre of wiping
 

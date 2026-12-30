@@ -32,7 +32,17 @@ enum class Topic : uint16_t {
     BoxWhere, BoxDream, BoxWorry, BoxCalm, BoxBye, BoxWait, BoxHand, BoxThanks, BoxSing, BoxLid,
     Quarrel, QuarrelBack, Provoke, BackDown, CoolOff, TearYou, RipYou, PinYou, Pinned2, Halved,
     HumanOw, HumanStop, HumanWhy, HumanSwear, HumanSorry, SwearKept, SwearBroken, Writhe, StripWail, StripSob,
-    StripBeg, StripHate, StripHide, BareLaugh, BareSaw, BareWorry, BareDefend, Kindled,
+    StripBeg, StripHate, StripHide, BareLaugh, BareSaw, BareWorry, BareDefend, Kindled, Filthy, Stressed,
+    Hungry, Famished, EatOther, EatenAlive, Regrown, DarkForever, BlindFall, ServerWant, ServerMine, ServerShare,
+    ServerWait, RollToy, DearTell, DearPlace, DearTaken, DearBack, DearLost, KeepHome, KeepStay, KeepTrip,
+    KeepRage, KeepToken, KeepEat, KeepRite, FreeAir, SkySee, SunSee, RoadSee, CarScare, CitySmell,
+    RoofSee, GlassSee, PeopleSee, EndlessSee, DrainIn, DrainOut, LostWay, HomeAgain, BeastNear, BeastGrab,
+    BeastTold, PlanSolo, MeetOpen, WishStayIn, WishOutIn, WishPark, WishShop, WishFirstRoof, WishByRoad, WishWorks,
+    WishFarTown, WishKitchenRaid, WishSunBath, WishClean, WishFeast, WishBuild, WishWatch, WishVisit, PlanYes, PlanNo,
+    PlanWorry, PlanSettled, PlanMeet, PlanGo, PlanBack, CommFound, CommSearch, CommAsk, CommTest, CommAnswer,
+    CommIn, CommOut, CommWhen, CommMissed, CommExpel, CommLead, Homeless, BegBack, GpsIn, GpsHate,
+    GoalBox, GoalFriends, GoalEase, GoalRole, GoalTravel, GoalLong, GoalOwner, GoalRevenge, GoalSurvive, GoalLifted,
+    RumourOld,
     Count
 };
 // What must be so for a sentence to be true (Stage::holds).

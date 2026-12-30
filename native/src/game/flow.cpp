@@ -9,7 +9,7 @@ constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 18;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
-                                        "camera_led", "camera_arm", "rod", "slab", "block", "ladder", "ball", "toyblock", "needle", "blade", "clasp", "catch", "lever", "knob", "drape", "pistol", "gunslide", "board", "nozzle", "hose", "eyeball", "putty", "leadgun", "lead", "bale", "mikan", "heater", "heatbar", "rope", "cup"};
+                                        "camera_led", "camera_arm", "rod", "slab", "block", "ladder", "ball", "toyblock", "needle", "blade", "clasp", "catch", "lever", "knob", "drape", "pistol", "gunslide", "board", "nozzle", "hose", "eyeball", "putty", "leadgun", "lead", "bale", "mikan", "heater", "heatbar", "rope", "cup", "car_van", "car_hatch", "wheel", "blob"};
     R = r;
     for (int i = 0; i < MESHES; i++) mesh_[i] = R ? R->mesh(NAMES[i]) : -1;
     if (R) uiTex_ = R->texture("ui"), shopTex_ = R->texture("shop"), goodsTex_ = R->texture("goods"), chairTex_ = R->texture("chair"), roadTex_ = R->texture("road");
@@ -175,9 +175,11 @@ void Game::owe(Stage& s) {
 }
 void Game::newGame() {
     money = START_MONEY, day = 1, wage = PAY_START, extraTally = 0, food = 70, drink = 70, house = 0, feeder = false;
-    feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = blades = putties = leads = bales = mikans = cupsN = cupsD = 0, pod = heater = heatOn = plugged = mop = false, soap = 0, plugP_ = {}, cordThere_ = false, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
+    feederWhite = feederBlack = jarWhite = jarBlack = 0, noodles = drinks = 0, needles = chips = blades = putties = leads = bales = mikans = cupsN = cupsD = 0, pod = heater = heatOn = plugged = mop = false, soap = 0, plugP_ = {}, cordThere_ = false, pellets = PELLETS_START, drape = false, blend = 0.7f, coats.clear(), pocket.clear(), returning.clear(), parcels.clear(), tally = {}, carton = {};
     career = {}, abroad.clear(), shelf.clear(), camera = annex = false, glove = 0, auditIn = 24, memset(routine, 0, sizeof routine);
     auditT_ = -1, auditAt_ = blame_ = praise_ = 0;
+    for (Stage* s : {&factory, &pit, &home}) s->rovers.clear(), s->beasts.clear(), s->communes.clear(), s->plans.clear(), s->cars.clear(), s->council = {}, s->parley = {};
+    chips = 0, map_ = false;
     suspicion = 0, clock = 0, nextId = 1, held = {}, snip = {}, slides_.clear();
     lodgers.clear(), notes.clear(), trail_.clear(), outAt = -1, larder = 0, hunt = false, dark_ = {}, lodgeT_ = 40, loot_[0] = loot_[1] = 0;
     hour_ = 8.5f, due_ = false, owed_.clear(), owedLays_.clear(), stand(pose(View::Bench));
@@ -192,7 +194,7 @@ void Game::newGame() {
     if (R) for (int i = 0; i < 3; i++) R->resetFilm(i);
     home.cages[0] = home.cages[1] = Cage{}, sweep_ = {}, tool = T_HAND;
     rebuildTank(), toys(0);
-    populatePit();
+    populatePit(), townsfolk(6);
     moneyShown_ = float(money);
     started = true;
     stock();
@@ -349,6 +351,7 @@ void Game::press(int id, Fx& fx) {
         case B_BELOW: go(site_ == PIT ? View::Bench : View::Pit), fx.play(Snd::Door, ear, 0.6f, 0.9f); break;
         case B_SCISSORS: tool = tool == T_SCISSORS ? T_HAND : T_SCISSORS; if (tool) fx.play(Snd::Blade, ear, 0.5f, 1); break;
         case B_CLOTH: tool = tool == T_CLOTH ? T_HAND : T_CLOTH, clothBlood_ = clothDirt_ = 0; fx.play(Snd::Swish, ear, 0.4f, 0.8f); break;
+        case B_MAP: map_ = !map_, fx.play(Snd::Click, ear, 0.4f, 1.3f); break;
         case B_MOP: tool = tool == T_MOP ? T_HAND : T_MOP, clothBlood_ = clothDirt_ = 0; fx.play(Snd::Swish, ear, 0.5f, 0.6f); break;
         case B_KNIFE: tool = tool == T_KNIFE ? T_HAND : T_KNIFE; if (tool) fx.play(Snd::Blade, ear, 0.4f, 1.3f); break;
         case B_FINISH: finishShift(); break;
@@ -406,6 +409,7 @@ void Game::press(int id, Fx& fx) {
             putties += cart_[I_PUTTY] * PUTTY_PACK, leads += cart_[I_LEADS] * LEAD_PACK, bales += cart_[I_BALE], mikans += cart_[I_MIKAN] * MIKAN_PACK;
             if ((cart_[I_POD] && !pod) || (cart_[I_HEATER] && !heater)) pod = pod || cart_[I_POD], heater = heater || cart_[I_HEATER], rebuildTank();
             if (cart_[I_ANNEX] && !annex) annex = true, rebuildTank();
+            chips += cart_[I_GPS];
             mop = mop || cart_[I_MOP], soap += float(cart_[I_SOAP]) * SOAP_ML;
             if (cart_[I_HOUSE]) house = std::min(3, house + 1), rebuildTank();
             if (cart_[I_FEEDER] && !feeder) feeder = true, rebuildTank();
@@ -523,7 +527,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
             // some icons hand something out when pulled
             if (t.button == B_POCKET && length(t.p - t.p0) > 0.045f && !held.kind && !paused) { outOfPocket(t, fx); break; }
             if (length(t.p - t.p0) > 0.045f && !held.kind && (phase == Phase::Home || phase == Phase::Work) && !paused) {
-                int kind = t.button == B_JAR_WHITE ? 5 : t.button == B_JAR_BLACK ? 6 : t.button == B_EAT ? 7 : t.button == B_SIP ? 8 : t.button == B_COATS ? 9 : t.button == B_NEEDLE ? 11 : t.button == B_BLADE ? 12 : t.button == B_PUTTY ? 13 : t.button == B_LEAD ? 14 : t.button == B_BALE ? 15 : t.button == B_MIKAN ? 16 : 0;
+                int kind = t.button == B_JAR_WHITE ? 5 : t.button == B_JAR_BLACK ? 6 : t.button == B_EAT ? 7 : t.button == B_SIP ? 8 : t.button == B_COATS ? 9 : t.button == B_NEEDLE ? 11 : t.button == B_GPS ? 17 : t.button == B_BLADE ? 12 : t.button == B_PUTTY ? 13 : t.button == B_LEAD ? 14 : t.button == B_BALE ? 15 : t.button == B_MIKAN ? 16 : 0;
                 if (kind) takeOut(t, kind, fx);
             }
             break;

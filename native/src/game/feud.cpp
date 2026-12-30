@@ -125,7 +125,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
         const float hot = heat(a, *o);
         auto will = [&](Actor& u, Actor& v) {
             const Mind& k = u.e.mind;
-            if (!u.e.hands() || (site == FACTORY && u.place != AT_LOOSE)) return -1.f;
+            if (!u.e.hands() || (rooted(u))) return -1.f;
             return 0.50f * hot + 0.30f * k.trait[TEMPER] + 0.45f * k.emo[RAGE] + 0.22f * k.trait[CRUEL] + 0.35f * (chance(u, v) - 0.5f) - 0.40f * k.trait[COWARD] - 0.25f * k.trait[PATIENT] - 0.25f * k.trait[EMPATHY] - 0.2f * k.phys[FATIGUE] + u.e.mind.why.range(-0.08f, 0.08f);
         };
         const float wa = will(a, *o), wo = will(*o, a);

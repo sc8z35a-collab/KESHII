@@ -10,6 +10,7 @@ static float flat(vec3 d) { return std::sqrt(d.x * d.x + d.z * d.z); }
 
 vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
     const vec3 f = foot(a);
+    if (!a.e.sees()) return via;                 // it knows nothing of edges and walls until it touches them
     a.wayT -= dt;
     const float L = flat(via - f);
     if (L < 0.026f) return via;

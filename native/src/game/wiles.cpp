@@ -170,7 +170,7 @@ void Game::audit(float dt, Fx& fx) {
         std::vector<Actor*> asked;
         for (auto& a : factory.actors) if (!a->e.dead && !a->held && !a->hidden && a->place != AT_BOX && a->speaking <= 0 && !(a->heard)) asked.push_back(a.get());
         if (!asked.empty()) {
-            Actor& a = *asked[size_t(a.e.mind.why.turn(int(asked.size())))];
+            Actor& a = *asked[size_t(why.turn(int(asked.size())))];
             Mind& m = a.e.mind;
             a.heard = true;
             const float wrong = m.belief[B_HAND_CRUEL] - 0.8f * m.belief[B_HAND_KIND] + 0.35f * m.expects(C_HAND, O_PAIN) + 0.6f * (0.4f - m.grip) + 0.4f * m.trait[GRUDGE] * m.emo[ANGER];

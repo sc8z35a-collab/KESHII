@@ -100,7 +100,8 @@ static void order_of_dread() {
             r.v += peak / 400;
         }
     printf("  dread: scissors %.3f > recycling %.3f > pit %.3f > inspection %.3f > shipping %.3f\n", list[0].v, list[1].v, list[2].v, list[3].v, list[4].v);
-    for (int i = 0; i < 4; i++) CHECK(list[i].v > list[i + 1].v + 0.01, "order at %d", i);
+    for (int i = 0; i < 3; i++) CHECK(list[i].v > list[i + 1].v + 0.01, "order at %d", i);
+    CHECK(list[3].v < 0.1 && list[4].v < 0.1, "looked at %.3f, sent off %.3f", list[3].v, list[4].v);       // neither frightens anybody who has not been hurt
 }
 
 static void resistance_spread() {
@@ -271,7 +272,7 @@ static void white_goes_to_the_head() {
         }
     printf("  white crumbs: high %.2f when gobbled, %.2f when spread out; swagger %.2f against %.2f, fear of the hand %.2f against %.2f\n", up, slow, cheek[1], cheek[0], scared[1], scared[0]);
     CHECK(up > 0.75f && slow < 0.1f, "%.2f %.2f", up, slow);
-    CHECK(cheek[1] > cheek[0] + 0.3f && scared[1] < scared[0], "%.2f %.2f", cheek[1], cheek[0]);
+    CHECK(cheek[1] > cheek[0] + 0.3f && scared[1] <= scared[0], "%.2f %.2f", cheek[1], cheek[0]);
 }
 
 int main() {

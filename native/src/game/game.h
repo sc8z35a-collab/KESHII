@@ -15,7 +15,7 @@ enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
     B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90,
-    B_RISE = 102, B_SINK, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP
+    B_RISE = 102, B_SINK, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP, B_GPS, B_MAP
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
@@ -149,13 +149,13 @@ enum Step : uint8_t { G_NONE, G_TABLE, G_THROW, G_STRIP, G_PULL, G_PIN, G_TRAY, 
 enum MeshId : int {
     M_CARTON, M_LID, M_TAPE, M_LABEL, M_SCISSOR_A, M_SCISSOR_B, M_KNIFE_, M_CLOTH, M_RAM, M_CAGE, M_FLY, M_WING, M_BIN, M_SHEET, M_HEAP, M_NOODLE, M_FEEDER, M_HOPPER, M_JAR, M_CAMERA, M_LED,
     M_CAMARM, M_ROD, M_SLAB, M_BLOCK,
-    M_LADDER, M_BALL, M_TOYBLOCK, M_NEEDLE, M_BLADE_, M_CLASP, M_CATCH, M_LEVER, M_KNOB, M_DRAPE, M_PISTOL, M_GUNSLIDE, M_BOARD, M_NOZZLE, M_HOSE, M_EYEBALL, M_PUTTY, M_LEADGUN, M_LEAD, M_BALE, M_MIKAN, M_HEATER, M_HEATBAR, M_ROPE, M_CUP, MESHES
+    M_LADDER, M_BALL, M_TOYBLOCK, M_NEEDLE, M_BLADE_, M_CLASP, M_CATCH, M_LEVER, M_KNOB, M_DRAPE, M_PISTOL, M_GUNSLIDE, M_BOARD, M_NOZZLE, M_HOSE, M_EYEBALL, M_PUTTY, M_LEADGUN, M_LEAD, M_BALE, M_MIKAN, M_HEATER, M_HEATBAR, M_ROPE, M_CUP, M_CARVAN, M_CARHATCH, M_WHEEL, M_BLOB, MESHES
 };
-enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS, I_CAMERA, I_ANNEX, I_PUTTY, I_LEADS, I_BALE, I_MIKAN, I_POD, I_HEATER, I_MOP, I_SOAP };      // I_CLEAN + 0 room 1 factory 2 pit 3 glass houses
-constexpr int ITEMS = 20;
+enum ShopItem : int { I_NOODLE, I_DRINK, I_ERASER, I_SLEEVE, I_HOUSE, I_FEEDER, I_NEEDLES, I_BLADE, I_COVER, I_PELLETS, I_CAMERA, I_ANNEX, I_PUTTY, I_LEADS, I_BALE, I_MIKAN, I_POD, I_HEATER, I_MOP, I_SOAP, I_GPS };      // I_CLEAN + 0 room 1 factory 2 pit 3 glass houses
+constexpr int ITEMS = 21;
 inline int priceOf(int item, int house) {
     using namespace rules;
-    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE, CAMERA_PRICE, ANNEX_PRICE, PUTTY_PRICE, LEAD_PRICE, BALE_PRICE, MIKAN_PRICE, POD_PRICE, HEATER_PRICE, MOP_PRICE, SOAP_PRICE};
+    const int P[ITEMS] = {NOODLE_PRICE, DRINK_PRICE, ERASER_PRICE, SLEEVE_PRICE, HOUSE_PRICE[std::min(house + 1, 3)], DISPENSER_PRICE, NEEDLE_PRICE, BLADE_PRICE, COVER_PRICE, PELLET_PRICE, CAMERA_PRICE, ANNEX_PRICE, PUTTY_PRICE, LEAD_PRICE, BALE_PRICE, MIKAN_PRICE, POD_PRICE, HEATER_PRICE, MOP_PRICE, SOAP_PRICE, GPS_PRICE};
     return P[item];
 }
 
@@ -198,6 +198,8 @@ class Game {
     vec3 plugP_{};                                         // or lies here
     bool mop = false;                                      // for floors and walls
     float soap = 0;                                        // what is left of what he cleans with, ml
+    int chips = 0;                                         // little transmitters, one for each of them
+    bool map_ = false;                                     // the picture of where they are
     int needles = 0, blades = 0, pellets = rules::PELLETS_START;
     bool drape = false;                                    // owns the cloth for the glass house
     bool camera = false, annex = false;                    // the small camera at home; a second, smaller glass house
@@ -275,7 +277,7 @@ class Game {
 
     template <class A>
     void io(A& a) {
-        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(blades)(putties)(leads)(bales)(mikans)(cupsN)(cupsD)(pod)(heater)(heatOn)(plugged)(plugP_)(mop)(soap)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
+        a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(chips)(blades)(putties)(leads)(bales)(mikans)(cupsN)(cupsD)(pod)(heater)(heatOn)(plugged)(plugP_)(mop)(soap)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
         a(suspicion)(clock)(eye_)(sense)(hour_)(due_)(site_)(mount)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
         a(lodgers)(notes)(outAt)(larder)(hunt);
     }
@@ -352,6 +354,8 @@ class Game {
     void partMove(Touch& t, vec2 d, float dt, Fx& fx);
     void grab(Touch& t, Fx& fx);
     void takeOut(Touch& t, int kind, Fx& fx);
+    void implant(int thing, Actor& w, Fx& fx);
+    void radar(SceneView& v, float x, float y, float r, float alpha);
     void carry(float dt, Fx& fx);
     void secondHand(Touch& t, Fx& fx);
     void twoHands(float dt, Fx& fx);
@@ -395,6 +399,7 @@ class Game {
     void shipOut(std::unique_ptr<Actor> a);
     void monthEnd();
     void dawn();
+    void townsfolk(int most);
     void market();
     void stock();
     int marketPrice() const;

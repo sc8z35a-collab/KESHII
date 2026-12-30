@@ -176,20 +176,27 @@ void Stage::rollCall() {
     }
     for (auto& a : actors) if (a->gang < 0) a->crewRank = 0, a->crewKind_ = 255; else if (Crew* c = crewOf(*a)) { a->crewKind_ = uint8_t(c->kind); if (!a->crewRank) a->crewRank = 1; }
 }
+// What nobody is called away from: somebody else depends on it, or it means everything to it.
+bool Stage::engaging(Deed d) {
+    switch (d) {
+        case D_FLEE: case D_NURSE: case D_FREE: case D_PEE: case D_COUNCIL: case D_JOURNEY: case D_KEEP: case D_BEGHOME: case D_RECLAIM: case D_DEFEND: case D_ATTEND: case D_SHIELD: case D_DRAG: case D_DRESS: case D_LICKWOUND: case D_CONSOLE: case D_TEACH: case D_COURT: return true;
+        default: return false;
+    }
+}
 // Is this one free for something in company?
 bool Stage::spare(const Actor& a) const {
-    if (a.e.dead || a.held || a.hidden || a.air || a.squash > 0 || a.pinned || a.dying > 0 || a.guide.kind != Guide::None || a.place == AT_BOX || a.place == AT_TRAY || a.place == AT_PRESS || a.place == AT_GATE || a.place == AT_BELT) return false;
+    if (a.e.dead || a.held || a.hidden || a.air || a.squash > 0 || a.pinned || a.dying > 0 || a.guide.kind != Guide::None || a.place == AT_BOX || a.place == AT_PRESS || a.place == AT_GATE || a.place == AT_BELT) return false;
     if (a.e.mind.out() || a.e.mind.ordeal.rules() || a.e.mind.phys[AWAKE] < 0.3f || a.e.sick() > 0.7f || a.talking >= 0) return false;
-    return !a.will.busy || !(stanceOf(a.will.now.deed) == Stance::Hostile || a.will.now.deed == D_FLEE || a.will.now.deed == D_NURSE || a.will.now.deed == D_FREE || a.will.now.deed == D_PEE);
+    return !a.will.busy || !(stanceOf(a.will.now.deed) == Stance::Hostile || engaging(a.will.now.deed));
 }
 // In an emergency it drops whatever it was about, even a quarrel or a chat.
 bool Stage::rouses(const Actor& a) const {
-    if (a.e.dead || a.held || a.hidden || a.air || a.squash > 0 || a.pinned || a.dying > 0 || a.guide.kind != Guide::None || a.place == AT_BOX || a.place == AT_TRAY || a.place == AT_PRESS || a.place == AT_GATE || a.place == AT_BELT) return false;
+    if (a.e.dead || a.held || a.hidden || a.air || a.squash > 0 || a.pinned || a.dying > 0 || a.guide.kind != Guide::None || a.place == AT_BOX || a.place == AT_PRESS || a.place == AT_GATE || a.place == AT_BELT) return false;
     return !a.e.mind.out() && !a.e.mind.ordeal.rules() && a.e.mind.phys[AWAKE] > 0.25f && a.e.sick() < 0.8f && !(a.will.busy && (a.will.now.deed == D_FREE || a.will.now.deed == D_NURSE));
 }
 void Stage::crewOpen(Crew& c, Crew::Doing d, int subject) {
     Actor* lead = find(c.lead);
-    if (!lead) return;
+    if (!lead || !spare(*lead)) return;
     const Script* s = nullptr;
     for (const Script& k : scripts()) if (k.doing == d) s = &k;
     if (!s) return;
@@ -528,7 +535,7 @@ void Stage::muster(float dt, Fx& fx) {
             int n = 0;
             for (Team::Hand_& h : t.hands) if (h.state == 3 || h.state == 2) if (Actor* a = find(h.id)) {
                 if (h.state == 2 && well) tasksDone_[h.task]++;            // stood by until it was over
-                n++, a->drill = sat(a->drill + (well ? 0.10f : 0.05f) * (0.5f + a->e.mind.trait[LEARNING])), a->merit += well ? 1.2f : 0.5f;
+                n++, a->drill = sat(a->drill + (well ? 0.10f : 0.05f) * (0.5f + a->e.mind.trait[LEARNING])), a->merit += well ? 1.2f : 0.5f, befalls(*a, says::Tide::Drill, 0.4f, 0.3f);
                 if (well) a->e.mind.add(JOY, 0.2f), a->e.mind.add(SWAGGER, 0.15f), act(*a, fitting(*a, {Act::HighFive, Act::ThumbUp, Act::WipeBrow}), shoulder(*v), 1.1f, 1.5f), closer(*a, *v, 0.05f), v->e.mind.relation(a->e.id).trust.prove(Trust::Stood, 10);
                 if (boss && boss != a) closer(*a, *boss, 0.03f);
             }
@@ -681,7 +688,8 @@ void Stage::muster(float dt, Fx& fx) {
 vec3 Stage::onFloor(vec3 p, vec3 from) const {
     p.y = from.y;
     if (site == HOME && storeyOf(from) >= 0) { const TankPlan& tp = planAt(from); p.x = clampf(p.x, tp.x0 - tp.w / 2 + 0.028f, tp.x0 + tp.w / 2 - 0.028f), p.z = clampf(p.z, -tp.d / 2 + 0.024f, tp.d / 2 - 0.022f); }
-    else if (site == HOME) p.x = clampf(p.x, -0.42f, 0.42f), p.z = clampf(p.z, -0.18f, 0.36f);
+    else if (site == HOME) { if (onTable(from)) p.x = clampf(p.x, -0.42f, 0.42f), p.z = clampf(p.z, -0.18f, 0.36f); }
+    else if (penned(from)) p = inPen(p);
     else p = vmin(vmax(p, lo + vec3{0.03f, 0, 0.03f}), hi - vec3{0.03f, 0, 0.03f}), p.y = from.y;
     return p;
 }

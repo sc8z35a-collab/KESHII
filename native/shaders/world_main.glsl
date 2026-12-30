@@ -111,6 +111,7 @@ void main() {
         float th = max(film.r * br - 0.0015, 0.0);
         c = c * exp(-BLOOD_SIGMA * th * 2.0) + BLOOD_BODY * (1.0 - exp(-th * 5.0)) * E;
         c *= mix(1.0, 0.66, sat(film.g * 3.5) * sat(rough * 2.0));
+        c *= exp(-vec3(0.02, 0.10, 0.55) * film.g);                                    // faintly yellow where it stands deep
         float wet = sat(film.r * 26.0) + sat(film.g * 12.0);
         if (wet > 0.01) {
             vec3 wn = normalize(ng - slope * 0.9 + (n - ng) * 0.25 * sat(1.0 - (film.r + film.g) * 6.0));

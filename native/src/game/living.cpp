@@ -169,6 +169,8 @@ void Game::living(float dt, Fx& fx) {
         for (size_t i = 0; i < home.actors.size(); i++)
             if (Actor& a = *home.actors[i]; a.reunion > 0 && !a.e.dead && (a.reunion -= dt) <= 0) meet(a, fx);
     hearth(dt, fx);
+    home.watcher = seen_.p;
+    for (Stage* s : {&factory, &pit, &home}) s->clockOf = s->site == HOME ? hour_ : hour();
     home.tick(dt, ghost_ || !atHome() ? Hand{} : hand_, fx, level_);
     home.misdeeds.clear();
     // those who look on when one of them is taken to the desk
@@ -259,6 +261,7 @@ void Game::drawHome(SceneView& v) {
     drawTank(v, 0);
     if (annex) drawTank(v, 1);
     drawHearth(v), drawTrail(v);
+    home.drawWild(seen_.p, home.time, [&](int what, const mat4& m, vec4 col, float seed) { PropDraw& p = prop(v, M_CARVAN + what, m); p.tint = col, p.seed = seed; });
     // ---- the paper to rub them on; otherwise there is nothing on the table
     if (sheet_ > 0.02f) {
         PropDraw& p = prop(v, M_SHEET, trs(SHEET + vec3{0, 0, 0.45f * (1 - sheet_)}, axisAngle(Y, -0.03f)));
