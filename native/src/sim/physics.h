@@ -30,7 +30,10 @@ struct Body {
     float idle = 0;
     bool asleep = false;
     bool ball = false; // a sphere of radius h.x
-    vec3 push;         // extra acceleration: the floor under it is being shaken
+    // A vessel: a hollow thing with others inside. It meets the scenery as the solid box it is from outside; bodies meet its
+    // walls one by one (Static::rides). `rail`: moved by a mechanism that nothing inside can hold back: springs to `target`.
+    bool hollow = false, rail = false;
+    float railK = 900, railC = 34, railMax = 42;
     // soft drive toward a target (the player's fingers, a mechanism)
     bool held = false;
     bool through = true;   // while held it passes whatever is `open`
@@ -70,9 +73,17 @@ struct Static {
     uint8_t anchor = 0;     // 1, 2: part of a glass house, which can be pushed about with the stains on it
     vec3 surfaceVel;        // conveyors
     float spin = 0;         // turntable, rad/s about y
+    // A wall of a vessel: it goes where that body goes. c0, r0: where in the body; out: which way is outside, in the body
+    // (nothing gets through a wall that knows its outside, however thin it is); jut: sticks out of the box, an open door.
+    int rides = -1;
+    vec3 c0, out;
+    vec3 c1;                // c0 while everything is shut: what sticks to it is remembered there
+    mat3 r0{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    bool jut = false;
 };
 struct Hit {
     int a, b;               // body index; b: other body, or ~static
+    int part = -1;          // b is a vessel: which of its walls it was
     vec3 p, n;              // n points from b toward a
     float speed;            // closing speed along the normal, m/s
     float impulse;          // N s
@@ -83,6 +94,12 @@ struct Box { vec3 c; mat3 r; vec3 h; };
 int boxBox(const Box& a, const Box& b, float margin, vec3& n, vec3* pts, float* depth);
 // Ray against a box, returns distance or -1.
 float rayBox(vec3 o, vec3 d, const Box& b, vec3* n = nullptr);
+
+// The six walls of a box-shaped vessel: floor, left, right, back, lid, door. h: from its centre to the middle of a wall; t: half as thick as one.
+enum Wall : int { W_FLOOR, W_LEFT, W_RIGHT, W_BACK, W_LID, W_DOOR, WALLS };
+void shell(std::vector<Static>& to, int body, vec3 h, float t);
+// Where the door (hinged at the left) or the lid (hinged at the back) stands when it has turned by that angle.
+void swing(Static& s, Wall which, vec3 h, float t, float angle);
 
 class World {
   public:
@@ -96,6 +113,7 @@ class World {
     void remove(int i);
     void clear();                 // bodies only; the scenery stays
     void advance(float dt);
+    void carry();                  // the walls of the vessels to where their vessels are now
     Body seen(const Body& b) const;
     // The scenery is large: only what stands near a place is looked at. f(index) for every fixed part whose bounds come within r of p.
     template <class F>
@@ -108,6 +126,7 @@ class World {
             f(i);
         };
         for (int i : ix_.big) by(i);
+        for (int i : ix_.rides) { const Static& s = statics[size_t(i)]; const float e = r + length(s.h); if (len2(s.c - p) < e * e) f(i); }
         const int x0 = int(std::floor((p.x - r) / CELL)), x1 = int(std::floor((p.x + r) / CELL)), z0 = int(std::floor((p.z - r) / CELL)), z1 = int(std::floor((p.z + r) / CELL));
         for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++) {
@@ -139,6 +158,7 @@ class World {
     // Touching pairs of the last step (bodies only), for social behaviour and support queries.
     struct Touch { int a, b; vec3 n; };
     std::vector<Touch> touches;
+    int within(int i) const { return i < int(in_.size()) ? in_[size_t(i)] : -1; }       // the vessel it is in; -1: none
     bool supported(int i) const { return i < int(support_.size()) && support_[size_t(i)]; }
     std::vector<float> had_, may_;           // energy before a step, and the most a body may have after it
 
@@ -148,7 +168,7 @@ class World {
     struct Index {
         struct Bound { vec3 lo, hi; };
         std::vector<Bound> box;
-        std::vector<int> big;
+        std::vector<int> big, rides;
         std::vector<uint32_t> seen;
         std::unordered_map<uint64_t, std::vector<int>> cell;
         uint32_t stamp = 0;
@@ -161,7 +181,7 @@ class World {
         float depth, pn = 0, pt1 = 0, pt2 = 0, mn, mt1, mt2, bias, vn0, top = 0;
     };
     struct Manifold {
-        int a, b;
+        int a, b, part = -1;
         vec3 n, t1, t2;
         int count = 0;
         Contact c[8];
@@ -169,6 +189,8 @@ class World {
         vec3 surf;
     };
     void collide();
+    void keep();
+    std::vector<int> in_;          // which vessel a body is in
     void step(float h);
     void prepare(Manifold& m, float h);
     void warmStart(Manifold& m);

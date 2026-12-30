@@ -1,4 +1,5 @@
 // Do they stand, walk on their corners, leap, fall and get up again? Prints distances and times; fails when they do not.
+#include "assets.h"
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -41,6 +42,7 @@ struct World1 {
 };
 
 int main() {
+    openAssets();
     // ---- walking and leaping across the pit
     for (float haste : {0.2f, 0.6f, 1.0f}) {
         World1 w(PIT);

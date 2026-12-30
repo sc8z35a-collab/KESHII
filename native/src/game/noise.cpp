@@ -7,13 +7,14 @@ using namespace mind;
 Snd Stage::floorSnd(vec3 p) const {
     float top = -1e9f;
     phys::Material mat = phys::M_CONCRETE;
-    for (const phys::Static& s : phys.statics) {
-        if (!s.on) continue;
+    phys.near(p + vec3{0, -0.01f, 0}, 0.03f, [&](int i) {
+        const phys::Static& s = phys.statics[size_t(i)];
+        if (!s.on) return;
         const vec3 q = p + vec3{0, 0.004f, 0} - s.c, l{dot(q, s.r.c[0]), dot(q, s.r.c[1]), dot(q, s.r.c[2])};
-        if (s.disc ? l.x * l.x + l.z * l.z > sq(s.h.x) : std::fabs(l.x) > s.h.x || std::fabs(l.z) > s.h.z) continue;
-        const float y = s.c.y + s.h.y;
-        if (y < p.y + 0.010f && y > top) top = y, mat = s.mat;
-    }
+        if (s.disc ? l.x * l.x + l.z * l.z > sq(s.h.x) : std::fabs(l.x) > s.h.x || std::fabs(l.z) > s.h.z) return;
+        const float y = p.y + 0.004f - (l.y - s.h.y);
+        if (y < p.y + 0.012f && y > top) top = y, mat = s.mat;
+    });
     switch (mat) {
         case phys::M_METAL: return Snd::StepMetal;
         case phys::M_CARD: case phys::M_WOOD: return Snd::StepCard;

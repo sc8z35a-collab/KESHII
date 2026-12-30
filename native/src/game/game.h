@@ -120,7 +120,7 @@ struct Note {                      // what the small camera saw at night: who, w
 
 struct Held {
     enum Mode : uint8_t { None, Coat, Pull, Arm, Stroke };
-    int kind = 0;                  // Stage::Pick kinds (10: thing), then 5 white crumbs 6 black crumbs 7 noodles 8 drink 9 new sleeve 11 needle 12 blade 13 kneaded eraser 14 lead
+    int kind = 0;                  // Stage::Pick kinds (10: thing), then 5 white crumbs 6 black crumbs 7 noodles 8 drink 9 new sleeve 11 needle 12 blade 13 kneaded eraser 14 lead 18 the little room
     int id = 0, finger = -1, second = -1;
     int zone = 0, pattern = -1;
     float dist = 0.3f, reach = 0.6f, t = 0, ml = 0;      // reach: how far away it may be held
@@ -139,6 +139,8 @@ struct Held {
     float rub = 0, turnT = 0, shakeT = 0;
     vec2 dir;
     int turns = 0;
+    quat q0;                       // the little room: how it stood when it was taken hold of
+    float roll = 0, pitch = 0;     // and how far the other hand has turned it since
 };
 
 // What he does with them, in whatever order he likes; the queue is watching.
@@ -173,6 +175,7 @@ class Game {
     bool salvage(arc::Reader& r);                          // what can still be read of an older one
     void newGame();
     void begin();                                          // straight to where it was left, or to the first morning
+    void rebuildTank();
     void furnish(int level, int residents);                // for the scripted runs: at home, with company
 
     float loops[int(Loop::Count)] = {};
@@ -369,7 +372,6 @@ class Game {
     void living(float dt, Fx& fx);
     void drawHome(SceneView& v);
     void moveIn(std::unique_ptr<Actor> a);
-    void rebuildTank();
     void toys(int level);
     vec3 freeSpot(int storey, int except = 0, int h = 0) const;
     int roomFor() const { return rules::HOUSE_CAP[house] + (annex ? rules::ANNEX_CAP : 0); }
@@ -519,7 +521,13 @@ class Game {
     void tie(Actor& a, Fx& fx);
     void untie(Actor& a, Fx& fx);
     void hearth(float dt, Fx& fx);
+    float overPod(vec3 o, vec3 d) const;                     // where the finger's ray meets the little room or its open door; -1: not at all
+    void podTake(Touch& t, Fx& fx);
+    void podCarry(float dt, Fx& fx);
+    void podTap(vec3 at, Fx& fx);
+    float podShown_ = 0;                                     // seconds for which its lock is still shown
     void drawHearth(SceneView& v);
+    void drawPod(SceneView& v);
     void cup(SceneView& v, vec3 at, int food, float full);
     int here_ = 0;                 // which of the two houses he is busy with
     // line

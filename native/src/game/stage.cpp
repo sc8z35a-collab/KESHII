@@ -115,6 +115,7 @@ void Stage::build(int s) {
         fluids.patches = {patch({-0.635f, 0, -0.62f}, {1, 0, 0}, 1.27f, {0, 0, 1}, 0.82f, {0, 1, 0}), patch({-0.635f, 0.34f, -0.625f}, {1, 0, 0}, 1.27f, {0, -1, 0}, 0.34f, {0, 0, 1})};
     }
     for (Static& g : scenery(s)) phys.statics.push_back(g);
+    podStatics();
     // keep the stains when a layout is rebuilt
     for (size_t i = 0; i < fluids.patches.size() && i < old.size(); i++) {
         memcpy(fluids.patches[i].wet, old[i].wet, sizeof old[i].wet), memcpy(fluids.patches[i].dried, old[i].dried, sizeof old[i].dried), memcpy(fluids.patches[i].grime, old[i].grime, sizeof old[i].grime);
@@ -146,12 +147,27 @@ void Stage::buildHome(int level, bool twin) {
         doorStatic_[n] = int(phys.statics.size()), addStatic({o, H / 2, d + 0.0015f}, {w, H / 2, 0.0015f}, M_PLASTIC, ST_GLASS);
         roofStatic_[n] = int(phys.statics.size()), addStatic({o, H + 0.0015f, 0}, {w + 0.003f, 0.0015f, d + 0.003f}, M_PLASTIC, ST_GLASS);
         for (size_t i = from; i < phys.statics.size(); i++) phys.statics[i].anchor = uint8_t(n + 1);
+        if (!n) {                                          // the big one stands on elastic feet: it can be shoved, and everything in it goes along or falls
+            const vec3 mid{0, H / 2, 0};
+            for (size_t i = from; i < phys.statics.size(); i++) {
+                Static& g = phys.statics[i];
+                g.rides = 0, g.c1 = g.c, g.c0 = g.c - mid, g.r0 = g.r;
+                const vec3 q = g.c0;
+                if (std::fabs(q.x) > w) g.out = {sgn(q.x), 0, 0};
+                else if (std::fabs(q.z) > d) g.out = {0, 0, sgn(q.z)};
+                else if (std::fabs(q.y) > H / 2) g.out = {0, sgn(q.y), 0};
+            }
+            shellN_ = int(phys.statics.size());
+        }
         fluids.stand[n + 1] = {n ? o : 0.f, 0, 0};
     }
-    podStatics();
     for (Static& g : phys.statics) g.open = true;
     addStatic({0, -0.145f, 0}, {0.75f, 0.02f, 0.46f}, M_WOOD, ST_DESK), phys.statics.back().ground = true;
     for (Static& g : scenery(HOME)) phys.statics.push_back(g);
+    if (houseBody_ < 0 || houseBody_ >= int(phys.bodies.size()) || phys.bodies[size_t(houseBody_)].user != HOUSE_ID) houseBody_ = phys.add(houseShell());
+    else { Body k = houseShell(); k.p += shakeP, phys.bodies[size_t(houseBody_)] = k; }
+    for (Static& g : phys.statics) if (g.rides >= 0) g.rides = houseBody_;
+    podStatics();
     exitDir = {0, 0.2f, 1};
     // what stains: the four floors there can be, the desk in front, the two floors of the small house
     std::vector<Patch> old = std::move(fluids.patches);
@@ -292,8 +308,20 @@ static Body sleeveBody(int id) {
     b.user = id, b.friction = 0.5f, b.restitution = 0.15f, b.linDamp = 1.2f, b.angDamp = 1.5f, b.mat = phys::M_CARD;
     return b;
 }
+phys::Body Stage::houseShell() const {
+    const vec3 s = plan().size() * 0.5f;
+    Body b;
+    b.hollow = b.rail = true, b.h = s + vec3{0.003f, 0.003f, 0.003f}, b.p = b.p0 = b.target = {0, s.y, 0}, b.user = HOUSE_ID;
+    return b;
+}
 void Stage::restore() {
     phys.clear();
+    podBody = houseBody_ = -1, shakeP = shakeV = shakeTo = {};
+    if (site == HOME) {
+        houseBody_ = phys.add(houseShell());
+        for (int i = 0; i < shellN_; i++) phys.statics[size_t(i)].rides = houseBody_;
+    }
+    podBuild();
     for (auto& a : actors) {
         Body b;
         b.p = a->restP, b.q = normalize(a->restQ);
@@ -575,7 +603,7 @@ void Stage::impacts(Fx& fx) {
     // ---- a touch that goes on is no new blow; the feet of somebody walking make their own noise (gait)
     std::erase_if(brushes_, [&](const Brush& k) { return lived_ - k.at > 0.22; });
     std::erase_if(blows, [&](const phys::Hit& h) {
-        if (h.b < 0 && h.speed < 1.15f && std::fabs(h.n.y) > 0.6f)
+        if ((h.b < 0 || h.part >= 0) && h.speed < 1.15f && std::fabs(h.n.y) > 0.6f)
             if (const Actor* a = find(phys.bodies[size_t(h.a)].user); a && !a->e.dead && a->gait.kind != Gait::None && a->gait.kind != Gait::Air) return true;
         if (h.b >= 0 && h.speed < 2.4f) {                          // a blow already counts as one: their bodies meeting in the scuffle do not
             const Actor *x = find(phys.bodies[size_t(h.a)].user), *y = find(phys.bodies[size_t(h.b)].user);
@@ -594,8 +622,15 @@ void Stage::impacts(Fx& fx) {
             int bi = side ? h.b : h.a, other = side ? h.a : h.b;
             if (bi < 0) continue;
             int id = phys.bodies[size_t(bi)].user;
+            if (id == HOUSE_ID) continue;
+            if (id == POD_ID) {                            // the little room itself: set down hard, knocked against something, or somebody thrown against its wall from inside
+                fx.play(h.b < 0 ? Snd::GlassKnock : Snd::GlassTap, h.p, sat(h.speed * (h.b < 0 ? 0.22f : 0.14f)), rng.range(1.12f, 1.35f));
+                if (h.speed > 0.8f) fx.haptic(sat(h.speed / 7), 1);
+                continue;
+            }
             Actor* a = find(id);
-            const phys::Static* st = other < 0 ? &phys.statics[size_t(~other)] : nullptr;
+            const phys::Static* st = other < 0 ? &phys.statics[size_t(~other)] : h.part >= 0 && side == 0 ? &phys.statics[size_t(h.part)] : nullptr;
+            if (st) other = -1;                            // a wall is a wall, also when it moves
             if (Thing* t = a ? nullptr : thing(id)) {
                 if (t->holder < 0) fx.play(t->kind == Thing::Ball ? Snd::Bounce : t->kind == Thing::Block ? Snd::Tap : Snd::Needle, h.p, sat(h.speed * (t->sharp() ? 0.30f : 0.22f)), rng.range(0.9f, 1.12f) * (t->kind == Thing::Blade ? 0.85f : 1.f));
                 // it comes down point first
@@ -964,7 +999,10 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
         const vec3 from = f.p;
         f.p += f.v * dt;
         // glass, walls and lids stop it
-        for (const phys::Static& w : phys.statics) {
+        static thread_local std::vector<int> round;
+        round.clear(), phys.near((from + f.p) * 0.5f, 0.5f * length(f.p - from) + 0.004f, [&](int i) { round.push_back(i); });
+        for (int i : round) {
+            const phys::Static& w = phys.statics[size_t(i)];
             if (!w.on) continue;
             const vec3 h = w.h + vec3{0.0022f, 0.0022f, 0.0022f};
             auto in = [&](vec3 p) { const vec3 q = p - w.c; return vec3{dot(q, w.r.c[0]), dot(q, w.r.c[1]), dot(q, w.r.c[2])}; };
@@ -1110,7 +1148,6 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
             if ((h ? second.w > 0 : true) && doorStatic_[h] >= 0) phys.statics[size_t(doorStatic_[h])].on = !c.door, phys.statics[size_t(roofStatic_[h])].on = !c.window;
             c.doorA = approach(c.doorA, c.door ? 1.f : 0.f, 6, dt), c.windowA = approach(c.windowA, c.window ? 1.f : 0.f, 6, dt), c.clothA = approach(c.clothA, c.cloth ? 1.f : 0.f, 7, dt);
         }
-        shaking(dt, fx);
         for (int& o : cage.owner) if (o >= 0) if (Actor* k = find(o); !k || k->e.dead || storeyOf(foot(*k)) < 0) o = -1;
         for (int h = 0; h < 2; h++) {
             if (int& o = cages[h].hoarder; o >= 0) if (Actor* k = find(o); !k || k->e.dead || !feeders[h].there || length(foot(*k) - feeders[h].at) > 0.16f) o = -1;
@@ -1118,8 +1155,11 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         }
     }
     belongings(dt);
-
+    podTick(dt, fx);
+    if (site == HOME && houseBody_ >= 0) { Body& k = phys.bodies[size_t(houseBody_)]; if (len2(shakeTo) + len2(shakeP) > 0) k.target = vec3{0, plan().h() * 0.5f, 0} + shakeTo, k.wake(); }
     phys.advance(dt);
+    if (site == HOME) shaking(dt, fx);
+    vessels(dt);
     for (auto& a : actors) transform(*a);
     impacts(fx);
 
@@ -1206,12 +1246,12 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
                 const phys::Box x = boxOf(*o);
                 if (len2(x.c - mid) < 0.092f * 0.092f) around[in.nears++] = x;
             }
-            for (const phys::Static& w : phys.statics) {
-                if (in.nears >= 13) break;
-                if (!w.on || w.h.y < 0.004f) continue;
+            phys.near(mid, 0.034f, [&](int i) {
+                const phys::Static& w = phys.statics[size_t(i)];
+                if (in.nears >= 13 || !w.on || w.h.y < 0.004f) return;
                 const vec3 q = mid - w.c, l{dot(q, w.r.c[0]), dot(q, w.r.c[1]), dot(q, w.r.c[2])}, d = vmax(vabs(l) - w.h, vec3{});
                 if (len2(d) < 0.034f * 0.034f) around[in.nears++] = {w.c, w.r, w.h};
-            }
+            });
             in.near = around;
         }
         mood(a, in);
@@ -1365,14 +1405,13 @@ void Stage::draw(SceneView& v) {
     for (auto& up : actors) {
         Actor& a = *up;
         if (a.hidden) continue;
-        const vec3 sway = swayed(foot(a)) - foot(a);
         EraserDraw d;
         d.inHand = a.held;
-        d.g = a.g, d.g.tx += sway.x, d.g.ty += sway.y, d.g.tz += sway.z, d.face = a.a.face, d.showFace = true, d.showSleeve = !a.e.naked(), d.filmTile = a.tile;
+        d.g = a.g, d.face = a.a.face, d.showFace = true, d.showSleeve = !a.e.naked(), d.filmTile = a.tile;
         phys::Box b = boxOf(a);
         if (a.lantern > 0 && a.dying > 0) {                        // light wanders over it, and sparks rise from it
             d.g.flags |= 64u;
-            const vec3 mid = b.c + sway;
+            const vec3 mid = b.c;
             const float on = sat(a.lantern * 0.8f) * sat(a.dying);
             for (int i = 0; i < 16; i++) {
                 const float ph = float(i) * 0.618f + a.g.seed * 7, life = std::fmod(v.time * 0.16f + ph, 1.f), w = ph * 6.283f + v.time * (0.5f + 0.2f * float(i % 3)), rr = 0.020f + 0.012f * float(i % 4) * 0.5f + 0.010f * life;
@@ -1387,18 +1426,17 @@ void Stage::draw(SceneView& v) {
         if (a.squash > 0) {                                        // pushed together from above, whichever way it lies; the rubber goes sideways
             for (vec3* r : {&d.g.r0, &d.g.r1, &d.g.r2}) *r = {r->x * wide, r->y * flat, r->z * wide};
             const vec3 t = flatten({a.g.tx, a.g.ty, a.g.tz});
-            d.g.tx = t.x + sway.x, d.g.ty = t.y + sway.y, d.g.tz = t.z + sway.z;
+            d.g.tx = t.x, d.g.ty = t.y, d.g.tz = t.z;
             const int up = std::fabs(b.r.c[0].y) > 0.7f ? 0 : std::fabs(b.r.c[1].y) > 0.7f ? 1 : 2;
             (up == 0 ? b.h.x : up == 1 ? b.h.y : b.h.z) *= flat, b.c = flatten(b.c);
         }
-        b.c += sway, d.box = boxGpu(b);
+        d.box = boxGpu(b);
         int idx = int(v.erasers.size());
         v.erasers.push_back(d);
         for (int s = 0; s < 2; s++) if (a.e.arm[size_t(s)].cut > 0.02f) {
             v.arms.push_back({a.arms[s], idx});
             ArmGpu& g = v.arms.back().g;
             if (a.squash > 0) g.s = flatten(g.s), g.e = flatten(g.e), g.w = flatten(g.w);
-            g.s += sway, g.e += sway, g.w += sway;
         }
         if (a.tile >= 0) v.tileFlow.push_back({a.tile, body::dirLocal(a.g, down), a.g.seed});
         for (const Band& k : a.e.band) if (k.on()) {               // strips of sleeve tied round it

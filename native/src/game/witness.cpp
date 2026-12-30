@@ -163,7 +163,7 @@ bool Stage::truth(const Actor& a, Topic t, int to) const {
         case Topic::Old: return a.e.old() || a.e.mind.phys[STIFFNESS] > 0.3f;
         case Topic::Pinned: return a.pinned || a.bind || a.place == AT_PRESS;
         case Topic::MikanWant: return have(Thing::Mikan) || hand;
-        case Topic::PodJoy: return podThere;
+        case Topic::PodJoy: return podThere && podUpright() && inPod(foot(a));
         case Topic::Hot: case Topic::HotBeg: return a.burnT > 0 || a.burn > 0 || a.bind == 2;
         case Topic::HotSee: case Topic::HotHelp: return any([](const Actor& x) { return x.burnT > 0 || x.burn > 0 || x.bind == 2; });
         case Topic::Mould: return any([](const Actor& x) { return x.e.mould > 0.05f; });

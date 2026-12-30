@@ -93,8 +93,8 @@ vec3 Game::clear(vec3 f) const {
         });
         if (atHome() && std::fabs(y - DESK_Y) < 0.02f) {
             if (heater) keep(HEATER_AT, 0.045f, 0.045f, false);
-            if (pod) keep(POD_AT, POD_H.x, POD_H.z, false);
         }
+        if (s.podThere && std::fabs(s.podP.y - y) < 0.09f) { const vec3 e = vabs(rotate(s.podQ, {POD_H.x, 0, 0})) + vabs(rotate(s.podQ, {0, POD_H.y, 0})) + vabs(rotate(s.podQ, {0, 0, POD_H.z})); keep(s.podP, e.x, e.z, false); }
         if (!moved) break;
     }
     return std::fabs(floorAt({f.x, y, f.z}) - y) < 0.008f ? f : f0;
@@ -116,6 +116,11 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
         const float near = d.y < -0.02f ? hitPlane(o, d, {0, bp.y + 0.004f + lift, 0}, Y) : -1;       // the table in front of the board
         if ((k = phys::rayBox(o, d, b)) > 0 && (near <= 0 || k < near + 0.012f)) { t = std::max(0.10f, k - 0.018f), foot = bp; return Z_BOARD; }
     }
+    if (held.kind != 18) if (const Stage& s = stage(); s.podThere && s.podUpright())      // over the little room its lid goes up: from above, in
+        if (const float q = phys::rayBox(o, d, s.podBox()); q > 0) {
+            foot = s.podPoint({0, -POD_H.y + POD_T, 0}), t = std::max(0.10f, dot(s.podPoint({0, POD_H.y + 0.050f, 0}) - o, d));
+            return Z_POD;
+        }
     if (site_ == PIT) {
         if (on(PRESS, Y, 0.012f, 0.085f, 0.085f, at, k)) { t = k, foot = PRESS; return Z_PRESS; }
         if (on(LIFT, Y, 0.012f, 0.085f, 0.085f, at, k)) { t = k, foot = LIFT; return Z_LIFT; }
@@ -123,7 +128,6 @@ int Game::zoneFor(vec3 o, vec3 d, float& t, vec3& foot) const {
     }
     if (atHome()) {
         if (float q; overHeater(o, d, &q)) { t = std::max(0.10f, q - 0.02f), foot = HEATER_AT; return Z_HEATER; }
-        if (const float q = pod ? phys::rayBox(o, d, home.podBox()) : -1; q > 0) { t = q + POD_H.z * 0.6f, foot = POD_AT + vec3{0, 0.002f, 0}; return Z_POD; }
         // whatever flat thing lies under the finger, the table, a shelf, the floor, unless it points at the glass house in front of it
         float house = 1e9f;
         for (int n = 0; n < 1 + int(annex); n++) { const vec3 q = home.plan(n).size() * 0.5f; if (const float g = phys::rayBox(o, d, {{home.plan(n).x0, q.y, 0}, {}, q}); g > 0) house = std::min(house, g); }
@@ -248,7 +252,7 @@ void Game::grab(Touch& t, Fx& fx) {
         b.mask = b.layer = 1;
         bool leftBox = a->place == AT_BOX || a->place == AT_TRAY;
         if (a->pinned) unpin(*a, fx);
-        if (s.site == HOME && home.inPod(s.foot(*a))) home.podLid = 1.4f;
+        if (s.inPod(s.boxOf(*a).c)) s.podLid = 1.2f;
         a->held = true, a->slot = -1, a->order = {}, a->foe = -1, a->hidden = false;
         a->handKind = float(a->place);
         a->place = AT_HAND;
@@ -363,6 +367,7 @@ void Game::takeOut(Touch& t, int kind, Fx& fx) {
 // ------------------------------------------------------------------------------------------------- carrying
 void Game::carry(float dt, Fx& fx) {
     if (!held.kind) return;
+    if (held.kind == 18) { podCarry(dt, fx); return; }
     Stage& s = stage();
     Touch* f = finger(held.finger);
     Actor* a = held.kind == 1 ? s.find(held.id) : nullptr;
@@ -413,9 +418,11 @@ void Game::carry(float dt, Fx& fx) {
     held.raise = approach(held.raise, zone == Z_TRAY ? 0.070f : press || zone != Z_AIR ? 0.f : 0.006f, 12, dt);
     if (len2(vec3{tremor_.x, tremor_.y, 0}) > 1e-9f) ray(p + tremor_ * (g ? 0.5f : 1.f), o, d);          // an empty stomach
     vec3 at = o + d * held.dist + vec3{0, held.raise, 0};
-    if (home_) {                                           // it is shown where it will stand, beside the jar and not in it
-        held.aside = lerp(held.aside, zone == Z_PAPER && !press ? vec3{foot.x, 0, foot.z} - vec3{(o + d * t).x, 0, (o + d * t).z} : vec3{}, 1 - std::exp(-20 * dt));
+    if (home_ || s.podThere) {                             // it is shown where it will stand, beside the jar and not in it; above the little room, whose lid is up
+        const vec3 lid = s.podPoint({0, POD_H.y + 0.050f, 0});
+        held.aside = lerp(held.aside, zone == Z_POD ? lid - (o + d * t) : home_ && zone == Z_PAPER && !press ? vec3{foot.x, 0, foot.z} - vec3{(o + d * t).x, 0, (o + d * t).z} : vec3{}, 1 - std::exp(-20 * dt));
         at += held.aside;
+        if (zone == Z_POD) s.podLid = std::max(s.podLid, 0.25f);
     }
     vec3 was = held.at;
     held.at = at;
@@ -435,7 +442,7 @@ void Game::carry(float dt, Fx& fx) {
         phys::Body& b = s.phys.bodies[size_t(a->body)];
         b.held = true, b.grip = lerp(b.grip, home_ && zone != Z_AIR && !press && !g ? vec3{} : held.grip, 0.2f), b.target = at, b.targetQ = held.q, b.wake();
         if (leap_) b.p = b.p0 = at - rotate(held.q, b.grip), b.q = b.q0 = held.q, b.v = b.w = {}, leap_ = false;
-        b.through = !home_ || zone == Z_TANK || home.storeyOf(s.boxOf(*a).c) >= 0 || length(b.p) > 1.2f;      // in and out by the open side, never through closed glass
+        b.through = !home_ || zone == Z_TANK || home.storeyOf(s.boxOf(*a).c) >= 0 || length(b.p) > 1.2f || s.inPod(b.p, 0.030f);      // in and out by the open side, never through closed glass
         // left behind at a jar or a pane while the finger went on: the hand lifts it over
         held.stuck = home_ && zone != Z_GLASS && length(b.p + rotate(b.q, b.grip) - at) > 0.035f ? held.stuck + dt : std::max(0.f, held.stuck - 2 * dt);
         b.lifted = home_ && (b.lifted ? held.stuck > 0 : held.stuck > 0.10f);
@@ -728,6 +735,12 @@ void Game::drop(vec3 vel, Fx& fx) {
         b.lifted = false;
         if (held.zone == Z_PAPER && length(vel) < 1.2f) vel = {}, b.w = {}, b.p.x = held.at.x, b.p.z = held.at.z;
     }
+    if (held.kind == 18 && s.podBody >= 0) {               // from now on it is heavy: it falls, topples, slides on as fast as the hand moved it
+        phys::Body& b = s.phys.bodies[size_t(s.podBody)];
+        b.held = false, b.v = clampLen(b.v, 3.4f), b.w = clampLen(b.w, 14), b.wake(), podShown_ = 2.5f;
+        held = {};
+        return;
+    }
     if (held.kind == 1) {
         if (Actor* a = s.find(held.id)) {
             phys::Body& b = s.phys.bodies[size_t(a->body)];
@@ -795,6 +808,7 @@ void Game::discard(Actor& a, Fx& fx) {
     fx.play(Snd::Thud, at, 0.6f, 1.1f), fx.play(Snd::Bag, at, 0.4f, 1), fx.haptic(0.5f, 1);
 }
 void Game::release(vec2 v, Fx& fx) {
+    if (held.kind == 18) { drop({}, fx); return; }
     Stage& s = stage();
     Held h = held;
     Actor* a = h.kind == 1 ? s.find(h.id) : nullptr;
@@ -841,8 +855,8 @@ void Game::release(vec2 v, Fx& fx) {
         if (h.kind == 9) {
         } else if (z == Z_POD) {
             Crumbs c;
-            c.p = foot + vec3{0.020f, 0, 0.012f}, c.ml = h.ml, c.black = h.kind == 6, c.food = h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0;
-            home.podLid = 1.4f, s.crumbs.push_back(c), fx.play(h.kind == 8 ? Snd::Pour : Snd::Rub, c.p, 0.5f, 1.2f), fx.haptic(0.3f);
+            c.p = s.podPoint({0.020f, -POD_H.y + POD_T, 0.012f}), c.ml = h.ml, c.black = h.kind == 6, c.food = h.kind == 7 ? 1 : h.kind == 8 ? 2 : 0;
+            s.podLid = 0.6f, s.crumbs.push_back(c), fx.play(h.kind == 8 ? Snd::Pour : Snd::Rub, c.p, 0.5f, 1.2f), fx.haptic(0.3f);
             held = {};
             return;
         } else if (z == Z_TANK || (z == Z_GLASS && !home.cageAt(foot).cloth)) {
@@ -878,7 +892,7 @@ void Game::release(vec2 v, Fx& fx) {
             if (l > 0 && l < best && !q->e.dead && !q->held && (q->item < 0 || (k && (k->kind == Thing::Putty || k->kind == Thing::Lead || k->kind == Thing::Mikan))) && (!k || k->kind != Thing::Mikan || q->belly < 1.2f) && q->e.hands() && reachable(x.c)) best = l, w = q.get();
         }
         if (k && (k->sharp() || k->kind == Thing::Gun || k->kind == Thing::Putty || k->kind == Thing::Mikan) && w) { drop({}, fx), give(h.id, *w, fx); return; }
-        if (k && zone == Z_POD) { drop({}, fx), home.podLid = 1.4f, s.phys.bodies[size_t(k->body)].p = foot + vec3{0.012f, 0.016f, 0}; return; }
+        if (k && zone == Z_POD) { const vec3 in = s.podPoint({0.012f, POD_H.y + 0.012f, 0}); drop({}, fx), s.podLid = 0.8f, s.phys.bodies[size_t(k->body)].p = s.phys.bodies[size_t(k->body)].p0 = in, s.phys.bodies[size_t(k->body)].v = {}; return; }
         if (k && zone == Z_TANK) { drop({}, fx), s.phys.bodies[size_t(k->body)].p = foot + vec3{0, 0.030f, 0}; return; }
         if (zone == Z_GLASS) fx.play(Snd::GlassTap, h.at, 0.5f, 1.3f), doorHint_ = 1.6f;
         if (k && zone == Z_SCRAP) {
@@ -1074,11 +1088,15 @@ void Game::release(vec2 v, Fx& fx) {
             return;
         case Z_POD: {
             int in = 0;
-            for (auto& w : s.actors) in += w.get() != a && !w->e.dead && home.inPod(s.foot(*w));
+            bool left = false;
+            for (auto& w : s.actors) if (w.get() != a && s.inPod(s.boxOf(*w).c)) in++, left |= s.podLocal(s.foot(*w)).x < 0;
             drop({}, fx);
-            if (in >= POD_CAP) { fx.play(Snd::Deny, h.at, 0.4f, 1), putDown(*a, {POD_AT.x, DESK_Y, POD_AT.z + POD_H.z + 0.05f}, yaw, 0.26f, Z_AIR, &fx); return; }
-            home.podLid = 1.4f;
-            putDown(*a, POD_AT + vec3{in ? 0.026f : -0.022f, 0.002f, 0}, yaw, 0.26f, Z_AIR, &fx);
+            if (in >= POD_CAP) { fx.play(Snd::Deny, h.at, 0.4f, 1), putDown(*a, clear(s.podPoint({0, -POD_H.y - POD_T, POD_H.z + 0.05f})), yaw, 0.26f, Z_AIR, &fx); return; }
+            s.podLid = 0.75f;
+            {
+                const vec3 front = rotate(s.podQ, {0, 0, 1});
+                putDown(*a, s.podPoint({left ? 0.024f : -0.024f, -POD_H.y + POD_T, 0}), std::atan2(front.x, front.z), 0.36f, Z_POD, &fx);
+            }
             return;
         }
         case Z_BOARD:

@@ -68,7 +68,10 @@ class Fluids {
     std::vector<Splat> splats;     // this frame's: onto the skins
     std::vector<Lay> lays;         // and onto the world, in its coordinates
     vec3 origin;                   // where in the world the stage stands
-    vec3 stand[3];                 // and where its glass houses do (Lay::anchor): their stains stay with them
+    vec3 stand[4];                 // and where its glass houses do (Lay::anchor): their stains stay with them
+    vec3 pull[4] = {{0, -9.81f, 0}, {0, -9.81f, 0}, {0, -9.81f, 0}, {0, -9.81f, 0}};      // what liquid on them is drawn by: weight, and the jerks of a vessel
+    // A place on a part of the scenery as it is remembered: in the world, or in the vessel that part belongs to.
+    vec3 still(const phys::Static& s, vec3 p) const { return s.rides >= 0 ? s.c1 + s.r.tmul(p - s.c) : p + origin - stand[s.anchor]; }
     struct Landing { int patch, target; vec3 p; float r; uint8_t kind; int owner; };
     std::vector<Landing> landed;   // this frame's, for sounds and feelings
     Rng rng{77};
@@ -80,6 +83,7 @@ class Fluids {
     void emit(vec3 p, vec3 v, float r, int kind, int owner = -1, int link = -1, int stream = -1);
     // Blood that keeps arriving at one spot makes a pool, and the pool grows by every drop. cc: millilitres.
     void pour(int patch, vec2 uv, float cc, float water = 0);
+    void pourOn(int solid, vec3 p, vec3 n, float cc, float water = 0);       // the same on any other level surface
     // A burst: n drops in a cone.
     void spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, int kind, int owner = -1);
     void advance(float dt, const std::vector<Target>& targets);
@@ -115,7 +119,7 @@ class Fluids {
         float V = 0, water = 0;    // mm^3; share of it that is clear
         float U = 0, age = 0, still = 0, way = 0, turned = 0, trail = 0, owed = 0, seed = 0;
         bool rim = false, amber = false;       // hangs from an edge
-        vec3 last{1e9f, 0, 0};
+        vec3 last{1e9f, 0, 0}, lastR;          // lastR: on a wall that moves, in the wall
         float radius() const;
     };
     struct Streak { int body = -1; vec3 a, b, n; float r = 0, t = 0, water = 0, seed = 0; };       // on things without a film of their own
@@ -130,7 +134,7 @@ class Fluids {
     float laid_ = 0, shed_ = 0;    // left behind on surfaces, and fallen from edges, so far
     void beads(std::vector<Strand>& out, const std::function<vec3(int, vec3, vec3&)>& skin) const;
     void look(const std::vector<Target>& t) { now_ = &t; }
-    struct Pool { int patch; vec2 uv; float cc, t; };
+    struct Pool { int patch; vec2 uv; float cc, t; int solid = -1; vec3 p; };
     struct Trace { int stream, patch; vec2 uv; float t; };
     static constexpr int MOST = 1500;      // drops in the air
   private:
@@ -139,7 +143,8 @@ class Fluids {
     void settle(const Rill& q);
     int tileOf(int id) const;
     void streak(const Rill& q, vec3 a, vec3 b, float r);
-    vec4 reach(vec3 p, vec3 n, vec3 by, const phys::Static& s) const;
+    vec4 reach(vec3 p, vec3 n, const phys::Static& s) const;
+    vec3 drawn(const Rill& q) const;
     const Wetting& wetting(const Rill& q) const;
     bool ground(vec3 p, vec3 n, float reach, Rill& q, int notBody) const;
     void overEdge(Rill& q, vec3 dir);

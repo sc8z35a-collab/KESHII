@@ -94,6 +94,7 @@ struct SceneView {
     std::vector<Glow> glows;         // small lights that are part of the scene: heater, candle, screen
     vec3 shove;                      // how far the glass house has been pushed about, with the stains on its floors
     float beside = 0;                // where the second house stands; 0: there is none
+    vec3 podDown{0, -1, 0};          // which way is down for what sticks to the little room (Lay::anchor 3)
     int handBox = -1;                // which of them is the hand; it does not darken what it holds
     std::vector<PropDraw> props;
     std::vector<Splat> splats;

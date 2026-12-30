@@ -51,13 +51,32 @@ void Stage::knock(Actor& a, vec3 j, vec3 at, float daze) {
     a.gait.daze = std::max(a.gait.daze, daze);
     phys.bodies[size_t(a.body)].impulse(j, at);
 }
-// What it stands on may be moving.
+// What it stands on may be moving: the conveyor, the glass house while it is shoved, the little room in somebody's hand.
 vec3 Stage::carried(const Actor& a) const {
+    if (podThere && podBody >= 0 && inPod(foot(a))) return phys.bodies[size_t(podBody)].velAt(foot(a));
+    if (site == HOME) return storeyOf(foot(a)) >= 0 && houseOf(foot(a)) == 0 ? shakeV : vec3{};
     if (site != FACTORY || belt < 0) return {};
     const phys::Static& s = phys.statics[size_t(belt)];
     const vec3 d = foot(a) - s.c;
     if (std::fabs(dot(d, s.r.c[0])) > s.h.x + 0.01f || std::fabs(dot(d, s.r.c[2])) > s.h.z + 0.01f || std::fabs(dot(d, s.r.c[1]) - s.h.y) > 0.012f) return {};
     return s.surfaceVel;
+}
+// The spot its foot is on goes with the ground, exactly as far as that has gone; and `lead` ahead of it, for the muscles to follow.
+void Stage::ride(Actor& a, float dt) {
+    Gait& g = a.gait;
+    const vec3 v = carried(a);
+    if (podThere && inPod(foot(a))) g.at = podP + rotate(podQ, rotate(conj(podWasQ_), g.at - podWas_)), g.lead = v * dt;
+    else if (site == HOME) { if (storeyOf(foot(a)) >= 0 && houseOf(foot(a)) == 0) g.at += shakeP - shakeWas2_, g.lead = v * dt; else g.lead = {}; }
+    else g.at += v * dt, g.lead = {};
+}
+// The ground is torn away sideways, or tilted, by more than the friction under its feet can take up: it falls like anything else.
+bool Stage::unsteady(const Actor& a) const {
+    vec3 pull{0, -9.81f, 0}, up{0, 1, 0};
+    if (podThere && inPod(foot(a))) pull = fluids.pull[3], up = rotate(podQ, up);
+    else if (site == HOME && storeyOf(foot(a)) >= 0 && houseOf(foot(a)) == 0) pull = fluids.pull[1];
+    else return false;
+    const float down = -dot(pull, up), side = length(pull + up * down);
+    return down < 3 || side > 0.42f * down;
 }
 float Stage::headroom(const Actor& a) const {
     if (site == HOME)
@@ -73,10 +92,13 @@ bool Stage::open(const Actor& a, vec3 dir, float dist) const {
             b.h += vec3{0.010f, 0, 0.010f};
             if (float t = phys::rayBox(o, dir, b); t >= 0 && t < dist + 0.012f) return false;
         }
-    for (const phys::Static& s : phys.statics)
-        if (s.on && !s.disc)
-            if (float t = phys::rayBox(o, dir, {s.c, s.r, s.h + vec3{0.006f, 0, 0.006f}}); t >= 0 && t < dist + 0.012f) return false;
-    return true;
+    bool free = true;
+    phys.near(o + dir * (0.5f * dist), 0.5f * dist + 0.020f, [&](int i) {
+        const phys::Static& s = phys.statics[size_t(i)];
+        if (free && s.on && !s.disc)
+            if (float t = phys::rayBox(o, dir, {s.c, s.r, s.h + vec3{0.006f, 0, 0.006f}}); t >= 0 && t < dist + 0.012f) free = false;
+    });
+    return free;
 }
 // Past whoever stands in the way, and past the places where one falls: they know what a chute, a press and a hole are.
 
@@ -100,7 +122,7 @@ void Stage::stride(Actor& a, vec3 goal, float dt, float haste, Fx& fx, bool stil
         g.kind = Gait::Walk, g.yaw = heading(b.q), g.amp = 0, g.phase = 0, g.side = rng.chance(0.5f) ? 1 : -1, g.off = 0;
         plant();
     }
-    g.moved = true, g.at += carried(a) * dt;
+    g.moved = true, ride(a, dt);
     vec3 d = goal - foot(a);
     d.y = 0;
     const float far = length(d), diff = far > 0.002f ? wrap(std::atan2(d.x, d.z) - g.yaw) : 0, rate = (2.2f + 3.2f * haste) * v * dt;
@@ -117,7 +139,7 @@ void Stage::stride(Actor& a, vec3 goal, float dt, float haste, Fx& fx, bool stil
     }
     const float u = g.phase, lift = (0.12f + 0.05f * haste) * std::sin(PI * u), psi = -float(g.side) * g.amp * std::cos(PI * u);
     const quat q = axisAngle({0, 1, 0}, g.yaw + psi) * axisAngle({0, 0, 1}, -float(g.side) * lift);
-    servo(b, g.at, g.pivot, q, 1.1f, 0.024f, 30, 26);
+    servo(b, g.at + g.lead, g.pivot, q, 1.1f, 0.024f, 30, 26);
     g.swing = clampf(psi / 0.36f, -1, 1);
     g.off = phys.supported(a.body) ? 0 : g.off + dt;
     // run into something, pushed, or the ground is gone
@@ -388,18 +410,24 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
     else if (gone) g.press = 0.03f;
     if (!gone && !a.hidden && (a.pinned || a.squash > 0 || a.place == AT_PRESS)) writhe(a, dt, fx);
     if (gone || a.guide.kind != Guide::None || a.squash > 0 || a.pinned || a.hidden || a.place == AT_BOX || a.place == AT_PRESS || a.place == AT_GATE) { if (g.kind != Gait::None) stopGait(a); return; }
+    if (unsteady(a)) {                                            // whoever is shaken about does not walk
+        if (g.kind != Gait::None) stopGait(a);
+        if (a.guide.kind != Guide::None) letGo(a);
+        g.daze = std::max(g.daze, 0.5f), b.wake(), a.will.stuck = std::max(0.f, a.will.stuck - dt);
+        return;
+    }
     const vec3 Y{0, 1, 0};
     const float v = clampf(vim(a), 0.2f, 1.4f);
     if (g.kind != Gait::None && g.kind != Gait::Walk && (m.ordeal.rules() || g.daze > 0) && g.kind != Gait::Air) stopGait(a);
     switch (g.kind) {
         case Gait::Walk:
-            if (!g.moved) { stopGait(a); b.v *= 0.35f, b.w *= 0.3f; }
+            if (!g.moved) { const vec3 with = carried(a); stopGait(a); b.v = with + (b.v - with) * 0.35f, b.w *= 0.3f; }
             break;
         case Gait::Crouch: {
-            g.t += dt, g.at += carried(a) * dt;
+            g.t += dt, ride(a, dt);
             const float want = std::atan2(g.dir.x, g.dir.z), k = sat(g.t / g.span);
             g.yaw += clampf(wrap(want - g.yaw), -10 * dt, 10 * dt);
-            servo(b, g.at, g.pivot, axisAngle(Y, g.yaw) * axisAngle({1, 0, 0}, 0.13f * k), 1.4f, 0.032f, 26, 22);
+            servo(b, g.at + g.lead, g.pivot, axisAngle(Y, g.yaw) * axisAngle({1, 0, 0}, 0.13f * k), 1.4f, 0.032f, 26, 22);
             g.press = 0.17f * smooth(0, 0.8f, k), g.swing = -1;
             act(a, Act::LeapArms, a.order.target, 0.95f, 0.25f);
             if (g.t < g.span) break;
@@ -436,19 +464,19 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
             break;
         }
         case Gait::Land:
-            g.t += dt, g.at += carried(a) * dt;
-            servo(b, g.at, g.pivot, axisAngle(Y, g.yaw), 2.6f, 0.06f, 34, 30);
+            g.t += dt, ride(a, dt);
+            servo(b, g.at + g.lead, g.pivot, axisAngle(Y, g.yaw), 2.6f, 0.06f, 34, 30);
             g.press = 0.14f * (1 - sat(g.t / g.span)), g.swing = 1 - 2 * sat(g.t / g.span);
             if (g.t > g.span) stopGait(a), b.v = carried(a), b.w = {};
             break;
         case Gait::Rise: {
-            g.t += dt, g.at += carried(a) * dt;
+            g.t += dt, ride(a, dt);
             const float u = sat(g.t / g.span);
             // how far up it has come: arms push in one go, one arm slips once, the corners alone need to rock
             static const float K[3][8] = {{0, 0.28f, 0.34f, 0.62f, 0.86f, 0.97f, 1, 1}, {0, 0.34f, 0.44f, 0.22f, 0.50f, 0.84f, 1, 1}, {0, 0.16f, 0.02f, 0.32f, 0.05f, 0.46f, 0.90f, 1}};
             const float x = u * 7, i0 = std::min(std::floor(x), 6.f), s = lerp(K[g.way][int(i0)], K[g.way][int(i0) + 1], smooth(0, 1, x - i0));
             const quat q = slerp(g.from, g.to, s);
-            servo(b, g.at, g.pivot, q, 1.7f, 0.05f, 26, 18);
+            servo(b, g.at + g.lead, g.pivot, q, 1.7f, 0.05f, 26, 18);
             if (e.hands() && s < 0.8f) {
                 Order o{Act::Prop, foot(a), 1.3f, 0.12f, {}, false};
                 const float y = b.p.y - 0.012f;
@@ -463,11 +491,11 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
             break;
         }
         case Gait::Lower: {
-            g.t += dt;
+            g.t += dt, ride(a, dt);
             const float u = sat(g.t / g.span);
-            servo(b, g.at, g.pivot, slerp(g.from, g.to, smooth(0, 1, u)), 1.4f, 0.04f, 20, 14);
+            servo(b, g.at + g.lead, g.pivot, slerp(g.from, g.to, smooth(0, 1, u)), 1.4f, 0.04f, 20, 14);
             if (e.hands() && u > 0.3f) act(a, Act::Prop, foot(a) + vec3{0, -0.01f, 0}, 1.0f, 0.12f);
-            if (u >= 1) stopGait(a), b.v = b.w = {};
+            if (u >= 1) stopGait(a), b.v = carried(a), b.w = {};
             break;
         }
         default: break;

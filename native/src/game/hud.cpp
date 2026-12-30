@@ -379,6 +379,10 @@ void Game::hud(SceneView& v, float dt) {
         button(v, B_WASH, washT_ > 0 ? Icon::Wash : Icon::Glove, gx, gy, B, false, up);
         quad(v, 2, gx - 60, gy - 60, 120, 120, fade(RED, up), {sat(glove), 9, 0, 0});
     }
+    // the key of the little room: a tap on it turns it
+    if (const Stage& s = stage(); s.podThere && (podShown_ > 0 || (s.podOpen && !held.kind && length(s.podP - cam.pos) < 0.9f)))
+        if (vec2 at; project(s.podPoint({POD_H.x * (s.podDoorA < 0.3f ? 0.9f : 0.f), POD_H.y + 0.016f, POD_H.z}), at) && at.x > 0.02f && at.x < aspect() - 0.02f && at.y > 0.03f && at.y < 0.97f)
+            icon(v, s.podOpen ? Icon::Door : Icon::Lock, at.x * 1080, at.y * 1080, 54, fade(s.podOpen ? AMBER : PAPER_, up * sat(std::max(podShown_, s.podOpen ? 0.6f : 0.f) * 2)));
     // somebody is being carried: the mounting board can take it
     if (const Touch* f = held.kind == 1 ? finger(held.finger) : nullptr) {
         vec3 at;
@@ -690,7 +694,7 @@ void Game::cup(SceneView& v, vec3 at, int food, float full) {
 // Flies and heaps.
 void Game::drawSwarm(SceneView& v, Stage& s) {
     for (const Fly& f : s.flies) {
-        const vec3 k{f.size, f.size, f.size}, at = s.swayed(f.p);
+        const vec3 k{f.size, f.size, f.size}, at = f.p;
         mat4 m = trs(at, f.q, k);
         prop(v, M_FLY, m);
         for (int i = 0; i < 2; i++) {
@@ -704,12 +708,10 @@ void Game::drawSwarm(SceneView& v, Stage& s) {
         if (t.body < 0) continue;
         const phys::Body& b = s.phys.bodies[size_t(t.body)];
         const int MESH[] = {M_BALL, M_TOYBLOCK, M_EYEBALL, M_PUTTY, M_LEADGUN, M_NEEDLE, M_BLADE_, M_LEAD, M_BALE, M_MIKAN};
-        PropDraw& p = prop(v, MESH[int(t.kind)], trs(s.swayed(b.p), b.q));
+        PropDraw& p = prop(v, MESH[int(t.kind)], trs(b.p, b.q));
         p.par.x = t.blood, p.seed = t.seed;
     }
-    for (const Crumbs& k : s.crumbs) {
-        Crumbs c = k;
-        c.p = s.swayed(c.p);
+    for (const Crumbs& c : s.crumbs) {
         if (c.food) { cup(v, c.p, c.food, sat(c.ml / rules::CUP_ML)); continue; }
         if (c.ml < 0.03f) continue;
         float r = 0.0085f * std::cbrt(std::min(c.ml, 14.f));

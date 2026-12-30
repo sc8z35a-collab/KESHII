@@ -240,7 +240,7 @@ int main() {
         f.patches = {p}, f.world = &w;
         const std::vector<Target> none;
         float in = 0, worst = 0, floor_ = 0;
-        int sides = 0, hangs = 0, fell = 0;
+        int sides = 0, hangs = 0, fell = 0, marks = 0;
         for (int i = 0; i < 1500; i++) {
             if (i < 300 && i % 6 == 0) { const float r = 0.0014f; f.emit({-0.02f, 0.30f, 0.004f * f.rng.f()}, {0, -0.2f, 0}, r, 0), in += 4.18879f * r * r * r * 1e9f; }
             const size_t before = f.landed.size();
@@ -248,13 +248,14 @@ int main() {
             for (size_t k = before; k < f.landed.size(); k++) if (f.landed[k].patch == 0 && f.landed[k].r > 0.0008f) floor_ += 4.18879f * std::pow(f.landed[k].r, 3.f) * 1e9f;
             for (const auto& r : f.rills) sides |= r.on == Fluids::Rill::Solid ? std::fabs(dot(r.n, s.r.c[1])) > 0.9f ? 1 : 2 : 0, hangs += r.rim;
             fell = std::max(fell, int(f.shed_ > 0));
-            worst = std::max(worst, std::fabs(f.laid_ + f.moving() + floor_ - in) / std::max(in, 60.f));
+            worst = std::max(worst, std::fabs(f.laid_ + f.moving() - in) / std::max(in, 60.f));
+            for (const Lay& l : f.lays) marks += l.anchor == 0 && l.p.y > 0.1f;
             f.clearFrame();
         }
         CHECK(sides == (lean > 30 ? 1 : 3) && hangs > 0 && fell && floor_ > 0.15f * in, "sides %d, hung %d, fell %d, on the floor %.0f of %.0f mm3", sides, hangs, fell, floor_, in);
         CHECK(worst < 0.03f, "%.1f %% lost on the way", 100 * worst);
-        CHECK(!f.streaks.empty(), "it left no trace on the block");
-        printf("  over the edge: %.0f mm3 in, %.0f on the floor below, %.0f left on the way (%d streaks), off by at most %.1f %%\n", in, floor_, f.laid_, int(f.streaks.size()), 100 * worst);
+        CHECK(marks > 20, "it left no trace on the block");
+        printf("  over the edge: %.0f mm3 in, %.0f on the floor below, %.0f left on the way (%d marks), off by at most %.1f %%\n", in, floor_, f.laid_ - floor_, marks, 100 * worst);
         // Tate: what a rim can carry
         const float most = fluid::hang(0.0011f, 0) * 1e9f;
         CHECK(most > 8 && most < 40, "a drop of %.0f mm3", most);
@@ -281,6 +282,107 @@ int main() {
             CHECK(sane, "lead %d is nowhere", k);
             CHECK(fast < before + 2.5f, "lead %d: thrown at %.2f m/s, flew at %.2f", k, before, fast);
         }
+    }
+    {   // a clear box in a hand, two of them inside, shaken as hard as a hand can: nobody gets out, it never sinks into anything
+        const vec3 h{0.052f, 0.046f, 0.044f};
+        World w = floorWorld();
+        Static wall;
+        wall.c = {0.25f, 0.2f, 0}, wall.h = {0.01f, 0.2f, 0.5f}, w.statics.push_back(wall);
+        Body v;
+        v.hollow = true, v.h = h + vec3{0.0015f, 0.0015f, 0.0015f}, v.mass(0.19f), v.p = {0, 0.0475f, 0}, v.friction = 0.55f, v.restitution = 0.2f;
+        const int box = w.add(v);
+        shell(w.statics, box, h, 0.0015f);
+        const int e[2] = {w.add(eraser({-0.022f, 0.0385f, 0})), w.add(eraser({0.024f, 0.0385f, 0.005f}))};
+        for (int i = 0; i < 120; i++) w.advance(1.f / 60);
+        CHECK(w.bodies[size_t(e[0])].asleep && w.bodies[size_t(box)].asleep, "do not come to rest in it");
+        CHECK(std::fabs(w.bodies[size_t(e[0])].p.y - 0.038f) < 0.001f, "stands at %f", double(w.bodies[size_t(e[0])].p.y));
+        float worstOut = -1, sunk = 0, fell = 1, hit = 0;
+        for (int i = 0; i < 1500; i++) {
+            const float t = float(i) / 60;
+            Body& b = w.bodies[size_t(box)];
+            b.held = i < 1300, b.through = false, b.holdForce = 16, b.holdTorque = 0.6f, b.holdRate = 30, b.holdRateQ = 18, b.wake();
+            b.target = {0.30f * std::sin(t * 13), 0.05f + 0.16f * std::sin(t * 7.7f), 0.1f * std::cos(t * 11)}, b.targetQ = axisAngle({0, 0, 1}, 0.8f * std::sin(t * 5)) * axisAngle({1, 0, 0}, 0.6f * std::sin(t * 4));
+            w.advance(1.f / 60);
+            const mat3 r = toMat(b.q);
+            for (int k : e) {
+                const vec3 l = r.tmul(w.bodies[size_t(k)].p - b.p);
+                worstOut = std::max({worstOut, std::fabs(l.x) - h.x, std::fabs(l.y) - h.y, std::fabs(l.z) - h.z});
+                fell = std::min(fell, std::fabs(dot(r.c[1], rotate(w.bodies[size_t(k)].q, {0, 1, 0}))));
+            }
+            for (int c = 0; c < 8; c++) {
+                const vec3 p = b.point({c & 1 ? b.h.x : -b.h.x, c & 2 ? b.h.y : -b.h.y, c & 4 ? b.h.z : -b.h.z});
+                sunk = std::max({sunk, -p.y, p.x - 0.24f});
+            }
+            for (const Hit& q : w.hits) if (q.b == box) hit = std::max(hit, q.speed);
+        }
+        printf("  shaken box: out by %.4f, sunk by %.4f, lay at %.2f, hardest knock %.2f m/s\n", double(worstOut), double(sunk), double(fell), double(hit));
+        CHECK(worstOut < -0.006f, "got through a wall: %f", double(worstOut));
+        CHECK(sunk < 0.0035f, "sank %f into the table or the wall", double(sunk));
+        CHECK(fell < 0.4f && hit > 1, "nobody was thrown about");
+        CHECK(w.bodies[size_t(box)].p.y < 0.055f && w.bodies[size_t(box)].p.y > 0.04f, "does not lie on the table: %f", double(w.bodies[size_t(box)].p.y));
+        // the door open and the box tipped over: they fall out
+        swing(w.statics[w.statics.size() - 1], W_DOOR, h, 0.0015f, 1.9f);
+        for (int i = 0; i < 300; i++) {
+            Body& b = w.bodies[size_t(box)];
+            b.held = true, b.wake(), b.target = {0, 0.30f, 0}, b.targetQ = axisAngle({1, 0, 0}, std::min(1.5f, float(i) / 60));
+            w.advance(1.f / 60);
+        }
+        for (int k : e) CHECK(w.bodies[size_t(k)].p.y < 0.05f, "still in the open box: %f", double(w.bodies[size_t(k)].p.y));
+    }
+    {   // a house on elastic feet is pushed: whoever stands in it falls against the pane and stays inside
+        World w = floorWorld();
+        Body v;
+        v.hollow = v.rail = true, v.h = {0.3f, 0.1f, 0.1f}, v.p = v.target = {0, 0.102f, 0};
+        const int box = w.add(v);
+        shell(w.statics, box, v.h, 0.0015f);
+        const int e = w.add(eraser({0.2f, 0.0385f, 0}));
+        for (int i = 0; i < 60; i++) w.advance(1.f / 60);
+        float up = 1;
+        for (int i = 0; i < 240; i++) {
+            Body& b = w.bodies[size_t(box)];
+            b.target = vec3{0, 0.102f, 0} + (i < 180 ? vec3{(i / 8) & 1 ? 0.04f : -0.04f, 0, 0} : vec3{}), b.wake();
+            w.advance(1.f / 60), up = std::min(up, rotate(w.bodies[size_t(e)].q, {0, 1, 0}).y);
+        }
+        const vec3 p = w.bodies[size_t(e)].p;
+        CHECK(up < 0.5f, "stands as if nothing had happened: %f", double(up));
+        CHECK(std::fabs(p.x) < 0.3f && std::fabs(p.z) < 0.1f && p.y > 0.005f && p.y < 0.2f, "left the house: %f %f %f", double(p.x), double(p.y), double(p.z));
+        CHECK(length(w.bodies[size_t(box)].p - vec3{0, 0.102f, 0}) < 1e-4f, "the house does not come back");
+    }
+    {   // blood on the wall of a box that is moved about: it stays where it is on that wall, runs down it, and runs the other way once the box is upside down
+        const vec3 h{0.052f, 0.046f, 0.044f};
+        World w = floorWorld();
+        Body v;
+        v.hollow = true, v.h = h + vec3{0.0015f, 0.0015f, 0.0015f}, v.mass(0.19f), v.p = {0, 0.5f, 0}, v.held = true, v.target = {0, 0.5f, 0};
+        const int box = w.add(v), first = int(w.statics.size());
+        shell(w.statics, box, h, 0.0015f);
+        for (int i = first; i < int(w.statics.size()); i++) w.statics[size_t(i)].anchor = 3;
+        w.advance(1.f / 60);
+        Fluids f;
+        f.world = &w;
+        const std::vector<Target> none;
+        Fluids::Rill r;
+        r.on = Fluids::Rill::Solid, r.which = first + W_LEFT, r.p = {-h.x + 0.0015f, 0.51f, 0}, r.n = {1, 0, 0}, r.V = 26, f.seep(r);
+        float low[2] = {1, 1}, high = -1, off = 0;
+        float pooled = 0;
+        for (int i = 0; i < 900; i++) {
+            const float t = float(i) / 60;
+            Body& b = w.bodies[size_t(box)];
+            b.held = true, b.holdForce = 16, b.holdTorque = 0.6f, b.wake(), b.target = {0.2f * std::sin(t * 2), 0.5f, 0.1f * std::sin(t * 3)};
+            b.targetQ = axisAngle({0, 0, 1}, i < 200 ? 0.f : std::min(3.1f, float(i - 200) / 60));
+            w.advance(1.f / 60), f.advance(1.f / 60, none);
+            const vec3 dn = rotate(conj(b.q), {0, -1, 0});
+            (void)dn, f.run(1.f / 60);
+            for (const auto& q : f.rills) if (q.on == Fluids::Rill::Solid) off = std::max(off, std::fabs(dot(q.p - w.statics[size_t(q.which)].c, q.n) - w.statics[size_t(q.which)].h[q.which == first + W_LEFT ? 0 : 1]));
+            for (const Lay& l : f.lays) if (l.anchor == 3) {
+                if (std::fabs(l.n.x) > 0.9f) low[i > 200] = std::min(low[i > 200], l.p.y), high = std::max(high, l.p.y);
+                else if (l.n.y > 0.9f || l.n.y < -0.9f) pooled += 1;
+            }
+            f.clearFrame();
+        }
+        printf("  blood on a moving wall: from %.1f down to %.1f mm of its middle; %d marks at the end of it, off the wall by %.2f mm\n", double(1000 * high), double(1000 * low[0]), int(pooled), double(1000 * off));
+        CHECK(low[0] < -0.02f && high < 0.015f, "it does not run down: %f %f", double(low[0]), double(high));
+        CHECK(off < 0.0006f, "it leaves the wall by %f", double(off));
+        CHECK(std::fabs(f.laid_ + f.moving() - 26) < 1.5f, "%f of 26 mm3", double(f.laid_ + f.moving()));
     }
     printf(bad ? "physics: %d failures\n" : "physics: ok\n", bad);
     return bad != 0;

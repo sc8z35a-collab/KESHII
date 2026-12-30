@@ -373,7 +373,7 @@ void Renderer::drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress f
                     for (int j = 0; j < 4; j++) k.nb[j] = q.nb[j] < 0 ? -1 : (q.nb[j] % Stains::NX * Stains::TX) | (q.nb[j] / Stains::NX * Stains::TX) << 16;
                     vec3 U, V, D;
                     Stains::axes(q.side, U, V, D);
-                    const vec3 down{0, -1, 0}, along = down - q.n * dot(down, q.n);
+                    const vec3 down = q.anchor == 3 ? s.podDown : vec3{0, -1, 0}, along = down - q.n * dot(down, q.n);
                     k.g = {dot(along, U), dot(along, V), -dot(down, q.n)}, k.dt = pages[i].second;
                     const float t = float(Stains::IN) / Stains::SIDE, u0 = float(q.cx) * Stains::SIDE, v0 = float(q.cy) * Stains::SIDE;
                     k.dom = {std::max(-9.f, 1 + (q.dom.x - u0) * t - 0.5f), std::max(-9.f, 1 + (q.dom.y - v0) * t - 0.5f), std::min(200.f, 1 + (q.dom.z - u0) * t - 0.5f), std::min(200.f, 1 + (q.dom.w - v0) * t - 0.5f)};

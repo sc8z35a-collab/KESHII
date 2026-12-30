@@ -1,4 +1,5 @@
 // The whole game without a screen: days, money, the way up, the market, the first generation, and storage.
+#include "assets.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -50,6 +51,7 @@ static void work(Game& g, int boxes, float quality) {
 }
 
 int main(int argc, char** argv) {
+    openAssets();
     g_dataDir = getenv("KESHII_DATA") ? getenv("KESHII_DATA") : ".";
     const int only = argc > 1 ? atoi(argv[1]) : -1;
     auto part = [&](int k) { return only < 0 || only == k; };

@@ -5,45 +5,181 @@
 using namespace mind;
 using namespace rules;
 using namespace will;
+using phys::Body;
 
 static float flat(vec3 d) { return std::sqrt(d.x * d.x + d.z * d.z); }
 
 // ------------------------------------------------------------------------------------------------- the small room
-const phys::Box Stage::podBox() const { return {POD_AT + vec3{0, POD_H.y, 0}, {}, POD_H}; }
+// It has weight, six walls with a door and a lid among them, and whoever is inside is held by nothing but these.
 bool Stage::inPod(vec3 p, float slack) const {
-    return site == HOME && podThere && std::fabs(p.x - POD_AT.x) < POD_H.x + slack && std::fabs(p.z - POD_AT.z) < POD_H.z + slack && p.y > POD_AT.y - 0.01f && p.y < POD_AT.y + 2 * POD_H.y + 0.02f;
+    if (!podThere) return false;
+    const vec3 l = podLocal(p);
+    return std::fabs(l.x) < POD_H.x + slack && std::fabs(l.z) < POD_H.z + slack && l.y > -POD_H.y - 0.008f - slack && l.y < POD_H.y + 0.010f + slack;
+}
+phys::Box Stage::podLeaf() const {
+    if (!podThere || podAt_ < 0) return {{0, -100, 0}, {}, {}};
+    const phys::Static& s = phys.statics[size_t(podAt_ + phys::W_DOOR)];
+    return {s.c, s.r, s.h};
 }
 void Stage::podStatics() {
-    podDoor_ = -1;
-    if (!podThere) return;
-    const float t = 0.0015f;
-    const vec3 h = POD_H, c = POD_AT + vec3{0, h.y, 0};
-    addStatic(POD_AT + vec3{0, 0.001f, 0}, {h.x, 0.001f, h.z}, phys::M_PLASTIC, ST_FLOOR);
-    addStatic(c - vec3{h.x, 0, 0}, {t, h.y, h.z}, phys::M_PLASTIC, ST_GLASS), addStatic(c + vec3{h.x, 0, 0}, {t, h.y, h.z}, phys::M_PLASTIC, ST_GLASS);
-    addStatic(c - vec3{0, 0, h.z}, {h.x, h.y, t}, phys::M_PLASTIC, ST_GLASS), addStatic(c + vec3{0, h.y, 0}, {h.x, t, h.z}, phys::M_PLASTIC, ST_GLASS);
-    podDoor_ = int(phys.statics.size());
-    addStatic(c + vec3{0, 0, h.z}, {h.x, h.y, t}, phys::M_PLASTIC, ST_GLASS);
+    podAt_ = int(phys.statics.size());
+    phys::shell(phys.statics, podBody, POD_H, POD_T);
+    for (int k = 0; k < phys::WALLS; k++) {
+        phys::Static& s = phys.statics[size_t(podAt_ + k)];
+        s.anchor = 3, s.open = true, s.id = k == phys::W_FLOOR ? ST_FLOOR : ST_GLASS;
+    }
+    podBuild();
+}
+void Stage::podBuild() {
+    if (podBody >= int(phys.bodies.size()) || (podBody >= 0 && phys.bodies[size_t(podBody)].user != POD_ID)) podBody = -1;
+    if (podThere && podBody < 0) {
+        Body b;
+        b.hollow = true, b.h = POD_H + vec3{POD_T, POD_T, POD_T}, b.mass(POD_MASS), b.p = b.p0 = podP, b.q = b.q0 = podQ = normalize(podQ);
+        b.friction = 0.60f, b.restitution = 0.22f, b.angDamp = 0.4f, b.user = POD_ID, b.mat = phys::M_PLASTIC;
+        podBody = phys.add(b);
+    } else if (!podThere && podBody >= 0) phys.remove(podBody), podBody = -1;
+    if (podAt_ < 0) return;
+    for (int k = 0; k < phys::WALLS; k++) phys.statics[size_t(podAt_ + k)].rides = podBody, phys.statics[size_t(podAt_ + k)].on = podThere;
+    phys::swing(phys.statics[size_t(podAt_ + phys::W_DOOR)], phys::W_DOOR, POD_H, POD_T, 1.9f * podDoorA);
+    phys::swing(phys.statics[size_t(podAt_ + phys::W_LID)], phys::W_LID, POD_H, POD_T, 1.7f * podLidA);
+}
+// Is there room for it, standing there?
+bool Stage::podFree(vec3 at) const {
+    const vec3 h = POD_H + vec3{0.004f, -0.004f, 0.004f};
+    bool free = true;
+    phys.near(at, length(h), [&](int i) {
+        const phys::Static& s = phys.statics[size_t(i)];
+        if (!s.on || s.anchor == 3) return;
+        const vec3 l = s.r.tmul(at - s.c);
+        const auto reach = [&](int k) { return std::fabs(s.r.c[k].x) * h.x + std::fabs(s.r.c[k].y) * h.y + std::fabs(s.r.c[k].z) * h.z; };
+        free &= std::fabs(l.x) > s.h.x + reach(0) || std::fabs(l.y) > (s.disc ? s.h.y : s.h.y) + reach(1) || std::fabs(l.z) > (s.disc ? s.h.x : s.h.z) + reach(2);
+    });
+    for (const Body& b : phys.bodies) if (b.on && !b.hollow) { const vec3 d = vabs(b.p - at); const float r = length(b.h); free &= d.x > h.x + r || d.y > h.y + r || d.z > h.z + r; }
+    return free;
+}
+// Its door leads out onto the ground it stands on.
+bool Stage::podGate() const {
+    if (!podThere || podDoorA < 0.7f || !podUpright()) return false;
+    vec3 n;
+    const vec3 sill = podPoint({0, -POD_H.y + 0.010f, POD_H.z + 0.020f});
+    const float t = phys.cast(sill, {0, -1, 0}, 0.06f, [&](int i) { return phys.statics[size_t(i)].anchor != 3; }, &n);
+    return t > 0 && t < 0.020f && n.y > 0.8f;
 }
 void Stage::podTick(float dt, Fx& fx) {
-    if (!podThere) return;
-    podDoorA = approach(podDoorA, podOpen ? 1.f : 0.f, 7, dt), podLid = std::max(0.f, podLid - 1.6f * dt);
-    if (podDoor_ >= 0) phys.statics[size_t(podDoor_)].on = !podOpen;
-    const vec3 was = podV;
-    const int steps = std::max(1, int(std::ceil(dt * 240)));
-    for (int i = 0; i < steps; i++) {
-        vec3 a = (podTo - podP) * 800.f - podV * 32.f;
-        if (const float l = length(a); l > 46) a = a * (46 / l);
-        podV += a * (dt / float(steps)), podP += podV * (dt / float(steps));
+    if (!podThere || podBody < 0) return;
+    podLid = std::max(0.f, podLid - dt);
+    // ---- the door and the lid turn on their hinges. Whatever is in the way is pushed, and until it gives way the door waits
+    const auto turn = [&](phys::Wall w, float& at, float want, float rate, float most) {
+        if (at == want) return;
+        float to = approach(at, want, rate, dt);
+        if (std::fabs(to - want) < 0.006f) to = want;
+        phys::Static& s = phys.statics[size_t(podAt_ + w)];
+        const phys::Static was = s;
+        phys::swing(s, w, POD_H, POD_T, most * to);
+        const mat3 r = toMat(podQ);
+        s.c = podP + r * s.c0, s.r = r * s.r0;
+        bool stuck = false;
+        const int thin = w == phys::W_DOOR ? 2 : 1;
+        for (Body& b : phys.bodies) {
+            if (!b.on || b.hollow || (b.held && (b.through || b.lifted)) || len2(b.p - s.c) > sq(length(s.h) + length(b.h))) continue;
+            const vec3 l = s.r.tmul(b.p - s.c);
+            const mat3 br = toMat(b.q);
+            float in = 1e9f;
+            for (int k = 0; k < 3; k++) in = std::min(in, s.h[k] + std::fabs(dot(br.c[0], s.r.c[k])) * b.h.x + std::fabs(dot(br.c[1], s.r.c[k])) * b.h.y + std::fabs(dot(br.c[2], s.r.c[k])) * b.h.z - std::fabs(l[k]));
+            if (in < 0.0012f) continue;
+            stuck = true, b.wake();
+            vec3 push = s.r.c[thin] * sgn(l[thin]);
+            if (podJam_ > 0.5f && w == phys::W_DOOR && want < at) push = toMat(podQ).c[2] * (podLocal(b.p).z > POD_H.z ? 1.f : -1.f);        // wedged in the frame: right in or right out
+            podJam_ += dt;                                 // at first as hard as a finger's tip, then harder: whoever stands in the door is shoved aside
+            const float hard = 1.2f + 5 * std::min(podJam_, 1.f);
+            if (dot(b.v, push) < 0.25f) b.v += push * std::min(hard * dt * b.invM, 0.25f);
+            if (Actor* k = b.user > 0 ? find(b.user) : nullptr; k && !k->held) knock(*k, {}, b.p, 0.25f);
+        }
+        phys.near(s.c, length(s.h), [&](int i) {
+            const phys::Static& g = phys.statics[size_t(i)];
+            if (stuck || !g.on || g.anchor == 3 || g.disc) return;
+            const vec3 l = g.r.tmul(s.c - g.c);
+            float in = 1e9f;
+            for (int k = 0; k < 3; k++) in = std::min(in, g.h[k] + std::fabs(dot(s.r.c[0], g.r.c[k])) * s.h.x + std::fabs(dot(s.r.c[1], g.r.c[k])) * s.h.y + std::fabs(dot(s.r.c[2], g.r.c[k])) * s.h.z - std::fabs(l[k]));
+            stuck = in > 0.002f;
+        });
+        if (stuck) { s = was; return; }
+        at = to, podJam_ = 0;
+        if (to == want && w == phys::W_DOOR) fx.play(want > 0 ? Snd::GlassTap : Snd::Latch, s.c, want > 0 ? 0.25f : 0.6f, want > 0 ? 1.3f : 1.15f), fx.haptic(want > 0 ? 0.15f : 0.4f, 1);
+    };
+    turn(phys::W_DOOR, podDoorA, podOpen ? 1.f : 0.f, 9, 1.9f), turn(phys::W_LID, podLidA, podLid > 0 ? 1.f : 0.f, 9, 1.7f);
+}
+// After the bodies have moved: where the vessels are now, how they are being jerked about, and what lies in them loose.
+void Stage::vessels(float dt) {
+    const float g = 9.81f;
+    fluids.pull[1] = vec3{0, -g, 0} - shakeA, fluids.stand[1] = shakeP;
+    if (site == HOME) for (size_t k = 0; k < 4 && k < fluids.patches.size(); k++) fluids.patches[k].o = vec3{-0.29f, k < size_t(plan().floors) ? plan().level(int(k)) : -50.f, -0.09f} + shakeP;
+    if (podThere && podBody >= 0) {
+        const Body& b = phys.bodies[size_t(podBody)];
+        podA = approach(podA, clampLen(b.v - podV_, 60 * dt) * (1 / std::max(dt, 1e-4f)), 40, dt), podV_ = b.v;
+        podWas_ = podP, podWasQ_ = podQ, podP = b.p, podQ = b.q;
+        podRough = approach(podRough, sat(length(podA) / 14 + 0.10f * length(b.w) + (podUpright() ? 0.f : 0.5f)), 12, dt);
+        fluids.pull[3] = vec3{0, -g, 0} - podA, fluids.stand[3] = {};
+        if (podRough > 0.25f) for (auto& a : actors) if (!a->e.dead && !a->held && inPod(boxOf(*a).c) && rng.f() < dt * 4 * podRough) feel(*a, S_SHAKE, sat(podRough));
     }
-    if (length(podP) < 2e-5f && length(podV) < 2e-4f) podP = podV = {};
-    podA = approach(podA, (podV - was) * (1 / std::max(dt, 1e-3f)), 40, dt);
-    const float hard = length(podA);
-    if (hard > 0.5f) for (phys::Body& b : phys.bodies) if (b.on && !b.held && inPod(b.p, 0.01f)) b.push = podA * -0.95f, b.wake();
-    if (hard > 4) {
-        if (rng.f() < dt * 9) fx.play(Snd::Rattle, POD_AT + podP, sat(hard * 0.028f), rng.range(1.15f, 1.4f));
-        fx.haptic(sat(hard * 0.02f), 1);
-        for (auto& a : actors) if (!a->e.dead && !a->held && inPod(foot(*a)) && rng.f() < dt * 3) feel(*a, S_SHAKE, sat(hard / 15));
+    // ---- heaps and cups: no bodies, but points with friction. They stay behind when the floor is pulled away, and run off a slope
+    for (Crumbs& c : crumbs) {
+        if (inPod(c.p, 0.012f)) {
+            vec3 l = rotate(conj(podWasQ_), c.p - podWas_), v = c.v;               // in the room as it stood a moment ago; v: along its floor
+            const vec3 pull = rotate(conj(podQ), fluids.pull[3]);
+            const float top = POD_H.y - POD_T, press = std::fabs(pull.y);
+            const bool floor_ = pull.y < 0;
+            v += vec3{pull.x, 0, pull.z} * dt;
+            const float grip = 0.55f * press * dt, sp = length(v);
+            v = sp <= grip ? vec3{} : v * (1 - grip / sp);
+            l += v * dt;
+            const float to = floor_ ? -top : top - 0.004f;
+            l.y = to > l.y ? std::min(to, l.y + (0.05f + 3 * dt * g) * dt * 8) : std::max(to, l.y - (0.05f + 3 * dt * g) * dt * 8);
+            const vec3 m = POD_H - vec3{0.006f, 0, 0.006f};
+            if (std::fabs(l.x) > m.x) l.x = sgn(l.x) * m.x, v.x = 0;
+            if (l.z < -m.z || (l.z > m.z && podDoorA < 0.5f)) l.z = sgn(l.z) * m.z, v.z = 0;
+            c.v = v, c.p = podPoint(l);
+            if (l.z > POD_H.z + 0.008f || (podLidA > 0.5f && !floor_ && l.y > POD_H.y)) {        // out of the open door
+                const float t = phys.cast(c.p, {0, -1, 0}, 4, [&](int i) { return phys.statics[size_t(i)].anchor != 3; });
+                if (t > 0) c.p.y -= t;
+                c.v = {};
+            }
+        } else if (site == HOME && len2(shakeP) + len2(shakeV) > 1e-9f && plan().inside(c.p - shakeWas_, 0.01f)) {
+            const vec3 d = shakeV - c.v;
+            const float grip = 0.5f * g * dt, sp = length(d);
+            c.v = sp <= grip ? shakeV : c.v + d * (grip / sp);
+            vec3 l = c.p + c.v * dt - shakeP;
+            const vec3 m{plan().w / 2 - 0.006f, 0, plan().d / 2 - 0.006f};
+            if (std::fabs(l.x) > m.x) l.x = sgn(l.x) * m.x, c.v.x = shakeV.x;
+            if (std::fabs(l.z) > m.z) l.z = sgn(l.z) * m.z, c.v.z = shakeV.z;
+            c.p = l + shakeP;
+        } else c.v = {};
     }
+    shakeWas_ = shakeP;
+}
+// The whole room with all that is in it goes over to another part of the world.
+void Stage::podPass(Stage& to, vec3 d, int place) {
+    if (!podThere || podBody < 0) return;
+    std::vector<int> in;
+    for (auto& a : actors) if (inPod(boxOf(*a).c, 0.006f)) in.push_back(a->e.id);
+    std::vector<std::pair<int, int>> loose_;
+    to.podThere = true, to.podOpen = podOpen, to.podDoorA = podDoorA, to.podLidA = podLidA, to.podLid = podLid, to.podP = podP + d, to.podQ = podQ, to.podA = podA, to.podV_ = podV_, to.podWas_ = podWas_ + d, to.podWasQ_ = podWasQ_;
+    Body v = phys.bodies[size_t(podBody)];
+    for (int id : in) {
+        Actor* a = find(id);
+        Body b = phys.bodies[size_t(a->body)];
+        const vec3 f = foot(*a) + d;
+        Actor& n = to.spawn(take(id), f, 0);
+        b.p += d, b.p0 += d, b.target += d, b.held = false, to.phys.bodies[size_t(n.body)] = b, n.place = mind::Place(place), to.transform(n);
+    }
+    for (Thing& t : things) if (t.body >= 0 && inPod(phys.bodies[size_t(t.body)].p)) loose_.push_back({10, t.id});
+    for (Bit& t : bits) if (t.body >= 0 && inPod(phys.bodies[size_t(t.body)].p)) loose_.push_back({2, t.id});
+    for (Loose& t : loose) if (t.body >= 0 && inPod(phys.bodies[size_t(t.body)].p)) loose_.push_back({3, t.id});
+    for (auto [k, id] : loose_) pass(k, id, to, d);
+    for (size_t i = 0; i < crumbs.size();) if (inPod(crumbs[i].p, 0.01f)) { Crumbs c = crumbs[i]; c.p += d, to.crumbs.push_back(c), crumbs.erase(crumbs.begin() + long(i)); } else i++;
+    podThere = false, podBuild(), to.podBuild();
+    v.p += d, v.p0 += d, v.target += d, to.phys.bodies[size_t(to.podBody)] = v;
+    to.phys.carry();
 }
 
 // ----------------------------------------------------------------------------------------------- straw, fruit, cups
@@ -314,11 +450,10 @@ void Stage::cosy(Actor& a, float dt, Fx& fx) {
         if (phys::Body& b = phys.bodies[size_t(a.body)]; rng.f() < dt * 6) b.wake(), b.w += rotate(b.q, rng.dir()) * rng.range(0.6f, 2);
         if (a.wearT <= 0) a.wear = rng.chance(0.5f) ? Mien::Teeth : Mien::Terror, a.wearT = 1;
     }
-    if (site != HOME) return;
-    if (inPod(foot(a)) && !a.held) {                                  // nobody can get at it in here
+    if (inPod(foot(a)) && !a.held && podRough < 0.25f) {              // nobody can get at it in here
         m.phys[CORTISOL] *= std::exp(-0.05f * dt), m.need[N_PRIVACY] *= std::exp(-0.3f * dt), m.need[N_SAFETY] *= std::exp(-0.2f * dt);
         if (rng.f() < dt / 9) feel(a, S_NEST, 0.4f);
-        if (rng.f() < dt / 40) talk(a, Topic::PodJoy, 0.3f, fx);
+        if (podRough < 0.05f && podUpright() && rng.f() < dt / 40) talk(a, Topic::PodJoy, 0.3f, fx);
         for (auto& o : actors) if (o.get() != &a && !o->e.dead && inPod(foot(*o)) && rng.f() < dt / 8) closer(a, *o, 0.02f);
     }
     a.kinT = std::max(0.f, a.kinT - dt);

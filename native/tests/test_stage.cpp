@@ -1,4 +1,5 @@
 // The places where erasers live, without a screen: nothing explodes, and life goes on.
+#include "assets.h"
 #include <algorithm>
 #include "core/archive.h"
 #include <map>
@@ -19,6 +20,7 @@
 #define private public
 #include "game/stage.h"
 #undef private
+constexpr float DESK_Y = -0.125f;
 static int bad = 0;
 #define CHECK(c, ...) \
     do { if (!(c)) { bad++, printf("FAIL %s:%d ", __FILE__, __LINE__), printf(__VA_ARGS__), printf("\n"); } } while (0)
@@ -107,6 +109,7 @@ static void deeds(const Stage& s) {
 }
 static float foot_(const Stage& s, const Actor& a) { return s.foot(a).y; }
 int main(int argc, char** argv) {
+    openAssets();
     // without an argument everything, otherwise one part: 0 line and pit, 1 the small houses, 2 the big one, 3 the third
     const int part = argc > 1 ? atoi(argv[1]) : -1;
     auto on = [&](int k) { return part < 0 || part == k; };
@@ -828,7 +831,7 @@ int main(int argc, char** argv) {
                 if (step == 20) s.happen(Happening::Bang, -1, {0, 0.03f, 0});
                 if (step == 30) s.happen(Happening::Fall, k[1]->e.id, s.foot(*k[1]));
                 if (step == 40) s.happen(Happening::Vomit, k[2]->e.id, s.foot(*k[2]));
-                if (step == 50) s.stainAround({0, 0.001f, 0.03f}, 0.08f, 24);
+                if (step == 50) s.stainAround({0, 0.001f, 0.03f}, 0.08f, 24, k[2]->e.id);
                 if (step == 55) { Fx fx; s.kill(*k[5], fx); }
                 if (step == 14) s.coughs(*k[3], true, *std::make_unique<Fx>());
                 if (step == 5) k[0]->e.mind.trust = k[4]->e.mind.trust = 0.9f, k[0]->e.mind.belief[B_HAND_KIND] = k[4]->e.mind.belief[B_HAND_KIND] = 0.9f;
@@ -1482,7 +1485,7 @@ int main(int argc, char** argv) {
     }
     if (on(6)) {   // straw, fruit, a full bladder, the little room, three against one, the heater
         Stage s;
-        s.tiles = &pool, s.nextId = &next, s.rng = Rng(61), s.eye = {0, 0.34f, 0.46f}, s.podThere = true;
+        s.tiles = &pool, s.nextId = &next, s.rng = Rng(61), s.eye = {0, 0.34f, 0.46f}, s.podThere = true, s.podP = POD_AT + vec3{0, POD_H.y + POD_T + 0.0005f, 0};
         s.buildHome(1), s.crumbs.push_back({{0.10f, 0, 0}, 4, false, 0});
         std::vector<Actor*> who;
         auto add = [&](vec3 at) { auto a = make(next++, 5100 + uint64_t(who.size()) * 23, 24); a->place = mind::AT_HOME; Actor& k = s.spawn(std::move(a), at, 0.4f); who.push_back(&k); return &k; };
@@ -1525,14 +1528,77 @@ int main(int argc, char** argv) {
         }
         printf("  three against one: %d holds, an arm held %d, both %d tenths of a second; hauled off %d\n", holds, held, both, off);
         CHECK(held > 10 && both > 0, "nobody holds it");
-        // ---- the little room: nobody gets out while it is shut, however it is shaken
-        Actor* in = add(POD_AT + vec3{-0.02f, 0.002f, 0});
-        for (int k = 0; k < 40; k++) { s.podTo = {0.10f * std::sin(float(k)), 0.05f + 0.04f * std::cos(float(k) * 1.7f), 0}; run(s, 0.1f, t); }
-        s.podTo = {};
-        run(s, 25, t);
-        const vec3 at = s.foot(*in);
-        printf("  little room: at %.3f %.3f %.3f\n", double(at.x - POD_AT.x), double(at.y - POD_AT.y), double(at.z - POD_AT.z));
-        CHECK(s.inPod(at), "got out of the little room");
+        // ---- the little room, in his hand: whoever is in it loses his footing, is knocked about, and stays in it as long as it is shut
+        {
+            phys::Body& pod = s.phys.bodies[size_t(s.podBody)];
+            Actor* in[2] = {add(s.podPoint({-0.02f, -POD_H.y + 0.002f, 0})), add(s.podPoint({0.025f, -POD_H.y + 0.002f, 0.005f}))};
+            run(s, 2, t);
+            const vec3 stood = s.podP;
+            CHECK(s.inPod(s.foot(*in[0])) && s.inPod(s.foot(*in[1])), "they do not stand in it");
+            for (Actor* a : in) CHECK(a->upAxis.y > 0.9f, "%d fell although nobody touched the room", a->e.id);
+            auto hold = [&](vec3 at, quat q) { phys::Body& b = s.phys.bodies[size_t(s.podBody)]; b.held = true, b.through = b.lifted = false, b.grip = {}, b.target = at, b.targetQ = q, b.holdForce = 16, b.holdTorque = 0.6f, b.holdRate = 26, b.holdRateQ = 15, b.wake(); };
+            const float hurt0 = in[0]->e.damage() + in[1]->e.damage() + in[0]->e.mind.painTotal() + in[1]->e.mind.painTotal();
+            for (int k = 0; k < 20; k++) hold(stood + vec3{0, 0.08f * float(k + 1) / 20, 0}, {}), run(s, 0.05f, t);
+            CHECK(std::fabs(s.podP.y - stood.y - 0.08f) < 0.02f, "it cannot be lifted: %.3f", double(s.podP.y - stood.y));
+            CHECK(in[0]->upAxis.y > 0.7f || in[1]->upAxis.y > 0.7f, "lifting it gently throws everybody over");
+            int down = 0, outside = 0;
+            float worst = 0;
+            for (int k = 0; k < 160; k++) {
+                hold(stood + vec3{0.07f * std::sin(float(k) * 0.38f), 0.10f + 0.03f * std::cos(float(k) * 0.53f), 0}, axisAngle({0, 0, 1}, 0.5f * std::sin(float(k) * 0.21f))), run(s, 0.025f, t);
+                for (Actor* a : in) down += a->upAxis.y < 0.8f, outside += !s.inPod(s.boxOf(*a).c, 0.003f);
+                worst = std::max(worst, length(s.podA));
+            }
+            const float hurt1 = in[0]->e.damage() + in[1]->e.damage() + in[0]->e.mind.painTotal() + in[1]->e.mind.painTotal();
+            printf("  little room shaken with up to %.0f m/s2: down %.0f %% of the time, hurt %.2f -> %.2f, outside %d\n", double(worst), double(down) / 3.2, double(hurt0), double(hurt1), outside);
+            CHECK(down > 60, "shaken, they stay on their feet");
+            CHECK(outside == 0, "got out of the locked room");
+            CHECK(hurt1 > hurt0 + 0.05f, "it does not hurt");
+            // let go of, askew, a hand's breadth above the desk: it falls, comes to rest on it and does not sink in
+            hold(stood + vec3{0, 0.10f, 0}, axisAngle({0, 0, 1}, 0.4f)), run(s, 0.5f, t);
+            pod.held = false, pod.wake(), run(s, 4, t);
+            float low = 1e9f;
+            for (int c = 0; c < 8; c++) low = std::min(low, s.podPoint({(c & 1 ? 1 : -1) * (POD_H.x + POD_T), (c & 2 ? 1 : -1) * (POD_H.y + POD_T), (c & 4 ? 1 : -1) * (POD_H.z + POD_T)}).y);
+            printf("  it lies %.2f mm above the desk, moving %.4f m/s, upright %d\n", double(low - DESK_Y) * 1000, double(length(s.phys.bodies[size_t(s.podBody)].v)), s.podUpright());
+            CHECK(low - DESK_Y > -0.001f && low - DESK_Y < 0.003f, "it hangs in the air or sinks in");
+            CHECK(length(s.phys.bodies[size_t(s.podBody)].v) < 0.01f, "it never comes to rest");
+            for (Actor* a : in) CHECK(s.inPod(s.boxOf(*a).c, 0.004f), "%d is not in it any more", a->e.id);
+            // the key: open, tipped forwards, everybody slides out; shut again, nobody does
+            for (int turn = 0; turn < 2; turn++) {
+                hold(stood + vec3{0, 0.10f, 0}, {}), run(s, 1, t);
+                s.podOpen = turn == 1, run(s, 0.6f, t);
+                CHECK((s.podDoorA > 0.9f) == s.podOpen && (s.podDoorA < 0.02f) == !s.podOpen, "the door does not go where it should: %.2f", double(s.podDoorA));
+                for (int k = 0; k < 30; k++) hold(stood + vec3{0, 0.12f, 0}, axisAngle({1, 0, 0}, 1.1f * std::min(1.f, float(k) / 15))), run(s, 0.05f, t);
+                int left = 0;
+                for (Actor* a : in) left += s.inPod(s.boxOf(*a).c, 0.004f);
+                printf("  %s and tipped forwards: %d of 2 still in it\n", turn ? "open" : "locked", left);
+                CHECK(turn ? left == 0 : left == 2, "the door does not do what it looks like");
+            }
+            s.podOpen = false, hold(stood + vec3{0, 0.004f, 0}, {}), run(s, 1.5f, t), pod.held = false, run(s, 1, t);
+            CHECK(s.podShut() && s.podUpright(), "it is not shut: door %.2f, up %.2f at %.3f %.3f %.3f", double(s.podDoorA), double(toMat(s.podQ).c[1].y), double(s.podP.x - stood.x), double(s.podP.y - stood.y), double(s.podP.z - stood.z));
+            // over to another part of the world, with whoever is in it
+            Stage far;
+            far.tiles = &pool, far.nextId = &next, far.rng = Rng(66), far.eye = {0, 0.34f, 0.46f}, far.build(FACTORY);
+            Actor* guest = add(s.podPoint({0, -POD_H.y + 0.002f, 0}));
+            const int gid = guest->e.id;
+            who.pop_back(), run(s, 1, t);
+            s.podPass(far, vec3{0, 0.02f, 0.1f} - s.podP + vec3{0, POD_H.y, 0}, mind::AT_LOOSE);
+            CHECK(!s.podThere && far.podThere && far.find(gid) && !s.find(gid), "it does not go over with its guest");
+            run(far, 2, t);
+            if (Actor* k = far.find(gid)) CHECK(far.inPod(far.foot(*k)), "lost on the way");
+        }
+        // ---- the big house, pushed to and fro: the floor goes, they stay behind and fall
+        {
+            Stage q;
+            q.tiles = &pool, q.nextId = &next, q.rng = Rng(67), q.eye = {0, 0.34f, 0.46f}, q.buildHome(1);
+            std::vector<Actor*> g;
+            for (int i = 0; i < 5; i++) { auto a = make(next++, 5700 + uint64_t(i) * 31, 24); a->place = mind::AT_HOME; g.push_back(&q.spawn(std::move(a), {-0.10f + 0.05f * float(i), 0.001f, i % 2 ? -0.02f : 0.02f}, 0.4f)); }
+            run(q, 1, t);
+            int down = 0, out = 0;
+            for (int k = 0; k < 80; k++) { q.shakeTo = {k % 8 < 4 ? 0.035f : -0.035f, 0, 0}, run(q, 0.03f, t); for (Actor* a : g) down += a->upAxis.y < 0.5f, out += q.storeyOf(q.foot(*a)) < 0; }
+            q.shakeTo = {}, run(q, 2, t);
+            printf("  house pushed about: down %.0f %% of the time, outside %d, at rest %.2f mm off\n", double(down) / 4, out, double(length(q.shakeP)) * 1000);
+            CHECK(down > 20 && out == 0 && length(q.shakeP) < 0.002f, "the house does not carry them as it should");
+        }
         // ---- the heater: five minutes of it, and it is neither dead nor unconscious
         Actor* hot = add({0.02f, 0.001f, 0.05f});
         hot->pinned = true, hot->bind = 2;

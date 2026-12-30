@@ -48,6 +48,7 @@ inline vec3 normalize(vec3 a) {
     float l = length(a);
     return l > 1e-12f ? a * (1.f / l) : vec3{0, 1, 0};
 }
+inline vec3 clampLen(vec3 v, float most) { const float l = length(v); return l > most ? v * (most / l) : v; }
 inline vec3 vabs(vec3 a) { return {std::fabs(a.x), std::fabs(a.y), std::fabs(a.z)}; }
 inline vec3 vmin(vec3 a, vec3 b) { return {std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z)}; }
 inline vec3 vmax(vec3 a, vec3 b) { return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)}; }
@@ -125,6 +126,7 @@ struct mat3 {
     vec3 c[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     vec3 operator*(vec3 v) const { return c[0] * v.x + c[1] * v.y + c[2] * v.z; }
     vec3 tmul(vec3 v) const { return {dot(c[0], v), dot(c[1], v), dot(c[2], v)}; }
+    mat3 operator*(const mat3& m) const { return {{*this * m.c[0], *this * m.c[1], *this * m.c[2]}}; }
 };
 inline mat3 toMat(quat q) { return {{rotate(q, {1, 0, 0}), rotate(q, {0, 1, 0}), rotate(q, {0, 0, 1})}}; }
 inline quat fromMat(const mat3& m) {

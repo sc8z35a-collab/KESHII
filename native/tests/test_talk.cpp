@@ -1,4 +1,5 @@
 // Conversations to read along: every line as its move, argument and the one it is about. tools/voice/read.py turns them into sentences.
+#include "assets.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -7,6 +8,7 @@
 #include "game/stage.h"
 
 int main(int argc, char** argv) {
+    openAssets();
     const uint64_t seed = argc > 1 ? strtoull(argv[1], nullptr, 10) : 1;
     const float minutes = argc > 2 ? float(atof(argv[2])) : 4;
     const int where = argc > 3 ? atoi(argv[3]) : HOME;

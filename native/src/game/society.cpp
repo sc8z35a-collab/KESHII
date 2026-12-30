@@ -16,12 +16,12 @@ static float worth(vec2 purse, float rate) { return purse.x * rate + purse.y; }
 int Stage::storeyOf(vec3 p) const {
     if (site != HOME) return 0;
     const int h = houseOf(p);
-    return h < 0 ? -1 : plan(h).storey(p.y);
+    return h < 0 ? -1 : plan(h).storey(p.y - (h ? 0.f : shakeP.y));
 }
 float Stage::way(vec3 a, vec3 b) const {
     float l = flat(b - a);
     if (site != HOME) return l;
-    if (inPod(a) != inPod(b)) return podOpen && storeyOf(a) < 0 && storeyOf(b) < 0 ? l : 9;
+    if (inPod(a) != inPod(b)) return podGate() && storeyOf(a) < 0 && storeyOf(b) < 0 ? l : 9;
     int s = storeyOf(a), t = storeyOf(b);
     if (s < 0) return t < 0 ? l : 9;                             // the tank stands on legs: nobody climbs back in
     if (t < 0) return cageAt(a).door ? l : 9;                    // over the sill
@@ -58,25 +58,18 @@ void Stage::tapGlass(vec3 at, float force, Fx& fx) {
     for (auto& a : actors)
         if (length(foot(*a) - at) < 0.16f) a->regard = at, a->regardT = rng.range(0.8f, 2.5f);
 }
-// Shoving the whole glass house: it slides on its stand, everybody inside slides the other way.
+// Shoving the whole glass house: it is a body on elastic feet (houseShell), its floors and panes go with it (Static::rides), and
+// everybody inside is carried by nothing but the friction under their feet.
 void Stage::shaking(float dt, Fx& fx) {
-    vec3 was = shakeV;
-    const int steps = std::max(1, int(std::ceil(dt * 240)));
-    const float h = dt / float(steps);
-    for (int i = 0; i < steps; i++) {
-        vec3 a = (shakeTo - shakeP) * 900.f - shakeV * 34.f;
-        float l = length(a);
-        if (l > 42) a = a * (42 / l);
-        shakeV += a * h, shakeP += shakeV * h;
-    }
-    if (length(shakeP) < 2e-5f && length(shakeV) < 2e-4f) shakeP = shakeV = {};
+    if (houseBody_ < 0) return;
+    const vec3 was = shakeV;
+    shakeWas2_ = shakeP;
+    const Body& h = phys.bodies[size_t(houseBody_)];
+    shakeP = h.p - vec3{0, plan().h() * 0.5f, 0}, shakeV = h.v;
+    if (len2(shakeP) < 4e-10f) shakeP = {};
     shakeA = approach(shakeA, (shakeV - was) * (1 / std::max(dt, 1e-3f)), 40, dt);
-    float hard = length(vec3{shakeA.x, 0, shakeA.z});
-    for (Body& b : phys.bodies) {
-        if (!b.on) continue;
-        b.push = {};
-        if (hard > 0.4f && plan().inside(b.p, 0.01f)) b.push = -shakeA * 0.95f, b.wake();
-    }
+    if (len2(shakeA) < 1e-6f) shakeA = {};
+    const float hard = length(vec3{shakeA.x, 0, shakeA.z});
     if (hard > 3.5f) {
         if (rng.f() < dt * 9) fx.play(Snd::Rattle, {rng.range(-0.1f, 0.1f), 0.04f, 0}, sat(hard * 0.03f), rng.range(0.85f, 1.15f));
         fx.haptic(sat(hard * 0.02f), 1);
@@ -345,8 +338,9 @@ void Stage::letGo(Actor& a) {
         mat3 r = toMat(b.q);
         vec3 half{std::fabs(r.c[0].x) * b.h.x + std::fabs(r.c[1].x) * b.h.y + std::fabs(r.c[2].x) * b.h.z, 0, std::fabs(r.c[0].z) * b.h.x + std::fabs(r.c[1].z) * b.h.y + std::fabs(r.c[2].z) * b.h.z};
         const TankPlan& tp = planAt(b.p);
-        b.p.x = clampf(b.p.x, tp.x0 - tp.w / 2 + half.x, tp.x0 + tp.w / 2 - half.x);
-        float z0 = -tp.d / 2 + half.z, z1 = tp.d / 2 - half.z;
+        const vec3 by = houseOf(b.p) == 0 ? shakeP : vec3{};
+        b.p.x = clampf(b.p.x, by.x + tp.x0 - tp.w / 2 + half.x, by.x + tp.x0 + tp.w / 2 - half.x);
+        float z0 = by.z - tp.d / 2 + half.z, z1 = by.z + tp.d / 2 - half.z;
         if (z0 < z1) b.p.z = cageAt(b.p).door ? std::max(b.p.z, z0) : clampf(b.p.z, z0, z1);
         transform(a);
     }
@@ -360,8 +354,9 @@ void Stage::guided(Actor& a, float dt, Fx& fx) {
     if (e.dead || m.phys[AWAKE] < 0.2f || !(g.kind != Guide::Ladder || e.hands())) { letGo(a); return; }
     g.t += dt;
     float weak = (1 - 0.5f * m.stiff()) * (0.4f + 0.6f * e.blood) * (1 - 0.4f * m.phys[FATIGUE]);
+    const vec3 sway = g.kind == Guide::Ladder && houseOf(foot(a)) == 0 && site == HOME ? shakeP + shakeV * dt : vec3{};      // the ladder is part of the house
     auto hold = [&](vec3 ft, quat q, float force, float rate, float rateQ) {
-        b.held = true, b.through = g.kind == Guide::Ladder, b.grip = {}, b.targetQ = q, b.target = ft + rotate(q, e.centre() * 0.001f), b.holdForce = force, b.holdTorque = 0.035f, b.holdRate = rate, b.holdRateQ = rateQ, b.wake();
+        b.held = true, b.through = g.kind == Guide::Ladder, b.grip = {}, b.targetQ = q, b.target = ft + sway + rotate(q, e.centre() * 0.001f), b.holdForce = force, b.holdTorque = 0.035f, b.holdRate = rate, b.holdRateQ = rateQ, b.wake();
     };
     if (g.kind == Guide::Raise) {
         hold(g.at, axisAngle({0, 1, 0}, g.yaw), 1.5f, 8, 4.5f);
@@ -390,7 +385,7 @@ void Stage::guided(Actor& a, float dt, Fx& fx) {
             float ph = g.stroke * 0.5f + (k ? 0.5f : 0.f), n = std::floor(ph), fr = ph - n;
             float r = g.phase == 1 ? std::floor(at) + (fr < 0.5f ? smooth(0, 0.35f, fr) * 1.6f : lerp(1.6f, -0.4f, (fr - 0.5f) * 2)) * float(g.dir) : std::floor(at);
             vec3 p{l.x + (k ? 0.0095f : -0.0095f), bottom + r * TankPlan::RUNG, -tp.d / 2 + 0.0035f + (fr < 0.35f && g.phase == 1 ? 0.004f * std::sin(fr / 0.35f * PI) : 0.f)};
-            (k ? o.target2 : o.target) = p;
+            (k ? o.target2 : o.target) = p + sway;
         }
         a.order = o;                                              // it faces the wall: its left arm is at smaller x
     };
@@ -398,7 +393,7 @@ void Stage::guided(Actor& a, float dt, Fx& fx) {
         float y = (g.dir > 0 ? bottom : top) + 0.0012f;
         hold({l.x, y, z}, wall, 1.2f, 7, 5);
         rungs(y);
-        if (a.upAxis.y > 0.965f && length(foot(a) - vec3{l.x, y, z}) < 0.007f) g.phase = 1, g.y = y, g.stroke = 0, g.t = 0;
+        if (a.upAxis.y > 0.965f && length(foot(a) - sway - vec3{l.x, y, z}) < 0.007f) g.phase = 1, g.y = y, g.stroke = 0, g.t = 0;
         else if (g.t > 3.2f) letGo(a), a.will.stuck += 1.5f;
     } else if (g.phase == 1) {
         float period = lerp(0.95f, 0.50f, m.trait[VIGOUR]) / weak * (e.hands() == 1 ? 1.5f : 1.f) * (1 - 0.3f * m.arousal());

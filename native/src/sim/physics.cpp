@@ -34,7 +34,7 @@ void World::remove(int i) {
         }
 }
 void World::clear() {
-    bodies.clear(), man_.clear(), old_.clear(), touches.clear(), hits.clear(), support_.clear();
+    bodies.clear(), man_.clear(), old_.clear(), touches.clear(), hits.clear(), support_.clear(), in_.clear();
 }
 
 namespace {
@@ -263,23 +263,86 @@ float rayBox(vec3 o, vec3 d, const Box& b, vec3* n) {
 
 double World::sum() const {
     double s = 0, k = 1;
-    for (const Static& b : statics) s += k * double(b.c.x + 1.7f * b.c.y + 2.3f * b.c.z + 5.1f * b.h.x + 7.3f * b.h.y + 11.9f * b.h.z), k = k > 1000 ? 1 : k + 0.37;
+    for (const Static& b : statics) if (b.rides >= 0) s += k * (77.7 + b.rides), k = k > 1000 ? 1 : k + 0.37; else s += k * double(b.c.x + 1.7f * b.c.y + 2.3f * b.c.z + 5.1f * b.h.x + 7.3f * b.h.y + 11.9f * b.h.z), k = k > 1000 ? 1 : k + 0.37;
     return s;
 }
 void World::index() const {
-    ix_.box.clear(), ix_.big.clear(), ix_.cell.clear(), ix_.seen.assign(statics.size(), 0), ix_.stamp = 0, ix_.sum = sum();
+    ix_.box.clear(), ix_.big.clear(), ix_.rides.clear(), ix_.cell.clear(), ix_.seen.assign(statics.size(), 0), ix_.stamp = 0, ix_.sum = sum();
     for (size_t i = 0; i < statics.size(); i++) {
         const Static& s = statics[i];
         vec3 e;
         if (s.disc) e = {s.h.x, s.h.y, s.h.x};
         else e = vabs(s.r.c[0]) * s.h.x + vabs(s.r.c[1]) * s.h.y + vabs(s.r.c[2]) * s.h.z;
         ix_.box.push_back({s.c - e, s.c + e});
+        if (s.rides >= 0) { ix_.rides.push_back(int(i)); continue; }
         const int x0 = int(std::floor((s.c.x - e.x) / CELL)), x1 = int(std::floor((s.c.x + e.x) / CELL)), z0 = int(std::floor((s.c.z - e.z) / CELL)), z1 = int(std::floor((s.c.z + e.z) / CELL));
         if (long(x1 - x0 + 1) * (z1 - z0 + 1) > 260) { ix_.big.push_back(int(i)); continue; }
         for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) ix_.cell[at(x, z)].push_back(int(i));
     }
 }
 
+void shell(std::vector<Static>& to, int body, vec3 h, float t) {
+    const auto wall = [&](vec3 c, vec3 half, vec3 out) {
+        Static s;
+        s.c0 = s.c1 = c, s.h = half, s.out = out, s.rides = body, s.mat = M_PLASTIC, s.friction = 0.55f, s.restitution = 0.30f;
+        to.push_back(s);
+    };
+    wall({0, -h.y, 0}, {h.x, t, h.z}, {0, -1, 0});
+    wall({-h.x, 0, 0}, {t, h.y, h.z}, {-1, 0, 0}), wall({h.x, 0, 0}, {t, h.y, h.z}, {1, 0, 0}), wall({0, 0, -h.z}, {h.x, h.y, t}, {0, 0, -1});
+    wall({0, h.y, 0}, {h.x, t, h.z}, {}), swing(to.back(), W_LID, h, t, 0);
+    wall({0, 0, h.z}, {h.x, h.y, t}, {}), swing(to.back(), W_DOOR, h, t, 0);
+}
+void swing(Static& s, Wall which, vec3 h, float t, float angle) {
+    const bool shut = angle < 0.004f;
+    if (which == W_LID) s.r0 = toMat(axisAngle({1, 0, 0}, -angle)), s.c0 = vec3{0, h.y, -h.z} + s.r0 * vec3{0, 0, h.z}, s.out = shut ? vec3{0, 1, 0} : vec3{};
+    else s.r0 = toMat(axisAngle({0, 1, 0}, -angle)), s.c0 = vec3{-h.x, 0, h.z} + s.r0 * vec3{h.x, 0, 0}, s.out = shut ? vec3{0, 0, 1} : vec3{};
+    s.jut = !shut, (void)t;
+}
+void World::carry() {
+    if (ix_.box.size() != statics.size()) index();
+    for (int i : ix_.rides) {
+        Static& s = statics[size_t(i)];
+        if (s.rides >= int(bodies.size()) || !bodies[size_t(s.rides)].on) continue;
+        const Body& b = bodies[size_t(s.rides)];
+        const mat3 r = toMat(b.q);
+        s.c = b.p + r * s.c0, s.r = r * s.r0;
+    }
+}
+
+// The last word on walls: whoever was in a vessel one step ago has not gone through a shut side of it, however hard it was thrown.
+void World::keep() {
+    if (ix_.rides.empty()) { in_.clear(); return; }
+    in_.resize(bodies.size(), -1);
+    for (size_t i = 0; i < bodies.size(); i++) {
+        Body& a = bodies[i];
+        if (!a.on || a.hollow || (a.held && (a.through || a.lifted))) { in_[i] = -1; continue; }
+        if (const int j = in_[i]; j >= 0 && j < int(bodies.size()) && bodies[size_t(j)].on && !a.asleep) {
+            const Body& v = bodies[size_t(j)];
+            const float least = std::min({a.h.x, a.h.y, a.h.z});
+            for (int k : ix_.rides) {
+                const Static& s = statics[size_t(k)];
+                if (s.rides != j || !s.on || len2(s.out) == 0) continue;
+                const vec3 n = rotate(v.q, s.out);
+                const float past = dot(a.p - s.c, n) + least;
+                if (past <= 0) continue;
+                const vec3 l = s.r.tmul(a.p - s.c);
+                bool beside = false;                       // beyond the end of that wall, not beyond the wall
+                for (int e = 0; e < 3; e++) if (std::fabs(dot(s.r.c[e], n)) < 0.5f) beside |= std::fabs(l[e]) > s.h[e] + 0.02f;
+                if (beside) continue;
+                a.p -= n * past;
+                if (const float out = dot(a.v - v.velAt(a.p), n); out > 0) a.v -= n * out;
+            }
+        }
+        in_[i] = -1;
+        for (int k : ix_.rides) {
+            const int j = statics[size_t(k)].rides;
+            if (in_[i] == j || !statics[size_t(k)].on || j >= int(bodies.size()) || !bodies[size_t(j)].on) continue;
+            const Body& v = bodies[size_t(j)];
+            const vec3 l = v.local(a.p);
+            if (std::fabs(l.x) < v.h.x && std::fabs(l.y) < v.h.y && std::fabs(l.z) < v.h.z) in_[i] = j;
+        }
+    }
+}
 void World::collide() {
     std::swap(old_, man_);
     man_.clear();
@@ -295,7 +358,7 @@ void World::collide() {
         m.t2 = cross(m.n, m.t1);
         const Manifold* o = nullptr;
         for (const auto& q : old_)
-            if (q.a == m.a && q.b == m.b) {
+            if (q.a == m.a && q.b == m.b && q.part == m.part) {
                 o = &q;
                 break;
             }
@@ -321,13 +384,15 @@ void World::collide() {
     float dep[8];
     for (size_t i = 0; i < n; i++) {
         const Body& a = bodies[i];
-        if (!a.on) continue;
-        if (!a.asleep) near(a.p, rad[i] + margin, [&](int k) {
+        if (!a.on || a.rail) continue;
+        // what moves fast is looked out for from farther away: a vessel in a hand must not get through the top of a table
+        const float ahead = a.hollow ? margin + std::min((length(a.v) + length(a.w) * rad[i]) / 240, 0.040f) : margin;
+        if (!a.asleep) near(a.p, rad[i] + ahead, [&](int k) {
             const Static& s = statics[size_t(k)];
-            if (!s.on || (s.open && a.held && a.through) || (a.held && a.lifted && !s.ground)) return;
+            if (s.rides >= 0 || !s.on || (s.open && a.held && a.through) || (a.held && a.lifted && !s.ground)) return;
             Manifold m;
-            if (a.ball) m.count = ballBox(a.p, a.h.x, s.disc ? Box{s.c, s.r, {s.h.x * 0.86f, s.h.y, s.h.x * 0.86f}} : Box{s.c, s.r, s.h}, margin, m.n, pts, dep);
-            else m.count = s.disc ? boxDisc(box[i], s, margin, m.n, pts, dep) : boxBox(box[i], {s.c, s.r, s.h}, margin, m.n, pts, dep);
+            if (a.ball) m.count = ballBox(a.p, a.h.x, s.disc ? Box{s.c, s.r, {s.h.x * 0.86f, s.h.y, s.h.x * 0.86f}} : Box{s.c, s.r, s.h}, ahead, m.n, pts, dep);
+            else m.count = s.disc ? boxDisc(box[i], s, ahead, m.n, pts, dep) : boxBox(box[i], {s.c, s.r, s.h}, ahead, m.n, pts, dep);
             if (!m.count) return;
             m.a = int(i), m.b = ~k;
             m.fric = std::sqrt(a.friction * s.friction), m.rest = std::max(a.restitution, s.restitution);
@@ -335,9 +400,47 @@ void World::collide() {
             if (m.n.y > 0.5f) support_[i] = 1;
             finish(m, pts, dep);
         });
+        // ---- the walls of vessels
+        for (int k : ix_.rides) {
+            const Static& s = statics[size_t(k)];
+            if (!s.on || s.rides >= int(bodies.size())) continue;
+            const Body& v = bodies[size_t(s.rides)];
+            if (!v.on) continue;
+            if (s.rides == int(i)) {                       // its own: an open door knocks against things as well
+                if (!s.jut || a.asleep) continue;
+                near(s.c, length(s.h) + ahead, [&](int g) {
+                    const Static& w = statics[size_t(g)];
+                    if (w.rides >= 0 || !w.on || w.disc) return;
+                    Manifold m;
+                    m.count = boxBox({s.c, s.r, s.h}, {w.c, w.r, w.h}, ahead, m.n, pts, dep);
+                    if (!m.count) return;
+                    m.a = int(i), m.b = ~g, m.part = k, m.fric = std::sqrt(s.friction * w.friction), m.rest = std::max(s.restitution, w.restitution), m.surf = {};
+                    finish(m, pts, dep);
+                });
+                continue;
+            }
+            if ((a.asleep && v.asleep) || (s.open && a.held && a.through) || (a.held && a.lifted)) continue;
+            const float fast = margin + std::min((length(a.v - v.velAt(a.p)) + length(a.w - v.w) * rad[i]) / 240, 0.040f), reach = rad[i] + length(s.h) + fast + (len2(s.out) > 0 ? 0.030f : 0.f);
+            if (len2(a.p - s.c) > reach * reach) continue;
+            Box w{s.c, s.r, s.h};
+            if (len2(s.out) > 0) {                         // thicker on the far side of whoever is there
+                const vec3 out = toMat(v.q) * s.out;
+                const float side = dot(a.p - s.c, out) < 0 ? 0.030f : -0.012f;
+                int ax = 0;
+                for (int e = 1; e < 3; e++) if (std::fabs(dot(w.r.c[e], out)) > std::fabs(dot(w.r.c[ax], out))) ax = e;
+                w.c += out * (side * 0.5f), w.h[ax] += std::fabs(side) * 0.5f;
+            }
+            Manifold m;
+            m.count = a.ball ? ballBox(a.p, a.h.x, w, fast, m.n, pts, dep) : boxBox(box[i], w, fast, m.n, pts, dep);
+            if (!m.count) continue;
+            m.a = int(i), m.b = s.rides, m.part = k;
+            m.fric = std::sqrt(a.friction * s.friction), m.rest = std::max(a.restitution, s.restitution), m.surf = {};
+            if (m.n.y > 0.5f) support_[i] = 1;
+            finish(m, pts, dep);
+        }
         for (size_t j = i + 1; j < n; j++) {
             const Body& b = bodies[j];
-            if (!b.on || (a.asleep && b.asleep) || !(a.mask & b.layer) || !(b.mask & a.layer)) continue;
+            if (!b.on || a.hollow || b.hollow || (a.asleep && b.asleep) || !(a.mask & b.layer) || !(b.mask & a.layer)) continue;
             float r = rad[i] + rad[j] + margin;
             if (len2(a.p - b.p) > r * r) continue;
             Manifold m;
@@ -418,9 +521,18 @@ void World::solve(Manifold& m, bool relax) {
 
 void World::step(float h) {
     for (Body& b : bodies) {
-        if (!b.on || b.asleep || b.invM == 0) continue;
+        if (!b.on || b.asleep) continue;
+        if (b.rail) {                                      // a stiff spring, damped, with only so much force behind it
+            b.p0 = b.p, b.q0 = b.q;
+            vec3 f = (b.target - b.p) * b.railK - b.v * b.railC;
+            if (const float l = length(f); l > b.railMax) f = f * (b.railMax / l);
+            b.v += f * h, b.w = {};
+            if (len2(b.target - b.p) < 4e-10f && len2(b.v) < 4e-8f) b.v = {}, b.p = b.target;
+            continue;
+        }
+        if (b.invM == 0) continue;
         b.p0 = b.p, b.q0 = b.q;
-        b.v += (gravity * b.gravity + b.push) * h;
+        b.v += gravity * (b.gravity * h);
         b.v *= 1 / (1 + b.linDamp * h);
         // Air: 1/2 rho Cd A v^2, against the face it turns to the wind. An eraser hardly notices, a paper sleeve does.
         if (const float sp = length(b.v); sp > 0.05f && !airless) {
@@ -483,19 +595,26 @@ void World::step(float h) {
     for (size_t i = 0; i < bodies.size(); i++) if (bodies[i].on) had_[i] = energy(bodies[i]);
     collide();
     may_ = had_;
-    for (const Manifold& m : man_) if (m.b >= 0) may_[size_t(m.a)] += had_[size_t(m.b)], may_[size_t(m.b)] += had_[size_t(m.a)];
+    for (const Manifold& m : man_) if (m.part >= 0 && m.b >= 0) {       // whoever is in a vessel is thrown about by the hand that holds it
+        const Body &a = bodies[size_t(m.a)], &v = bodies[size_t(m.b)];
+        const float s = std::sqrt(2 * had_[size_t(m.a)] * a.invM) + 2 * length(v.velAt(m.c[0].p));
+        may_[size_t(m.a)] = std::max(may_[size_t(m.a)], 0.5f * s * s / std::max(a.invM, 1e-6f));
+        if (v.invM > 0) may_[size_t(m.b)] += had_[size_t(m.a)];
+    } else if (m.b >= 0) may_[size_t(m.a)] += had_[size_t(m.b)], may_[size_t(m.b)] += had_[size_t(m.a)];
     for (Manifold& m : man_) prepare(m, h);     // closing speeds are measured before any impulse
     for (Manifold& m : man_) warmStart(m);
     for (int it = 0; it < 8; it++)
         for (Manifold& m : man_) solve(m, false);
     for (Body& b : bodies) {
-        if (!b.on || b.asleep || b.invM == 0) continue;
+        if (!b.on || b.asleep || (b.invM == 0 && !b.rail)) continue;
         float sp = length(b.v);
         if (sp > 14) b.v = b.v * (14 / sp);
         if (const float turn = length(b.w) * h; turn > 1.2f) b.w = b.w * (1.2f / turn);      // no more than a fifth of a turn between two looks
         b.p += b.v * h;
         b.q = normalize(fromRotVec(b.w * h) * b.q);
     }
+    carry();
+    keep();
     for (int it = 0; it < 4; it++)
         for (Manifold& m : man_) solve(m, true);
     for (Manifold& m : man_) {
@@ -503,7 +622,7 @@ void World::step(float h) {
         vec3 at;
         for (int i = 0; i < m.count; i++) j += m.c[i].top, sp = std::max(sp, -m.c[i].vn0), at += m.c[i].p * m.c[i].top;
         if (sp < 0.18f || j <= 0) continue;
-        hits.push_back({m.a, m.b, at * (1 / j), m.n, sp, j});
+        hits.push_back({m.a, m.b, m.part, at * (1 / j), m.n, sp, j});
         // bounce
         Body& a = bodies[size_t(m.a)];
         Body* b = m.b >= 0 ? &bodies[size_t(m.b)] : nullptr;
@@ -529,7 +648,7 @@ void World::step(float h) {
 // What the eye sees lies between the last two steps: the clock of the pictures and that of the bodies do not beat together.
 Body World::seen(const Body& b) const {
     Body k = b;
-    if (b.asleep || b.invM == 0 || len2(b.p - b.p0) > 0.012f * 0.012f) return k;
+    if (b.asleep || (b.invM == 0 && !b.rail) || len2(b.p - b.p0) > 0.012f * 0.012f) return k;
     const float u = acc_ * 240;
     k.p = lerp(b.p0, b.p, u);
     k.q = slerp(b.q0, b.q, u);
@@ -539,6 +658,7 @@ void World::advance(float dt) {
     const float h = 1.f / 240;
     hits.clear();
     if (ix_.box.size() == statics.size() && ix_.sum != sum()) index();
+    carry();
     acc_ = std::min(acc_ + dt, 0.05f);
     int n = 0;
     while (acc_ >= h) step(h), acc_ -= h, n++;
@@ -549,7 +669,7 @@ void World::advance(float dt) {
     // sleeping: a body rests only when everything it touches is calm too
     for (Body& b : bodies) {
         if (!b.on || b.asleep) continue;
-        bool calm = !b.held && len2(b.v) < 0.00035f && len2(b.w) < 0.06f;
+        bool calm = !b.held && !(b.rail && len2(b.target - b.p) > 1e-10f) && len2(b.v) < 0.00035f && len2(b.w) < 0.06f;
         b.idle = calm ? b.idle + float(n) * h : 0;
     }
     for (const auto& t : touches) {

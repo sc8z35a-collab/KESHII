@@ -64,6 +64,7 @@ void Fluids::place(Rill& q, const Target& t) const {
 }
 // It has come to rest: what was a bead is a stain now, of the same volume.
 void Fluids::settle(const Rill& q) {
+    if (q.on == Rill::Solid && q.n.y > 0.975f) { pourOn(q.which, q.p, q.n, q.V * 0.001f, q.water); return; }
     const float a = 0.5f * footprint(q.V * 1e-9f, 0.5f), th = q.V / (3.1416f * sq(a * 1000) * 0.55f);
     const vec4 am{th * (1 - q.water), th * q.water, 0, 0};
     laid_ += q.V;
@@ -143,12 +144,18 @@ void Fluids::overEdge(Rill& q, vec3 dir) {
     const int self = q.on == Rill::Body ? q.which : -1;
     if (ground(q.p + dir * 0.0014f - q.n * 0.0006f, q.n, 0.0022f, to, self) && !(to.on == q.on && to.which == q.which)) {
         to.U = q.U * 0.5f, to.turned = 0, q = to;
-        if (q.on == Rill::Patch && q.n.y > 0.94f) { pour(q.which, q.uv, q.V * 0.001f, q.water), laid_ += q.V, q.V = 0; }
+        if (q.on == Rill::Patch && q.n.y > 0.94f) { pour(q.which, q.uv, q.V * 0.001f, q.water), q.V = 0; }
+        else if (q.on == Rill::Solid && q.n.y > 0.975f) { pourOn(q.which, q.p, q.n, q.V * 0.001f, q.water), q.V = 0; }
         return;
     }
     q.rim = true, q.U = 0;
 }
 
+// Which way it is drawn, and how strongly (m/s^2): down, and in a vessel that is jerked about the other way as well.
+vec3 Fluids::drawn(const Rill& q) const {
+    if (q.on == Rill::Solid && world && q.which >= 0 && q.which < int(world->statics.size())) if (const auto& s = world->statics[size_t(q.which)]; s.rides >= 0) return pull[s.anchor];
+    return pull[0];
+}
 void Fluids::run(float dt) {
     for (size_t i = 0; i < streaks.size();) { Streak& s = streaks[i]; if ((s.t += dt * lerp(1.f, 4.f, s.water)) > 240 || (s.body >= 0 && (!world || s.body >= int(world->bodies.size()) || !world->bodies[size_t(s.body)].on))) streaks[i] = streaks.back(), streaks.pop_back(); else i++; }
     for (size_t i = 0; i < rills.size();) {
@@ -167,6 +174,21 @@ void Fluids::run(float dt) {
             if (!q.rim) q.p = k.point(q.rest), q.n = rotate(k.q, q.rn);
         } else if (q.on == Rill::Patch && q.which >= int(patches.size())) { gone(); continue; }
         else if (q.on == Rill::Solid && (!world || q.which >= int(world->statics.size()) || !world->statics[size_t(q.which)].on)) { drops.push_back({q.p, {}, q.radius(), 0, uint8_t(q.water > 0.5f), -1, -1, q.seed, -1}), gone(); continue; }
+        else if (q.on == Rill::Solid) {
+            const phys::Static& s = world->statics[size_t(q.which)];
+            if (s.rides >= 0 && len2(q.rn) > 0.5f) { q.p = s.c + s.r * q.rest, q.n = s.r * q.rn; if (q.last.x < 1e8f) q.last = s.c + s.r * q.lastR; }
+        }
+        struct Keep {                                      // and where that is on the wall, once it has moved
+            Rill& q; const phys::World* w; size_t n; const std::vector<Rill>& all;
+            ~Keep() {
+                if (all.size() != n || q.on != Rill::Solid || !w) return;
+                const phys::Static& s = w->statics[size_t(q.which)];
+                if (s.rides >= 0) q.rest = s.r.tmul(q.p - s.c), q.rn = s.r.tmul(q.n), q.lastR = s.r.tmul(q.last - s.c);
+            }
+        } keep{q, world, rills.size(), rills};
+        const vec3 draw = drawn(q);
+        const float G = length(draw);
+        const vec3 DOWN = G > 0.5f ? draw / G : ::DOWN;
         const float V = q.V * 1e-9f, rho = density(q.water), gam = tension(q.water);
         const vec3 tang = DOWN - q.n * dot(DOWN, q.n);
         const float slope = length(tang);
@@ -178,7 +200,7 @@ void Fluids::run(float dt) {
                 drops.push_back({q.p + DOWN * 0.001f, {}, std::cbrt(falls * 1e-9f * 3 / (4 * 3.14159f)), 0, uint8_t(q.water > 0.5f), -1, body ? body->id : -1, rng.f(), -1});
                 shed_ += falls, q.V -= falls, q.still = 0;
             }
-            if (q.on == Rill::Body && dot(q.n, DOWN) > 0.2f) q.rim = slope < 0.3f;
+            if ((q.on == Rill::Body || q.on == Rill::Solid) && dot(q.n, DOWN) > 0.2f) q.rim = slope < 0.3f;
             if (q.still > 14) { settle(q), gone(); continue; }          // dries where it hangs
             i++;
             continue;
@@ -248,7 +270,25 @@ void Fluids::run(float dt) {
         if (out) overEdge(q, outDir);
         else if (q.on != Rill::Patch) {                       // the ground, or somebody else, in its way
             Rill to = q;
-            if (q.on == Rill::Body && DOWN.y * dir.y > 0.3f && q.rest.y - body->lo.y < 1.2f && ground(q.p + dir * 0.0016f, {0, 1, 0}, 0.0022f, to, q.which) && to.on == Rill::Patch && to.n.y > 0.94f) pour(to.which, to.uv, q.V * 0.001f, q.water), laid_ += q.V, q.V = 0;
+            if (q.on == Rill::Solid && dot(dir, DOWN) > 0.3f) {     // down a wall to where the floor meets it
+                const vec3 toe = q.p + q.n * 0.0008f + dir * 0.0016f;
+                int floor_ = -1;
+                vec3 up;
+                world->near(toe, 0.001f, [&](int k) {
+                    const phys::Static& s = world->statics[size_t(k)];
+                    if (k == q.which || floor_ >= 0 || !s.on || s.disc) return;
+                    const vec3 l = s.r.tmul(toe - s.c);
+                    for (int i = 0; i < 3; i++) if (std::fabs(l[i]) > s.h[i]) return;
+                    for (int i = 0; i < 3; i++) if (const vec3 u = s.r.c[i] * sgn(dot(s.r.c[i], DOWN) * -1); dot(u, DOWN) < -0.9f && s.h[i] - dot(toe - s.c, u) < 0.006f) floor_ = k, up = u;
+                });
+                if (floor_ >= 0) {
+                    bool known = false;
+                    if (up.y > 0.9f) for (size_t k = 0; k < patches.size() && !known; k++) if (vec2 uv; patches[k].n.y > 0.94f && patches[k].at(toe, 0.006f, uv)) pour(int(k), uv, q.V * 0.001f, q.water), known = true;
+                    const vec3 onto = toe + q.n * 0.002f;
+                    if (!known) pourOn(floor_, onto + up * (std::max(0.f, 0.f)), up, q.V * 0.001f, q.water);
+                    q.V = 0;
+                }
+            } else if (q.on == Rill::Body && DOWN.y * dir.y > 0.3f && q.rest.y - body->lo.y < 1.2f && ground(q.p + dir * 0.0016f, {0, 1, 0}, 0.0022f, to, q.which) && to.on == Rill::Patch && to.n.y > 0.94f) pour(to.which, to.uv, q.V * 0.001f, q.water), q.V = 0;
         }
         if (q.V < 0.02f) { laid_ += std::max(q.V, 0.f), gone(); continue; }
         // it runs into another one, and they are one

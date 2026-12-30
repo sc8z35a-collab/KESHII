@@ -33,6 +33,7 @@ struct Gait {
     int way = 0;                   // how it gets up: 0 both arms, 1 one arm, 2 on the corners alone
     int tries = 0;
     vec3 at, pivot, dir;           // the planted point in the world and in the body; where a leap goes
+    vec3 lead;                     // how far the ground will have carried that point by the next step
     quat from, to;
     float fast = 0, high = 0;
     float swing = 0;               // -1..1, for the arms
@@ -451,7 +452,7 @@ struct Fly {
     bool full = false, ill = false;                // ill: carries something
     int germ = -1;                                 // plague::Germ on its feet
 };
-struct Crumbs { vec3 p; float ml = 0; bool black = false; int food = 0, owner = -1; bool rubbed = false; };      // food 0 crumbs, 1 noodles, 2 drink; owner: somebody's store; rubbed: off somebody, by the inspector
+struct Crumbs { vec3 p; float ml = 0; bool black = false; int food = 0, owner = -1; bool rubbed = false; vec3 v; };      // food 0 crumbs, 1 noodles, 2 drink; owner: somebody's store; rubbed: off somebody, by the inspector
 
 // What one frame produces for the eyes, the ears and the hand.
 struct Fx {
@@ -484,7 +485,10 @@ struct Hand {                      // the player's fingertip as the residents se
 };
 
 // The small clear room for two stands on the desk, beside the jars.
-const vec3 POD_AT{0.135f, -0.125f, 0.162f}, POD_H{0.052f, 0.046f, 0.044f};
+// It is a thing with weight and walls: it can be lifted, tipped, shaken, dropped, and put down anywhere.
+const vec3 POD_AT{0.135f, -0.125f, 0.162f}, POD_H{0.052f, 0.046f, 0.044f};      // where it stands when it is new; half its inside
+constexpr float POD_T = 0.0015f, POD_MASS = 0.19f;
+constexpr int POD_ID = -7, HOUSE_ID = -8;      // phys::Body::user of the two vessels
 constexpr int JUICE = -9;          // owner of a drop that is neither blood nor plain water
 
 class Stage {
@@ -502,9 +506,13 @@ class Stage {
     Feeder feeders[2];
     Feeder& feeder = feeders[0];
     TankPlan second{};             // the small one beside it; w = 0: there is none
-    bool podThere = false, podOpen = false;      // a clear little room for two; its door
-    float podDoorA = 0, podLid = 0;
-    vec3 podTo, podP, podV, podA;                // lifted and shaken by hand
+    bool podThere = false, podOpen = false;      // a clear little room for two; whether it is unlocked
+    float podDoorA = 0, podLid = 0, podLidA = 0; // how far its door is open; seconds the lid is still held open; how far that is
+    vec3 podP = POD_AT + vec3{0, POD_H.y + POD_T, 0}, podA;      // its middle; how it is being jerked about
+    quat podQ;
+    int podBody = -1;
+    float podRough = 0;                          // how wild it is in there, 0..1
+    int podAt_ = -1, houseBody_ = -1, shellN_ = 0;           // the first of its walls; the big glass house, and how many walls and floors that has
     vec3 shakeTo, shakeP, shakeV, shakeA;        // the whole glass house, shoved about on its stand
     phys::World phys;
     Fluids fluids;
@@ -782,10 +790,20 @@ class Stage {
     // ---- the glass house
     const TankPlan& plan(int h = 0) const { return h == 1 ? second : tankPlan(cage.level); }
     // which of the two houses that is in; -1: neither
-    int houseOf(vec3 p) const { return site != HOME ? 0 : plan().inside(p) ? 0 : second.w > 0 && second.inside(p) ? 1 : -1; }
+    int houseOf(vec3 p) const { return site != HOME ? 0 : plan().inside(p - shakeP) ? 0 : second.w > 0 && second.inside(p) ? 1 : -1; }
     bool inPod(vec3 p, float slack = 0.004f) const;
-    const phys::Box podBox() const;
+    phys::Box podBox() const { return {podP, toMat(podQ), POD_H + vec3{POD_T, POD_T, POD_T}}; }
+    vec3 podPoint(vec3 l) const { return podP + rotate(podQ, l); }           // from inside its walls to the world
+    vec3 podLocal(vec3 p) const { return rotate(conj(podQ), p - podP); }
+    bool podUpright() const { return rotate(podQ, {0, 1, 0}).y > 0.90f; }
+    bool podShut() const { return podDoorA < 0.004f && !podOpen; }           // nobody gets in or out
+    bool podGate() const;                                                    // its door is a way in and out just now
+    phys::Box podLeaf() const;                                               // the door, wherever it stands
+    void podBuild();                                                         // body and walls, as podThere says
+    bool podFree(vec3 at) const;
+    void podPass(Stage& to, vec3 d, int place);
     void podTick(float dt, Fx& fx);
+    void vessels(float dt);                                                  // what lies loose in the vessels goes with them, or slides
     void scorch(Actor& a, float heat, float dt, Fx& fx);      // tied to the heater
     void baleGone(Thing& t, int thief, vec3 at, Fx& fx);      // -1: the inspector has taken it
     void mikanGone(Actor& a, vec3 at, Fx& fx);
@@ -800,7 +818,6 @@ class Stage {
     void openWindow(bool open, Fx& fx, int h = 0);
     void cover(bool on, Fx& fx, int h = 0);
     void tapGlass(vec3 at, float force, Fx& fx);
-    vec3 swayed(vec3 p) const { return p + shakeP * (site == HOME && plan().inside(p, 0.02f) ? 1.f : 0.f) + (inPod(p, 0.006f) ? podP : vec3{}); }
     Thing& put(Thing::Kind k, vec3 at, vec3 vel = {});
     Thing* thing(int id);
     void letGo(Actor& a);                     // off the ladder, out of the helper's hands
@@ -851,7 +868,7 @@ class Stage {
     Loose* looseSleeve(int id);
 
     template <class A>
-    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podOpen)(age)(day)(rng)(fluids.patches)(den)(spider)(heat_); }
+    void io(A& a) { a(site)(actors)(bits)(loose)(crumbs)(things)(cages[0])(cages[1])(podThere)(podOpen)(podP)(podQ)(age)(day)(rng)(fluids.patches)(den)(spider)(heat_); }
 
     void queue(Actor& a, will::Deed d, int who = -1, int thg = -1, bool first = false, vec3 at = {}, float reach = 1);
     bool seen(const Actor& by, vec3 p) const;                 // lies before its open eyes
@@ -950,8 +967,11 @@ class Stage {
     void cosy(Actor& a, float dt, Fx& fx);
     void spew(Actor& a, float how, Fx& fx);
     void podStatics();
+    phys::Body houseShell() const;
+    vec3 podWas_ = podP, podV_, shakeWas_, shakeWas2_;
+    quat podWasQ_;
+    float podJam_ = 0;                                      // how long something has been in the way of its door
     Thing* nestOf(const Actor& a);
-    int podDoor_ = -1;
     // ---- bonds.cpp
     void bereave(Actor& dead, int killer);
     void grieve(Actor& a, float dt, Fx& fx);                  // what the loss makes of it
@@ -967,7 +987,9 @@ class Stage {
     void mood(Actor& a, Anim::In& in);
     float vim(const Actor& a) const;                         // strength at this moment, about 1
     bool able(const Actor& a) const;                         // could stand
-    vec3 carried(const Actor& a) const;
+    vec3 carried(const Actor& a) const;                      // how fast what it stands on is moving
+    void ride(Actor& a, float dt);                           // its feet go along with it
+    bool unsteady(const Actor& a) const;                     // no foot holds on such a floor
     float headroom(const Actor& a) const;
     bool open(const Actor& a, vec3 dir, float dist) const;
     vec3 steer(Actor& a, vec3 via, int target, float dt);          // game/way.cpp

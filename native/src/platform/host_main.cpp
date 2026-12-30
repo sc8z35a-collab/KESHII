@@ -85,7 +85,6 @@ static void emotes(SceneView& s) {
         for (auto& g : ar) s.arms.push_back({g, i});
         logf("%d: %d/%d fear %.2f panic %.2f anger %.2f shame %.2f joy %.2f sad %.2f despair %.2f tears %.2f res %.2f", i, int(a.act[0]), int(a.act[1]), e.mind.emo[FEAR], e.mind.emo[PANIC], e.mind.emo[ANGER], e.mind.emo[SHAME], e.mind.emo[JOY], e.mind.emo[SADNESS], e.mind.emo[DESPAIR], e.mind.phys[TEARS], e.mind.resistance());
     }
-    s.focus = 0.19f;
 }
 
 // Forty expressions side by side with the gestures that belong to them: KESHII_FROM the first, KESHII_YAW how far they are turned.
@@ -94,7 +93,7 @@ static void miens(SceneView& s) {
     static Anim an[40];
     const int from = getenv("KESHII_FROM") ? atoi(getenv("KESHII_FROM")) : 0;
     const float yaw = getenv("KESHII_YAW") ? float(atof(getenv("KESHII_YAW"))) : 0;
-    s.cam.pos = {0, 0.2f, 0.47f}, s.cam.look(0, 0, 0), s.aperture = 0;
+    s.cam.pos = {0, 0.2f, 0.47f}, s.cam.look(0, 0, 0);
     for (int i = 0; i < 40 && from + i < int(Mien::Count); i++) {
         Eraser& e = er[i];
         e.birth(i + 1, 9000 + uint64_t(i) * 13, (i * 3 + 1) % 20, 0.8f);
@@ -123,7 +122,6 @@ static void miens(SceneView& s) {
         for (auto& g : ar) s.arms.push_back({g, i});
         logf("%2d %-12s %d/%d", from + i, mienDef(Mien(from + i)).name, int(a.act[0]), int(a.act[1]));
     }
-    s.focus = 0.38f;
 }
 
 static mat4 place(vec3 p, mat3 r, vec3 sc = {1, 1, 1}) {
@@ -132,7 +130,7 @@ static mat4 place(vec3 p, mat3 r, vec3 sc = {1, 1, 1}) {
     m.at(0, 3) = p.x, m.at(1, 3) = p.y, m.at(2, 3) = p.z;
     return m;
 }
-static void showProps(SceneView& s, Renderer& R) {
+static void showProps(SceneView& s, Renderer& R, bool pit) {
     auto put = [&](const char* n, vec3 p, float yaw = 0, float pitch = 0, float k = 1) -> PropDraw& {
         PropDraw d;
         d.mesh = R.mesh(n);
@@ -141,7 +139,7 @@ static void showProps(SceneView& s, Renderer& R) {
         s.props.push_back(d);
         return s.props.back();
     };
-    if (s.scene == 0) {
+    if (!pit) {
         const mat3 st{{{0.6947f, 0, 0.7193f}, {-0.4228f, 0.8090f, 0.4083f}, {-0.5819f, -0.5878f, 0.5620f}}};
         vec3 o = vec3{0.4922f, 0.055f, -0.0019f} + st.c[1] * 0.0032f;
         PropDraw d;
@@ -185,21 +183,22 @@ static void showProps(SceneView& s, Renderer& R) {
 
 static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char* out, uint32_t w, uint32_t h) {
     SceneView s;
-    s.scene = strstr(mode, "pit") ? 1 : 0;
+    const bool pit = strstr(mode, "pit");
+    s.origin = ORIGIN[pit ? PIT : FACTORY];
     s.cam.pos = {0, 0.2f, 0.47f};
     s.cam.look(0, -12 * PI / 180, 0);
     s.cam.tanX = std::tan(27.f * PI / 180);
     s.time = 1.3f;
     float y = 0.036f;
     if (!strcmp(mode, "blood")) s.cam.pos = {0.02f, 0.19f, 0.36f}, s.cam.look(0, -17 * PI / 180, 0);
-    if (s.scene == 1) {
+    if (pit) {
         s.cam.pos = {0, 0.34f, 0.46f};
         s.cam.look(0, -23 * PI / 180, 0);
         s.cam.tanX = std::tan(30.f * PI / 180);
         y = 0;
     }
     bool props = !strncmp(mode, "props", 5);
-    if (props) showProps(s, R);
+    if (props) showProps(s, R, pit);
     if (!strcmp(mode, "props")) s.cam.pos = {0.02f, 0.17f, 0.36f}, s.cam.look(0, -24 * PI / 180, 0), s.cam.tanX = 0.55f;
     if (!strcmp(mode, "props2")) s.cam.pos = {0.13f, 0.23f, 0.42f}, s.cam.look(42 * PI / 180, -17 * PI / 180, 0), s.cam.tanX = 0.45f;
     bool one = !strcmp(mode, "icon"), close = one || !strcmp(mode, "face");      // icon: the launcher picture
@@ -240,8 +239,7 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
                 s.arms.push_back(a);
             }
         }
-        s.focus = 0.19f;
-        if (one) s.cam.pos = {0, 0.196f, 0.47f}, s.cam.look(0, -5.2f * PI / 180, 0), s.cam.tanX = 0.160f, s.focus = 0.205f, s.aperture = 0.16f, s.lamp = {-0.08f, 0.30f, 0.44f, 0.05f}, s.gain = {0.55f, 0.35f, 0.5f}, s.vignette = 0.2f;
+        if (one) s.cam.pos = {0, 0.196f, 0.47f}, s.cam.look(0, -5.2f * PI / 180, 0), s.cam.tanX = 0.160f, s.lamp = {-0.08f, 0.30f, 0.44f, 0.05f}, s.vignette = 0.2f;
     } else {
         for (int i = 0; i < (!strcmp(mode, "props") ? 0 : 5); i++) {
             auto e = makeEraser({(float(i) - 2) * 0.047f, y, 0.015f * float(i % 2)}, (float(i) - 2) * -0.12f, 3 + uint32_t(i), i * 4 + 1);
@@ -256,7 +254,6 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
             }
             s.erasers.push_back(e);
         }
-        s.focus = 0.47f;
     }
     s.focusPoint = {0, 0.1f, 0};
 
@@ -264,7 +261,7 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
     R.resize(w, h);
     const float rot[4] = {1, 0, 0, 1};
     double t0 = nowSeconds();
-    bool blood = !strcmp(mode, "blood") || s.scene == 1;
+    bool blood = !strcmp(mode, "blood") || pit;
     int frames = blood ? 110 : 2;
     Rng rng(5);
     if (blood) {
@@ -273,7 +270,6 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
             s.clearTiles.push_back(int(i) + 3);
             s.tileFlow.push_back({int(i) + 3, {0, -1, 0}, float(i)});
         }
-        s.sceneFlow = true;
         s.filmDt = 1.f / 60;
         // airborne: a jet breaking into drops
         for (int i = 0; i < 60; i++) {
@@ -302,30 +298,15 @@ static void lookdev(gfx::Device& dev, Renderer& R, const char* mode, const char*
             }
         }
         if (blood && f == 1) {
-            for (int k = 0; k < 26; k++) {
-                Splat w;
-                w.patch = k < 12 ? 0 : k < 18 ? 1 : s.scene == 1 ? 1 : 3;
-                w.uv = {rng.f(), 0.25f + 0.7f * rng.f()};
-                if (w.patch == 0) w.uv = {0.45f + 0.16f * rng.normal(), 0.5f + 0.2f * rng.normal()};
-                float z = 0.004f + 0.012f * rng.f() * rng.f();
-                w.size = {z * (w.patch == 1 ? 4.f : 1.f), z * (w.patch == 1 ? 4.f : 1.f)};
-                w.kind = 0;
-                w.amount = {0.12f + 0.2f * rng.f(), 0, 0, 0};
-                w.seed = rng.f();
-                s.splats.push_back(w);
-            }
-            auto one = [&](int patch, vec2 uv, float sz, int kind, vec4 am, float rot) {
-                Splat w;
-                w.patch = patch, w.uv = uv, w.size = {sz, sz * (kind == 1 ? 0.25f : 1)}, w.kind = kind, w.amount = am, w.rot = rot, w.seed = rng.f();
-                s.splats.push_back(w);
+            auto one = [&](vec3 p, vec3 n, float r, int kind, vec4 am, float asp = 1) {
+                Lay w;
+                w.p = p, w.n = n, w.along = std::fabs(n.y) > 0.5f ? normalize(vec3{rng.normal(), 0, rng.normal()}) : vec3{0, 1, 0}, w.r = r, w.asp = asp, w.kind = kind, w.amount = am, w.seed = rng.f();
+                s.lays.push_back(w);
             };
-            int wall = s.scene == 1 ? 1 : 3;
-            one(wall, {0.30f, 0.55f}, 0.035f, 4, {0.10f, 0, 0.5f, 0}, 0.3f);
-            one(wall, {0.62f, 0.45f}, 0.09f, 2, {0.16f, 0, 0, 0}, -0.4f);
-            one(wall, {0.75f, 0.60f}, 0.03f, 3, {0.03f, 0, 0.7f, 0}, 0.1f);
-            one(0, {0.72f, 0.65f}, 0.07f, 1, {0.05f, 0, 0.6f, 0}, 0.2f);
-            one(0, {0.30f, 0.80f}, 0.05f, 5, {0.9f, 0, 0, 0}, 0);
-        }
+            for (int k = 0; k < 26; k++) one({0.10f * rng.normal(), 0, 0.06f + 0.05f * rng.normal()}, {0, 1, 0}, 0.002f + 0.007f * rng.f() * rng.f(), 0, {0.12f + 0.2f * rng.f(), 0, 0, 0});
+            one({0.10f, 0, 0.09f}, {0, 1, 0}, 0.04f, 1, {0.05f, 0, 0.6f, 0}, 0.25f);
+            one({-0.10f, 0, 0.10f}, {0, 1, 0}, 0.02f, 5, {0.9f, 0, 0, 0});
+        } else s.lays.clear();
         s.filmOnly = f + 1 < frames;
         dev.begin();
         R.draw(s, img.view, img.h, {w, h}, rot, img.fmt);
@@ -407,7 +388,7 @@ struct Player {
             } else noises++, heard[int(s.id)]++;
         }
         listen(fx);
-        if (full || !v.splats.empty() || !v.clearTiles.empty() || !v.tileFlow.empty() || v.sceneFlow) draw(full);
+        if (full || !v.splats.empty() || !v.clearTiles.empty() || !v.tileFlow.empty() || !v.lays.empty()) draw(full);
     }
     void wait(float s) { for (int n = std::max(1, int(s * 60)); n > 0; n--) step(); }
     // How much everybody in sight trembles, frame by frame, as seen through the present lens. Frame times vary as on a phone.
@@ -493,7 +474,7 @@ struct Player {
         else if (what == "ram") G.project(PRESS + vec3{0.02f, 0.20f, 0}, p);
         else if (what == "lift") G.project(LIFT + vec3{0, 0.04f, 0}, p);
         else if (what == "heater") G.project(HEATER_AT + vec3{0, 0.05f, 0}, p);
-        else if (what == "pod") G.project(POD_AT + vec3{0, 0.05f, 0}, p);
+        else if (what == "pod") G.project(G.stage().podP + vec3{0, POD_H.y, 0}, p);
         else if (what == "paper") G.project(SHEET + vec3{0, 0.03f, 0}, p);
         else if (what == "blade") { if (G.snip.id) G.project(G.bladeSpot_, p); }
         else if (what == "grip") { if (G.snip.id) G.project(G.bladeGrip_, p); }
@@ -549,7 +530,7 @@ struct Player {
         for (int k = 0; k < 6; k++) {
             vec3 w = what == "carton" ? STAND_AT + STAND * vec3{0, 0.04f, 0} : what == "belt" ? BELT_END : what == "lift" ? LIFT : what == "press" ? PRESS : what == "tray" ? TRAY : what == "chute" ? CHUTE : vec3{0, 0.05f, 0};
             vec3 r = w - G.cam.pos;
-            float yaw = std::atan2(r.x, -r.z), pitch = std::asin(r.y / length(r)), dy = yaw - G.gaze().yaw, dp = pitch - G.gaze().pitch;
+            float yaw = std::atan2(r.x, -r.z), pitch = std::asin(r.y / length(r)), dy = yaw - G.eye_.yaw, dp = pitch - G.eye_.pitch;
             if (std::fabs(dy) < 0.10f && std::fabs(dp) < 0.15f) return;
             vec2 a = empty(), d{clampf(-dy * 0.8f, -0.5f, 0.5f), clampf(dp * 0.8f, -0.3f, 0.3f)};
             put(0, 0, a), wait(0.03f), slide(0, a + d, 0.25f), wait(0.15f), put(0, 2, fingers[0]), wait(0.15f);
@@ -568,7 +549,7 @@ struct Player {
     void state() {
         static const char* PH[] = {"work", "result", "phone", "home", "hospital"};
         logf("%7.1f s  %s view %d day %d money %d food %.0f drink %.0f | belt %d tray %d packed %d boxes %d parcels %d | line %d pit %d home %d pocket %d | bits %d loose %d drops %d flies %d | suspicion %.2f fines %d | said %d noises %d | cpu %.2f ms avg %.2f max",
-             simulated, PH[int(G.phase)], int(G.view), G.day, G.money, G.food, G.drink, int(std::count_if(G.factory.actors.begin(), G.factory.actors.end(), [](auto& a) { return a->place == mind::AT_BELT; })), G.trayCount(), G.packed(), G.tally.boxes, int(G.parcels.size()),
+             simulated, PH[int(G.phase)], int(G.view()), G.day, G.money, G.food, G.drink, int(std::count_if(G.factory.actors.begin(), G.factory.actors.end(), [](auto& a) { return a->place == mind::AT_BELT; })), G.trayCount(), G.packed(), G.tally.boxes, int(G.parcels.size()),
              int(G.factory.actors.size()), int(G.pit.actors.size()), int(G.home.actors.size()), int(G.pocket.size()), int(G.stage().bits.size()), int(G.stage().loose.size()), int(v.strands.size()), int(G.stage().flies.size()), G.suspicion, G.tally.fines(), said, noises, cpu / std::max(frames, 1) * 1000, worst * 1000);
         logf("            %s", G.inside().c_str());
         for (const Crumbs& c : G.stage().crumbs) logf("            crumbs %.2f ml at %.3f %.3f %.3f %s", c.ml, c.p.x, c.p.y, c.p.z, c.food ? "food" : c.black ? "black" : "white");
@@ -590,7 +571,7 @@ struct Player {
     // Inspects, sorts and packs one box the way a player would.
     bool box() {
         for (int guard = 0; guard < 60 && G.trayCount() < 15 && G.trayCount() + G.packed() < 10 + G.packed(); guard++) {
-            if (G.view != View::Bench) tap(G.buttonPos(B_BELOW)), wait(1.2f);
+            if (G.view() != View::Bench) tap(G.buttonPos(B_BELOW)), wait(1.2f);
             face("belt");
             vec2 p = at("belt");
             if (p.x < 0) { wait(0.5f); continue; }
@@ -706,6 +687,8 @@ struct Player {
                 for (auto& q : G.stage().actors)
                     if (Fx fx; q->place == mind::AT_TABLE) { G.stage().sever(*q, normalize(vec3{0.12f, y < 35 ? -1.f : 1.f, 0.1f}), y < 35 ? -y : y, 1, fx); break; }
             }
+            else if (c == "stand") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch; G.stand(e), wait(0.1f); }      // in the coordinates of the world, radians
+            else if (c == "near") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch, e.p += ORIGIN[G.site_], G.stand(e), wait(0.1f); }      // ... of the stage
             else if (c == "face") s >> x, face(x);
             else if (c == "look") {                        // one finger on nothing, by so much of the screen
                 vec2 d, a = empty();
@@ -728,11 +711,10 @@ struct Player {
                 if (x == "money") G.money = int(t);
                 else if (x == "age" || x == "pitage") {
                     Stage& q = x == "age" ? G.factory : G.pit;
-                    R.resetFilm(q.site, t), q.age = t;
+                    R.resetFilm(q.site), q.age = t;
                 }
-                else if (x == "yaw") G.gaze().yaw = t;
-                else if (x == "pitch") G.gaze().pitch = t;
-                else if (x == "lens") G.gaze().lens = t;
+                else if (x == "yaw") G.eye_.yaw = t, G.stand(G.eye_);
+                else if (x == "pitch") G.eye_.pitch = t, G.stand(G.eye_);
                 else if (x == "boxes") G.tally.boxes = int(t);
                 else if (x == "jar") G.jarWhite = t;
                 else if (x == "coats") G.coats.assign(size_t(t), 2);
@@ -758,7 +740,7 @@ struct Player {
                 else if (x == "audit") G.auditIn = t;
                 else if (x == "camera") G.camera = t > 0;
                 else if (x == "annex") G.annex = t > 0;
-                else if (x == "pod") G.pod = t > 0;
+                else if (x == "pod") G.pod = t > 0, G.rebuildTank();
                 else if (x == "heater") G.heater = t > 0;
                 else if (x == "bales") G.bales = int(t);
                 else if (x == "mikans") G.mikans = int(t);

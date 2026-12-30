@@ -233,6 +233,7 @@ void Game::moveOver(int to, Fx& fx) {
             b.p += d, b.p0 += d, b.target += d, B.phys.bodies[size_t(n.body)] = b, n.held = true, n.place = at;
         } else held = {};
     } else if (held.kind == 2 || held.kind == 3 || held.kind == 10) A.pass(held.kind, held.id, B, d);
+    else if (held.kind == 18) A.podPass(B, d, to == PIT ? mind::AT_PIT : to == HOME ? mind::AT_HOME : mind::AT_LOOSE);
     held.at += d, hand_.p += d, toolAt_ += d, wipeLast_ += d, aimAt_ += d, streakA_ += d, streakB_ += d, gunP_ += d, bladeP_ += d, bladeSpot_ += d, bladeGrip_ += d;
     for (Touch& t : touches) {
         t.hit += d;

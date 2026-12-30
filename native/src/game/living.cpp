@@ -11,7 +11,14 @@ static vec3 dispenserAt(const TankPlan& tp) { return {tp.x0 + tp.w / 2 - 0.0245f
 void Game::rebuildTank() {
     const bool grown = home.cage.level != house;
     const float was = home.second.x0;
-    home.podThere = pod, home.buildHome(house, annex);
+    const bool fresh = pod && !home.podThere && !factory.podThere && !pit.podThere;
+    home.podThere = pod && !factory.podThere && !pit.podThere, home.buildHome(house, annex);
+    if (fresh) {                                           // it is put down where there is room for it, as near as can be to its old place
+        const vec3 at = home.podP = POD_AT + vec3{0, POD_H.y + POD_T + 0.0005f, 0};
+        home.podQ = {}, home.podOpen = false, home.podDoorA = home.podLidA = 0;
+        for (int k = 0; k < 60 && !home.podFree(home.podP); k++) home.podP = at + vec3{0.045f * float(k % 10 + 1) * (k & 1 ? 1.f : -1.f), 0, 0.02f * float(k / 10)};
+        home.phys.bodies[size_t(home.podBody)].p = home.phys.bodies[size_t(home.podBody)].p0 = home.podP, home.phys.carry();
+    }
     if (!annex) here_ = 0;
     // the small house makes way for a bigger one, with all who are in it
     if (annex && was != 0 && was != home.second.x0) {
@@ -23,7 +30,8 @@ void Game::rebuildTank() {
     const TankPlan& tp = home.plan();
     if (feeder) for (int h = 0; h < 1 + int(annex); h++) {
         phys::Static f;
-        f.c = dispenserAt(home.plan(h)) + vec3{0, 0.041f, 0}, f.h = {0.0205f, 0.041f, 0.0150f}, f.mat = phys::M_PLASTIC, f.id = ST_FEEDER;
+        f.c = dispenserAt(home.plan(h)) + vec3{0, 0.041f, 0}, f.h = {0.0205f, 0.041f, 0.0150f}, f.mat = phys::M_PLASTIC, f.id = ST_FEEDER, f.anchor = uint8_t(h + 1);
+        if (!h) f.rides = home.houseBody_, f.c1 = f.c, f.c0 = f.c - vec3{0, tp.h() * 0.5f, 0};
         home.phys.statics.push_back(f);
     }
     boardStatics(home);
@@ -87,7 +95,7 @@ void Game::furnish(int level, int residents) {
 
 // The door only stays shut when the lever has been pushed home until it clicks. Until then it merely looks shut.
 void Game::doors(float dt, Fx& fx) {
-    doorHint_ = std::max(0.f, doorHint_ - dt);
+    doorHint_ = std::max(0.f, doorHint_ - dt), podShown_ = std::max(0.f, podShown_ - dt);
     for (int h = 0; h < 1 + int(annex); h++) {
         Cage& c = home.cages[h];
         const TankPlan& tp = home.plan(h);

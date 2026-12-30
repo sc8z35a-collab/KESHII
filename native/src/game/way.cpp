@@ -51,12 +51,24 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
                 k = std::max(k, price);
             }
     };
-    for (const Static& s : phys.statics) {
-        if (!s.on) continue;
+    const vec3 mid = (lo + hi) * 0.5f;
+    phys.near({mid.x, f.y + 0.03f, mid.z}, 0.5f * length(vec3{hi.x - lo.x, 0.07f, hi.z - lo.z}), [&](int i) {
+        const Static& s = phys.statics[size_t(i)];
+        if (!s.on) return;
         const float tall = std::fabs(s.r.c[0].y) * s.h.x + std::fabs(s.r.c[1].y) * s.h.y + std::fabs(s.r.c[2].y) * s.h.z;
-        if (s.c.y + tall < f.y + 0.007f || s.c.y - tall > f.y + 0.058f) continue;
+        if (s.c.y + tall < f.y + 0.007f || s.c.y - tall > f.y + 0.058f) return;
         lay(s.c, s.r, s.h, 0.0145f, SHUT, s.disc);
-    }
+    });
+    // where there is no ground there is no way: the edge of the table, the gap beside a shelf. Looked at only where the map leads
+    static thread_local std::array<uint8_t, N * N> firm;                  // 0 not looked yet 1 ground 2 none
+    std::fill(firm.begin(), firm.begin() + w * h, uint8_t(0));
+    const bool den_ = storeyOf(f) >= 0 && site == HOME;
+    auto ground = [&](int i) {
+        if (den_) return true;                                            // the glass houses have floors; their holes are pitfalls
+        uint8_t& k = firm[size_t(i)];
+        if (!k) k = phys.cast(at(i) + vec3{0, 0.012f, 0}, {0, -1, 0}, 0.028f, [](int) { return true; }) >= 0 ? 1 : 2;
+        return k == 1;
+    };
     for (auto& k : actors) {
         if (k.get() == &a || k->e.id == target || k->held || k->hidden || k->body < 0) continue;
         const Box b = boxOf(*k);
@@ -76,7 +88,7 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
     for (int i = 0; i < w * h; i++) if (cost[size_t(i)] >= SHUT && (flat(at(i) - f) < 0.016f || (flat(at(i) - via) < 0.012f && target >= 0))) cost[size_t(i)] = 5;
     auto clear = [&](vec3 p, vec3 q) {
         const int n = int(flat(q - p) / (cell * 0.6f)) + 1;
-        for (int i = 1; i <= n; i++) { const vec3 x = lerp(p, q, float(i) / float(n)); if (flat(x - f) > 0.017f && cost[size_t(cz(x.z) * w + cx(x.x))] > 0) return false; }
+        for (int i = 1; i <= n; i++) { const vec3 x = lerp(p, q, float(i) / float(n)); if (const int c = cz(x.z) * w + cx(x.x); flat(x - f) > 0.017f && (cost[size_t(c)] > 0 || (flat(x - via) > 0.012f && !ground(c)))) return false; }
         return true;
     };
     if (clear(f, via)) return via;
@@ -102,6 +114,7 @@ vec3 Stage::steer(Actor& a, vec3 via, int target, float dt) {
                 if ((!dx && !dz) || x + dx < 0 || x + dx >= w || z + dz < 0 || z + dz >= h) continue;
                 const int j = (z + dz) * w + x + dx;
                 if (cost[size_t(j)] >= SHUT || (dx && dz && (cost[size_t(z * w + x + dx)] >= SHUT || cost[size_t((z + dz) * w + x)] >= SHUT))) continue;
+                if (j != goal && !ground(j)) { cost[size_t(j)] = SHUT; continue; }
                 const float c = best[size_t(i)] + (dx && dz ? 1.414f : 1.f) + cost[size_t(j)];
                 if (c < best[size_t(j)]) best[size_t(j)] = c, from[size_t(j)] = i, heap.push_back({c + guess(j), j}), std::push_heap(heap.begin(), heap.end(), more);
             }

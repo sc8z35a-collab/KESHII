@@ -5,7 +5,7 @@
 
 using namespace mind;
 using namespace rules;
-constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 17;
+constexpr uint32_t SAVE_MAGIC = 0x4b455348, SAVE_VERSION = 18;
 
 void Game::init(Renderer* r, uint64_t seed) {
     static const char* NAMES[MESHES] = {"carton", "lid", "tape", "label", "scissor_a", "scissor_b", "knife", "cloth", "ram", "cage", "fly", "wing", "bin", "sheet", "heap", "noodle", "feeder", "hopper", "jar", "camera",
@@ -184,8 +184,9 @@ void Game::newGame() {
     for (Stage* s : {&factory, &pit, &home}) {
         s->actors.clear(), s->bits.clear(), s->loose.clear(), s->things.clear(), s->flies.clear(), s->crumbs.clear(), s->phys.clear(), s->fluids.clearFrame(), s->misdeeds.clear(), s->den = {}, s->spider = {}, s->slipped.clear(), s->heat_ = 0, s->outage = 0;
         for (Patch& p : s->fluids.patches) memset(p.wet, 0, sizeof p.wet), memset(p.dried, 0, sizeof p.dried), memset(p.grime, 0, sizeof p.grime);
-        s->day = 1;
+        s->day = 1, s->podBody = s->houseBody_ = -1, s->podThere = s->podOpen = false, s->podDoorA = s->podLidA = s->podLid = 0, s->shakeP = s->shakeV = s->shakeTo = {};
     }
+    podShown_ = 0;
     for (int& o : tiles.owner) o = 0;
     factory.age = 0.02f, pit.age = 0.50f, home.age = 0;
     if (R) for (int i = 0; i < 3; i++) R->resetFilm(i);
@@ -471,7 +472,8 @@ void Game::touchDown(Touch& t, Fx& fx) {
         vec2 c;
         float z = std::max(dot(held.at - cam.pos, cam.fwd), 0.05f), tall = 0.042f * aspect() / (z * 2 * cam.tanX);
         bool near = project(held.at, c) && length(t.p - c) < std::max(tall * 1.3f + 0.10f, 0.30f);
-        if (held.second < 0 && held.finger >= 0 && held.kind == 1 && near) t.role = Touch::Second, secondHand(t, fx);
+        if (held.second < 0 && held.finger >= 0 && held.kind == 18) t.role = Touch::Second, held.second = t.id, held.axis = {}, fx.haptic(0.2f);
+        else if (held.second < 0 && held.finger >= 0 && held.kind == 1 && near) t.role = Touch::Second, secondHand(t, fx);
         else if (!near) t.role = Touch::Look, grip(t);
         return;
     }
@@ -490,6 +492,8 @@ void Game::touchDown(Touch& t, Fx& fx) {
     Stage::Pick k = pickAt(o, d, 0.0045f);
     int which = -1, spot = partAt(o, d, k.kind ? k.t : 1e9f, which);
     if (spot) { t.role = Touch::Part, t.part = spot, t.target = which, t.hit = o + d; return; }
+    // the little room: locked, every finger is on its walls; open, those inside can be reached
+    if (const float q = overPod(o, d); q > 0 && (!k.kind || (stage().inPod(k.p, 0.012f) ? stage().podShut() : k.t > q))) { t.role = Touch::Pod, t.hit = o + d * q, podShown_ = 3; return; }
     if (k.kind) {
         t.role = Touch::Grab, t.kind = k.kind, t.target = k.id, t.hit = k.p;
         if (k.kind == 1) if (Actor* a = stage().find(k.id)) stage().feel(*a, S_TOUCH, 0.7f, -1, k.p);
@@ -498,7 +502,6 @@ void Game::touchDown(Touch& t, Fx& fx) {
     t.role = Touch::Look;
     if (!nearHouse(2.2f)) return;
     if (float q; overHeater(o, d, &q)) { t.role = Touch::Heat, t.hit = o + d * q; return; }
-    if (const float q = pod ? phys::rayBox(o, d, home.podBox()) : -1; q > 0) { t.role = Touch::Pod, t.hit = o + d * q; return; }
     // the house itself: a tap knocks on the glass, held a moment it can be shaken; the other one is turned to first
     float g = -1;
     int glass = 0;
@@ -525,6 +528,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
         case Touch::Grab:
             if (!t.lifted && !held.kind && (length(t.p - t.p0) > 0.012f || t.t > 0.22f)) grab(t, fx);
             break;
+        case Touch::Pod: if (!t.lifted && !held.kind && (length(t.p - t.p0) > 0.014f || t.t > 0.30f)) podTake(t, fx); break;
         case Touch::Look: turnEye(t, dt); break;
         case Touch::Tool: if (tool == T_CLOTH) useTool(t, dt, fx); else if (tool == T_PISTOL) aim_ = t.p; else bladeMove(t, d, fx); break;
         case Touch::Part: partMove(t, d, dt, fx); break;
@@ -549,6 +553,7 @@ void Game::touchUp(Touch& t, Fx& fx) {
     switch (t.role) {
         case Touch::Button: if (!t.lifted && !t.lost && (buttonAt(t.p) == t.button || (t.button == B_NEXT && phase == Phase::Result))) press(t.button, fx); break;
         case Touch::Grab: if (!t.lifted && !t.lost) poke(t, fx); break;
+        case Touch::Pod: if (!t.lifted && !t.lost) podTap(t.hit, fx); break;
         case Touch::Second: if (held.second == t.id) held.second = -1, held.mode = Held::None, held.force = 0; break;
         case Touch::Tool: toolOn_ = false; if (tool == T_SCISSORS || tool == T_KNIFE) leanIn(); break;
         case Touch::Glass:
@@ -746,7 +751,7 @@ void Game::paint(SceneView& v, Stage& s) {
     cam.pos = cam.pos - d;
     s.draw(v);
     if (s.site == FACTORY) drawFactory(v); else if (s.site == PIT) drawPit(v); else drawHome(v);
-    drawSwarm(v, s);
+    drawPod(v), drawSwarm(v, s);
     cam = was;
     if (len2(d) == 0) return;
     for (size_t i = ne; i < v.erasers.size(); i++) { EraserDraw& e = v.erasers[i]; e.g.tx += d.x, e.g.ty += d.y, e.g.tz += d.z, e.box.c += d; }
