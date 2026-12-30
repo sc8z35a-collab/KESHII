@@ -46,17 +46,21 @@ int Stage::condition(const Actor& a) {
     if (e.old()) return S_::Old;
     return S_::Fine;
 }
-static int plainToSee(const Actor& o) {
-    namespace A = says::AskState;
-    const Mind& m = o.e.mind;
-    if (o.e.bleeding() > 0.06f || o.e.exposed() > 0.12f) return A::Wound;
-    if (m.phys[TEARS] > 0.4f) return A::Crying;
-    if (o.e.naked()) return A::Naked;
-    if (std::max(m.emo[ANGER], m.emo[RAGE]) > 0.5f) return A::Angry;
-    if (std::max(m.emo[FEAR], m.phys[TREMOR]) > 0.5f) return A::Shaking;
-    if (o.e.ill > 0.35f) return A::Sick;
-    if (m.emo[LONELY] > 0.55f) return A::Alone;
-    return A::General;
+// How it seems to be to somebody who stands before it: what shows, and what it has said about itself.
+int Stage::looksLike(const Actor& me, const Actor& o) {
+    const Glimpse* g = me.regards(o.e.id);
+    if (!g) return S_::Fine;
+    if (g->wound > 0.45f) return S_::Bleeding;
+    if (g->hurt > 0.5f) return S_::Pain;
+    if (g->sad > 0.7f) return g->doing == Glimpse::Mourns ? S_::Grief : S_::Sad;
+    if (g->afraid > 0.5f) return S_::Scared;
+    if (g->bare) return S_::Ashamed;
+    if (g->angry > 0.5f) return S_::Angry;
+    if (g->sad > 0.45f) return S_::Sad;
+    if (g->hungry > 0.3f) return S_::Hungry;
+    if (g->glad > 0.5f) return S_::Great;
+    if (g->weak > 0.6f) return S_::Sick;
+    return S_::Fine;
 }
 // Which entry of the list of things that happen to one; -1: nothing worth telling.
 int Stage::pastOf(const Memory& k) {
@@ -432,7 +436,7 @@ Line Stage::answer(Actor& me, Actor& you, Topic t, int odd) {
     const bool foe = like < -0.35f, meek = h.score[size_t(heart::Feel::Afraid)] + 0.5f * r.fear + 0.3f * T(COWARD) > 0.65f, hot = h.score[size_t(heart::Feel::Angry)] + 0.4f * T(TEMPER) + 0.3f * T(PRIDE) > 0.62f;
     auto topic = [](Topic k) { Line l; l.topic = k; return l; };
     const Line none{};
-    const int his = condition(you);
+    const int his = looksLike(me, you);
     // ---- a few things have an answer of their own
     switch (t) {
         case Topic::Rent: return topic(Topic::RentBack);
@@ -574,7 +578,8 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you, float least) {
         want(0.7f, AIM_REMIND, {Move::Remind, blab ? says::Promise::Secret : says::Promise::Help});
     }
     // ---- how is it?
-    const int sight = plainToSee(you);
+    const Glimpse* const g = me.regards(you.e.id);
+    const int sight = g ? sightOf(*g) : 0;
     if (hate < 0.4f) want((sight ? 0.45f : 0.10f) + 0.45f * kind, AIM_STATE, {Move::AskState, sight});
     if (!r.named) want(0.55f, AIM_NAME, {Move::AskName});
     // ---- needs
@@ -751,7 +756,7 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
             if (r.known > 0.12f && me.e.mind.why.due(0.25f + 0.25f * T(TALKATIVE)) && purpose(c, me, you)) break;      // it has been waiting for somebody to tell this to
             // some begin with who they are, some with how the other one looks
             if (!r.named && me.e.mind.why.due(0.10f + 0.25f * T(SOCIAL))) { put(Move::MyName, 0, me.e.id); if (me.e.mind.why.due(0.4f)) put(Move::AskName), c.done |= 1u << AIM_NAME; break; }
-            if (r.known > 0.12f && condition(you) != S_::Fine && condition(you) != S_::Great && T(EMPATHY) > 0.45f && me.e.mind.why.due(0.35f)) { put(Move::AskState, says::AskState::General), c.done |= 1u << AIM_STATE; break; }
+            if (r.known > 0.12f && looksLike(me, you) != S_::Fine && looksLike(me, you) != S_::Great && T(EMPATHY) > 0.45f && me.e.mind.why.due(0.35f)) { put(Move::AskState, says::AskState::General), c.done |= 1u << AIM_STATE; break; }
             put(Move::HailBack, l.arg == says::Hail::Stranger ? int(says::Hail::Stranger) : relation(me, you));
             if (!r.named && me.e.mind.why.due(0.45f)) put(Move::AskName), c.done |= 1u << AIM_NAME;
             else if (me.e.mind.why.due(0.4f)) c.carry = true;
@@ -1150,7 +1155,7 @@ void Stage::heard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx) {
             break;
         case Move::Agree: together(by, to, l.arg, l.about, fx), c.agreed = true; break;
         case Move::Give: if (has(by, l.arg)) handOver(by, to, l.arg, fx), closer(by, to, 0.05f), q.relation(by.e.id).trust.prove(Trust::Shared, 10), l.arg <= G::Black && m.trait[GREED] > 0.5f ? lend(by, to, 0.4f) : void(); break;
-        case Move::Deny: q.add(ANGER, 0.10f); break;
+        case Move::Deny: q.vexed(by.e.id, 0.10f); break;
         case Move::Deal:
             // the one asked first gives what was asked for, and gets the price
             if (!c.struck && c.price >= 0 && c.thing >= 0) {
@@ -1173,7 +1178,7 @@ void Stage::heard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx) {
             feel(to, S_FORGIVEN, 1, by.e.id, s), rm.like = std::max(rm.like, 0.f) + 0.05f, m.emo[ANGER] *= 0.5f, closer(by, to, 0.05f), truce(by, to, 300);
             for (Memory& k : m.memory) if (k.who == to.e.id && k.valence < 0) k.weight = uint8_t(k.weight / 3);
             break;
-        case Move::NoForgive: m.add(ANGER, 0.12f), q.add(FEAR, 0.08f), rm.like = std::max(-1.f, rm.like - 0.15f); break;
+        case Move::NoForgive: m.vexed(to.e.id, 0.12f), q.add(FEAR, 0.08f), rm.like = std::max(-1.f, rm.like - 0.15f); break;
         case Move::Promise:
             if (l.arg == says::Promise::Stay) pledge(by, to, Pact::Stay, 300);
             else if (l.arg == says::Promise::Help) pledge(by, to, Pact::Help, 600);
@@ -1224,6 +1229,7 @@ void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
             break;
         case Move::AskState: case Move::Care: wear({Tender, Uneasy, Sad}), hands({Act::Reach, Act::Pat, Act::HandOnChest, Act::HoldHand}, 0.6f); a.order.lean = {0.12f, 0, 0}; break;
         case Move::State:
+            betrays(a, l.arg);
             switch (l.arg) {
                 case S_::Pain: case S_::Bleeding: wear({Grimace, Wince, Teeth}), hands({Act::HoldWound, Act::GripBelly}, 0.9f, 2, restToWorld(a, sorest(a))); break;
                 case S_::Scared: wear({Dread, Nervous, Uneasy}), hands({Act::HugSelf, Act::WringHands, Act::BiteFingers}, 0.8f, 2); break;
@@ -1382,8 +1388,8 @@ void Stage::dialogue(float dt, Fx& fx) {
             }
             continue;
         }
-        // one of them has something to see to that has been waiting: they go on another time, from here
-        if (c.turns >= 2 && c.at == 0 && (due(*a) || due(*b))) { shelve(c), part(c, 0.1f); continue; }
+        // one of them has something to see to that has been waiting: it says so, and they go on another time, from here
+        if (c.at == 0 && !c.leaves && !c.bye && c.turns >= 2 + int(2.6f * me.e.mind.trait[POLITE] + 2.6f * me.e.mind.trait[TALKATIVE]) && due(me)) shelve(c), c.leaves = true, c.n = 0, c.put({Move::BreakOff, says::BreakOff::Need}), c.wait = std::min(c.wait, 0.2f);
         if ((c.wait -= dt) > 0) continue;
         if (c.at >= c.n) { part(c, 0); continue; }
         me.breath = 0;

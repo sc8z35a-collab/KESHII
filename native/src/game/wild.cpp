@@ -114,7 +114,7 @@ bool Stage::mayLeave(const Actor& a) const {
 void Stage::journeyOffers(Actor& a, std::vector<Offer>& out) {
     if (a.tour.away()) { propose(a, out, D_JOURNEY, foot(a), 1, 1.2f + (a.tour.leg == Tour::Back ? 0.3f : 0.f)); return; }
     const Mind& m = a.e.mind;
-    if (!mayLeave(a) || !a.e.sees() || a.e.bleeding() > 0.1f || m.starved() > 1 || m.emo[FEAR] > 0.6f || a.tour.rest > 0) return;
+    if (!mayLeave(a) || !a.e.sees() || a.e.bleeding() > 0.1f || m.starved() > 1 || m.emo[FEAR] > 0.6f || a.tour.rest > 0 || calledUp(a)) return;
     const float want = a.aims.pull[size_t(life::Goal::Travel)] * (0.35f + 0.7f * m.trait[CURIOUS]) + 0.35f * m.need[N_NOVELTY] + 0.25f * m.need[N_FREEDOM] - 0.35f * m.trait[COWARD] - 0.3f * m.trait[LAZY];
     if (want > 0.22f) propose(a, out, D_JOURNEY, foot(a), 1, want);
 }
@@ -148,7 +148,7 @@ void Stage::scaling(Actor& a, float dt, Fx& fx) {
     Mind& m = a.e.mind;
     auto hold = [&](vec3 ft, quat q) { b.held = true, b.through = true, b.grip = {}, b.targetQ = q, b.target = ft + rotate(q, a.e.centre() * 0.001f), b.holdForce = 1.8f, b.holdTorque = 0.035f, b.holdRate = 20, b.holdRateQ = 12, b.mask = 0; };
     auto done = [&] { b.mask = 1, letGo(a), b.v = b.w = {}; };
-    const float strong = (0.5f + 0.5f * a.e.blood) * (1 - 0.35f * m.phys[FATIGUE]) * (a.e.hands() == 1 ? 0.7f : 1.f);
+    const float strong = (0.5f + 0.5f * a.e.blood) * (1 - 0.35f * m.phys[FATIGUE]) * (a.e.hands() == 1 ? 0.7f : a.e.hands() ? 1.f : 0.45f);
     if (g.kind == Guide::Slip) {                                   // on its back, feet first
         const float L = flat(g.along - g.at), pace = 0.045f, u = sat((g.t - 0.9f) * pace / std::max(L, 0.01f));
         const float down = smooth(0, 0.8f, g.t) * (1 - smooth(0, 0.8f, g.t - 0.9f - L / pace));

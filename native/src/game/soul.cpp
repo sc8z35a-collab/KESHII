@@ -9,13 +9,6 @@ using namespace will;
 using heart::Feel;
 using heart::Sort;
 
-// How badly off somebody is, for all to see: 0 .. 1.
-static float plight(const Actor& o) {
-    if (o.e.dead) return 0;
-    const Mind& m = o.e.mind;
-    return sat(std::max({o.dying > 0 ? 1.f : 0.f, 2.6f * o.e.bleeding(), 1.1f * m.painTotal(), o.pinned ? 0.9f : 0.f, 0.75f * m.phys[TEARS], o.e.naked() ? 0.38f : 0.f, 0.8f * o.e.ill, 0.6f * m.emo[PANIC], m.out() ? 0.8f : 0.f}));
-}
-bool Stage::suffers(const Actor& a) const { return plight(a) > 0.42f; }
 
 void Stage::heartbeat(Actor& a, float dt) {
     if (a.e.dead) return;
@@ -26,19 +19,15 @@ void Stage::heartbeat(Actor& a, float dt) {
     h.held += dt;
     if ((h.look -= dt) <= 0) {                                    // whose trouble is it, too?
         h.look = 0.3f, h.worry = h.glee = 0, h.whom = h.prey = -1;
-        const bool sees = a.e.sees() > 0.15f;
-        for (auto& up : actors) {
-            const Actor& o = *up;
-            if (&o == &a || o.e.dead || o.hidden != a.hidden) continue;
-            const float d = length(shoulder(o) - shoulder(a));
-            if (d > (sees ? 0.45f : 0.10f)) continue;
-            const float n = plight(o) * (1 - 0.6f * d / 0.45f);
+        for (const Glimpse& g : a.regard_) {                       // as far as it has seen or heard of it
+            if (g.who < 0 || g.dead || lived_ - g.at > 12) continue;
+            const float n = g.plight() * std::min(1.f, 1.6f * g.sure) * (1 - 0.6f * std::min(length(g.where - shoulder(a)), 0.45f) / 0.45f);
             if (n < 0.12f) continue;
-            const Relation* r = m.knows(o.e.id);
+            const Relation* r = m.knows(g.who);
             const float like = r ? r->like : 0, tie = r ? r->bond : 0;
             const float care = 0.55f * T(EMPATHY) + 0.7f * tie + 0.4f * std::max(like, 0.f) + (r && r->kin ? 0.4f : 0.f) - 0.8f * std::max(-like, 0.f) - 0.35f * T(SELFISH) - 0.3f * T(CRUEL);
-            if (n * care > h.worry) h.worry = n * care, h.whom = o.e.id;
-            if (const float g = n * (0.9f * std::max(-like - 0.3f, 0.f) + 0.7f * std::max(T(CRUEL) - 0.55f, 0.f) - 0.4f * T(EMPATHY)); g > h.glee) h.glee = g, h.prey = o.e.id;
+            if (n * care > h.worry) h.worry = n * care, h.whom = g.who;
+            if (const float x = n * (0.9f * std::max(-like - 0.3f, 0.f) + 0.7f * std::max(T(CRUEL) - 0.55f, 0.f) - 0.4f * T(EMPATHY)); x > h.glee) h.glee = x, h.prey = g.who;
         }
     }
     std::array<float, heart::FEELS> s{};
@@ -151,7 +140,8 @@ bool Stage::consent(const Actor& a, Deed d, int who) const {
     if (d == D_SORRY) return !r || r->harm < 0.04f || (r->tHarm > 6 && r->rue > 0.25f) || a.guilt > 0.6f;
     if ((d == D_DRESS || d == D_LICKWOUND) && a.rag >= 0 && a.ragOf == who) return false;       // with the cloth it took from that very one
     if (!r || !o) return true;
-    const bool last = o->dying > 0, bad = suffers(*o);
+    const Glimpse* g = a.regards(who);                                                  // as it looks from here
+    const bool last = g && o->dying > 0, bad = g && g->plight() > 0.42f;
     const float soft = m.trait[EMPATHY];
     switch (heart::sort(d)) {
         case Sort::Help:
@@ -223,6 +213,7 @@ void Stage::amends(Actor& a, float dt) {
     Mind& m = a.e.mind;
     const float soft = std::max(m.trait[EMPATHY] - 0.22f, 0.f), hot = std::max(m.emo[ANGER], m.emo[RAGE]);
     for (Relation& r : m.relations) {
+        r.ire *= std::exp(-dt / (18 + 110 * m.trait[GRUDGE] * m.trait[GRUDGE]));
         r.heat = std::max(0.f, r.heat - dt / 45);                 // it cools down again
         r.tHarm += dt, r.tHurt += dt, r.tHelp += dt, r.tHelped += dt;
         const float fade = dt / 900;

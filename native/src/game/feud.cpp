@@ -131,7 +131,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
         const float wa = will(a, *o), wo = will(*o, a);
         if (std::max(wa, wo) > 0.56f && rested(a) && rested(*o)) {
             Actor &u = wa >= wo ? a : *o, &v = wa >= wo ? *o : a;
-            warm(a, *o, 1), u.e.mind.add(ANGER, 0.25f);
+            warm(a, *o, 1), u.e.mind.vexed(v.e.id, 0.25f);
             talk(u, Topic::Provoke, 0.6f, fx);
             Offer k;
             k.deed = D_FIGHT, k.who = v.e.id, k.at = foot(v), k.reach = 0.034f, k.value = 0.8f;

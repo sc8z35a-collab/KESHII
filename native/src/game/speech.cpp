@@ -180,6 +180,7 @@ float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
     a.nextClip = -1, a.rank = rankOf(v);
     int c = bank && bank->ready() ? bank->pick(audio::CRY, int(v), a.e.look.throat & 1, nullptr, rng, a.clip) : -1;
     a.said = Topic::Count, a.sound = v;
+    overhears(a, v, force);
     if (c >= 0) return voice(a, c, 0.30f + 0.75f * std::min(force, 1.1f), fx);
     // no wordless recording: it finds words after all
     static const std::pair<Voice, Topic> WORDS[] = {{Voice::Plead, Topic::Plead}, {Voice::Beg, Topic::Plead}, {Voice::Shy, Topic::Shy}, {Voice::Mutter, Topic::Mutter}, {Voice::Hum, Topic::Hum}, {Voice::Boast, Topic::Boast}, {Voice::Effort, Topic::Effort}};

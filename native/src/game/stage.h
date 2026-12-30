@@ -13,6 +13,7 @@
 #include "game/band.h"
 #include "game/tank.h"
 #include "game/heart.h"
+#include "game/regard.h"
 #include "game/life.h"
 #include "sim/anim.h"
 #include "sim/fluids.h"
@@ -139,7 +140,7 @@ struct Convo {
     float lull = 0, chimed = 0;
     int teller = -1, facts = 0, asked = 0;      // whose it is; what has been said of it: place, end, feeling, who
     bool carry = false;            // keeps the word after a small sound
-    bool bye = false, over = false;
+    bool bye = false, over = false, leaves = false;        // leaves: has said that it has something to see to
     // ---- what they are on: its subject, so that one thing leads to the next; and the piece of news that is between them
     int themeWho = -1, themeSpot = -1, known = 0;          // known: 1 he knew it 2 he knows it otherwise
     char themeTone = 'n';
@@ -232,6 +233,10 @@ struct Loose {                     // a sleeve without its owner
 struct Actor {
     Eraser e;
     Anim a;
+    std::array<Glimpse, 14> regard_{};                 // what it makes of those round it
+    float lookT = 0;
+    const Glimpse* regards(int id) const;
+    Glimpse& regardOf(int id);
     heart::Heart heart;            // what it feels just now, about whom; everything it shows and does agrees with that
     mind::Place place = mind::AT_BELT;
     float spotT = 0, museT = 3;    // until it looks round where it is; until something may remind it of something
@@ -740,6 +745,7 @@ class Stage {
     void carryOut(life::Board& b, Actor& lead, Fx& fx);
     bool promised(const Actor& a, will::Deed d) const;
     void plansWait(Fx& fx);
+    bool calledUp(const Actor& a) const;
     life::Commune* communeOf(int id, int scale = -1);
     const life::Commune* communeOf(int id, int scale = -1) const { return const_cast<Stage*>(this)->communeOf(id, scale); }
     life::Commune::Scale scaleFor(const Actor& a) const;
@@ -977,7 +983,6 @@ class Stage {
     bool consent(const Actor& a, will::Deed d, int who) const;// would somebody who feels that, and has that behind him with the other one, begin it?
     void ledger(Actor& a, mind::Stim s, float strength, int source);
     void amends(Actor& a, float dt);
-    bool suffers(const Actor& a) const;
     bool callous(const Actor& a) const { return a.e.mind.trait[mind::EMPATHY] < 0.35f || a.e.mind.trait[mind::CRUEL] > 0.55f; }
     Act anyOf(const Actor& a, std::initializer_list<Act> l) const;
     Mien anyOf(const Actor& a, std::initializer_list<Mien> l) const;
@@ -1234,6 +1239,20 @@ class Stage {
 
     void queue(Actor& a, will::Deed d, int who = -1, int thg = -1, bool first = false, vec3 at = {}, float reach = 1);
     bool seen(const Actor& by, vec3 p) const;                 // lies before its open eyes
+    // ---- what they make of each other: regard.cpp
+    bool clearView(vec3 from, vec3 to) const;                 // glass one can see through
+    void looks(Actor& a, float dt);
+    void impressed(Actor& a, const Actor& o, const Glimpse& r);
+    void overhears(const Actor& by, Voice v, float force);
+    void betrays(const Actor& by, int state, float far = 0.4f);        // says, or lets hear, how it is
+    float strange(const Actor& a, int who) const;             // 1 never met .. 0 knows him well
+    void approaches(Actor& a, Actor& o, const Glimpse& r, std::vector<will::Offer>& out);
+    vec3 aside(const Actor& a, vec3 from) const;
+    vec3 within(const Actor& a, vec3 p) const;
+    bool regards(Actor& a, Actor& o, vec3 at, float dt, Fx& fx);
+    static int sightOf(const Glimpse& r);
+    static int looksLike(const Actor& me, const Actor& o);
+    int impressions_ = 0, eyed_ = 0, askedAfter_ = 0, keptOff_ = 0, summoned_ = 0;
     std::map<int, float> eatenWhite, eatenBlack, eatenJunk;      // ml today, by id
 
   private:

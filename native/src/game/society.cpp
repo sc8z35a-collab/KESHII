@@ -362,7 +362,10 @@ void Stage::guided(Actor& a, float dt, Fx& fx) {
     Mind& m = e.mind;
     Body& b = phys.bodies[size_t(a.body)];
     if (a.held) { a.guide = Guide{}, b.through = true; return; }
-    if (e.dead || m.phys[AWAKE] < 0.2f || !((g.kind != Guide::Ladder && g.kind != Guide::Scale) || e.hands())) { b.mask = 1, letGo(a); return; }
+    // without arms nobody gets up a wall alone; hoisted by the one who has come for it, it does
+    const Actor* by = a.ledBy >= 0 ? find(a.ledBy) : nullptr;
+    const bool hoisted = g.kind == Guide::Scale && by && (g.phase > 0 || flat(foot(*by) - foot(a)) < 0.12f);
+    if (e.dead || m.phys[AWAKE] < 0.2f || !((g.kind != Guide::Ladder && g.kind != Guide::Scale) || e.hands() || hoisted)) { b.mask = 1, letGo(a); return; }
     g.t += dt;
     if (g.kind == Guide::Scale || g.kind == Guide::Slip) { scaling(a, dt, fx); return; }
     float weak = (1 - 0.5f * m.stiff()) * (0.4f + 0.6f * e.blood) * (1 - 0.4f * m.phys[FATIGUE]);
@@ -512,7 +515,18 @@ bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float re
     o.far = std::max(0.f, w - reach);
     // whoever cannot move takes what is within reach
     if (o.far > 0.01f && (w > 5 || (rooted(a)) || (!a.e.hands() && !corners(a)))) return false;
-    if (who >= 0) if (const Relation* r = a.e.mind.knows(who)) o.like = std::min(1.f, r->like + 0.7f * r->bond), o.fear = r->fear;
+    if (who >= 0) {
+        const Mind& m = a.e.mind;
+        const Relation* r = m.knows(who);
+        const Actor* k = find(who);
+        if (r) o.like = std::min(1.f, r->like + 0.7f * r->bond), o.fear = r->fear;
+        o.strange = strange(a, who);
+        // angry at that one, or only in its way: some let it out on whoever is there, most readily on somebody weaker
+        const float anger = std::max({m.emo[ANGER], m.emo[RAGE], 0.05f}), out_ = sat(0.25f * m.trait[TEMPER] + 0.25f * m.trait[IMPULSE] + 0.50f * m.trait[CRUEL] - 0.60f * m.trait[EMPATHY] - 0.12f);
+        o.sore = sat(std::max((r ? r->ire : 0.f) / anger, out_ * (k ? clampf(1.6f - 0.8f * might(*k) / std::max(might(a), 0.1f), 0.2f, 1.2f) : 1.f)));
+        // whoever has never met it has a look at it first
+        if (const Glimpse* g = a.regards(who); o.strange > 0.6f && (!g || g->sure < 0.30f) && d != D_FLEE && d != D_FIGHT && d != D_RETREAT) return false;
+    }
     // one does not walk into a conversation with one's fists
     if (who >= 0 && stanceOf(d) == Stance::Hostile && o.like > -0.6f) if (const Actor* k = find(who); k && k->talking >= 0) return false;
     // they have shaken hands on it, or belong together
@@ -587,23 +601,23 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
             if (sight < 0.11f && !line) offer(D_FLEE, refuge(a, c), 0.03f, 0.55f * sat(1.4f - sight / 0.11f) * m.emo[FEAR]);
             continue;
         }
-        bool near = d < (line ? 0.075f : 0.32f) && sight < 0.33f;
+        const Glimpse* const g = a.regards(o.e.id);                              // what it has seen of that one; nothing: it does not know that it is there
+        if (!g || lived_ - g->at > 90) continue;
+        bool near = d < (line ? 0.075f : 0.32f) && sight < 0.33f && lived_ - g->at < 6;
         bool after = o.will.busy && o.will.now.who == e.id && (o.will.now.deed == D_FIGHT || o.will.now.deed == D_BULLY || o.will.now.deed == D_SKIN || o.will.now.deed == D_ROB || o.will.now.deed == D_STAB || o.will.now.deed == D_GRAPPLE || o.will.now.deed == D_THREAT || (o.will.now.deed == D_TRAP && o.will.step > 0));
         if (after && sight < 0.16f) attacker = &o;
         float hate = std::max(-like, 0.f);
         if (!near) {
             // a grudge is worth a long way, a friend sometimes too
             if (!line && d < 1.2f && hate > 0.45f && hands) offer(D_FIGHT, c, 0.034f, 0.1f, o.e.id, -1, chance(a, o), 0.5f);
-            if (!line && d < 1.2f && (like > 0.35f || (like > -0.2f && urgeToTell(a, o) > 0.45f))) offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);
+            if (!line && d < 1.2f && known >= 0.12f && (like > 0.35f || (like > -0.2f && urgeToTell(a, o) > 0.45f))) offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);
             continue;
         }
         float odds = chance(a, o);
         // ---- those who are hurt, and those the hand is reaching for
-        const Mind& om = o.e.mind;
-        const float bl = o.e.bleeding(), hv = menaced(a) ? length(hand_.p - c) : 10;
-        const int tier = om.ordeal.tier();
-        if (hands && (bl > 0.05f || om.out() || tier >= 2)) offer(D_NURSE, c, 0.041f, sat(1.3f * bl + 0.22f * float(tier) + (om.out() ? 0.35f : 0.f)), o.e.id);
-        if (hands && !line && o.lying && hd < 0.5f && (om.out() || om.painTotal() > 0.5f || o.e.hands() == 0)) offer(D_DRAG, c, 0.042f, sat(1.3f - hv / 0.35f), o.e.id);
+        const float hv = menaced(a) ? length(hand_.p - c) : 10;
+        if (hands && (g->wound > 0.12f || g->still || g->hurt > 0.6f)) offer(D_NURSE, c, 0.041f, sat(0.65f * g->wound + 0.45f * g->hurt + (g->still ? 0.35f : 0.f)), o.e.id);
+        if (hands && !line && o.lying && hd < 0.5f && (g->still || g->hurt > 0.5f || o.e.hands() == 0)) offer(D_DRAG, c, 0.042f, sat(1.3f - hv / 0.35f), o.e.id);
         if (hands && hv < 0.20f && hd < 0.4f && (!line || d < 0.055f)) {
             vec3 q = c + normalize(vec3{hand_.p.x - c.x, 0, hand_.p.z - c.z} + vec3{0, 0, 1e-4f}) * 0.036f;
             q.y = p.y;
@@ -622,14 +636,14 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         }
         bool calm = !o.will.busy || (o.will.now.deed != D_SLEEP && o.will.now.deed != D_FIGHT && o.will.now.deed != D_FLEE);
         if (o.speaking <= 0 && a.speaking <= 0 && calm && !(a.refusedBy == o.e.id && a.refusedT > 0) && !absorbed(o) && o.will.nap <= 0 && o.talking < 0) {
-            if (known < 0.12f) offer(D_GREET, c, 0.10f, 0.5f, o.e.id);
-            offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);
+            if (known < 0.12f) offer(D_GREET, c, 0.10f, 0.5f - 3.5f * std::max(g->plight() - 0.25f, 0.f), o.e.id);          // "good day" to somebody in tears?
+            if (known >= 0.12f) offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);          // one does not chat with somebody one has not even said hello to
             if (std::fabs(a.tale.charge) > 0.15f && a.tale.about >= 0 && a.tale.about != o.e.id && a.tale.hops < 6) offer(D_RUMOUR, c, 0.075f, sat(std::fabs(a.tale.charge)), o.e.id);
         }
         if (a.speaking <= 0) {
             if (like < 0.25f) offer(D_INSULT, f, 1, 0, o.e.id);
             const bool known = (o.e.naked() || o.e.mind.shamed > 0) && knowing(a, says::News::Shame, o.e.id) > 0;          // it was naked, and everybody knows
-            float butt = o.e.naked() ? 0.9f : known ? 0.65f : o.e.hands() == 0 ? 0.7f : o.e.mind.phys[TEARS] > 0.4f ? 0.55f : o.lying && !a.lying ? 0.5f : 0.05f;
+            float butt = o.e.naked() ? 0.9f : known ? 0.65f : o.e.hands() == 0 ? 0.7f : g->sad > 0.5f ? 0.55f : o.lying && !a.lying ? 0.5f : 0.05f;
             if (like < 0.3f) offer(D_MOCK, f, 1, butt, o.e.id);
         }
         if (hands) {
@@ -641,14 +655,14 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
                 bool ours = false;
                 for (auto& k : actors) ours |= k->will.busy && k->will.now.who == o.e.id && (k->will.now.deed == D_FIGHT || k->will.now.deed == D_BULLY) && k.get() != &a && ((a.gang >= 0 && k->gang == a.gang) || (m.knows(k->e.id) && m.knows(k->e.id)->like > 0.2f));
                 if (odds > 0.55f || ours) offer(D_BULLY, c, 0.034f, ours ? 0.9f : 0.5f * (odds - 0.5f) + 0.25f * hate + ((o.e.naked() || o.e.mind.shamed > 0) && knowing(a, says::News::Shame, o.e.id) > 0 ? 0.40f : 0.f), o.e.id, -1, odds, 0.25f);
-                bool helpless = o.lying && (o.e.hands() == 0 || o.e.blood < 0.75f || o.e.mind.painTotal() > 0.4f || o.e.mind.emo[DESPAIR] > 0.7f || odds > 0.85f);
+                bool helpless = o.lying && (o.e.hands() == 0 || g->still || g->weak > 0.5f || g->hurt > 0.6f || odds > 0.85f);
                 // hungry enough, it does not wait until somebody lies there: asleep or weaker will do
                 if (m.hunger > 12 && (o.will.nap > 0 || odds > 0.6f)) helpless = true;
                 if (helpless && (site == PIT || e.damage() > 0.03f || m.need[N_FOOD] > 0.6f)) offer(D_SKIN, c, 0.036f, sat(5 * e.damage() + 0.5f * m.need[N_FOOD] + (e.old() ? 0.3f : 0.f)), o.e.id, -1, odds, 0.3f);
                 if (worth(o.purse, 3) > 0.25f) offer(D_ROB, c, 0.036f, sat(0.4f * worth(o.purse, 3)), o.e.id, -1, odds, 0.35f);
-                if (o.lying && o.guide.kind == Guide::None && o.will.nap <= 0) offer(D_HELP, c, 0.045f, sat(0.5f * o.e.mind.emo[DISTRESS] + 0.3f), o.e.id, -1, a.lying ? 0.5f : 1.f);
-                if (o.e.mind.phys[TEARS] > 0.35f || o.e.mind.emo[SADNESS] > 0.5f) offer(D_COMFORT, c, 0.040f, o.e.mind.phys[TEARS], o.e.id);
-                if (worth(a.purse, 3) > 0.3f && o.e.mind.need[N_FOOD] > 0.45f) offer(D_SHARE, c, 0.05f, o.e.mind.need[N_FOOD], o.e.id);
+                if (o.lying && o.guide.kind == Guide::None && o.will.nap <= 0) offer(D_HELP, c, 0.045f, sat(0.5f * std::max({g->sad, g->afraid, g->hurt, g->weak}) + 0.3f), o.e.id, -1, a.lying ? 0.5f : 1.f);
+                if (g->sad > 0.4f) offer(D_COMFORT, c, 0.040f, g->sad, o.e.id);
+                if (worth(a.purse, 3) > 0.3f && g->hungry > 0.25f) offer(D_SHARE, c, 0.05f, sat(0.3f + g->hungry), o.e.id);
                 if (a.item >= 0) {
                     offer(D_STAB, c, 0.036f, after ? 0.8f : 0, o.e.id, a.item, sat(odds + 0.3f), 0.25f);
                     offer(D_THREAT, c, 0.09f, sat(0.3f * worth(o.purse, 3) + (rival ? 0.5f : 0.f)), o.e.id, a.item, sat(odds + 0.3f), 0.1f);
@@ -1329,7 +1343,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 if (m.relation(o->e.id).owes > 0.05f) repay(*o, a, fx);
                 else pay(*o, a, 0.6f), pledge(a, *o, Pact::Lease, 200);                 // it has paid its rent and may stay
                 end(0.7f);
-            } else { m.add(ANGER, 0.25f), m.relation(o->e.id).like -= 0.12f; end(-0.4f); }
+            } else { m.vexed(o->e.id, 0.25f), m.relation(o->e.id).like -= 0.12f; end(-0.4f); }
             break;
         case D_CLAIM: {
             int k = now.thing - 100;
@@ -1774,7 +1788,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     else a.been[0].at = lived_;
     if (a.will.busy && (a.will.now.deed == D_FIGHT || a.will.now.deed == D_GRAPPLE || a.will.now.deed == D_BULLY)) a.fought = lived_, truce_ = lived_ + (site == PIT ? 18 : 45);
     if (a.will.busy && a.will.now.deed == D_QUARREL) a.argued = lived_;
-    amends(a, dt), heartbeat(a, dt), discord(a, dt);
+    looks(a, dt), amends(a, dt), heartbeat(a, dt), discord(a, dt);
     // what it is doing no longer goes with what it feels: that has to wait. And a sentence that has gone wrong on its tongue is not finished
     if (a.will.busy && a.heart.held > 0.5f && a.heart.power > 0.42f && !a.heart.allows(under(a, a.will.now.deed)) && !sets(a, a.will.now.deed)) a.balked = a.will.now.deed, a.balkT = 6, a.will.interrupt(), a.foe = -1;
     a.balkT = std::max(0.f, a.balkT - dt);

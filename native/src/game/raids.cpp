@@ -217,6 +217,18 @@ bool Stage::marchTo(Actor& a, vec3 goal, int lead) {
     return true;
 }
 // Once a second for every community: where they are with it.
+// What nobody leaves for the sake of an order.
+static bool pressing(Deed d) {
+    switch (d) {
+        case D_FLEE: case D_RETREAT: case D_FIGHT: case D_GRAPPLE: case D_NURSE: case D_DRESS: case D_LICKWOUND: case D_PUTTY: case D_ATTEND: case D_DRAG: case D_FREE: case D_SHIELD: case D_PEE: case D_MOURN: case D_KEEP: case D_RAID: case D_SAVE: case D_FEND: case D_DEFEND: return true;
+        default: return false;
+    }
+}
+// Called up, and not yet on the march: nobody sets out for the town now.
+bool Stage::calledUp(const Actor& a) const {
+    if (const life::Commune* c = communeOf(a.e.id); c && c->war.step == War::Muster) for (const War::Man& m : c->war.men) if (m.id == a.e.id) return true;
+    return false;
+}
 void Stage::campaign(Commune& c, float h, Fx& fx) {
     War& w = c.war;
     w.next = std::max(0.f, w.next - h);
@@ -243,6 +255,8 @@ void Stage::campaign(Commune& c, float h, Fx& fx) {
                 if (at >= 3 && was < 3) speaks(*l, {Move::Army, A_::FallIn}, -1, 0.9f, fx), cheer(here, *l, Move::ArmyBack, B_::Here, l->speaking + 0.2f);
                 if (at >= 8 && was < 8) speaks(*l, {Move::Army, A_::Roles}, here.size() > 1 ? (here[0] == l ? here[1] : here[0])->e.id : -1, 0.8f, fx);
                 if (at >= 12 && was < 12) speaks(*l, {Move::Army, A_::Go}, -1, 1, fx), cheer(here, *l, Move::ArmyBack, B_::Shout, l->speaking + 0.1f);
+                // it has been called up: whatever can wait is left where it is
+                if (at >= 4 && was < 4) for (Actor* a : here) if (a != l && a->body >= 0 && a->will.busy && !a->tour.away() && !pressing(a->will.now.deed)) a->will.interrupt(), a->foe = -1;
                 for (Actor* a : here) if (a != l && a->body >= 0 && !a->tour.away() && !a->will.busy && flat(foot(*a) - foot(*l)) > 0.09f) queue(*a, D_STROLL, -1, -1, true, foot(*l) + vec3{0.05f * std::sin(float(a->e.id)), 0, 0.05f}, 0.03f);
             }
             if (w.t < 14) return;
@@ -401,6 +415,7 @@ bool Stage::withdraws(Actor& a, float dt, Fx& fx) {
     if (f.y > 0.6f * WALL_TOP) { scale(a, vec3{f.x, CELLAR, WALL.z + 0.080f}, false); return false; }
     const vec3 under = vec3{side.x, f.y, WALL.z - 0.056f};
     if (std::fabs(under.x - f.x) > 0.02f || under.z - f.z > 0.018f) { travel(a, under, 0.010f, dt, fx, 0.8f); return false; }
+    if (!a.e.hands()) { const Actor* by = a.ledBy >= 0 ? find(a.ledBy) : nullptr; if (!by || flat(foot(*by) - f) > 0.11f) return false; }        // it waits for somebody to lift it
     scale(a, vec3{f.x, WALL_TOP, WALL.z}, false);
     return false;
 }
@@ -613,6 +628,14 @@ bool Stage::saves(Actor& a, float dt, Fx& fx) {
             break;
         }
         default: {
+            // it has let go of him and does something else: he takes its hand once more, twice; then it stays where it wants to be
+            if (o->guide.kind == Guide::None && !(o->will.busy && o->will.now.deed == D_SAVE && o->will.now.thing == 1)) {
+                if (o->will.busy && pressing(o->will.now.deed) && w.t < 12) { a.regard = eyesOf(*o); break; }
+                o->ledBy = -1;
+                if (a.hushed++ < 3 && flat(v - f) < 0.5f) { w.step = 2, w.t = 0, a.waitT = 0.4f; break; }
+                o->warT = 90, now.who = -1, w.step = 0;
+                break;
+            }
             const vec3 to = site == PIT ? vec3{WALL.x, v.y, WALL.z - 0.056f} : q.way;
             const bool climbs = o->guide.kind != Guide::None, weak = !o->e.hands() || o->e.blood < 0.6f || o->lying;
             if (climbs) {                                            // from below, from above: with a hand on it all the time
@@ -622,7 +645,9 @@ bool Stage::saves(Actor& a, float dt, Fx& fx) {
             }
             if (v.y < -0.3f || (site == PIT && v.y > 0.6f * WALL_TOP)) { if (withdraws(a, dt, fx)) end(1); break; }
             if (flat(v - f) > 0.075f && flat(to - f) < flat(to - v)) { a.regard = eyesOf(*o); if (a.waitT <= 0) { a.waitT = 5; speaks(a, {Move::Save, R_::Behind}, o->e.id, 0.8f, fx), act(a, Act::Beckon, eyesOf(*o), 1.2f, 1.2f); } break; }
-            travel(a, onFloor(lerp(v, to, 0.05f) + normalize(vec3{to.x - v.x + 1e-4f, 0, to.z - v.z}) * 0.045f, f), 0.02f, dt, fx, 0.8f);
+            // it goes ahead, but not where the other one has to go up: there it steps aside for him
+            const bool room = site != PIT || flat(to - v) > 0.10f;
+            travel(a, onFloor(room ? lerp(v, to, 0.05f) + normalize(vec3{to.x - v.x + 1e-4f, 0, to.z - v.z}) * 0.045f : to + vec3{v.x > to.x ? -0.058f : 0.058f, 0, -0.006f}, f), room ? 0.02f : 0.012f, dt, fx, 0.8f);
             if (weak && flat(v - f) < 0.075f) { act(a, Act::Haul, shoulder(*o), 1.4f, 0.3f); if (flat(to - v) > 0.02f) tug(*o, normalize(vec3{to.x - v.x, 0, to.z - v.z}) * 0.055f, dt); }
             break;
         }

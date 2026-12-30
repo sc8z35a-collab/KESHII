@@ -127,7 +127,7 @@ Mask cry(Voice v) {
 }
 Sort sort(Deed d) {
     switch (d) {
-        case D_HELP: case D_COMFORT: case D_SHARE: case D_SAVE: case D_NURSE: case D_SHIELD: case D_DRAG: case D_LICKWOUND: case D_DRESS: case D_FREE: case D_HUG: case D_CONSOLE: case D_ATTEND: case D_PUTTY: case D_CHECK: return Sort::Help;
+        case D_HELP: case D_COMFORT: case D_SHARE: case D_SAVE: case D_NURSE: case D_SHIELD: case D_DRAG: case D_LICKWOUND: case D_DRESS: case D_FREE: case D_HUG: case D_CONSOLE: case D_ATTEND: case D_PUTTY: case D_CHECK: case D_ASK: case D_CALL: return Sort::Help;
         case D_INSULT: case D_MOCK: case D_SHOVE: case D_FIGHT: case D_BULLY: case D_SKIN: case D_STAB: case D_THREAT: case D_TRAP: case D_GOUGE: case D_HUMILIATE: case D_SHOOT: case D_HOLDARM: case D_HAULOFF: case D_QUARREL: case D_GRAPPLE:
         case D_GLARE: case D_VOW: case D_OFFER: case D_RAID: return Sort::Harm;
         case D_ROB: case D_TOLL: case D_BURGLE: case D_STRIPROB: case D_LOOT: case D_SWINDLE: return Sort::Take;
@@ -143,6 +143,9 @@ Mask deed(Deed d) {
         case D_HELP: case D_COMFORT: case D_NURSE: case D_FREE: case D_DRESS: case D_LICKWOUND: case D_DRAG: case D_CHECK: return ANY & ~(BAD | of(F::Playful, F::Numb));
         case D_SAVE: case D_RAID: case D_FEND: return ANY;                                     // it has made up its mind before: fear and pain come along
         case D_SHIELD: case D_MEDIATE: return ANY & ~of(F::Spite, F::Playful, F::Numb);
+        case D_ASK: return ANY & ~(BAD | of(F::Numb));
+        case D_CALL: return ANY & ~of(F::Spite, F::Playful, F::Numb, F::Glad);
+        case D_EYE: return ANY & ~of(F::Numb);
         case D_SHARE: case D_HUG: case D_CONSOLE: case D_ATTEND: case D_TEACH: return ANY & ~(BAD | of(F::Afraid, F::Numb, F::Pain));
         case D_PLAY: case D_HUM: case D_STRUT: case D_FEAST: case D_APPEAL: case D_CRAFT: case D_INVENT: case D_WEB: case D_MAKE: return EASY;
         case D_STROLL: case D_EXPLORE: case D_ADVENTURE: case D_WANDER: case D_PATROL: case D_BALE: case D_NEST: case D_STASH: case D_CLAIM: case D_STAKE: case D_SCRUB: case D_HOARD: return ANY & ~(of(F::Worried, F::Afraid, F::Pain) | of(F::Grief));
@@ -165,7 +168,7 @@ Feel brings(Deed d) {
         case D_INSULT: case D_SHOVE: case D_FIGHT: case D_GLARE: case D_SWAT: case D_STAB: case D_WALL: case D_STRIKE: case D_THREAT: case D_VOW: case D_SHOOT: case D_QUARREL: case D_GRAPPLE: case D_KNOCK: case D_RECLAIM: case D_DEFEND: return F::Angry;
         case D_MOCK: case D_BULLY: case D_SKIN: case D_TRAP: case D_GOUGE: case D_HUMILIATE: case D_STRIPROB: case D_ROB: case D_TOLL: case D_HOLDARM: case D_HAULOFF: case D_SWINDLE: return F::Spite;
         case D_FLEE: case D_HIDE: case D_BOLT: case D_RETREAT: case D_OFFER: case D_BEG: case D_SLIP: return F::Afraid;
-        case D_HELP: case D_NURSE: case D_DRAG: case D_FREE: case D_CHECK: case D_SHIELD: case D_MEDIATE: case D_WARN: return F::Worried;
+        case D_HELP: case D_NURSE: case D_DRAG: case D_FREE: case D_CHECK: case D_SHIELD: case D_MEDIATE: case D_WARN: case D_ASK: case D_CALL: return F::Worried;
         case D_COMFORT: case D_SHARE: case D_HUG: case D_CONSOLE: case D_SEEKHAND: case D_CHERISH: return F::Tender;
         case D_SOB: case D_MOURN: case D_ATTEND: case D_HAUL: case D_SULK: case D_KEEP: case D_BEGHOME: return F::Grief;
         case D_SORRY: return F::Sorry;
@@ -173,7 +176,7 @@ Feel brings(Deed d) {
         case D_PLAY: return F::Playful;
         case D_HUM: case D_FEAST: case D_NEST: case D_WARM: return F::Glad;
         case D_EAT: case D_SEEK: case D_HOARD: case D_APPEAL: case D_BOARD: case D_ASKLEAD: case D_ESCAPE: case D_PLOT: case D_BALE: case D_BURGLE: case D_LOOT: case D_DIG: case D_STASH: case D_SERVER: return F::Eager;
-        case D_LOOK: case D_EXPLORE: case D_ADVENTURE: case D_WATCH: case D_CRAFT: case D_INVENT: case D_JOURNEY: return F::Curious;
+        case D_EYE: case D_LOOK: case D_EXPLORE: case D_ADVENTURE: case D_WATCH: case D_CRAFT: case D_INVENT: case D_JOURNEY: return F::Curious;
         case D_SLEEP: case D_PANT: return F::Tired;
         case D_CHECKUP: case D_LICKWOUND: return F::Pain;
         default: return F::Count;

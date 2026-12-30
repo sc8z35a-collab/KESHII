@@ -271,6 +271,7 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
     if (now.deed == D_SERVER) return atServer(a, dt, fx);
     if (now.deed == D_JOURNEY) return journey(a, dt, fx);
     if (now.deed == D_COUNCIL) return sits(a, dt, fx);
+    if (o && regards(a, *o, at, dt, fx)) return true;
     if (now.deed == D_BEGHOME) return begsHome(a, dt, fx);
     if (now.deed == D_FEND) return fends(a, dt, fx);
     if (now.deed == D_RAID) return raids(a, dt, fx);

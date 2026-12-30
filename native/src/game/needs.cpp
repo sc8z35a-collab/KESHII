@@ -104,7 +104,7 @@ void Stage::needs(Actor& a, float dt, Fx& fx) {
     }
     m.blind = e.sees() == 0;
     // ---- the stomach speaks up
-    if (m.hunger > 7 && a.speaking <= 0 && m.why.builds(dt * 0.012f * famished(a))) fx.play(Snd::Growl, shoulder(a), 0.12f, m.why.range(1.4f, 1.9f)), talk(a, Topic::Hungry, 0.3f, fx);
+    if (m.hunger > 7 && a.speaking <= 0 && m.why.builds(dt * 0.012f * famished(a))) fx.play(Snd::Growl, shoulder(a), 0.12f, m.why.range(1.4f, 1.9f)), talk(a, Topic::Hungry, 0.3f, fx), betrays(a, says::State::Hungry);
     // ---- no light any more
     if (m.blind) {
         a.gropeT = std::max(0.f, a.gropeT - dt);

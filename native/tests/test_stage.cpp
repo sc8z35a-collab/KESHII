@@ -2099,6 +2099,93 @@ int main(int argc, char** argv) {
             CHECK(alone < 700 && alone > 60 && talk < 0.8f * alone && glad < 0.5f * alone, "alone %.0f talk %.0f glad %.0f", double(alone), double(talk), double(glad));
         }
     }
+    if (on(35)) {  // what one of them makes of another: only what can be seen and heard, never what goes on inside; and what follows from it with a stranger
+        using namespace mind;
+        struct Pair { Stage s; Actor *a, *b; };
+        auto pair = [&](vec3 at, uint64_t k = 0) {
+            auto q = std::make_unique<Pair>();
+            Stage& s = q->s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(3 + k), s.eye = {0, 0.34f, 0.46f}, s.build(PIT);
+            for (int i = 0; i < 2; i++) {
+                auto x = make(next++, 71000 + k * 31 + uint64_t(i) * 7, 24);
+                x->place = AT_PIT, x->tour.rest = 500;
+                (i ? q->b : q->a) = &s.spawn(std::move(x), i ? at : vec3{0, 0.001f, -0.15f}, i ? 3.14159f : 0);       // face to face
+            }
+            return q;
+        };
+        auto look = [](Pair& q, int n = 14) { for (int i = 0; i < n; i++) q.s.looks(*q.a, 1); return q.a->regards(q.b->e.id); };
+        const vec3 before{0, 0.001f, 0}, behind{0, 0.001f, -0.30f};
+        auto weeps = [](Actor& b) { b.a.mien = Mien::Bawling, b.e.mind.phys[TEARS] = 1; };
+        {
+            auto q = pair(before); weeps(*q->b);
+            q->a->e.mind.trait[EMPATHY] = 0.6f;
+            const Glimpse* g = look(*q);
+            printf("  before its eyes, weeping: sad %.2f, sure %.2f, plight %.2f\n", g ? double(g->sad) : -1, g ? double(g->sure) : -1, g ? double(g->plight()) : -1);
+            CHECK(g && g->sad > 0.6f && g->sure > 0.4f && g->plight() > 0.4f, "does not see it weep");
+        }
+        {
+            auto q = pair(behind); weeps(*q->b);
+            const Glimpse* g = look(*q);
+            CHECK(!g, "sees behind its back");
+            q->s.overhears(*q->b, Voice::Sob, 0.8f);
+            g = q->a->regards(q->b->e.id);
+            printf("  behind its back, sobbing: sad %.2f, sure %.2f\n", g ? double(g->sad) : -1, g ? double(g->sure) : -1);
+            CHECK(g && g->sad > 0.4f && g->sure < 0.5f, "does not hear it sob");
+        }
+        {
+            auto q = pair(before); weeps(*q->b);
+            phys::Static w;
+            w.c = {0, 0.05f, -0.075f}, w.h = {0.10f, 0.05f, 0.004f}, w.id = ST_WALL;
+            q->s.phys.statics.push_back(w);
+            CHECK(!look(*q), "sees through a wall");
+            q->s.phys.statics.back().id = ST_GLASS;
+            CHECK(look(*q), "does not see through glass");
+        }
+        {
+            auto q = pair(before); weeps(*q->b);
+            for (auto& e : q->a->e.eye) e.gone = true;
+            CHECK(!look(*q), "sees without eyes");
+        }
+        {   // a brave face: nobody is told what is behind it
+            auto q = pair(before);
+            Mind& m = q->b->e.mind;
+            q->b->a.mien = Mien::Smile, m.phys[TEARS] = 0, m.emo[SADNESS] = m.emo[GRIEF] = m.emo[RAGE] = 1, m.hunger = 15, m.need[N_FOOD] = 1;
+            const Glimpse* g = look(*q);
+            printf("  rage, grief and hunger behind a smile: looks sad %.2f, angry %.2f, hungry %.2f, glad %.2f\n", double(g->sad), double(g->angry), double(g->hungry), double(g->glad));
+            CHECK(g && g->sad < 0.1f && g->hungry < 0.1f && g->glad > 0.3f, "looks into its head");
+            q->s.betrays(*q->b, says::State::Hungry);
+            CHECK(q->a->regards(q->b->e.id)->hungry > 0.5f, "does not listen");
+        }
+        {   // the same stranger in tears, and four kinds of character
+            const char* WHO[] = {"kind", "curious", "shy", "cruel"};
+            int did[4][4] = {};                         // asks or comforts, looks on, keeps away, mocks or hurts
+            for (int w = 0; w < 4; w++) for (int k = 0; k < 12; k++) {
+                auto q = pair({0, 0.001f, -0.04f}, uint64_t(k) + 1);
+                Mind& m = q->a->e.mind;
+                auto& T = m.trait;
+                m.need[N_FOOD] = 0.1f, m.hunger = 0;
+                T[EMPATHY] = 0.2f, T[CRUEL] = 0.1f, T[SOCIAL] = 0.4f, T[CURIOUS] = 0.4f, T[SELFISH] = 0.5f, T[TOUCHY] = 0.4f, T[TEMPER] = 0.4f;
+                if (w == 0) T[EMPATHY] = 0.9f, T[SELFISH] = 0.1f, T[SOCIAL] = 0.7f, m.social = 0.7f;
+                if (w == 1) T[CURIOUS] = 0.95f, T[SOCIAL] = 0.15f, T[IMPULSE] = 0.1f, T[PATIENT] = 0.8f, T[TALKATIVE] = 0.1f;
+                if (w == 2) T[EMPATHY] = 0.05f, T[SOCIAL] = 0.05f, T[TOUCHY] = 0.9f, T[COWARD] = 0.9f, T[CURIOUS] = 0.05f, T[TALKATIVE] = 0.05f, T[SELFISH] = 0.9f, T[DOMINANT] = 0.05f;
+                if (w == 3) T[EMPATHY] = 0.02f, T[CRUEL] = 0.95f, T[DOMINANT] = 0.9f, T[POLITE] = 0.02f, T[SELFISH] = 0.95f, T[BRAVADO] = 0.9f;
+                Tally t2;
+                for (int i = 0; i < 20; i++) {
+                    q->b->e.mind.emo[SADNESS] = 0.9f, q->b->e.mind.phys[TEARS] = std::max(q->b->e.mind.phys[TEARS], 0.7f);
+                    run(q->s, 0.5f, t2);
+                    if (!q->a->will.busy || q->a->will.now.who != q->b->e.id) continue;
+                    const will::Deed d = q->a->will.now.deed;
+                    const int c = d == will::D_ASK || d == will::D_COMFORT || d == will::D_CONSOLE || d == will::D_HELP || d == will::D_CALL || d == will::D_HUG ? 0 : d == will::D_EYE || d == will::D_WATCH ? 1 : d == will::D_KEEPOFF || d == will::D_FLEE || d == will::D_RETREAT ? 2 : will::stanceOf(d) == will::Stance::Hostile || d == will::D_LOOT || d == will::D_ROB ? 3 : -1;
+                    if (c >= 0) { did[w][c]++; break; }
+                }
+            }
+            for (int w = 0; w < 4; w++) printf("  %-8s before a stranger in tears: asks or comforts %d, looks on %d, keeps away %d, mocks or hurts %d of 12\n", WHO[w], did[w][0], did[w][1], did[w][2], did[w][3]);
+            CHECK(did[0][0] >= 8 && did[0][3] == 0, "the kind one does not care: %d", did[0][0]);
+            CHECK(did[1][1] >= 5, "the curious one does not look: %d", did[1][1]);
+            CHECK(did[2][2] >= 5 && did[2][0] <= 2, "the shy one does not keep away: %d", did[2][2]);
+            CHECK(did[3][0] <= 1 && did[3][3] >= 3, "the cruel one: %d %d", did[3][0], did[3][3]);
+        }
+    }
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     printf("stage: %s, %.0f ms\n", bad ? "FAILED" : "ok", ms);
     return bad != 0;

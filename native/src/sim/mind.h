@@ -202,6 +202,7 @@ struct Relation {
     int shared = 0;
     bool kin = false;
     float heat = 0;
+    float ire = 0;                                                           // anger at this one, and nobody else, 0..1
     bool named = false;
     Trust trust;
     // ---- what the two have done to each other: how much, how many seconds ago, and what has become of it since (game/soul.cpp)
@@ -343,6 +344,7 @@ class Mind {
     }
 
     void add(Emo e, float x) { emo[e] = sat(emo[e] + x * (1 - 0.55f * emo[e])); }
+    void vexed(int by, float x) { add(ANGER, x); if (by >= 0) { Relation& r = relation(by); r.ire = sat(r.ire + x); } }       // angry, and at whom
   private:
     void appraise(const Traffic::Episode& e, float w);
     void learn(int outcome, float amount);

@@ -27,13 +27,14 @@ int Stage::following(const Actor& l) const {
     for (auto& o : actors) n += o.get() != &l && !o->e.dead && o->gang == l.e.id && l.e.id >= 0;
     return n;
 }
-// Lies before its open eyes, not behind its back.
+// Lies before its open eyes, not behind its back, nor behind a wall or a floor.
 bool Stage::seen(const Actor& by, vec3 p) const {
     if (by.e.dead || by.hidden || by.held || by.e.mind.phys[AWAKE] < 0.35f || by.will.nap > 0 || !by.e.sees()) return false;
     const vec3 h = restToWorld(by, {0, 56, 8}), d = p - h;
     const float l = length(d);
-    if (l > 0.34f || (site == HOME && storeyOf(p) != storeyOf(foot(by)))) return false;
-    return l < 0.03f || dot(d * (1 / l), body::dirWorld(by.g, {0, 0, 1})) > -0.15f;
+    if (l > 0.34f) return false;
+    if (l < 0.03f) return true;
+    return dot(d * (1 / l), body::dirWorld(by.g, {0, 0, 1})) > -0.15f && clearView(h, p);
 }
 Actor* Stage::victimOf(const Actor& a) {
     if (!a.will.busy || a.will.now.who < 0 || a.e.dead) return nullptr;
@@ -73,6 +74,18 @@ void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float
 }
 
 // Somewhere it could go: on its own floor, not in anybody's way, now and then to another storey.
+// The same place, but where it can stand: on the floor it is on, inside its walls.
+vec3 Stage::within(const Actor& a, vec3 p) const {
+    const vec3 f = foot(a);
+    const int my = storeyOf(f);
+    if (site == HOME && my >= 0) { const TankPlan& tp = planAt(f); p = {clampf(p.x, tp.x0 - tp.w / 2 + 0.028f, tp.x0 + tp.w / 2 - 0.028f), f.y, clampf(p.z, -tp.d / 2 + 0.050f, tp.d / 2 - 0.020f)}; if (const int r = tp.room(p); r && cage.owner[r - 1] != a.e.id) p.x = f.x; return p; }
+    if (site == HOME && !onTable(f)) p = onFloor(p, f);
+    else if (site == HOME) p.x = clampf(p.x, -0.42f, 0.42f), p.z = clampf(p.z, -0.18f, 0.36f);
+    else if (penned(f)) p = inPen(p);
+    else p = vmin(vmax(p, lo + vec3{0.04f, 0, 0.04f}), hi - vec3{0.04f, 0, 0.04f});
+    p.y = f.y;
+    return p;
+}
 vec3 Stage::spot(const Actor& a, float near, float far) {
     const vec3 f = foot(a);
     const Mind& m = a.e.mind;
@@ -247,7 +260,8 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         const float d = way(s, vec3{c.x, p.y, c.z});
         const Relation* r = m.knows(o.e.id);
         const float like = r ? r->like : 0, love = r ? r->bond : 0;
-        const Mind& om = o.e.mind;
+        const Glimpse* const g = a.regards(o.e.id);                    // as it has seen or heard of that one
+        if (!g || (lived_ - g->at > 90 && love < 0.12f)) { if (!o.e.dead || a.loss.who != o.e.id) continue; }
         if (o.e.dead) {
             const bool mine = a.loss.who == o.e.id;
             if (mine && !line && d < 1.5f) {
@@ -260,12 +274,12 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
             } else if (hands && d < 0.4f && !line && (worth(o.purse, 3) > 0.1f || o.item >= 0 || o.putty > 0 || o.ammo > 0)) offer(D_LOOT, c, 0.040f, sat(0.4f + 0.3f * worth(o.purse, 3) + (o.item >= 0 ? 0.4f : 0.f)), o.e.id);
             continue;
         }
-        const bool near = d < (line ? 0.075f : 0.34f) && length(c - s) < 0.36f;
+        const bool near = d < (line ? 0.075f : 0.34f) && length(c - s) < 0.36f && lived_ - g->at < 6;
         const float need = sat(o.e.bleeding() * 1.4f + 0.6f * o.e.exposed());
         // a friend in need is worth any way
-        if (hands && !line && d < 1.6f && love > 0.12f && (o.dying > 0 || om.out() || o.e.bleeding() > 0.25f)) offer(D_ATTEND, c, 0.040f, sat(love + (o.dying > 0 ? 0.35f : 0.f)), o.e.id);
+        if (hands && !line && d < 1.6f && love > 0.12f && (g->still || g->wound > 0.5f)) offer(D_ATTEND, c, 0.040f, sat(love + (g->still ? 0.35f : 0.f)), o.e.id);
         if (!line && d < 1.6f && love > 0.12f && o.tied()) offer(D_FREE, c, 0.045f, sat(0.4f + love), o.e.id, -1, sat(might(a) - 0.4f));
-        if (!line && d < 1.0f && love > 0.25f && om.emo[GRIEF] > 0.35f && a.loss.stage != Loss::Pain) offer(D_CONSOLE, c, 0.040f, sat(om.emo[GRIEF]), o.e.id);
+        if (!line && d < 1.0f && love > 0.25f && g->sad > 0.55f && a.loss.stage != Loss::Pain) offer(D_CONSOLE, c, 0.040f, g->sad, o.e.id);
         if (o.tied() && line && hands && love > 0.45f) offer(D_FREE, f, 1, love, o.e.id, -1, sat(might(a) - 0.4f));
         // somebody else's store
         if (!line && hands && o.turf.on && flat(o.turf.at - s) < 0.5f)
@@ -273,7 +287,7 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         if (!near) continue;
         const float odds = chance(a, o);
         const bool calm = !o.will.busy || stanceOf(o.will.now.deed) == Stance::Count || stanceOf(o.will.now.deed) == Stance::Calm || stanceOf(o.will.now.deed) == Stance::Joyful || stanceOf(o.will.now.deed) == Stance::Proud || stanceOf(o.will.now.deed) == Stance::Warm || stanceOf(o.will.now.deed) == Stance::Sad;
-        const bool helpless = o.lying && (o.e.hands() == 0 || om.out() || o.e.blood < 0.75f || om.painTotal() > 0.45f || om.emo[DESPAIR] > 0.6f || odds > 0.86f);
+        const bool helpless = o.lying && (o.e.hands() == 0 || g->still || g->weak > 0.5f || g->hurt > 0.6f || odds > 0.86f);
         Actor* his = victimOf(o);
         const bool after = his == &a;
         // ---- kindness
@@ -282,13 +296,13 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
             if ((!e.naked() && 41 - e.sleeve.lost > 24) || a.rag >= 0) if (o.e.openWounds() > 0) offer(D_DRESS, line ? f : c, line ? 1 : 0.038f, need, o.e.id);
             if (a.putty > 0) offer(D_PUTTY, c, 0.038f, need, o.e.id);
         }
-        if (hands && !line && calm && !om.out() && (like > 0.22f || love > 0.1f)) {
-            offer(D_HUG, c, 0.034f, sat(love + 0.5f * om.emo[LONELY] + 0.4f * om.emo[SADNESS]), o.e.id);
-            if (love > 0.10f && walks && corners(o) > 0 && !o.lying && o.loss.stage != Loss::Pain) offer(D_ADVENTURE, c, 0.06f, sat(0.3f + love), o.e.id);
+        if (hands && !line && calm && !g->still && (like > 0.22f || love > 0.1f)) {
+            offer(D_HUG, c, 0.034f, sat(love + 0.6f * g->sad), o.e.id);
+            if (love > 0.10f && walks && corners(o) > 0 && !o.lying && o.loss.stage != Loss::Pain && !calledUp(a)) offer(D_ADVENTURE, c, 0.06f, sat(0.3f + love), o.e.id);
         }
-        if (hands && !line && (om.emo[GRIEF] > 0.35f || (o.loss.stage == Loss::Pain && o.loss.path != Loss::Vengeance))) offer(D_CONSOLE, c, 0.040f, sat(om.emo[GRIEF] + 0.2f), o.e.id);
+        if (hands && !line && (g->doing == Glimpse::Mourns || g->sad > 0.75f)) offer(D_CONSOLE, c, 0.040f, sat(g->sad + 0.2f), o.e.id);
         if (sore == &o && a.guilt > 0.15f && !after) offer(D_SORRY, line ? f : c, line ? 1 : 0.07f, a.guilt, o.e.id);
-        if (hands && !line && (a.lore & ~o.lore) && love > 0.35f && calm && om.arousal() < 0.5f) offer(D_TEACH, c, 0.055f, sat(love), o.e.id);
+        if (hands && !line && (a.lore & ~o.lore) && love > 0.35f && calm && std::max({g->hurt, g->afraid, g->angry}) < 0.4f) offer(D_TEACH, c, 0.055f, sat(love), o.e.id);
         // ---- words about somebody
         if (sore && sore != &o && a.foeT < 60 && like > 0.05f && calm && a.speaking <= 0 && o.speaking <= 0 && seen(o, s)) offer(D_TELLON, line ? f : c, line ? 1 : 0.08f, sat(0.4f + 0.4f * m.painTotal()), o.e.id, sore->e.id);
         // ---- a fight that is not its own
@@ -308,8 +322,9 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
             if (!o.e.naked() && (bare || worn || (bl > 0.12f && a.rag < 0))) offer(D_STRIPROB, c, 0.034f, bare ? 1.f : worn ? 0.6f : 0.5f, o.e.id, -1, odds, 0.35f);
             if (!o.e.naked() && (m.trait[CRUEL] > 0.45f || like < -0.6f) && (helpless || odds > 0.6f)) offer(D_HUMILIATE, c, 0.034f, helpless ? 0.8f : 0.4f, o.e.id, -1, odds, 0.25f);
             if (helpless && o.e.sees() > 0 && m.trait[CRUEL] > 0.55f) offer(D_GOUGE, c, 0.034f, 0.4f + 0.5f * float(sore == &o), o.e.id, -1, odds, 0.2f);
-            if ((helpless || om.out()) && (worth(o.purse, 3) > 0.15f || o.item >= 0 || o.putty > 0 || o.ammo > 0)) offer(D_LOOT, c, 0.038f, sat(0.4f + 0.3f * worth(o.purse, 3) + (o.item >= 0 ? 0.5f : 0.f)), o.e.id);
+            if ((helpless || g->still) && (worth(o.purse, 3) > 0.15f || o.item >= 0 || o.putty > 0 || o.ammo > 0)) offer(D_LOOT, c, 0.038f, sat(0.4f + 0.3f * worth(o.purse, 3) + (o.item >= 0 ? 0.5f : 0.f)), o.e.id, -1, 1, 0.25f);     // somebody who still lives: he may notice
         }
+        if (g->sure > 0.25f) approaches(a, o, *g, out);
         if (Thing* t = a.item >= 0 ? thing(a.item) : nullptr; t && t->kind == Thing::Gun && t->rounds + a.ammo > 0 && !line && (after || like < -0.3f || (m.trait[CRUEL] > 0.7f && m.emo[BOREDOM] > 0.4f)))
             offer(D_SHOOT, f, 1, after ? 0.9f : 0.3f, o.e.id, a.item, 0.8f, 0.1f);
         // ---- somebody has to say what is to be done

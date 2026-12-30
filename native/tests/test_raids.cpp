@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
             there.onLine = [&](const Actor&, const Actor&, const Line& l) { said += l.move == Move::Save || l.move == Move::Army, back += l.move == Move::SaveBack || l.move == Move::ArmyBack; };
             float jam = 0;
             int tick = 0;
-            const float b = step(what == War::Pit ? 300 : 160, [&] {
+            const float b = step(what == War::Pit ? 330 : 240, [&] {
                 if (getenv("LOG")) {
                     static std::map<int, std::array<int, 3>> was;
                     for (auto& k : there.actors) if (k->war >= 0 || k->ledBy >= 0) if (const std::array<int, 3> x{k->will.now.who, k->will.step, int(k->will.now.deed)}; was[k->e.id] != x) {

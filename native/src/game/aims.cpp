@@ -154,7 +154,7 @@ float Stage::serves(const Actor& a, Deed d, int who) const {
     const auto& p = a.aims.pull;
     auto g = [&](Goal k) { return p[size_t(k)]; };
     switch (d) {
-        case D_GREET: case D_CHAT: case D_HELP: case D_COMFORT: case D_SHARE: case D_PLAY: case D_HUG: case D_SORRY: case D_CONSOLE: case D_CHECK: return g(Goal::Friends);
+        case D_ASK: case D_CALL: case D_GREET: case D_CHAT: case D_HELP: case D_COMFORT: case D_SHARE: case D_PLAY: case D_HUG: case D_SORRY: case D_CONSOLE: case D_CHECK: return g(Goal::Friends);
         case D_NURSE: case D_ATTEND: case D_RETURN: return 0.6f * g(Goal::Friends) + 0.4f * g(Goal::Role);
         case D_GROOM: case D_CHECKUP: case D_LICKWOUND: case D_LICK: case D_DRESS: case D_SCRUB: case D_WARM: return std::max(g(Goal::Health), g(Goal::Survive));
         case D_EAT: case D_SEEK: case D_FEAST: return std::max({g(Goal::Health), 0.8f * g(Goal::Survive), 0.5f * g(Goal::Ease)});

@@ -807,7 +807,7 @@ void Stage::lands(Convo* c, Actor& by, Actor& to, const Line& l, Fx& fx) {
             break;
         case Move::Odd: m.ease(4), q.add(FEAR, 0.10f * q.trait[COWARD]); break;
         case Move::OddBack: if (w->tone == 'c' || w->tone == 'h') q.ease(7), q.emo[LONELY] *= 0.85f, q.emo[DESPAIR] *= 0.94f, closer(by, to, 0.04f); else r.like = std::max(-1.f, r.like - 0.05f); break;
-        case Move::Quar: feel(to, S_ACCUSED, 0.45f, by.e.id, s), q.add(ANGER, 0.12f * (0.4f + q.trait[TEMPER])); if (c) c->sour = true; break;
+        case Move::Quar: feel(to, S_ACCUSED, 0.45f, by.e.id, s), q.vexed(by.e.id, 0.12f * (0.4f + q.trait[TEMPER])); if (c) c->sour = true; break;
         case Move::QuarBack:
             makesUp(c, by, to, l.arg, fx);
             break;
@@ -828,9 +828,9 @@ void Stage::makesUp(Convo* c, Actor& by, Actor& to, int arg, Fx& fx) {
     switch (arg) {
         case B::Sorry: to.e.mind.emo[ANGER] *= 0.6f, r.like = std::min(1.f, r.like + 0.05f); if (c) c->sour = false; break;
         case B::Half: case B::Fine: case B::Enough: case B::All: for (Actor* a : {&by, &to}) a->e.mind.emo[ANGER] *= 0.7f; closer(by, to, 0.02f), peaces_++; if (c) c->sour = false; break;
-        case B::Come: case B::Fight: for (Actor* a : {&by, &to}) a->e.mind.add(ANGER, 0.15f); if (c) c->sour = true; break;
+        case B::Come: case B::Fight: by.e.mind.vexed(to.e.id, 0.15f), to.e.mind.vexed(by.e.id, 0.15f); if (c) c->sour = true; break;
         case B::Grudge: case B::Leave: r.like = std::max(-1.f, r.like - 0.04f), z.like = std::max(-1.f, z.like - 0.04f); break;
-        default: to.e.mind.add(ANGER, 0.06f); break;
+        default: to.e.mind.vexed(by.e.id, 0.06f); break;
     }
     (void)fx;
 }

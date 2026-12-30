@@ -30,6 +30,8 @@ enum Deed : uint8_t {
     D_CHERISH, D_RECLAIM, D_KEEP, D_DEFEND, D_SERVER, D_JOURNEY, D_COUNCIL, D_BEGHOME,
     // ---- see game/hunters.cpp, raids.cpp: against what eats them; against the giant and his machines; and out with those who are still in there
     D_FEND, D_RAID, D_SAVE,
+    // ---- see game/regard.cpp, with somebody it hardly knows: asks what is wrong; has a good look at it; keeps out of its way; calls others to it
+    D_ASK, D_EYE, D_KEEPOFF, D_CALL,
     DEED_COUNT
 };
 const char* name(Deed d);
@@ -47,6 +49,8 @@ struct Offer {
     float odds = 1;                // chance that it works, as an onlooker would judge it
     float risk = 0;                // what it could cost, 0..1
     float like = 0, fear = 0;      // what it thinks of the other one
+    float sore = 1;                // how much of its anger is meant for that one; the rest it has brought along from elsewhere
+    float strange = 0;             // 1: has never met it before
     float veto = 0;                // it has given its word not to
     bool meant = false;            // agreed on, promised or planned: not dropped for the first thing that comes along
 };

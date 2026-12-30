@@ -149,6 +149,6 @@ bool Stage::atServer(Actor& a, float dt, Fx& fx) {
         else feel(a, S_PUSHED, 0.6f, first->e.id, shoulder(*first)), knock(a, normalize(vec3{-1, 0, 0.6f}) * 0.0035f, s, 0.4f), queue(*first, D_QUARREL, a.e.id, -1, true, f, 0.055f), end(-0.6f);
     } else if (worth(a.purse, 3) > 0.12f && k.boss >= 0) pay(a, *first, 0.12f), say(a, Topic::ServerWait, 0.4f, fx, first->e.id), k.paid++, turn(true);
     else if (first->e.mind.why.due(sat(soft))) say(*first, Topic::ServerShare, 0.45f, fx, a.e.id), closer(*first, a, 0.03f), k.shared++, turn(true);
-    else if (k.boss >= 0 || a.marks > 2) { m.add(ANGER, 0.2f), m.stress += 0.6f; if (Relation& r = m.relation(first->e.id); true) r.like = clampf(r.like - 0.12f, -1, 1); end(-0.4f); }
+    else if (k.boss >= 0 || a.marks > 2) { m.vexed(first->e.id, 0.2f), m.stress += 0.6f; if (Relation& r = m.relation(first->e.id); true) r.like = clampf(r.like - 0.12f, -1, 1); end(-0.4f); }
     return true;
 }

@@ -590,7 +590,7 @@ void Mind::appraise(const Traffic::Episode& ep, float w) {
     add(FEAR, s * threat * 0.75f * dull);
     if (threat > 0.75f) add(PANIC, s * (threat - 0.6f) * (0.6f + 0.8f * trait[COWARD]) * dull);
     add(DISTRESS, s * hurt * 0.9f);
-    add(ANGER, s * anger * dull);
+    vexed(s * anger * dull > 0.02f ? e.source : -1, s * anger * dull);
     if (anger > 0.45f || (emo[ANGER] > 0.7f && anger > 0.2f)) add(RAGE, s * (anger * 0.55f + 0.2f * trait[IMPULSE] * insult) * dull);
     add(SHAME, s * shame * dull);
     if (disgust > 0) add(DISGUST, s * disgust * 0.8f * (1 - 0.5f * mood[DISGUST]));
