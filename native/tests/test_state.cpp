@@ -82,6 +82,18 @@ int main(int argc, char** argv) {
             a->held.kind = 1, a->held.id = who->e.id, a->held.finger = 1, a->held.at = a->factory.phys.bodies[size_t(who->body)].p, who->held = true;
             step(*a, 1.5f);
         }
+        // a picture is made before anything has moved: he comes back and the game is still halted; blood sticks to them in all three places
+        for (Stage* q : {&a->factory, &a->pit, &a->home}) if (!q->actors.empty()) { Fluids::Streak k; k.body = q->actors[0]->body, k.b = {0, 0.01f, 0}, k.r = 0.001f; q->fluids.streaks.push_back(k); }
+        a->keepNow(false), state::wait();
+        for (Phase p : {Phase::Work, Phase::Home}) {
+            auto b = fresh(97);
+            const bool halted = b->paused;
+            b->phase = p;
+            for (Stage* q : {&b->factory, &b->pit, &b->home}) { SceneView v; q->draw(v); }
+            Fx f; SceneView v;
+            b->frame(1.f / 60, v, f, [](int) { return 0.f; });
+            CHECK(halted && b->started, "it goes on without him");
+        }
         int ids = 0;
         for (const char* how : {"in the middle of it", "put away"}) {
             ids = a->nextId;

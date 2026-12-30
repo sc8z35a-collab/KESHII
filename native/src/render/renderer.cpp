@@ -517,6 +517,15 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
     }
     auto by = [](const Lamp& a, const Lamp& b) { return a.e > b.e; };
     std::sort(rects.begin(), rects.end(), by), std::sort(bulbs.begin(), bulbs.end(), by);
+    // Lamps hang in housings and windows in reveals, which the baked light knows and the bare rectangles do not: what stands in a room
+    // gets no more from them than the room itself has.
+    float dim = 1;
+    if (sec != TOWN) {
+        float all = 0;
+        for (const Lamp& l : rects) all += l.e;
+        if (const float most = (sec == FLAT ? 1.2f : 9.f) * 0.282095f * lum(now[0].xyz()); all > most) dim = most / all;
+        for (Lamp& l : rects) l.e *= dim;
+    }
     // ---- does the sun reach what is looked at?
     float sees = 0;
     if (F->sunOn > 0.5f) {
@@ -544,7 +553,7 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
     for (size_t i = 0; i < rects.size() && F->nRect < 6; i++) {
         const Light& l = *rects[i].l;
         RectLightGpu r{};
-        r.p = l.c - s.origin, r.ux = l.ux, r.hx = l.hx, r.uy = l.uz, r.hy = l.hy, r.n = l.n, r.rad = l.col * lit.g[l.group].xyz() * l.rad;
+        r.p = l.c - s.origin, r.ux = l.ux, r.hx = l.hx, r.uy = l.uz, r.hy = l.hy, r.n = l.n, r.rad = l.col * lit.g[l.group].xyz() * (l.rad * dim);
         const bool main = sunAt_ < 0.5f && rects[i].e > 0.35f * rects[0].e && dot(normalize(rects[i].d), normalize(rects[0].d)) > 0.55f;
         r.key = main ? 1.f : 0.f;
         if (main) key += r.rad * rects[i].e;
@@ -556,7 +565,7 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
     F->keySoft = lerp(0.24f, 0.02f, smooth(0.4f, 0.6f, sunAt_));
     // ---- the eye settles on how bright it is around it and where it looks
     const float amb = 0.282095f * (0.6f * lum(here[0].xyz()) + 0.4f * lum(now[0].xyz())), sun = F->sunOn * lum(s.sunCol) * (es == TOWN ? 0.30f : 0.f) + 0.25f * sunAt_ * lum(s.sunCol);
-    const float level = std::max(amb * 1.6f + std::min(el, 3.f) * 0.35f + sun, 1e-4f), want = clampf(1.30f / std::pow(level, 0.86f), 0.02f, 9.f);
+    const float level = std::max(amb * 1.6f + el * 0.85f + sun, 1e-4f), want = clampf(1.30f / std::pow(level, 0.86f), 0.02f, 6.f);
     exp_ = exp_ <= 0 || s.dt > 0.2f ? want : exp_ * std::exp(std::log(want / exp_) * (1 - std::exp(-s.dt * (want < exp_ ? 2.6f : 1.4f))));
     F->exposure = s.exposure * lerp(1.f, exp_, s.adapt);
     if (s.lamp.w > 0) F->ptPos[0] = {s.lamp.x, s.lamp.y, s.lamp.z, 0.05f}, F->ptCol[0] = vec4{1.0f, 0.95f, 0.88f, 0} * (s.lamp.w * std::max(0.08f, 1.6f / std::max(exp_, 0.02f))), F->nPoint = 1;

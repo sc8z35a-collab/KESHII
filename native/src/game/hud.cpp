@@ -235,7 +235,10 @@ void Game::hud(SceneView& v, float dt) {
         for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_RESTART) hold = sat(t.t / RESTART_HOLD);
         button(v, B_RESTART, Icon::Turn, W / 2, H - 130, 92, false, 0.5f + 0.5f * hold);
         if (hold > 0) quad(v, 2, W / 2 - 62, H - 192, 124, 124, RED, {hold, 8, 0, 0});
-        if (speed.fps > 0) number(v, lround(speed.fps), 60, H - 50, 22, fade(DIM, 0.6f)), number(v, lround(speed.gpu * 10), 150, H - 50, 22, fade(DIM, 0.6f)), number(v, lround(speed.scale * 100), 240, H - 50, 22, fade(DIM, 0.6f), 0, 8);
+        if (speed.fps > 0) {           // frames a second; the graphics chip, the thinking and the longest frame in tenths of a millisecond; sharpness, heat; memory
+            const float n[7] = {speed.fps, speed.gpu * 10, speed.cpu * 10, speed.worst * 10, speed.scale * 100, speed.heat * 100, speed.mb};
+            for (int i = 0; i < 7; i++) number(v, lround(n[i]), 60 + 100 * float(i), H - 50, 26, fade(DIM, 0.8f), 0, i == 4 || i == 5 ? 8 : 0);
+        }
         return;
     }
     switch (phase) {

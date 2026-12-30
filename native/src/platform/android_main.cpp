@@ -23,7 +23,7 @@ struct App {
     JavaVM* vm = nullptr;
     jobject activity = nullptr;
     jmethodID buzz = nullptr;
-    AAssetManager* assets = nullptr;
+    std::vector<AAssetManager*> assets;                     // the game's own files, then those of the data packages
     std::thread thread;
 
     std::mutex mu;
@@ -48,6 +48,7 @@ struct Governor {
     double over = 0, under = 0, ceiling = 0;    // seconds beyond / far below the budget; no climbing until then
     double heatAt = 0;
     bool hot = false;
+    float head = 0;
     AThermalManager* heat = AThermal_acquireManager();
 
     float scale() const { return STEP[level]; }
@@ -55,8 +56,8 @@ struct Governor {
     bool update(double now, double dt, double gpuMs) {
         if (now > heatAt) {
             heatAt = now + 10;
-            float head = heat ? AThermal_getThermalHeadroom(heat, 10) : 0;
-            hot = head == head && head > 0.92f;
+            const float h = heat ? AThermal_getThermalHeadroom(heat, 10) : 0;
+            head = h == h ? h : 0, hot = head > 0.92f;
         }
         if (gpuMs <= 0) return false;
         double budget = 1000.0 / double(fps) * (hot ? 0.68 : 0.84);
@@ -92,7 +93,8 @@ void App::run() {
     bool resize = false;
     double last = 0, step = 1.0 / 120, owed = 0, buzzedAt = 0, beat = 0, fpsT = 0;
     float buzzed = 0;
-    int fpsN = 0;
+    int fpsN = 0, cpuN = 0;
+    double cpuSum = 0, longest = 0;
     APerformanceHintSession* hint = nullptr;
     AWorkDuration* work = AWorkDuration_create();
     std::vector<Finger> in;
@@ -201,7 +203,15 @@ void App::run() {
 
         // ---- keeping pace
         fpsT += real, fpsN++;
-        if (fpsT > 0.5) G->speed = {float(fpsN / fpsT), float(dev.gpuMs), gov.scale()}, fpsT = 0, fpsN = 0;
+        if (!G->paused) cpuSum += cpu * 1e3, cpuN++, longest = std::max(longest, real * 1e3);
+        if (fpsT > 5) {                                        // what has been measured while he played stays to be read when he pauses
+            if (cpuN > 60) {
+                long pages = 0, own = 0;
+                if (FILE* f = fopen("/proc/self/statm", "r")) { if (fscanf(f, "%ld %ld", &pages, &own) != 2) own = 0; fclose(f); }
+                G->speed = {float(fpsN / fpsT), float(dev.gpuMs), gov.scale(), float(cpuSum / cpuN), float(longest), gov.head, float(own) * float(getpagesize()) / 1e6f};
+            }
+            fpsT = 0, fpsN = 0, cpuSum = 0, cpuN = 0, longest = 0;
+        }
         if (hint) {
             AWorkDuration_setWorkPeriodStartTimestampNanos(work, int64_t(now * 1e9));
             AWorkDuration_setActualTotalDurationNanos(work, std::max<int64_t>(1, int64_t(std::max(cpu, dev.gpuMs * 1e-3) * 1e9)));
@@ -217,20 +227,20 @@ void App::run() {
 }  // namespace
 
 extern "C" {
-JNIEXPORT void JNICALL Java_game_keshii_MainActivity_create(JNIEnv* env, jclass, jobject self, jobject assets, jstring dir) {
+JNIEXPORT void JNICALL Java_game_keshii_MainActivity_create(JNIEnv* env, jclass, jobject self, jobjectArray assets, jstring dir) {
     std::lock_guard<std::mutex> l(app.mu);
     if (app.activity) env->DeleteGlobalRef(app.activity);  // the game thread only uses it under the lock
     app.activity = env->NewGlobalRef(self);
     app.buzz = env->GetMethodID(env->GetObjectClass(self), "buzz", "(FI)V");
     if (app.vm) return;                                    // the activity came back, the game never left
     env->GetJavaVM(&app.vm);
-    env->NewGlobalRef(assets);
-    app.assets = AAssetManager_fromJava(env, assets);
+    for (jsize i = 0; i < env->GetArrayLength(assets); i++) app.assets.push_back(AAssetManager_fromJava(env, env->NewGlobalRef(env->GetObjectArrayElement(assets, i))));
     const char* d = env->GetStringUTFChars(dir, nullptr);
     g_dataDir = d;
     env->ReleaseStringUTFChars(dir, d);
     g_readAsset = [](const char* n, Bytes& o) {
-        AAsset* a = AAssetManager_open(app.assets, n, AASSET_MODE_STREAMING);
+        AAsset* a = nullptr;
+        for (AAssetManager* m : app.assets) if ((a = AAssetManager_open(m, n, AASSET_MODE_STREAMING))) break;
         if (!a) return false;
         o.resize(size_t(AAsset_getLength64(a)));
         size_t got = 0;

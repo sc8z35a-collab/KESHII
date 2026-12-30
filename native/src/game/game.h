@@ -254,7 +254,7 @@ class Game {
     Held held;
     Snip snip;
     bool paused = false;
-    struct { float fps = 0, gpu = 0, scale = 1; } speed;   // measured by the platform, shown small on the pause screen
+    struct { float fps = 0, gpu = 0, scale = 1, cpu = 0, worst = 0, heat = 0, mb = 0; } speed;   // measured by the platform, shown small on the pause screen
     Renderer* R = nullptr;
 
     Stage& of(int site) { return site == PIT ? pit : site == HOME ? home : factory; }

@@ -4,6 +4,10 @@
     <uses-feature android:name="android.hardware.touchscreen.multitouch.distinct" android:required="true" />
     <uses-feature android:name="android.hardware.screen.landscape" android:required="true" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <queries>
+        <package android:name="game.keshii.world" />
+        <package android:name="game.keshii.voice" />
+    </queries>
     <application
         android:label="KESHII"
         android:icon="@mipmap/icon"

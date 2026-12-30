@@ -1487,7 +1487,7 @@ void Stage::night(float white, float black) {
 
 // ------------------------------------------------------------------------------------------------- drawing
 void Stage::draw(SceneView& v) {
-    vec3 down{0, -1, 0};
+    fluids.world = &phys, fluids.look(targets_); vec3 down{0, -1, 0};      // taken up again, it may be drawn before the first step
     auto boxGpu = [](const phys::Box& b) {
         BoxGpu g;
         g.c = b.c, g.ax = b.r.c[0], g.ay = b.r.c[1], g.az = b.r.c[2], g.hx = b.h.x, g.hy = b.h.y, g.hz = b.h.z;

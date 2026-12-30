@@ -7,6 +7,7 @@ import android.app.ApplicationExitInfo;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -27,9 +28,11 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.List;
 
 /** The thinnest possible shell: a surface, fingers, the vibration motor and the life cycle. Everything else is native. */
@@ -38,7 +41,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         System.loadLibrary("keshii");
     }
 
-    private static native void create(MainActivity self, AssetManager assets, String dir);
+    private static native void create(MainActivity self, AssetManager[] assets, String dir);
     /** Blocks until the renderer has let go of the previous surface. */
     private static native void surface(Surface s, int w, int h, float hz);
     /** Turning it off blocks until everything is stored. */
@@ -110,13 +113,47 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     private void start() {
         if (started) return;
+        AssetManager[] files = packages();
+        if (files == null) return;
         started = true;
-        create(this, getAssets(), getFilesDir().getAbsolutePath());
+        create(this, files, getFilesDir().getAbsolutePath());
         view.getHolder().addCallback(this);
         SurfaceHolder h = view.getHolder();
         if (h.getSurface() != null && h.getSurface().isValid()) surfaceChanged(h, PixelFormat.RGBA_8888, view.getWidth(), view.getHeight());
         if (hasWindowFocus()) active(true);
         immerse();
+    }
+
+    /**
+     * The game's own files first, then those of the data packages, which are installed once. If one is missing or too old, its file name is
+     * shown, and again until it is there.
+     */
+    private AssetManager[] packages() {
+        List<AssetManager> all = new ArrayList<>();
+        all.add(getAssets());
+        StringBuilder missing = new StringBuilder();
+        String list;
+        try (var in = getAssets().open("packages.txt")) {
+            list = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException whole) {
+            return all.toArray(new AssetManager[0]);        // everything is in this one
+        }
+        for (String line : list.split("\n")) {
+            String[] w = line.trim().split(" ");
+            if (w.length != 2) continue;
+            String name = "game.keshii." + w[0];
+            try {
+                boolean ours = getPackageManager().checkSignatures(getPackageName(), name) == PackageManager.SIGNATURE_MATCH;
+                if (!ours || getPackageManager().getPackageInfo(name, 0).getLongVersionCode() < Long.parseLong(w[1])) throw new PackageManager.NameNotFoundException(name);
+                all.add(createPackageContext(name, 0).getAssets());
+            } catch (PackageManager.NameNotFoundException e) {
+                missing.append("KESHII-").append(w[0]).append('-').append(w[1]).append(".apk\n");
+            }
+        }
+        if (missing.length() == 0) return all.toArray(new AssetManager[0]);
+        new AlertDialog.Builder(this).setIcon(android.R.drawable.stat_sys_download).setTitle("KESHII").setMessage(missing).setCancelable(false)
+            .setPositiveButton(android.R.string.ok, (x, w) -> start()).show();
+        return null;
     }
 
     private void immerse() {
