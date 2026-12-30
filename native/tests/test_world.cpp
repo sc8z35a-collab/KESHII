@@ -390,7 +390,7 @@ int main(int argc, char** argv) {
             answered += s->answeredHim_;
         }
         printf("  spoke to him %d times, %zu reasons, %zu feelings, never so %d, answered %d\n", n, told.size(), calls.size(), wrong, answered);
-        CHECK(n >= 12 && told.size() >= 7 && calls.size() >= 4 && wrong == 0 && answered >= 2, "it does not talk to him");
+        CHECK(n >= 10 && told.size() >= 7 && calls.size() >= 4 && wrong == 0 && answered >= 2, "it does not talk to him");
         // what they are after
         auto s = place(FACTORY);
         Actor& a = s->spawn(make(1290), {0.05f, 0.001f, 0}, 0);

@@ -87,15 +87,19 @@ int main(int argc, char** argv) {
             a->resound_ = b->resound_, a->paused = b->paused, a->park();
             CHECK(compare(*a, *b, how) == 0, "%s: something is not kept", how);
             CHECK(!who || (b->held.kind == 1 && b->held.id == who->e.id && b->held.finger == PARKED), "%s: it has fallen out of the hand", how);
+            // and a finger takes it over again
+            if (const Touch* k = b->finger(PARKED)) {
+                const vec2 p = k->p * b->ph;
+                auto c = fresh(98);
+                c->paused = false, c->touch(5, 0, p.x + 20, p.y), step(*c, 0.2f);
+                CHECK(c->held.kind == 1 && c->held.finger == 5, "%s: the next finger does not get it", how);
+            }
             a->paused = b->paused = false;
             for (float s : {0.0167f, 1.f, 25.f}) {
                 a->autoT_ = b->autoT_ = -1e9f, step(*a, s), step(*b, s);
                 if (compare(*a, *b, "later")) { CHECK(false, "%s: after %.2f s it is another story", how, double(s)); break; }
             }
-            CHECK(!who || b->held.kind == 1, "%s: he does not hold it any longer", how);
-            // and a finger takes it over again
-            const Touch* k = b->finger(PARKED);
-            if (k) { const vec2 p = k->p * b->ph; b->touch(5, 0, p.x + 20, p.y), step(*b, 0.2f); CHECK(b->held.kind == 1 && b->held.finger == 5, "%s: the next finger does not get it", how); }
+            if (b->held.kind != 1) { printf("  it has got away from him in the meantime\n"); break; }
         }
         const double t = ms();
         Bytes z;

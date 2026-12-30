@@ -113,6 +113,13 @@ class Fluids {
     // Rubbing with something soft; returns how much came off. clean: 1 fresh cloth .. 0 useless.
     float wipe(int patch, vec2 a, vec2 b, float radius, float clean, float soap = 0);
     float soak(vec3 a, vec3 b, vec3 n, float radius);      // what runs or stands there goes into the cloth, mm^3
+    // ---- clean.cpp: water out of a spray bottle, and what is left to be cleaned
+    static constexpr int JET = -7;                         // whose drops they are
+    float scour(int patch, int solid, vec3 p, vec3 n, float radius);      // a drop of it strikes: loosens what lies there; 0..1, how red it runs off
+    float rinse(int body, vec3 p, float radius, float how);               // the same on a thing that lies about, or a cloth on it; how much came off
+    float scoured_ = 0;
+    float bloodArea() const;                               // cm^2 with blood on them
+    void bloodSpots(std::vector<std::pair<vec3, float>>& out) const;      // where, and how much of it (cm^2)
     // Onto the skin of an eraser: rest-space point (mm) and the normal of the side it is on.
     void onBody(int tile, vec3 rest, vec3 restN, float radiusMm, int kind, vec4 amount, float rot = 0, float aspect = 1);
     // The same for blood that has just come out of it: as much of it as there still is.

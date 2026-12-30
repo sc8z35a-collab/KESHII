@@ -10,12 +10,12 @@ namespace arc { struct Reader; }
 enum class Phase : uint8_t { Work, Result, Phone, Home, Hospital, Sum, Chair, Leave };
 // Places he can be taken to at once instead of walking there. Watch: the room at home through a small camera.
 enum class View : uint8_t { Bench, Pit, Tank, Desk, Watch, Room, Street, Gate };
-enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL, T_MOP };
+enum ToolId : int { T_HAND, T_SCISSORS, T_CLOTH, T_KNIFE, T_PISTOL, T_MOP, T_SPRAY };
 enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
     B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90,
-    B_RISE = 102, B_SINK, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP, B_GPS, B_MAP
+    B_RISE = 102, B_SINK, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP, B_GPS, B_MAP, B_SPRAY
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
@@ -535,6 +535,18 @@ class Game {
     void cord(float dt, Fx& fx);
     void plugIn(bool in, Fx& fx);
     bool overPlug(vec3 o, vec3 d, float* t = nullptr) const;
+    // ---- cleaning.cpp
+    bool cleaning() const;                                 // something to clean with is in his hand
+    void sprays(float dt, Fx& fx);
+    bool wipesThing(vec3 o, vec3 d, float best, float dt);
+    void stainsLeft(float dt, Fx& fx);
+    void stainMarks(SceneView& v, float up);
+    void drawSpray(SceneView& v);
+    vec3 sprayP_;
+    quat sprayQ_;
+    float sprayZ_ = 0.32f, sprayShow_ = 0, squirt_ = 0, sprayOwed_ = 0, hissT_ = 0;
+    float bloodCm_ = 0, bloodWas_ = 0, bloodT_ = 0, spotless_ = 0, gaugeShow_ = 0;      // cm^2 of it that are left here
+    std::vector<std::pair<vec3, float>> bloodAt_;
     float mopT_ = 0;
     vec3 mopWas_;
     void sweepAlong(vec3 at, vec3 n, vec3 v, float dt, Fx& fx);      // hands.cpp: what lies before the mop goes with it

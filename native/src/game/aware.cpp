@@ -230,13 +230,15 @@ void Stage::yearning(float dt, Fx& fx) {
                 if (a.e.mind.why.builds(dt / 9) && a.speaking <= 0) cry(a, m.trait[TEARFUL] > 0.55f ? Voice::Sob : Voice::Sigh, 0.3f, fx);
             }
             // seen from over there?
-            if (o->paneT <= 0 && o->yearnT > 1.5f && a.e.mind.why.builds(dt * 0.5f) && spare(*o)) if (const Relation* r = o->e.mind.knows(a.e.id); r && std::max(r->like, r->bond) > 0.2f) o->yearnT = a.e.mind.why.range(0.2f, 1.2f);
+            if (o->paneT <= 0 && o->yearnT > 1.5f && a.e.mind.why.builds(dt * 0.5f) && spare(*o)) if (const Relation* r = o->e.mind.knows(a.e.id); r && std::max(r->like, r->bond) > 0.2f) o->yearnT = a.e.mind.why.range(0.2f, 1.2f), a.paneT = std::max(a.paneT, 9.f);      // it has been seen, and waits for the other
             if (a.paneT <= 0) {
                 a.paneT = 0, a.paired = false, a.yearnT = a.e.mind.why.range(50, 130), a.order.left = 0;
                 act(a, a.e.mind.why.due(0.5f) ? Act::Wave : Act::HugSelf, eyesOf(*o), 1.1f, 1.8f);
             }
             continue;
         }
+        // the friend stands there and waves: what it is at can wait, unless it is something it has set out to do
+        if (a.yearnT <= 0 && o->paneT > 0 && a.will.busy && !a.will.now.meant && a.perilT <= 0 && will::stanceOf(a.will.now.deed) != will::Stance::Scared) a.will.interrupt();
         if (a.yearnT > 0 || a.will.busy || a.lying) continue;
         if (at) { a.paneT = a.e.mind.why.range(7, 16) * (0.7f + best), gazes_++; continue; }
         queue(a, will::D_WANDER, -1, -1, true, there, 0.012f), a.yearnT = 0.5f;

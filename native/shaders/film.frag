@@ -99,7 +99,7 @@ void main() {
     w.r -= dq;
     c.b = min(c.b + dq * 11.0, 1.35);
     w.g = max(w.g - dry * dt * (0.0035 + 0.02 * w.g), 0.0);
-    float re = min(c.b, w.g * dt * 0.10);                                           // fresh liquid softens what had dried
+    float re = min(c.b, w.g * dt * 0.45);                                           // fresh liquid softens what had dried
     c.b -= re; w.r += re * 0.05;
     o = vec4(w, c.b, c.a);
     if (o.r + o.g < 0.0004) o.rg = vec2(0.0);

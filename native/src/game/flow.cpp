@@ -419,6 +419,7 @@ void Game::press(int id, Fx& fx) {
         case B_SCISSORS: tool = tool == T_SCISSORS ? T_HAND : T_SCISSORS; if (tool) fx.play(Snd::Blade, ear, 0.5f, 1); break;
         case B_CLOTH: tool = tool == T_CLOTH ? T_HAND : T_CLOTH, clothBlood_ = clothDirt_ = 0; fx.play(Snd::Swish, ear, 0.4f, 0.8f); break;
         case B_MAP: map_ = !map_, fx.play(Snd::Click, ear, 0.4f, 1.3f); break;
+        case B_SPRAY: tool = tool == T_SPRAY ? T_HAND : T_SPRAY, sprayOwed_ = 0; fx.play(Snd::Swish, ear, 0.4f, 1.1f); break;
         case B_MOP: tool = tool == T_MOP ? T_HAND : T_MOP, clothBlood_ = clothDirt_ = 0; fx.play(Snd::Swish, ear, 0.5f, 0.6f); break;
         case B_KNIFE: tool = tool == T_KNIFE ? T_HAND : T_KNIFE; if (tool) fx.play(Snd::Blade, ear, 0.4f, 1.3f); break;
         case B_FINISH: finishShift(); break;
@@ -571,6 +572,7 @@ void Game::touchDown(Touch& t, Fx& fx) {
         }
     if (tool == T_SCISSORS || tool == T_KNIFE) { bladeDown(t, fx); return; }
     if (tool == T_PISTOL) { t.role = Touch::Tool, toolOn_ = trigger_ = true, triggerT_ = 0, aim_ = t.p; return; }
+    if (tool == T_SPRAY) { t.role = Touch::Tool, toolOn_ = true, aim_ = t.p; return; }
     if (tool != T_HAND) { t.role = Touch::Tool, toolOn_ = true, wipePatch_ = -1; useTool(t, 0, fx); return; }
     vec3 o, d;
     ray(t.p, o, d);
@@ -616,7 +618,7 @@ void Game::touchMove(Touch& t, vec2 d, float dt, Fx& fx) {
             break;
         case Touch::Pod: if (!t.lifted && !held.kind && (length(t.p - t.p0) > 0.014f || t.t > 0.30f)) podTake(t, fx); break;
         case Touch::Look: turnEye(t, dt); break;
-        case Touch::Tool: if (tool == T_CLOTH || tool == T_MOP) useTool(t, dt, fx); else if (tool == T_PISTOL) aim_ = t.p; else bladeMove(t, d, fx); break;
+        case Touch::Tool: if (tool == T_CLOTH || tool == T_MOP) useTool(t, dt, fx); else if (tool == T_PISTOL || tool == T_SPRAY) aim_ = t.p; else bladeMove(t, d, fx); break;
         case Touch::Part: partMove(t, d, dt, fx); break;
         case Touch::Glass: {
             if (!t.part) {
@@ -673,7 +675,7 @@ void Game::findHand(float dt) {
     // a finger that only turns the head or walks is no hand: nobody has to be afraid of being looked at
     for (const Touch& k : touches) if (k.role != Touch::Button && k.role != Touch::Idle && k.role != Touch::Look && k.role != Touch::Stick) { t = &k; break; }
     Hand h;
-    h.tool = tool == T_SCISSORS ? 1 : tool == T_CLOTH || tool == T_MOP ? 2 : tool == T_KNIFE ? 3 : 0;
+    h.tool = tool == T_SCISSORS ? 1 : cleaning() ? 2 : tool == T_KNIFE ? 3 : 0;
     if (held.kind) h.there = true, h.p = held.at, h.holding = held.kind == 1 ? held.id : 0;
     else if (snip.id) h.there = true, h.p = bladeSpot_ + (cam.pos - bladeSpot_) * 0.06f;
     else if (t) {
@@ -776,7 +778,8 @@ void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>
             case Phase::Leave: leaving(dt, fx); break;
             default: break;
         }
-        if (phase == Phase::Work || phase == Phase::Home) range(dt, fx);
+        if (phase == Phase::Work || phase == Phase::Home) range(dt, fx), sprays(dt, fx);
+        stainsLeft(dt, fx);
         for (Stage* s : {&factory, &pit, &home}) career.died += s->deaths, s->deaths = 0;
     }
     compose(v, dt, fx);

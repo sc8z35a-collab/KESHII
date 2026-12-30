@@ -1181,7 +1181,7 @@ bool Game::wipes(vec3 o, vec3 d, vec3& at, vec3& n, int& solid) const {
     for (; c < 8; c++) {
         vec3 m;
         int i = -1;
-        const float t = s.phys.cast(o, d, 2.0f, [&](int k) {
+        const float t = s.phys.cast(o, d, 3.2f, [&](int k) {
             for (int j = 0; j < c; j++) if (seen[j] == k) return false;
             const int a = s.phys.statics[size_t(k)].anchor;
             return !a || !home.cages[a - 1].cloth;
@@ -1257,6 +1257,7 @@ void Game::useTool(Touch& t, float dt, Fx& fx) {
         wipePatch_ = -1;
         return;
     }
+    if (speed > 0.05f && wipesThing(o, d, best, dt)) return;
     if (!hit) { wipePatch_ = -1, toolAt_ = o + d * 0.5f; return; }
     const int side = solid * 8 + Stains::sideOf(n);
     toolAt_ = at, toolN_ = n;

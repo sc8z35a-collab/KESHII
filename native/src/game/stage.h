@@ -363,6 +363,7 @@ struct Actor {
     float clench = 0, unclench = 0;              // holds it in for so long; has held it in for so long
     float blush = 0; int8_t airs = -1;           // until it has something to say to that; how it takes it
     float brim = 0, fright = 0;                  // how long it has been full to the brim; how much terror has loosened it
+    float dousedT = 0;             // drops of water until it minds again
     float leak = 0, urge = 0, runs = 0;          // it could not hold its water; how badly it needs to; the stream it has running
     float illWas = 0, sickSay = 0, shunT = 0;    // how ill it was when it last spoke of it; until it thinks again of keeping away
     // ---- what they get up to: outlaws.cpp
@@ -975,6 +976,7 @@ class Stage {
     float muzzle(const Actor& a) const;
     void foul(vec3 p, int germ, float s);
     void cleanse(vec3 p, float r, float how);
+    void doused(Actor& a, const Fluids::Landing& l, Fx& fx);          // cleaning.cpp
     void dose(Actor& a, int g, float d);
     void coughs(Actor& a, bool sneeze, Fx& fx);
     void contagion(float dt, Fx& fx);

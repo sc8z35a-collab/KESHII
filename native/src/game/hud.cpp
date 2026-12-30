@@ -459,6 +459,7 @@ void Game::hud(SceneView& v, float dt) {
     }
     if (shown_ && !ghost_) if (Actor* a = stage().find(shown_); a && !a->e.dead && !a->hidden && a->e.holds({0, a->e.look.faceY + 50, 0}))
         if (vec2 q; project(stage().restToWorld(*a, {0, 84, 0}), q) && q.x > 0.1f && q.x < aspect() - 0.1f) steps(v, *a, {q.x, clampf(q.y, 0.10f, 0.94f)}, up * sat(held.kind == 1 ? 1.f : shownT_ * 2));
+    if (!ghost_) stainMarks(v, up);
     if (!ghost_ && settled()) hearts(v, up);
     if (ghost_) return;                                     // only looking on
     const Touch* hand = held.kind ? finger(held.finger) : nullptr;
@@ -470,6 +471,7 @@ void Game::hud(SceneView& v, float dt) {
     button(v, B_CLOTH, Icon::Cloth, X, row(1), B, tool == T_CLOTH, up);
     // the mop beside it once he owns one; round both how much is left in the bottle
     if (mop) button(v, B_MOP, Icon::Broom, X + 122, row(0), B, tool == T_MOP, up);
+    button(v, B_SPRAY, Icon::Soap, X + 122, row(2), B, tool == T_SPRAY, up);
     if (soap > 0) for (int k = 0; k < 1 + int(mop); k++) {
         const float cx = k ? X + 122 : X, cy = k ? row(0) : row(1);
         quad(v, 2, cx - 60, cy - 60, 120, 120, fade({0.35f, 0.72f, 1.00f, 1}, up), {sat(std::fmod(soap - 0.01f, rules::SOAP_ML) / rules::SOAP_ML), 7, 0, 0});
@@ -781,7 +783,7 @@ void Game::drawTools(SceneView& v) {
         p.kind = 1, p.ext = {dot(clothLag_, side), dot(clothLag_, n), dot(clothLag_, z), 0};
         p.par = {sat(clothBlood_ * 0.12f), sat(0.15f + clothDirt_), 0.6f, 0};
     }
-    drawRange(v), drawSweep(v);
+    drawRange(v), drawSweep(v), drawSpray(v);
     // ---- what the fingers hold besides erasers
     if (held.kind == 5 || held.kind == 6) {
         prop(v, M_HEAP, trs(held.at - vec3{0, 0.004f, 0}, {}, {0.013f, 0.012f, 0.013f})).par.z = held.kind == 6 ? 0.92f : 0.f;

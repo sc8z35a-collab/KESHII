@@ -1251,6 +1251,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
     fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), drying(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx), yearning(dt, fx);
     for (const Fluids::Landing& l : fluids.landed) {
         if (l.target < 0 && din_ < 1.5f && why.due(0.06f)) din_ += 0.7f, fx.play(Snd::Drip, l.p, 0.07f, rng.range(0.85f, 1.25f));
+        if (l.owner == Fluids::JET && l.target >= 0) if (Actor* a = find(l.target)) doused(*a, l, fx);
         if (l.target >= 0 && l.kind == 0)
             if (Actor* a = find(l.target)) {
                 if (a->tile < 0) a->tile = tiles->take(a->e.id, fx);
