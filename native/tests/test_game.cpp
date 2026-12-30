@@ -294,6 +294,31 @@ int main(int argc, char** argv) {
         until(*g, Phase::Leave);
         CHECK(living == 0 && g->phase == Phase::Leave, "the door does not open");
     }
+    if (part(9)) {   // the work itself: from the belt over the table on the tray, from the tray into the carton; whoever stands on the tray counts
+        auto g = fresh(9);
+        run(*g, 1);
+        auto lay = [&](Actor& a, vec3 at, int zone) {
+            a.held = true, g->held = {}, g->held.kind = 1, g->held.id = a.e.id, g->held.at = at + vec3{0, 0.06f, 0}, g->held.t = 1, g->held.zone = zone;
+            g->factory.phys.bodies[size_t(a.body)].p = g->held.at, g->factory.phys.bodies[size_t(a.body)].v = {};
+            Fx fx;
+            // a finger over the place, and his eyes on it
+            const vec3 to = at + (zone == Z_CARTON ? STAND * vec3{0, 0.04f, 0} : vec3{0, 0.034f, 0}), r = to - g->cam.pos;
+            g->eye_.yaw = std::atan2(r.x, -r.z), g->eye_.pitch = std::asin(r.y / length(r)), g->stand(g->eye_);
+            Touch t;
+            t.id = 5, t.role = Touch::Grab, t.fresh = false, g->project(to, t.p), g->touches.push_back(t), g->held.finger = 5;
+            g->release({}, fx), g->touches.clear(), run(*g, 0.7f);
+        };
+        auto first = [&](int place) { Actor* b = nullptr; for (auto& a : g->factory.actors) if (a->place == place && !a->e.dead && !a->held && (!b || a->e.score() > b->e.score())) b = a.get(); return b; };
+        int put = 0, boxed = 0, inside = 0;
+        for (; put < 8; put++) { Actor* a = first(AT_BELT); if (!a) break; lay(*a, TRAY, Z_TRAY); }
+        for (auto& a : g->factory.actors) inside += !a->held && g->factory.penned(vec3{g->factory.foot(*a).x, 0.007f, g->factory.foot(*a).z});
+        const int tray = g->trayCount();
+        CHECK(put == 8 && tray >= 5 && std::abs(tray - inside) <= 1, "%d put on the tray, %d stand there, %d count", put, inside, tray);
+        for (int i = 0; i < 5; i++) if (Actor* a = first(AT_TRAY)) lay(*a, STAND_AT, Z_CARTON), boxed++;
+        CHECK(boxed >= 5 && g->packed() >= 3, "%d put into the carton, %d in there", boxed, g->packed());
+        CHECK(g->factory.actors.size() < 30, "the belt runs on: %zu", g->factory.actors.size());
+        printf("work: %d on the tray of %d, %d of %d in the carton\n", tray, put, g->packed(), boxed);
+    }
     if (part(8)) {   // a weapon as a present is never given back; and out of the pocket everything can follow
         auto g = fresh(31);
         run(*g, 3);

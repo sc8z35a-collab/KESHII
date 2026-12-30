@@ -88,7 +88,13 @@ void Game::line(float dt, Fx& fx) {
     int n = 0;
     for (auto& up : factory.actors) {
         Actor& a = *up;
-        if (a.place == AT_TRAY && !a.held && !a.air && !factory.penned(factory.foot(a))) a.place = AT_LOOSE, a.slot = -1, a.passed = false, a.escapee = a.bolted = true;      // over the rim
+        if (!a.held && !beingPut(a.e.id) && (a.place == AT_TRAY || a.place == AT_LOOSE)) {
+            // where it stands decides, not how high it hops: over the rim it is gone, and whoever stands within it is on the tray
+            const vec3 f = factory.foot(a);
+            const bool within = f.y < 0.09f && factory.penned({f.x, 0.007f, f.z});
+            if (a.place == AT_TRAY && !within && !a.air) a.place = AT_LOOSE, a.slot = -1, a.passed = false, a.escapee = a.bolted = true;
+            else if (a.place == AT_LOOSE && within && !a.lodger && a.war < 0 && a.gait.kind == Gait::None) a.place = AT_TRAY, a.escapee = a.bolted = false;
+        }
         if (a.held || a.place == AT_BOX || a.place == AT_TRAY) continue;
         vec3 r = factory.foot(a) - BELT_END;
         float s = dot(r, BELT_DIR), side = std::fabs(r.x * -0.6f + r.z * 0.8f);

@@ -515,6 +515,7 @@ class Game {
     Hand hand_;
     std::vector<Region> regions_;
     std::vector<Slide> slides_;
+    bool beingPut(int id) const { for (const Slide& k : slides_) if (k.id == id) return true; return false; }      // on its way out of the hand to its place
     SoundGate gate_;
     std::vector<Splat> owed_;                              // on skins, made while nobody was looking
     std::vector<Lay> owedLays_;                            // on floors and walls
