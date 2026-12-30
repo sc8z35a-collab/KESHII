@@ -128,7 +128,7 @@ Keep::How Stage::keepsHow(const Actor& a, const Actor& o) const {
     const Mind& m = a.e.mind;
     const float love = a.loss.depth;
     if (love < 0.5f || !a.e.hands()) return Keep::None;
-    const float v[] = {0.55f + 0.7f * m.trait[LOYAL] + 0.5f * m.trait[OBSESSIVE] + 0.5f * love - 0.25f * m.trait[CLEAN] - (rooted(a) ? 9.f : 0.f),
+    const float v[] = {0.30f + 0.7f * m.trait[LOYAL] + 0.5f * m.trait[OBSESSIVE] + 0.5f * love - 0.25f * m.trait[CLEAN] - (rooted(a) ? 9.f : 0.f),
                        0.55f + 0.5f * m.trait[EMPATHY] + 0.4f * m.trait[RESILIENT] + 0.3f * m.trait[CLEVER],
                        -0.15f + 0.5f * m.trait[OBSESSIVE] + 0.4f * m.trait[CRUEL] + 0.05f * m.hunger + 0.4f * m.phys[DEMENTIA],
                        0.40f + 0.6f * m.trait[SUPERSTITIOUS] + 0.4f * m.trait[SOCIAL] + 0.3f * m.social - (rooted(a) ? 9.f : 0.f)};
@@ -138,11 +138,43 @@ Keep::How Stage::keepsHow(const Actor& a, const Actor& o) const {
     (void)o;
     return Keep::How(best + 1);
 }
+// Something of the dead one, to have it about itself from now on. Who wants that follows from what that one was to it and from its own nature:
+// the loyal, the tender, those who cling to things and those who believe in signs do; the hardy, the cold and the neat look ahead.
+// What it takes: the sleeve, or, if it does not shrink from that, a small piece; and its favourite thing goes over to it as well.
+bool Stage::memento(Actor& a, Actor& o, float urge, Fx& fx) {
+    const Mind& m = a.e.mind;
+    if (!a.e.hands() || a.keep.token || a.relic || a.held) return false;
+    const Relation* r = m.knows(o.e.id);
+    const float love = std::max(a.loss.who == o.e.id ? a.loss.depth : 0.f, r ? std::max(r->bond, 0.f) : 0.f);
+    const float want = love * (0.30f + 0.45f * m.trait[LOYAL] + 0.35f * m.trait[EMPATHY] + 0.30f * m.trait[OBSESSIVE] + 0.30f * m.trait[SUPERSTITIOUS]) - 0.25f * m.trait[RESILIENT] - 0.20f * m.trait[CRUEL] - 0.10f * m.trait[CLEAN] + urge;
+    if (love < 0.3f || want < 0.46f) return false;
+    const float piece = 0.55f * m.trait[OBSESSIVE] + 0.45f * m.trait[SUPERSTITIOUS] + 0.4f * m.trait[CRUEL] + 0.5f * m.phys[DEMENTIA] - 0.5f * m.trait[CLEAN], cloth = 0.10f + 0.35f * m.trait[EMPATHY];
+    bool got = false;
+    for (int i = 0; i < 2 && !got; i++)
+        if ((i == 0) == (piece > cloth)) {
+            const int side = o.e.arm[0].whole() ? 0 : 1;                       // (a dead arm obeys nobody, but it is still there)
+            if (!o.e.arm[size_t(side)].whole()) continue;
+            o.e.arm[size_t(side)].len = std::min(o.e.arm[size_t(side)].len, 1.f);
+            culprit_ = a.e.id;                                                 // not the inspector's doing
+            if (severArm(o, side, 0.55f, 1, fx)) a.keep.token = bits.back().id, bits.back().keeper = a.e.id, got = true, tookOf_[0]++;
+            culprit_ = -1;
+        } else if (!o.e.naked()) if (Loose* l = strip(o, fx, false, -2)) l->keeper = a.e.id, a.relic = l->id, got = true, tookOf_[1]++;
+    if (!got) return false;                                                    // somebody was there before it
+    if (Thing* t = o.dear.toy >= 0 ? thing(o.dear.toy) : nullptr; t && a.dear.ofToy < 0.5f && !t->held) a.dear.toy = t->id, a.dear.kind = t->kind, a.dear.ofToy = 0.4f + 0.6f * love, tookOf_[2]++;
+    tokens_++, act(a, Act::Cradle, restToWorld(a, {0, 32, 15}), 1.1f, 4), a.wear = Mien::Tender, a.wearT = 4;
+    talk(a, a.relic ? Topic::Memento : Topic::KeepToken, 0.4f, fx), feel(a, S_MEMENTO, 1);
+    return true;
+}
 void Stage::keeping(Actor& a, float dt, Fx& fx) {
     Keep& k = a.keep;
     Eraser& e = a.e;
     Mind& m = e.mind;
     // ---- the piece it carries: slipped between sleeve and back, or held in the hand when it thinks of that one
+    if (a.relic) {
+        Loose* l = looseSleeve(a.relic);
+        if (!l || l->held) a.relic = 0, m.add(GRIEF, 0.6f), m.add(RAGE, 0.5f), m.stress += 3, a.dear.cry = 30, a.dear.since = 0, a.dear.thief = -1, say(a, Topic::DearTaken, 0.8f, fx, -1, 2);
+        else if (spare(a) && a.speaking <= 0 && m.why.builds(dt * (0.004f + 0.02f * m.emo[GRIEF]))) act(a, Act::Cradle, restToWorld(a, {0, 32, 15}), 1.1f, 5), a.wear = Mien::Tender, a.wearT = 4, talk(a, Topic::Keepsake, 0.28f, fx), m.ease(1);
+    }
     if (k.token) {
         Bit* b = bit(k.token);
         if (!b || b->held) { k.token = 0; m.add(GRIEF, 0.6f), m.add(RAGE, 0.6f), m.stress += 3, a.dear.cry = 30, a.dear.since = 0, a.dear.thief = -1, say(a, Topic::DearTaken, 0.8f, fx, -1, 2); if (b) b->keeper = -1; }
@@ -151,7 +183,7 @@ void Stage::keeping(Actor& a, float dt, Fx& fx) {
             const bool out = a.order.left > 0 && a.order.act == Act::Cradle;
             b->keeper = e.id, q.mask = 0, q.held = true, q.gravity = 1, q.grip = {}, q.target = out ? restToWorld(a, {0, 32, 15}) : restToWorld(a, {0, 36, -10.5f}), q.targetQ = phys.bodies[size_t(a.body)].q;
             q.holdForce = 3, q.holdTorque = 0.1f, q.holdRate = 50, q.holdRateQ = 30, q.wake();
-            if (spare(a) && a.speaking <= 0 && m.why.builds(dt * 0.006f)) act(a, Act::Cradle, restToWorld(a, {0, 32, 15}), 1.1f, 4), a.wear = Mien::Tender, a.wearT = 4, talk(a, Topic::KeepToken, 0.28f, fx), m.ease(1);
+            if (spare(a) && a.speaking <= 0 && m.why.builds(dt * (0.004f + 0.02f * m.emo[GRIEF]))) act(a, Act::Cradle, restToWorld(a, {0, 32, 15}), 1.1f, 4), a.wear = Mien::Tender, a.wearT = 4, talk(a, Topic::KeepToken, 0.28f, fx), m.ease(1);
         }
     }
     if (k.how == Keep::None || k.who < 0) return;
@@ -345,7 +377,7 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (w.step == 50) { if (travel(a, onFloor(v + vec3{std::sin(phi), 0, std::cos(phi)} * 0.062f, v), 0.018f, dt, fx, 0.4f) || w.t > 9) next(m.why.range(9, 13)); break; }
                 look(head), act(a, Act::Clasp, s + vec3{0, 0.01f, 0}, 0.9f, 0.4f), a.order.lean = {0.22f, 0, 0}, a.wear = Mien::Grief, a.wearT = 0.5f;
                 if (a.speaking <= 0 && m.why.builds(dt * 0.12f)) talk(a, Topic::KeepRite, 0.32f, fx);
-                if (w.t > a.span) m.emo[GRIEF] *= 0.6f, m.ease(1), end(0.7f);
+                if (w.t > a.span) memento(a, *o, 0, fx), m.emo[GRIEF] *= 0.6f, m.ease(1), end(0.7f);
                 break;
             }
             if (w.step == 0) {
@@ -358,14 +390,10 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.step == 1) {
                 if (w.t < a.span) break;
                 if (k.how == Keep::Token) {                                   // a small piece of it, for good
-                    if (o->e.hands() && !k.token) {
-                        const int side = o->e.arm[0].usable() ? 0 : 1;
-                        o->e.arm[size_t(side)].len = std::min(o->e.arm[size_t(side)].len, 1.f);
-                        if (severArm(*o, side, 0.55f, 1, fx)) k.token = bits.back().id, bits.back().keeper = e.id, tokens_++;
-                    } else if (!a.relic && !o->e.naked()) if (Loose* l = strip(*o, fx, false, -2)) l->keeper = e.id, a.relic = l->id, tokens_++;
-                    talk(a, Topic::KeepToken, 0.4f, fx), feel(a, S_MEMENTO, 1), a.loss.path = Loss::Keeps, m.ease(3), k.how = Keep::None, end(0.9f);
+                    memento(a, *o, 0.20f, fx), a.loss.path = Loss::Keeps, m.ease(3), k.how = Keep::None, end(0.9f);
                     break;
                 }
+                if (k.how != Keep::Lives) memento(a, *o, 0, fx);
                 if (k.how == Keep::Eaten) { w.step = 20, w.t = 0, a.span = 1.4f, talk(a, Topic::KeepEat, 0.4f, fx); break; }
                 if (k.how == Keep::Rite) {                                    // all who knew it
                     int n = 0;
@@ -402,6 +430,7 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (w.t < a.span) break;
                 m.emo[GRIEF] = sat(m.emo[GRIEF] * 0.90f), m.emo[LONELY] *= 0.8f, m.ease(2), kept_[k.leg]++;
                 k.leg = k.leg == Keep::ToOwn ? Keep::ToFavourite : k.leg == Keep::ToFavourite ? Keep::Together : k.leg == Keep::Together && k.rounds < 5 ? Keep::Together : Keep::Settled;
+                if (k.leg == Keep::Settled) memento(a, *o, 0, fx);          // for the hours when it has to go out alone
                 end(0.6f), w.tired[D_KEEP] *= 0.4f;
                 break;
             }

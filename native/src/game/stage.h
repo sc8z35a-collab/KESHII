@@ -209,6 +209,26 @@ struct ReelPlan {
 };
 struct Actor;
 
+struct Bit {                       // a severed part
+    Severed s;
+    int body = -1, tile = -1, id = 0;
+    float days = 0, wet = 1;
+    bool held = false;
+    int keeper = -1;               // somebody carries it with it, for good
+    vec3 restP; quat restQ;
+    template <class A>
+    void io(A& a) { a(s)(id)(days)(keeper)(restP)(restQ); }
+};
+struct Loose {                     // a sleeve without its owner
+    Sleeve s;
+    int body = -1, id = 0, owner = -1;
+    int keeper = -1;               // somebody holds on to it
+    uint64_t seed = 0;
+    bool held = false;
+    vec3 restP; quat restQ;
+    template <class A>
+    void io(A& a) { a(s)(id)(owner)(seed)(restP)(restQ); }
+};
 struct Actor {
     Eraser e;
     Anim a;
@@ -449,6 +469,8 @@ struct Actor {
     float wardT = 0;
     vec2 purse;                    // ml of white and black crumbs it carries
     int relic = 0;                 // a dead one's sleeve it keeps (Loose::id)
+    std::vector<Bit> packBits;     // what it carries of somebody goes along from place to place
+    std::vector<Loose> packLoose;
     bool bolted = false;           // ran away from the line
     vec3 regard;                   // what it has decided to look at
     float regardT = 0, waitT = 0, waitUp = 0;
@@ -460,27 +482,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(heardLog)(tidings)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ)(lodger)(stray)(loud)(oath)(dear)(keep)(atlas)(aims)(tour)(sold)(seeks)(turnedDown)(unheard)(stole)(toldHim); }
-};
-struct Bit {                       // a severed part
-    Severed s;
-    int body = -1, tile = -1, id = 0;
-    float days = 0, wet = 1;
-    bool held = false;
-    int keeper = -1;               // somebody carries it with it, for good
-    vec3 restP; quat restQ;
-    template <class A>
-    void io(A& a) { a(s)(id)(days)(keeper)(restP)(restQ); }
-};
-struct Loose {                     // a sleeve without its owner
-    Sleeve s;
-    int body = -1, id = 0, owner = -1;
-    int keeper = -1;               // somebody holds on to it
-    uint64_t seed = 0;
-    bool held = false;
-    vec3 restP; quat restQ;
-    template <class A>
-    void io(A& a) { a(s)(id)(owner)(seed)(restP)(restQ); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(packBits)(packLoose)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(heardLog)(tidings)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ)(lodger)(stray)(loud)(oath)(dear)(keep)(atlas)(aims)(tour)(sold)(seeks)(turnedDown)(unheard)(stole)(toldHim); }
 };
 struct Thing {                     // toys and weapons
     enum Kind : uint8_t { Ball, Block, Eyeball, Putty, Gun, Needle, Blade, Lead, Bale, Mikan, Chip } kind = Ball;
@@ -876,13 +878,14 @@ class Stage {
     void serverOffers(Actor& a, std::vector<will::Offer>& out);
     bool atServer(Actor& a, float dt, Fx& fx);
     // ---- dear.cpp: what it loves, and the dead it goes on living with
-    int takings_ = 0, returned_ = 0, guardedDead_ = 0, robbedDead_ = 0, kept_[4] = {}, tokens_ = 0, communions_ = 0, rites_ = 0;      // (counted for the tests)
+    int takings_ = 0, returned_ = 0, guardedDead_ = 0, robbedDead_ = 0, kept_[4] = {}, tokens_ = 0, tookOf_[3] = {}, communions_ = 0, rites_ = 0;      // (counted for the tests)
     float hauled_ = 0;
     void dears(Actor& a, float dt, Fx& fx);
     void bereft(Actor& a, int what, int by, Fx& fx);
     void regained(Actor& a, int what, Fx& fx);
     void yieldDear(Actor& o, Actor& a, Fx& fx);
     void keeping(Actor& a, float dt, Fx& fx);
+    bool memento(Actor& a, Actor& o, float urge, Fx& fx);         // takes something of the dead one along, if that is like it
     life::Keep::How keepsHow(const Actor& a, const Actor& o) const;
     void tug(Actor& o, vec3 want, float dt);
     bool dragDead(Actor& a, Actor& o, vec3 to, float reach, float dt, Fx& fx);
@@ -1022,7 +1025,7 @@ class Stage {
         std::vector<Due> due;
         std::array<int, 3> lately{-1, -1, -1};
     } ring_;
-    int rings_[size_t(Ringing::Count)] = {}, ringBeats_ = 0, named_ = 0;
+    int rings_[size_t(Ringing::Count)] = {}, ringBeats_ = 0, named_ = 0, misread_ = 0;
     // ---- contagion.cpp: how illness travels
     struct Mist { vec3 p, v; float s, t; uint8_t germ; int from; };      // droplets in the air
     struct Taint { vec3 p; float s; uint8_t germ; };                      // on the floor

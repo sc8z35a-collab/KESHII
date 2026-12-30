@@ -224,6 +224,7 @@ void Stage::recount(Convo& c, Actor& me, Actor& you, const Line& l, float warm) 
 
 // ------------------------------------------------------------------------------------------------- all day long
 bool Stage::saying(Actor& a, Move k, int arg, float force, Fx& fx, int to) {
+    if (k >= Move::Count || arg < 0 || arg >= int(says::ARGS[int(k)])) { misread_++; return false; }          // there is no such line
     if (a.speaking > 0.1f || (a.held && k == Move::Box)) return false;
     const int clip = fresh(a, audio::TALK, says::BASE[int(k)] + arg, to);
     if (clip < 0) return false;

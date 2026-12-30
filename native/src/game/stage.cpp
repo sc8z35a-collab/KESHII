@@ -201,6 +201,8 @@ Loose* Stage::looseSleeve(int id) {
         if (l.id == id) return &l;
     return nullptr;
 }
+static Body bitBody(const Severed& s, int id);
+static Body sleeveBody(int id);
 static void bodyShape(Body& b, const Eraser& e) {
     vec3 grow = e.naked() ? vec3{} : vec3{0.5f, 0, 0.4f};
     b.h = (e.half() + grow) * 0.001f;
@@ -230,6 +232,9 @@ Actor& Stage::spawn(std::unique_ptr<Actor> up, vec3 ft, float yaw, vec3 vel) {
     a.a.lastV = vel;
     actors.push_back(std::move(up));
     transform(a);
+    for (Bit& p : a.packBits) { Body k = bitBody(p.s, p.id); k.p = restToWorld(a, {0, 36, -10.5f}), k.q = b.q, k.mask = 0, p.body = phys.add(k), p.keeper = a.e.id, bits.push_back(std::move(p)); }
+    for (Loose& p : a.packLoose) { Body k = sleeveBody(p.id); k.p = restToWorld(a, {0, 34, -14}), k.q = b.q, k.mask = 0, p.body = phys.add(k), p.keeper = a.e.id, loose.push_back(std::move(p)); }
+    a.packBits.clear(), a.packLoose.clear();
     return a;
 }
 void Stage::removeBody(int& i) {
@@ -242,7 +247,12 @@ std::unique_ptr<Actor> Stage::take(int id) {
             std::unique_ptr<Actor> a = std::move(actors[i]);
             actors.erase(actors.begin() + long(i));
             if (a->item >= 0) dropItem(*a);
-            a->guide = Guide{}, a->will.drop(), a->relic = 0;
+            a->guide = Guide{}, a->will.drop();
+            if (!a->e.dead) {                       // the keepsakes come along
+                std::erase_if(bits, [&](Bit& b) { if (b.id != a->keep.token || b.keeper != id || b.held) return false; removeBody(b.body), a->packBits.push_back(std::move(b)); return true; });
+                std::erase_if(loose, [&](Loose& l) { if (l.id != a->relic || l.keeper != id || l.held) return false; removeBody(l.body), a->packLoose.push_back(std::move(l)); return true; });
+            }
+            if (a->packLoose.empty()) a->relic = 0;
             removeBody(a->body);
             for (auto& o : actors) {
                 if (o->foe == id) o->foe = -1;

@@ -698,7 +698,7 @@ void Stage::grieve(Actor& a, float dt, Fx& fx) {
     }
     if (a.speaking <= 0 && !a.held && a.e.mind.why.builds(dt * 0.035f)) {
         if (l.path == Loss::Talks) { if (d && length(foot(*d) - foot(a)) < 0.12f) a.regard = restToWorld(*d, {0, 55, 8}), a.regardT = 3; talk(a, Topic::GriefTalk, 0.26f, fx); }
-        else if (l.path == Loss::Keeps && a.relic) talk(a, Topic::Keepsake, 0.26f, fx);
+        else if (l.path == Loss::Keeps && (a.relic || a.keep.token)) talk(a, Topic::Keepsake, 0.26f, fx);
         else if (l.path == Loss::Empty) talk(a, Topic::GriefNumb, 0.2f, fx);
         else talk(a, Topic::GriefCry, 0.4f, fx);
     }

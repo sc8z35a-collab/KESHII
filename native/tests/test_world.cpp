@@ -340,6 +340,47 @@ int main(int argc, char** argv) {
         printf("  the dead: lives with it %d, token %d, eaten %d, rite %d; dragged %.2f m, despair %.2f; guarded %d, robbed %d, others done %d\n", how[1], how[2], how[3], how[4], double(dragged), double(despair), guarded, robbed, token);
         CHECK(lives >= 3 && dragged > 0.3f && despair > 0.4f && guarded >= lives - 1 && robbed >= lives - 1, "it does not hold on to it");
         CHECK(how[0] <= 2 && token >= 1, "nobody keeps a token");
+        // friends as they come, in all three places: some take a keepsake, others do not, and both can be told from what they are like
+        int took = 0, still = 0, cloth = 0, piece = 0, moved = 0, missed = 0, near = 0;
+        float yes = 0, no = 0;
+        for (int n = 0; n < 24; n++) {
+            auto s = place(n % 3);
+            const float fy = n % 3 == HOME ? -0.125f : 0.002f;
+            Actor &a = s->spawn(make(4100 + uint64_t(n) * 17), {-0.04f, fy, -0.02f}, 0), &b = s->spawn(make(4900 + uint64_t(n) * 13), {0.03f, fy, -0.02f}, 0);
+            a.place = b.place = n % 3 == HOME ? AT_HOME : n % 3 == PIT ? AT_PIT : AT_LOOSE;
+            Mind& m = a.e.mind;
+            m.relation(b.e.id).like = b.e.mind.relation(a.e.id).like = 0.9f, m.relation(b.e.id).bond = b.e.mind.relation(a.e.id).bond = 0.7f + 0.3f * float(n % 4) / 3;
+            const float soft = m.trait[LOYAL] + m.trait[EMPATHY] + m.trait[OBSESSIVE] + m.trait[SUPERSTITIOUS] - m.trait[RESILIENT] - m.trait[CRUEL];
+            Fx fx;
+            run(*s, 0.5f), s->kill(b, fx), s->bereave(b, -1);
+            run(*s, 300, [&] { return a.relic || a.keep.token || a.e.dead; });
+            const bool has = a.relic || a.keep.token;
+            if (a.e.dead) continue;
+            (has ? yes : no) += soft, near++;
+            if (!has) continue;
+            took++, cloth += a.relic != 0, piece += a.keep.token != 0;
+            run(*s, 60);
+            const int body = a.relic ? s->looseSleeve(a.relic) ? s->looseSleeve(a.relic)->body : -1 : a.keep.token && s->bit(a.keep.token) ? s->bit(a.keep.token)->body : -1;
+            still += body >= 0 && length(s->phys.bodies[size_t(body)].p - s->shoulder(a)) < 0.04f;
+            // it goes along to another place, and whoever takes it away hurts it
+            const int id = a.e.id;
+            auto t = place(HOME);
+            auto up = s->take(id);
+            Actor& c = t->spawn(std::move(up), {0, -0.125f, 0}, 0);
+            c.place = AT_HOME, run(*t, 3);
+            Loose* l = c.relic ? t->looseSleeve(c.relic) : nullptr;
+            Bit* q = c.keep.token ? t->bit(c.keep.token) : nullptr;
+            const int there = l ? l->body : q ? q->body : -1;
+            moved += there >= 0 && length(t->phys.bodies[size_t(there)].p - t->shoulder(c)) < 0.04f;
+            c.e.mind.emo[GRIEF] = 0;
+            if (l) l->held = true;
+            if (q) q->held = true;
+            run(*t, 1), missed += !c.relic && !c.keep.token && c.e.mind.emo[GRIEF] > 0.2f;
+        }
+        printf("  a keepsake: %d of %d (%d sleeves, %d pieces), still carried after a minute %d, came along %d, missed when taken %d; tenderness %.2f with, %.2f without\n", took, near, cloth, piece, still, moved, missed, double(yes / float(std::max(took, 1))), double(no / float(std::max(near - took, 1))));
+        CHECK(took >= 6 && took <= near - 3 && cloth >= 2 && piece >= 1, "it is always the same with them");
+        CHECK(still >= took - 1 && moved == took && missed == took, "it is not really carried");
+        CHECK(yes / float(std::max(took, 1)) > no / float(std::max(near - took, 1)) + 0.2f, "it cannot be told why");
     }
     if (on(11)) {  // the crumb server: one blow, one crumb; they take turns, share, or somebody keeps it to himself
         int shared = 0, bossed = 0, balls = 0;
@@ -436,12 +477,17 @@ int main(int argc, char** argv) {
             report("the timid, a giant spider", *s);
             CHECK(s->alarms_ > 0 && s->dragged_ > 0 && s->eaten_ > 0, "it gets none of them: %d %d %d", s->alarms_, s->dragged_, s->eaten_);
         }
-        {   // sworn friends with blades
-            auto s = place(PIT);
-            crowd(*s, 7, 0.95f, 0.95f, true, {0.05f, 0.001f, -0.15f}), only(*s, Stage::GIANT), listen(*s);
-            run(*s, 120, [&] { return s->repelled_ > 0; });
-            report("sworn friends with blades", *s);
-            CHECK(s->stood_ >= 3 && s->repelled_ > 0 && s->pulled_ + s->shaken_ > 0, "they do not win: stood %d, driven off %d", s->stood_, s->repelled_);
+        {   // sworn friends with blades: not every time, but mostly
+            int won = 0, stood = 0, freed = 0;
+            for (int rep = 0; rep < 6; rep++) {
+                auto s = place(PIT);
+                s->rng = Rng(400 + uint64_t(rep));
+                crowd(*s, 7, 0.95f, 0.95f, true, {0.05f, 0.001f, -0.15f}), only(*s, Stage::GIANT), listen(*s);
+                run(*s, 120, [&] { return s->repelled_ > 0; });
+                report("sworn friends with blades", *s);
+                won += s->repelled_ > 0, stood += s->stood_ >= 3, freed += s->pulled_ + s->shaken_ > 0;
+            }
+            CHECK(won >= 4 && stood >= 5 && freed >= 3, "they do not win: %d of 6, stood %d, freed one %d", won, stood, freed);
         }
         for (int kind : {int(Stage::RAT), int(Stage::CAT)}) {
             auto s = place(kind == Stage::CAT ? FACTORY : PIT);

@@ -166,15 +166,16 @@ void Stage::belongings(float dt) {
         if (l.keeper < 0 || l.body < 0) continue;
         Body& b = phys.bodies[size_t(l.body)];
         Actor* a = find(l.keeper);
-        if (!a || a->relic != l.id || a->e.dead || l.held || a->held || !a->e.hands()) {
-            if (a && a->relic == l.id) a->relic = 0;
+        if (!a || a->relic != l.id || a->e.dead || l.held) {
+            if (a && a->relic == l.id && !l.held) a->relic = 0;              // taken by the hand: that it notices itself, see keeping()
             l.keeper = -1;
             if (!l.held) b.held = false;
             b.mask = 1;
             continue;
         }
-        // pressed to the chest with both arms
-        b.mask = 0, b.held = true, b.grip = {}, b.target = restToWorld(*a, {0, 30, 17}), b.targetQ = phys.bodies[size_t(a->body)].q * axisAngle({0, 0, 1}, 0.25f), b.holdForce = 3, b.holdTorque = 0.1f, b.wake();
+        // pressed to the chest with both arms while the loss is fresh and whenever it takes it out; otherwise on its back
+        const bool out = a->e.hands() && ((a->loss.stage == Loss::Pain && a->loss.t < 25) || (a->order.left > 0 && a->order.act == Act::Cradle));
+        b.mask = 0, b.held = true, b.grip = {}, b.target = restToWorld(*a, out ? vec3{0, 30, 17} : vec3{0, 34, -14}), b.targetQ = phys.bodies[size_t(a->body)].q * axisAngle({0, 0, 1}, 0.25f), b.holdForce = 3, b.holdTorque = 0.1f, b.wake();
     }
     (void)dt;
 }
@@ -1484,9 +1485,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 a.regard = at, a.regardT = 0.3f;
                 if (e.hands()) act(a, Act::HeadInHands, at, 0.9f, 0.4f);
                 if (w.t < 3) break;
-                if (o && !o->e.naked() && !a.relic && e.hands()) {               // something to remember it by, or simply a good sleeve
-                    if (Loose* l = strip(*o, fx, false, -2)) l->keeper = e.id, a.relic = l->id, talk(a, Topic::Memento, 0.35f, fx), feel(a, S_MEMENTO, 1);
-                }
+                if (o) memento(a, *o, a.loss.who == o->e.id && a.loss.path == Loss::Keeps ? 0.10f : 0.f, fx);
                 next();
             } else if (w.t > 1.5f) m.emo[GRIEF] *= 0.8f, end(0.5f);
             break;

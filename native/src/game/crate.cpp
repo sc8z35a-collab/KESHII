@@ -324,10 +324,10 @@ void Stage::ringPlay(Actor& a, int beat, int index, Fx& fx) {
         case 7: {                                                  // from mouth to mouth: the next in the row gets what this one has just got
             if (ring_.news < 0) ring_.news = ring_.lead;
             Actor* from = find(ring_.news);
-            if (from && from != &a) if (Line l; story(*from, a, l)) {
+            if (from && from != &a) if (Line l; const int i = story(*from, a, l) + 1) {
                 Convo c;
                 c.who[0] = from->e.id, c.who[1] = a.e.id, c.teller = from->e.id, c.facts = 15;
-                if (const int i = from->e.mind.annals.recall(now(), -1, -2, 0, from->e.mind.why, 30); i >= 0) c.telling = from->e.mind.annals.log[size_t(i)], handOn(c, *from, a), saying(*from, l.move, l.arg, 0.25f, fx, a.e.id);
+                c.telling = from->e.mind.annals.log[size_t(i - 1)], handOn(c, *from, a), saying(*from, l.move, l.arg, 0.25f, fx, a.e.id);      // what is told is what is passed on
             }
             ring_.news = a.e.id;
             break;
@@ -336,11 +336,11 @@ void Stage::ringPlay(Actor& a, int beat, int index, Fx& fx) {
         case 9: {
             Line l;
             Actor* hear = other ? other : &a;
-            if (hear != &a && story(a, *hear, l)) {
+            if (const int i = hear != &a ? story(a, *hear, l) + 1 : 0) {
                 saying(a, l.move, l.arg, 0.5f, fx, hear->e.id);
                 Convo c;
                 c.who[0] = a.e.id, c.teller = a.e.id, c.facts = 15;
-                if (const int i = m.annals.recall(now(), -1, -2, 0, m.why, 34); i >= 0) for (int id : ring_.ids) if (Actor* k = find(id); k && k->place == mind::AT_BOX) c.who[1] = id, c.telling = m.annals.log[size_t(i)], handOn(c, a, *k);
+                for (int id : ring_.ids) if (Actor* k = find(id); k && k != &a && k->place == mind::AT_BOX) c.who[1] = id, c.telling = m.annals.log[size_t(i - 1)], handOn(c, a, *k);
             } else saying(a, Move::BoxBack, B_::Story, 0.5f, fx);
             break;
         }

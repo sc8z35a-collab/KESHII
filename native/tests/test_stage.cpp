@@ -563,7 +563,7 @@ int main(int argc, char** argv) {
     }
     if (on(20)) {  // ten of them in a carton for four minutes: they do things together, everybody gets his turn, and what is said there counts
         using namespace mind;
-        int kinds = 0, beats = 0, joined = 0, named = 0, handed = 0, scenes = 0;
+        int kinds = 0, beats = 0, joined = 0, named = 0, handed = 0, scenes = 0, misread = 0;
         std::set<int> acts, miens;
         for (int rep = 0; rep < 3; rep++) {
             Stage s;
@@ -581,11 +581,12 @@ int main(int argc, char** argv) {
                 s.boxLid = rep == 2 && i > 400 ? std::min(0.8f, 0.01f * float(i - 400)) : 0;
             }
             for (int k = 0; k < int(Ringing::Count); k++) scenes += s.rings_[k], kinds |= s.rings_[k] ? 1 << k : 0;
-            beats += s.ringBeats_, joined += int(busy.size()), named += s.named_, handed += s.handed;
+            beats += s.ringBeats_, joined += int(busy.size()), named += s.named_, handed += s.handed, misread += s.misread_;
         }
         printf("carton: %d scenes of %d kinds, %d parts played by %d of 24, %d gestures, %d faces, %d names learnt, %d memories passed on\n", scenes, __builtin_popcount(unsigned(kinds)), beats, joined, int(acts.size()), int(miens.size()), named, handed);
         CHECK(scenes > 24 && __builtin_popcount(unsigned(kinds)) >= 12 && beats > 300, "nothing is done together");
         CHECK(joined >= 20 && acts.size() >= 45 && miens.size() >= 20, "always the same");
+        CHECK(misread == 0, "%d times a line that does not exist", misread);
         CHECK(named > 10 && handed > 3, "words without effect: %d names, %d memories", named, handed);
     }
     if (on(21)) {  // groups of every sort find themselves, choose a head, and do things together that have consequences
