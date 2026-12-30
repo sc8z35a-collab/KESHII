@@ -179,10 +179,10 @@ class Game {
     void newGame();
     void begin();                                          // straight to where it was left, or to the first morning
     int souls() const;                                     // heads.cpp: everybody alive, wherever it is
-    int pitRoom() const;
-    bool pitFull() const { int n = 0; for (auto& a : pit.actors) n += !a->e.dead; return int(pit.actors.size()) >= rules::PIT_CAP || n >= pitRoom(); }
-    bool roomToBeBorn(int n = 1) const { return souls() + n <= rules::SOULS; }
-    void lorry();
+    std::string filming() const { return std::to_string(int(reel_.on)) + ", scenes " + std::to_string(reel_.scenes.size()) + ", shots " + std::to_string(reel_.plan.shots.size()); }
+    int inWorks() const;                                   // ... and in the works alone
+    bool pitFull() const { return int(pit.actors.size()) >= rules::PIT_CAP; }
+    bool roomToBeBorn(int n = 1) const { return inWorks() + n <= rules::WORKS_CAP; }
     Heads heads;                                           // one for the three places
     void rebuildTank();
     void furnish(int level, int residents);                // for the scripted runs: at home, with company

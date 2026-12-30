@@ -399,7 +399,18 @@ bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
     return true;
 }
 // What the heart has to say when it cannot say that.
-Line Stage::instead(const Actor& a) const {
+Line Stage::instead(const Actor& a, Move was) const {
+    if (was == Move::Agree || was == Move::Counter || was == Move::Decline) {      // it has been asked to come along: no, and why not
+        namespace D = says::Decline;
+        switch (a.heart.feel) {
+            case heart::Feel::Pain: return {Move::Decline, D::Hurts};
+            case heart::Feel::Grief: case heart::Feel::Numb: case heart::Feel::Sorry: case heart::Feel::Ashamed: return {Move::Decline, D::Sad};
+            case heart::Feel::Afraid: return {Move::Decline, D::Scared};
+            case heart::Feel::Angry: case heart::Feel::Spite: return {Move::Decline, D::Dislike};
+            case heart::Feel::Tired: return {Move::Decline, D::Tired};
+            default: return {Move::Decline, D::Busy};
+        }
+    }
     switch (a.heart.feel) {
         case heart::Feel::Angry: case heart::Feel::Spite: return {Move::NoTalk, says::NoTalk::Angry};
         case heart::Feel::Grief: case heart::Feel::Numb: return {Move::NoTalk, says::NoTalk::Sad};
@@ -473,8 +484,8 @@ Line Stage::answer(Actor& me, Actor& you, Topic t, int odd) {
 // Whoever is spoken to answers, and if there is nothing more urgent they go on from there: a remark is the beginning of a conversation.
 bool Stage::takeUp(Actor& me, Actor& you, Line l, Fx& fx) {
     if (l.topic == Topic::Count && l.move == Move::Count) return false;
-    if (l.topic == Topic::Count && !moved(me, heart::words(l.move, l.arg))) l = instead(me);
-    if (l.topic != Topic::Count && !moved(me, heart::words(l.topic))) l = instead(me);
+    if (l.topic == Topic::Count && !moved(me, heart::words(l.move, l.arg))) l = instead(me, l.move);
+    if (l.topic != Topic::Count && !moved(me, heart::words(l.topic))) l = instead(me, l.move);
     const bool fight = you.foe == me.e.id || me.foe == you.e.id || (you.will.busy && stanceOf(you.will.now.deed) == Stance::Hostile), room = convos_.size() < 6 && me.talking < 0 && you.talking < 0 && !(you.will.busy && engaging(you.will.now.deed)) && !(me.will.busy && engaging(me.will.now.deed));
     const auto able = [](const Actor& k) { return !k.held && !k.e.dead && !k.hidden && !k.air && k.dying <= 0 && !k.e.mind.out() && !k.e.mind.ordeal.rules() && k.e.mind.phys[AWAKE] > 0.4f && k.e.organs.hears() > 0.25f && k.e.organs.speaks() > 0.12f && k.e.mind.emo[PANIC] < 0.5f; };
     Convo c;
@@ -1323,6 +1334,10 @@ void Stage::dialogue(float dt, Fx& fx) {
             else if (m.emo[PANIC] > 0.55f) broken = k, cause = B::Panic;
             else if (menaced(*k) && length(hand_.p - shoulder(*k)) < 0.12f) broken = k, cause = B::Hand;
             else if (m.ordeal.tier() >= 2) broken = k, cause = B::Hurt;
+            else if (k->heart.held > 0.5f && k->heart.power > 0.42f && !k->heart.allows(under(*k, D_CHAT)) && !sets(*k, D_CHAT)) {        // it is no longer in the mood for it, and says so
+                const heart::Feel f = k->heart.feel;
+                broken = k, cause = f == heart::Feel::Pain ? int(B::Hurt) : -3;
+            }
         }
         if (!broken && length(shoulder(*a) - shoulder(*b)) > 0.19f) broken = a, cause = -2;
         if (!broken && why.builds(dt * 0.10f))
@@ -1332,6 +1347,7 @@ void Stage::dialogue(float dt, Fx& fx) {
             for (Actor* k : {a, b}) if (k->speaking > 0 && (k == broken || cause != says::BreakOff::Fight)) hush(*k, fx);
             // the one who still can says so
             Actor* s = cause == says::BreakOff::Hand && broken->held ? other : broken;
+            if (cause == -3 && s->speaking <= 0) { Line l = instead(*s); if (l.move == Move::NoTalk) utter(c, *s, s == a ? *b : *a, l, fx); }
             if (cause >= 0 && !s->e.dead && !s->held && !s->e.mind.ordeal.rules() && s->speaking <= 0) utter(c, *s, s == a ? *b : *a, {Move::BreakOff, cause}, fx);
             shelve(c), part(c, -0.05f);
             continue;
@@ -1373,8 +1389,8 @@ void Stage::dialogue(float dt, Fx& fx) {
         me.breath = 0;
         if (!hasFloor(me, 1)) { c.wait = 0.12f; continue; }       // it does not talk into somebody else's words
         if (Line x; remark(c, me, you, x)) { utter(c, me, you, x, fx), c.wait = 0.25f; continue; }      // what goes on round them comes first
-        if (Line& l = c.line[c.at]; l.topic == Topic::Count && !moved(me, heart::words(l.move, l.arg))) {       // it was going to say something that it does not feel
-            l = instead(me);
+        if (Line& l = c.line[c.at]; (l.topic == Topic::Count && !moved(me, heart::words(l.move, l.arg))) || !decent(me, you, l)) {       // it was going to say something that it does not feel
+            l = instead(me, l.move);
             if (l.move == Move::NoTalk) c.n = c.at + 1, c.bye = true, you.refusedBy = me.e.id, you.refusedT = l.arg == says::NoTalk::Sad ? 60.f : 110.f;
         }
         utter(c, me, you, c.line[c.at], fx), c.at++, c.open = true;

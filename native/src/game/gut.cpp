@@ -192,7 +192,7 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
                 if (q.out() || q.emo[PANIC] > 0.5f) continue;
                 o->regard = foot(a), o->regardT = 2.2f;
                 const float bnd = bond(*o, e.id), cruel = 0.6f * q.trait[CRUEL] + 0.4f * q.trait[HUMOUR] - 0.7f * q.trait[EMPATHY] - 0.5f * bnd;
-                if (cruel > 0.18f) {
+                if (cruel > 0.18f && consent(*o, D_MOCK, e.id)) {
                     o->wear = Mien::Laugh, o->wearT = 2.2f;
                     if (o->e.hands()) act(*o, Act::PointLaugh, foot(a), 1.2f, 2);
                     if (!saying(*o, Move::Wind, W::See, 0.5f, fx, e.id)) cry(*o, Voice::Laugh, 0.45f, fx);

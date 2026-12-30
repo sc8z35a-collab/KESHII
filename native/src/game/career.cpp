@@ -131,7 +131,7 @@ void Game::market() {
     c.boom = clampf(lerp(c.boom, c.boomTo, 0.38f) + 0.03f * why.normal(), -1, 1);
     // nobody buys them any more: the wholesaler sends back what he cannot get rid of
     if (c.boom < -0.35f)
-        for (int n = 1 + why.turn(2); n > 0 && !pitFull() && roomToBeBorn(); n--) {
+        for (int n = 1 + why.turn(2); n > 0 && !pitFull(); n--) {
             auto a = make(why.range(0.45f, 0.75f), why.range(40, 260));
             a->e.mind.feel(S_UNSOLD, 1);
             intoPit(std::move(a), true);
@@ -211,19 +211,18 @@ void Game::meet(Actor& a, Fx& fx) {
 void Game::townsfolk(int most) {
     int n = 0;
     for (auto& a : home.rovers) n += !a->e.dead && !a->homeOwned;
-    for (; n < most && souls() < SOULS - LINE_SHARE; n++) {
+    for (; n < most; n++) {
         auto a = make(why.range(0.3f, 0.8f), why.range(20, 90));
         a->e.sleeve.pattern = why.due(0.5f) ? -1 : a->e.sleeve.pattern;
         home.settle(std::move(a), why.turn(poi::OUTSIDE));
     }
 }
 void Game::dawn() {
-    lorry();
     townsfolk(day % 3 ? 3 : 6);
     if (day > 1 && (day - 1) % MONTH == 0) monthEnd();
     for (size_t i = 0; i < abroad.size(); i++) {
         if (!abroad[i].back || abroad[i].back > day) continue;
-        if (!roomToBeBorn() || pitFull()) { abroad[i].back = day + 1; continue; }      // no room: it stays with the wholesaler for another day
+        if (pitFull()) { abroad[i].back = day + 1; continue; }      // no room: it stays with the wholesaler for another day
         std::unique_ptr<Actor> a = std::move(abroad[i].a);
         abroad.erase(abroad.begin() + long(i)), i--;
         for (int d = (day - a->e.joined) * LIFE_SPEED / 2; d > 0 && !a->e.dead; d--) a->e.night(AT_HOME, 0.1f, 0.3f, 0.2f, 2);
@@ -245,7 +244,7 @@ void Game::drawShelf(SceneView& v, float sx, float sy, float sw, float sh, float
     const vec4 ink = fade(INK, up);
     const float cw = (sw - 100 - 4 * 20) / 5, ch = 282, pic = 214;
     auto flat = [&](size_t from) { for (size_t i = from; i < v.ui.size(); i++) v.ui[i].par.x = 0; };       // dark on paper, without a shadow
-    const int room = std::min(HOUSE_CAP[std::min(3, house + cart_[I_HOUSE])] + (annex || cart_[I_ANNEX] ? ANNEX_CAP : 0) - homeCount(), SOULS - souls());
+    const int room = HOUSE_CAP[std::min(3, house + cart_[I_HOUSE])] + (annex || cart_[I_ANNEX] ? ANNEX_CAP : 0) - homeCount();
     int chosen = 0;
     for (bool p : pick_) chosen += p;
     for (size_t i = 0; i < shelf.size(); i++) {

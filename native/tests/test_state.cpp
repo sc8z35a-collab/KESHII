@@ -12,6 +12,7 @@
 #include <vector>
 #define private public
 #include "game/game.h"
+#include "game/poi.h"
 #undef private
 #include "game/state.h"
 static int fails = 0;
@@ -116,33 +117,29 @@ int main(int argc, char** argv) {
         auto c = fresh(5);
         CHECK(c->started && c->money == a->money && c->nextId > ids - 6 && !c->factory.actors.empty(), "the other one is of no use: started %d money %d/%d next %d/%d there %zu/%zu", c->started, c->money, a->money, c->nextId, a->nextId, c->factory.actors.size(), a->factory.actors.size());
     }
-    if (part < 0 || part == 2) {      // sixty at most, wherever they are; and the thoughts go to those who need them, all of them
+    if (part < 0 || part == 2) {      // sixty at most in the works; elsewhere nobody is counted or thinned out; and the thoughts go to those who need them, all of them
         g_dataDir = getenv("KESHII_DATA") ? getenv("KESHII_DATA") : ".";
         remove((g_dataDir + "/now.bin").c_str()), remove((g_dataDir + "/save.bin").c_str());
         auto g = std::make_unique<Game>();
         g->init(nullptr, 31), g->resize(2400, 1080), g->begin();
         g->house = 3, g->rebuildTank();
-        for (int i = 0; i < 24 && g->roomToBeBorn(); i++) g->moveIn(g->make(0.7f, 90));
-        int most = 0, line = 99, lorries = 0;
-        auto step = [&](float t) { for (int i = 0; i < int(t * 60); i++) { Fx f; SceneView v; g->frame(1.f / 60, v, f, [](int) { return 0.f; }); most = std::max(most, g->souls()); } };
-        step(30);
+        for (int i = 0; i < 24; i++) g->moveIn(g->make(0.7f, 90));
+        for (int i = 0; i < 55; i++) g->home.settle(g->make(0.6f, 50), (i * 37) % poi::OUTSIDE);
+        int most = 0, all = 0, came = 0;
+        auto step = [&](float t) { for (int i = 0; i < int(t * 60); i++) { Fx f; SceneView v; g->frame(1.f / 60, v, f, [](int) { return 0.f; }); most = std::max(most, g->inWorks()), all = std::max(all, g->souls()); } };
+        step(20);
+        const int out = int(g->home.rovers.size());
         for (int d = 0; d < 4; d++) {
-            // everything goes down: the pit fills until it is full, and there is still a day's work on the line
+            // everything goes down until the chute refuses: there is always somebody left to work with, whoever lives elsewhere
             for (int k = 0; k < 40; k++) {
-                if (!g->pitFull()) for (auto& a : g->factory.actors) if (!a->e.dead && a->place == mind::AT_BELT) { auto up = g->factory.take(a->e.id); g->intoPit(std::move(up), true); break; }
+                for (auto& a : g->factory.actors) if (!a->e.dead && a->place == mind::AT_BELT) { auto up = g->factory.take(a->e.id); came++; if (!g->pitFull()) g->intoPit(std::move(up), true); break; }
                 step(0.6f);
             }
-            int up = 0;
-            for (auto& a : g->factory.actors) up += !a->e.dead;
-            line = std::min(line, up);
-            const int before = int(g->pit.actors.size());
-            if (d == 1) for (int i = 0; i < 6; i++) g->home.settle(g->make(0.6f, 50), 0);        // the town fills up as well
-            g->lorry(), lorries += before - int(g->pit.actors.size());
         }
-        printf("  at most %d alive, at least %d on the line; the lorry took %d; pit %d of %d\n", most, line, lorries, int(g->pit.actors.size()), g->pitRoom());
-        CHECK(most <= rules::SOULS && most >= 40, "%d alive at once", most);
-        CHECK(line >= 6, "only %d left to work with", line);
-        CHECK(lorries > 0, "nobody makes room");
+        printf("  %d alive altogether, at most %d of them in the works; %d came down the belt; pit %d of %d; %d outside, %d at the start\n", all, most, came, int(g->pit.actors.size()), rules::PIT_CAP, int(g->home.rovers.size()), out);
+        CHECK(most <= rules::WORKS_CAP, "%d alive at once in the works", most);
+        CHECK(all > 100 && came >= 100, "the others take the places on the line: %d alive, %d came", all, came);
+        CHECK(int(g->home.rovers.size()) >= out - 8, "somebody thins them out");
         // one of them is bleeding, one sleeps
         TilePool pool;
         int next = 1;

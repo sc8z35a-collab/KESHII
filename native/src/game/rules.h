@@ -116,7 +116,7 @@ constexpr float SOCIAL_FROM_MONTHS = 14, SOCIAL_FULL_MONTHS = 44;
 
 // ---- the pit
 constexpr int PIT_CAP = 32;             // beyond this the chute refuses
-constexpr int SOULS = 60;               // alive at one time in the whole game: line, pit, home, pocket, parcels, behind the crates, outside
-constexpr int LINE_SHARE = 22;          // of these at least so many places are for the work on the line
+constexpr int WORKS_CAP = 60;           // alive at one time in the works: on the line, on the trays, in the carton, behind the crates, on the way back up.
+                                        // The pit and the home hold what they always held; outside there is no limit, and nothing thins them out
 constexpr float GATE_SCORE = 0.62f;     // the lift takes only these back
 }  // namespace rules

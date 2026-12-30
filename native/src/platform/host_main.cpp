@@ -11,6 +11,7 @@
 #include <sstream>
 
 #include "game/game.h"
+#include "game/poi.h"
 #include "render/renderer.h"
 
 static std::string assetDir = "../assets";
@@ -753,6 +754,18 @@ struct Player {
                     for (auto& a : q.actors) if (k++ < 5) { a->gang = q.actors[0]->e.id; auto& m = a->e.mind; if (int(t) == 1) m.trait[mind::EMPATHY] = m.trait[mind::LOYAL] = 0.95f; if (int(t) == 2) m.trait[mind::SUPERSTITIOUS] = 0.98f; if (int(t) == 3) m.trait[mind::DOMINANT] = m.trait[mind::TEMPER] = m.trait[mind::BRAVADO] = 0.95f; }
                 }
                 else if (x == "clock") G.clock = t;
+                else if (x == "tool") G.tool = int(t);
+                else if (x == "town") { for (int i = 0; i < int(t); i++) G.home.settle(G.make(0.3f + 0.01f * float(i % 50), 20 + float(i)), (i * 37) % poi::OUTSIDE); logf("%d alive, %d of them in the works", G.souls(), G.inWorks()); }
+                else if (x == "gore") {                              // blood in so many places he can see from here, on whatever is there; dried
+                    Stage& q = G.stage();
+                    int n = 0;
+                    for (int k = 0; k < 400 && n < int(t); k++) {
+                        vec3 o, d, m;
+                        G.ray({(0.12f + 0.76f * std::fmod(float(k) * 0.618f, 1.f)) * G.aspect(), 0.15f + 0.75f * std::fmod(float(k) * 0.755f, 1.f)}, o, d);
+                        if (const float f = q.phys.cast(o, d, 5, [](int) { return true; }, &m); f < 5) for (n++; int i : {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}) q.fluids.emit(o + d * f + m * 0.03f + q.rng.dir() * 0.008f, m * -1.2f + q.rng.dir() * 0.25f, 0.0014f, 0, -1);
+                    }
+                    logf("blood in %d places", n);
+                }
                 else if (x == "food") G.food = t;
                 else if (x == "drink") G.drink = t;
                 else if (x == "day") G.day = int(t);
@@ -772,7 +785,7 @@ struct Player {
                 else if (x == "mikans") G.mikans = int(t);
                 else if (x == "cups") G.cupsN = G.cupsD = int(t);
                 else if (x == "gas") { for (auto& a : G.stage().actors) a->gas = t, a->gasMax = std::min(a->gasMax, t); }
-                else if (x == "reel") { Fx fx; G.startReel(fx); }
+                else if (x == "reel") { Fx fx; G.startReel(fx); logf("the lantern: %s", G.filming().c_str()); }
                 else if (x == "bladder") { for (auto& a : G.home.actors) a->bladder = t; }
                 else if (x == "feud") {                    // the first two at home: 0 a quarrel, 1 the worst of it
                     Stage& q = G.home;

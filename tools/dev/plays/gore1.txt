@@ -1,0 +1,25 @@
+wait 10
+tap #9
+wait 3
+wait 1
+set gore 26
+set tool 6
+wait 1.6
+shot a
+down 0 0.5,0.55
+wait 0.6
+shot b
+move 0 0.35,0.6 1.0
+move 0 0.65,0.5 1.5
+shot c
+up 0
+set tool 2
+down 0 0.35,0.45
+move 0 0.65,0.45 0.8
+move 0 0.35,0.55 0.8
+move 0 0.65,0.65 0.8
+shot d
+up 0
+wait 0.3
+shot e
+state

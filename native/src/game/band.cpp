@@ -239,7 +239,7 @@ void Stage::crewDeed(Crew& c, Actor& a, int deed, int index, Fx& fx) {
         case FEED: {                                               // the head of the family gives of what there is; he himself eats last
             float got = &a == lead ? 0.f : pay(*lead, a, std::min(0.5f, worth(lead->purse, 3) / float(std::max<size_t>(c.cast.size(), 1))));
             if (got <= 0) for (Crumbs& k : crumbs) if (k.ml > 0.05f && flat(k.p - foot(a)) < 0.12f) { got = std::min(k.ml, 0.2f), bite(a, k, fx); break; }
-            if (got > 0) meals_++, a.e.mind.need[N_FOOD] = std::max(0.f, m.need[N_FOOD] - 0.25f), eatenWhite[a.e.id] += 0.12f, feel(a, S_HELPED, 0.6f, c.lead, shoulder(*lead)), fx.play(Snd::Munch, s, 0.18f, rng.range(0.9f, 1.2f));
+            if (got > 0) meals_++, a.e.mind.need[N_FOOD] = std::max(0.f, m.need[N_FOOD] - 0.25f), eatenWhite[a.e.id] += 0.12f, feel(a, S_HELPED, 0.6f, decent(*lead, a.e.id, true) ? c.lead : -1, shoulder(*lead)), fx.play(Snd::Munch, s, 0.18f, rng.range(0.9f, 1.2f));
             closer(a, *lead, 0.03f);
             break;
         }
@@ -526,7 +526,7 @@ void Stage::muster(float dt, Fx& fx) {
         if (!boss || near < 2) continue;
         Team t;
         t.boss = boss->e.id, t.victim = v.e.id, t.need = need;
-        teams.push_back(t), musters_++, feel(v, S_HELPED, 0.3f, t.boss, shoulder(*boss));
+        teams.push_back(t), musters_++, feel(v, S_HELPED, 0.3f, decent(*boss, v.e.id, true) ? t.boss : -1, shoulder(*boss));
         aside(*boss), boss->will.drop(), boss->wear = Mien::Roar, boss->wearT = 1.5f;
     }
     for (size_t i = 0; i < teams.size();) {
@@ -678,7 +678,7 @@ void Stage::muster(float dt, Fx& fx) {
                     if (a->will.busy && since < 12) break;
                     if (worth(a->purse, 3) <= 0.05f) for (Crumbs& c : crumbs) if (c.ml > 0.05f && flat(c.p - foot(*a)) < 0.05f) { const float got = std::min(c.ml, 0.3f); c.ml -= got, (c.black ? a->purse.y : a->purse.x) += got, act(*a, Act::Clutch, c.p, 1.2f, 0.8f); break; }
                     if (!here) { if (worth(a->purse, 3) > 0.02f && !a->will.busy) queue(*a, D_WANDER, -1, -1, true, at, 0.045f); else if (since > 14) h.state = 4; break; }
-                    if (pay(*a, *v, 0.3f) > 0) feel(*v, S_HELPED, 0.7f, h.id, shoulder(*a)), v->e.mind.need[N_FOOD] *= 0.5f, act(*v, Act::Eat, shoulder(*v), 1, 2), fx.play(Snd::Munch, shoulder(*v), 0.2f, 1);
+                    if (decent(*a, v->e.id, true) && pay(*a, *v, 0.3f) > 0) feel(*v, S_HELPED, 0.7f, h.id, shoulder(*a)), v->e.mind.need[N_FOOD] *= 0.5f, act(*v, Act::Eat, shoulder(*v), 1, 2), fx.play(Snd::Munch, shoulder(*v), 0.2f, 1);
                     h.state = 3;
                     break;
                 }

@@ -1,0 +1,2 @@
+S=/tmp/claude-0/s/409333587856/scratchpad; export KESHII_OGG=$S/oggcache
+python3 -I -c "import sys,runpy; sys.path.insert(0,'/home/user/KESHII/tools/voice'); sys.argv=['pack.py','$S/tts/raw','$S/sfx','$S/tts/jvnv/jvnv_v1','$S/packed','$S/t/clips.txt']; runpy.run_path('/home/user/KESHII/tools/voice/pack.py', run_name='__main__')" > $S/t/packsnd.log 2>&1 && cp $S/packed/sounds*.pack /home/user/KESHII/assets/

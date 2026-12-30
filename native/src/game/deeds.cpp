@@ -522,7 +522,8 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (a.peckT > 0) { a.peckT -= dt; break; }
                 talk(a, Topic::TurfWarn, 0.5f, fx, who->e.id);
                 act(a, one({Act::Point, Act::HandsHips, Act::ShakeFist, Act::FingerWag}), face(*who), 1.15f, 1.6f);
-                feel(*who, S_MOCKED, 0.35f, e.id, s), a.peckT = 2.4f;
+                if (decent(a, who->e.id, false)) feel(*who, S_MOCKED, 0.35f, e.id, s);
+                a.peckT = 2.4f;
                 const float fear = sat(0.5f * (might(a) - might(*who)) + 0.5f + 0.3f * who->e.mind.trait[COWARD] - 0.3f * who->e.mind.trait[STUBBORN]);
                 if (a.e.mind.why.due(fear)) { Offer q; q.deed = D_STROLL, q.at = spot(*who, 0.08f, 0.22f), q.reach = 0.03f; who->will.begin(q), who->will.was = foot(*who), who->think = 1.5f; m.relation(who->e.id).respect += 0.03f; }
                 else if (a.e.mind.why.due(0.5f)) queue(a, D_SHOVE, who->e.id, -1, true), end(0.2f);
@@ -824,7 +825,8 @@ void Stage::errand(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                     if (worth(a.purse, 3) > 0.4f && a.e.mind.why.due(0.4f)) pay(a, *o, 0.3f);
                     end(0.9f);
                 } else {
-                    talk(*o, Topic::NegotiateNo, 0.6f, fx), act(*o, one({Act::Flick, Act::ShakeFist, Act::Akanbe}), face(a), 1.1f, 1.4f), feel(a, S_MOCKED, 0.5f, o->e.id, shoulder(*o));
+                    talk(*o, Topic::NegotiateNo, 0.6f, fx), act(*o, one({Act::Flick, Act::ShakeFist, Act::Akanbe}), face(a), 1.1f, 1.4f);
+                    if (decent(*o, e.id, false)) feel(a, S_MOCKED, 0.5f, o->e.id, shoulder(*o));
                     end(-0.5f);
                 }
             }

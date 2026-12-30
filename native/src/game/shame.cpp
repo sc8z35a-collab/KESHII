@@ -92,7 +92,7 @@ void Stage::gape(Actor& a, float dt, Fx& fx) {
     const float care = -0.15f + 0.75f * T(EMPATHY) + 0.80f * std::max(like, 0.f) + 0.45f * bond + 0.22f * float(a.e.naked()) + 0.12f * T(POLITE) - 0.45f * T(CRUEL) - 0.25f * T(HUMOUR) + 0.35f * (seedFloat(a.e.seed * 7 + uint64_t(x->e.id)) - 0.5f);
     const vec3 at = shoulder(*x);
     a.bare.of = x->e.id, a.bare.again = lived_ + (x->bare.fit > 0 ? a.e.mind.why.range(7, 18) : a.e.mind.why.range(28, 80)), a.regard = at, a.regardT = 2.5f;
-    if (care > 0.10f) {
+    if (care > 0.10f && decent(a, x->e.id, true)) {
         worried_++, a.wear = anyOf(a, {Mien::Tender, Mien::Sad, Mien::Uneasy}), a.wearT = 2.5f;
         Actor* mean = x->bare.by2 >= 0 && lived_ - x->bare.jeerAt < 5 ? find(x->bare.by2) : nullptr;
         if (mean && mean != &a && a.e.mind.why.due(0.35f + 0.5f * T(BRAVADO) + 0.3f * T(LOYAL) - 0.4f * T(COWARD))) {      // stands before it
@@ -107,6 +107,7 @@ void Stage::gape(Actor& a, float dt, Fx& fx) {
     }
     const float cold = m.quiet && !m.snapped ? 0.35f : 0.94f - 0.5f * std::max(care, 0.f);
     if (a.e.mind.why.range(0, 1) > cold) { a.regard = foot(a) + a.g.r2 * 0.05f, a.regardT = 1.5f; return; }                // looks the other way
+    if (!consent(a, D_MOCK, x->e.id)) return;
     jeered_++;
     a.wear = anyOf(a, {Mien::Laugh, Mien::Laugh, Mien::Gloat, Mien::Smug, Mien::Beam}), a.wearT = 2.6f, a.gloat = std::max(a.gloat, 0.7f);
     if (a.e.hands() && (a.order.left <= 0.3f || !a.will.busy)) act(a, anyOf(a, {Act::PointLaugh, Act::PointLaugh, Act::HoldSides, Act::HoldSides, Act::SlowClap, Act::PoundGround, Act::Dance, Act::CoverMouth}), at, 1.15f, a.e.mind.why.range(1.6f, 2.8f));

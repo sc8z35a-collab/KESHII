@@ -38,7 +38,7 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
     if (!idle || !sober || (!calm && site != PIT)) { a.oddT = a.e.mind.why.range(0.5f, 1.1f); return; }          // not now, but as soon as there is a quiet moment
     // ---- a sentence of the court still holds: nobody wants him near
     for (auto& o : actors)
-        if (o.get() != &a && o->outcast > 0 && !o->e.dead && a.outcast <= 0 && flat(foot(*o) - f) < 0.075f && bond(a, o->e.id) < 0.45f && hands && o->e.mind.why.due(0.5f)) {
+        if (o.get() != &a && o->outcast > 0 && !o->e.dead && a.outcast <= 0 && flat(foot(*o) - f) < 0.075f && bond(a, o->e.id) < 0.45f && decent(a, o->e.id, false) && hands && o->e.mind.why.due(0.5f)) {
             act(a, Act::ShooAway, eyesOf(*o), 1.2f, 1.8f), a.regard = eyesOf(*o), a.regardT = 1.8f, a.wear = Mien::Glare, a.wearT = 2;
             if (o->spare_ <= 0) o->spare_ = 6, queue(*o, D_STROLL, -1, -1, true, refuge(*o, s), 0.03f), feel(*o, S_MOCKED, 0.4f, a.e.id, s);
             return;

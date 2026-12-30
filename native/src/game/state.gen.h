@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0x88629931u;
+constexpr uint32_t STATE_KEY = 0x19fdad41u;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -324,7 +324,7 @@ template <class A> void io(A& a, Anim& v) {
 }
 template <class A> void io(A& a, heart::Heart& v) {
     F(heart::Heart, feel) F(heart::Heart, power) F(heart::Heart, score) F(heart::Heart, about) F(heart::Heart, held) F(heart::Heart, look) F(heart::Heart, whom)
-    F(heart::Heart, worry) F(heart::Heart, prey) F(heart::Heart, glee) F(heart::Heart, slip)
+    F(heart::Heart, worry) F(heart::Heart, prey) F(heart::Heart, glee) F(heart::Heart, tongue) F(heart::Heart, slip)
 }
 template <class A> void io(A& a, Actor::Voiced& v) {
     F(Actor::Voiced, what) F(Actor::Voiced, to) F(Actor::Voiced, at) F(Actor::Voiced, about)
@@ -502,11 +502,11 @@ template <class A> void io(A& a, Actor& v) {
     F(Actor, warnStep) F(Actor, greeted) F(Actor, warnT) F(Actor, turfT) F(Actor, dressT) F(Actor, lost) F(Actor, fetch) F(Actor, saves) F(Actor, notedT)
     F(Actor, awareT) F(Actor, caredT) F(Actor, wellT) F(Actor, sated) F(Actor, satedAt) F(Actor, toolSeen) F(Actor, met) F(Actor, agony) F(Actor, bare)
     F(Actor, oath) F(Actor, squalor) F(Actor, gropeT) F(Actor, trip) F(Actor, bites) F(Actor, dear) F(Actor, keep) F(Actor, atlas) F(Actor, aims) F(Actor, tour)
-    F(Actor, penT) F(Actor, freeT) F(Actor, doneSeen) F(Actor, sold) F(Actor, war) F(Actor, warRole) F(Actor, ledBy) F(Actor, warN) F(Actor, warT) F(Actor, wedgeP)
-    F(Actor, wedgeT) F(Actor, wedged) F(Actor, hushed) F(Actor, said_) F(Actor, agreed) F(Actor, agreedT) F(Actor, seekT) F(Actor, begT_) F(Actor, begW_)
-    F(Actor, seeks) F(Actor, turnedDown) F(Actor, nosed) F(Actor, rite) F(Actor, burn) F(Actor, burnT) F(Actor, burnWay) F(Actor, grabT) F(Actor, wants_)
-    F(Actor, spill) F(Actor, kinT) F(Actor, bind) F(Actor, gang) F(Actor, ward) F(Actor, wardT) F(Actor, purse) F(Actor, relic) F(Actor, bolted) F(Actor, regard)
-    F(Actor, regardT) F(Actor, waitT) F(Actor, waitUp) F(Actor, restP) F(Actor, restQ) F(Actor, g) F(Actor, arms) F(Actor, upAxis)
+    F(Actor, penT) F(Actor, freeT) F(Actor, balked) F(Actor, balkT) F(Actor, doneSeen) F(Actor, sold) F(Actor, war) F(Actor, warRole) F(Actor, ledBy) F(Actor, warN)
+    F(Actor, warT) F(Actor, wedgeP) F(Actor, wedgeT) F(Actor, wedged) F(Actor, hushed) F(Actor, said_) F(Actor, agreed) F(Actor, agreedT) F(Actor, seekT)
+    F(Actor, begT_) F(Actor, begW_) F(Actor, seeks) F(Actor, turnedDown) F(Actor, nosed) F(Actor, rite) F(Actor, burn) F(Actor, burnT) F(Actor, burnWay)
+    F(Actor, grabT) F(Actor, wants_) F(Actor, spill) F(Actor, kinT) F(Actor, bind) F(Actor, gang) F(Actor, ward) F(Actor, wardT) F(Actor, purse) F(Actor, relic)
+    F(Actor, bolted) F(Actor, regard) F(Actor, regardT) F(Actor, waitT) F(Actor, waitUp) F(Actor, restP) F(Actor, restQ) F(Actor, g) F(Actor, arms) F(Actor, upAxis)
 }
 template <class A> void io(A& a, Parcel& v) {
     F(Parcel, in) F(Parcel, s) F(Parcel, wait) F(Parcel, whole) F(Parcel, bulge) F(Parcel, bulgeTo) F(Parcel, shake) F(Parcel, knock) F(Parcel, at) F(Parcel, wild)
@@ -976,7 +976,7 @@ static_assert(sizeof(vec2) == 8, "vec2 has changed: run tools/state/gen.py");
 static_assert(sizeof(FaceGpu) == 304, "FaceGpu has changed: run tools/state/gen.py");
 static_assert(sizeof(body::HandPose) == 72, "body::HandPose has changed: run tools/state/gen.py");
 static_assert(sizeof(Anim) == 960, "Anim has changed: run tools/state/gen.py");
-static_assert(sizeof(heart::Heart) == 108, "heart::Heart has changed: run tools/state/gen.py");
+static_assert(sizeof(heart::Heart) == 112, "heart::Heart has changed: run tools/state/gen.py");
 static_assert(sizeof(Actor::Voiced) == 16, "Actor::Voiced has changed: run tools/state/gen.py");
 static_assert(sizeof(life::Tiding) == 60, "life::Tiding has changed: run tools/state/gen.py");
 static_assert(sizeof(Order) == 64, "Order has changed: run tools/state/gen.py");
@@ -1018,7 +1018,7 @@ static_assert(sizeof(life::Aims) == 44, "life::Aims has changed: run tools/state
 static_assert(sizeof(life::Tour) == 104, "life::Tour has changed: run tools/state/gen.py");
 static_assert(sizeof(EraserGpu) == 1328, "EraserGpu has changed: run tools/state/gen.py");
 static_assert(sizeof(ArmGpu) == 176, "ArmGpu has changed: run tools/state/gen.py");
-static_assert(sizeof(Actor) == 23912, "Actor has changed: run tools/state/gen.py");
+static_assert(sizeof(Actor) == 23928, "Actor has changed: run tools/state/gen.py");
 static_assert(sizeof(Parcel) == 72, "Parcel has changed: run tools/state/gen.py");
 static_assert(sizeof(Tally) == 60, "Tally has changed: run tools/state/gen.py");
 static_assert(sizeof(Carton) == 20, "Carton has changed: run tools/state/gen.py");

@@ -67,6 +67,10 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (!go(at, now.reach, haste)) break;
                 look(face(*o)), act(a, one({Act::Beckon, Act::Point, Act::Pat}), face(*o), 1.1f, 1.3f);
                 talk(a, Topic::Together, 0.36f, fx, o->e.id);
+                if (!consent(*o, D_ADVENTURE, e.id) || !sets(*o, D_ADVENTURE)) {      // it is not in the mood for that, and nobody drags it along
+                    act(*o, Act::PalmsOut, face(a), 1, 1.2f), end(-0.1f);
+                    break;
+                }
                 Offer q;
                 q.deed = D_ADVENTURE, q.who = e.id, q.at = f, q.reach = 0.05f;
                 o->will.interrupt(), o->will.begin(q), o->will.step = 100, o->will.was = foot(*o), o->think = 3;       // what it was at waits till they are back

@@ -47,6 +47,7 @@ struct Heart {
     float worry = 0;                    // ... and how much that weighs on it
     int prey = -1;                      // somebody it hates is in trouble
     float glee = 0;
+    float tongue = 0;                   // for so long it has been saying what it no longer feels
     float slip = 0;                     // for so long face, hands, words and deed have not agreed (Stage::discord)
     bool allows(Mask m) const { return m & one(feel); }
 };

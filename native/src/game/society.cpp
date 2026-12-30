@@ -196,6 +196,7 @@ float Stage::might(const Actor& a) const {
 }
 float Stage::chance(const Actor& a, const Actor& o) const { return 1 / (1 + std::exp(-4.5f * (might(a) - might(o)))); }
 bool Stage::talk(Actor& a, Topic t, float force, Fx& fx, int to) {
+    if (const Actor* o = to >= 0 ? find(to) : nullptr; o && !decent(a, *o, {Move::Count, 0, -1, t})) return false;
     if (a.speaking > 0.05f || a.e.dead || !hasFloor(a, 1) || !mayTalk(a, t, force)) return false;
     for (const Actor::Spoke& k : a.spoke) if (k.t == t && k.at > 0 && force < 0.8f && lived_ - k.at < 75) return false;      // it has said so already
     say(a, t, force, fx, to);
@@ -1775,6 +1776,10 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     if (a.will.busy && (a.will.now.deed == D_FIGHT || a.will.now.deed == D_GRAPPLE || a.will.now.deed == D_BULLY)) a.fought = lived_, truce_ = lived_ + (site == PIT ? 18 : 45);
     if (a.will.busy && a.will.now.deed == D_QUARREL) a.argued = lived_;
     amends(a, dt), heartbeat(a, dt), discord(a, dt);
+    // what it is doing no longer goes with what it feels: that has to wait. And a sentence that has gone wrong on its tongue is not finished
+    if (a.will.busy && a.heart.held > 0.5f && a.heart.power > 0.42f && !a.heart.allows(under(a, a.will.now.deed)) && !sets(a, a.will.now.deed)) a.balked = a.will.now.deed, a.balkT = 6, a.will.interrupt(), a.foe = -1;
+    a.balkT = std::max(0.f, a.balkT - dt);
+    if (a.heart.tongue > 0.45f && a.speaking > 0.5f) hush(a, fx), a.heart.tongue = 0;
     if (a.order.left > 0) a.order.left -= dt;
     if (a.waitT < 0) a.waitT = std::min(0.f, a.waitT + dt);
     Actor* foe = a.foe >= 0 ? find(a.foe) : nullptr;
@@ -1860,10 +1865,9 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if (k && strikes(a, *k)) break;
         a.will.pop();
     }
-    // what it is doing no longer goes with what it feels: that has to wait
-    if (a.will.busy && a.heart.held > 0.7f && a.heart.power > 0.42f && !a.heart.allows(heart::deed(a.will.now.deed))) a.will.interrupt(), a.foe = -1;
-    while (!a.will.busy && a.will.chained > 0 && !consent(a, a.will.chain[0].deed, a.will.chain[0].who)) a.will.pop();
-    if (!a.will.busy && a.will.chained > 0) a.will.begin(a.will.pop()), counts[a.will.now.deed]++, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1, a.think = std::max(a.think, 1.2f);
+    const bool balks = a.balkT > 0 && a.will.chained > 0 && a.will.chain[0].deed == a.balked;       // it comes back to that when it feels like it again
+    while (!a.will.busy && !balks && a.will.chained > 0 && !(consent(a, a.will.chain[0].deed, a.will.chain[0].who) && sets(a, a.will.chain[0].deed))) a.will.pop();
+    if (!a.will.busy && !balks && a.will.chained > 0) a.will.begin(a.will.pop()), counts[a.will.now.deed]++, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1, a.think = std::max(a.think, 1.2f);
     // nobody stands like a post
     if (!asleep) {
         const Deed k = a.will.busy ? a.will.now.deed : D_REST;
@@ -1885,6 +1889,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
             for (int d = 0; d < DEED_COUNT; d++) rare_[d] = smooth(15, 240, lived_ - lastDone_[d]);
             afterOf_ = -1, thinks(a, menu_, units);
             if (a.will.decide(m, menu_, gap, rare_)) {
+                sets(a, a.will.now.deed);
                 counts[a.will.now.deed]++, lastDone_[a.will.now.deed] = lived_, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
                 if (afterOf_ == e.id && a.will.chained == 0 && after_.deed != a.will.now.deed && !Will::idle(a.will.now.deed)) a.will.then(after_);
             }

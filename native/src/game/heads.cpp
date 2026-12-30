@@ -1,4 +1,4 @@
-// Sixty souls at most, and one brain of silicon that thinks for all of them (REQUIREMENTS 493, 494).
+// Sixty souls at most in the works, and one brain of silicon that thinks for all of them (REQUIREMENTS 494, 531).
 //
 // So many thoughts a second there are, and not one of them is wasted: whoever sleeps, is out cold or lies in a hand has nothing to
 // decide, and what it leaves goes to those who have. Whoever bleeds, is hunted, is spoken to, leads others or is being looked at gets
@@ -118,28 +118,10 @@ int Game::souls() const {
     for (const Parcel& p : parcels) all(p.in);
     return n;
 }
-// How many may be down there, so that there is always room for a day's work above.
-int Game::pitRoom() const {
-    int down = 0, line = int(returning.size());
-    for (auto& a : pit.actors) down += !a->e.dead;
-    for (auto& a : factory.actors) line += !a->e.dead;
-    for (const Parcel& p : parcels) line += int(p.in.size());
-    return std::clamp(rules::SOULS - rules::LINE_SHARE - (souls() - down - line), 4, rules::PIT_CAP);
-}
-// In the night a lorry comes for what is left over down there, the weakest first, if there is no room for new ones any more.
-void Game::lorry() {
-    Fx quiet;
-    for (;;) {
-        int down = 0;
-        Actor* worst = nullptr;
-        for (auto& a : pit.actors) {
-            if (a->e.dead) continue;
-            down++;
-            if (!worst || a->e.strength() < worst->e.strength()) worst = a.get();
-        }
-        if (!worst || down <= pitRoom()) return;
-        const int id = worst->e.id;
-        for (auto& a : pit.actors) if (a.get() != worst && !a->e.dead && a->e.mind.knows(id)) pit.feel(*a, S_FRIEND_DEAD, 0.3f + 0.6f * std::max(0.f, a->e.mind.knows(id)->bond), id);
-        pit.letGo(*worst), pit.take(id), career.died++;
-    }
+// The works hold sixty of them; what lives in the pit, at home and out there does not count.
+int Game::inWorks() const {
+    int n = int(returning.size());
+    for (auto& a : factory.actors) n += !a->e.dead;
+    for (auto& a : lodgers) n += a && !a->e.dead;
+    return n;
 }

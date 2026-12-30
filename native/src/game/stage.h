@@ -422,6 +422,7 @@ struct Actor {
     life::Aims aims;
     life::Tour tour;               // on its own feet, far from home
     float penT = 0, freeT = 0;     // so long shut in or in his hand; so long out of it
+    will::Deed balked = will::D_REST; float balkT = 0;      // what it could not go on with because of what it feels, and for how long it leaves that alone
     int doneSeen = 0;              // the last thing it did that the others have watched
     bool sold = false;             // has once been let go of by its owner
     int war = -1;                  // the community it is under arms for; which part it has, life::War::Role; who is getting it out of here
@@ -978,13 +979,19 @@ class Stage {
     Act anyOf(const Actor& a, std::initializer_list<Act> l) const;
     Mien anyOf(const Actor& a, std::initializer_list<Mien> l) const;
     Line answer(Actor& me, Actor& you, Topic t, int odd);     // what one says to that, having understood it
-    Line instead(const Actor& a) const;
+    Line instead(const Actor& a, Move was = Move::Count) const;
     bool takeUp(Actor& me, Actor& you, Line l, Fx& fx);
     void expect(Actor& a, int to, Topic t, int clip, float after, float force);        // whoever is spoken to answers when that is out
     int taken_ = 0, spokenTo_ = 0;                            // remarks that became a conversation; remarks made to somebody
     void discord(Actor& a, float dt);                         // does all of it agree? counted, for the tests
     struct Slips { int face = 0, hand = 0, words = 0, deed = 0, ledger = 0; int all() const { return face + hand + words + deed + ledger; } } slips;
     std::string slippage;                                     // the last of them, in words
+    heart::Mask under(const Actor& a, will::Deed d) const;
+    bool suits(const Actor& a, will::Deed d) const;
+    bool decent(const Actor& a, int to, bool kind) const;
+    bool decent(const Actor& a, const Actor& to, const Line& l) const;
+    bool sets(Actor& a, will::Deed d);
+    void discrepancy();
     bool consentSlip(const Actor& by, const mind::Relation& r) const;
     void contort(Actor& a, float x);                       // what the arms do in the worst of it
     // ---- shame.cpp, plea.cpp

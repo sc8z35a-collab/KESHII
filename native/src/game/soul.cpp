@@ -94,14 +94,54 @@ bool Stage::moved(Actor& a, heart::Mask m) {
     return true;
 }
 
+// Does this deed go with what it feels? What it is in the middle of brings its own feeling along; before that, there has to be one that
+// comes near to what rules it now and does not contradict it.
+// Kind words for somebody it has just hurt, or scorn for somebody it has just looked after: neither comes over its lips.
+bool Stage::decent(const Actor& a, int to, bool kind) const {
+    const Relation* r = a.e.mind.knows(to);
+    if (!r) return true;
+    return kind ? !(r->harm > 0.12f && r->tHarm < 25 && !r->sorry) : !(r->help > 0.15f && r->tHelp < 30 && r->tHurt > r->tHelp);
+}
+bool Stage::decent(const Actor& a, const Actor& to, const Line& l) const {
+    if (l.topic != Topic::Count) {
+        const heart::Speech s = heart::sense(l.topic).speech;
+        if (s == heart::Speech::Insult || s == heart::Speech::Mock || s == heart::Speech::Threat) return decent(a, to.e.id, false);
+        return s != heart::Speech::Comfort || decent(a, to.e.id, true);
+    }
+    if (l.move == Move::Scorn || l.move == Move::Tease) return decent(a, to.e.id, false);
+    return l.move != Move::Care || decent(a, to.e.id, true);
+}
+heart::Mask Stage::under(const Actor& a, Deed d) const {
+    // in the middle of a conversation the words are asked one by one whether they fit; one can talk in pain, in fear and in anger
+    if (a.talking >= 0 && (d == D_CHAT || d == D_GREET || d == D_RUMOUR)) return heart::ANY & ~heart::one(Feel::Numb);
+    return heart::deed(d);
+}
+bool Stage::suits(const Actor& a, Deed d) const {
+    const heart::Heart& h = a.heart;
+    const heart::Mask k = under(a, d);
+    if (k == heart::ANY || h.allows(k) || h.power <= 0.42f) return true;
+    const bool on = a.will.busy && a.will.now.deed == d;
+    for (int i = 0; i < heart::FEELS; i++)
+        if (k & heart::one(Feel(i)) && !heart::clash(Feel(i), h.feel) && h.score[size_t(i)] + (!on && heart::brings(d) == Feel(i) ? 0.32f : 0.f) >= h.score[size_t(h.feel)] - 0.06f) return true;
+    return false;
+}
+// It begins: the heart turns to the feeling this comes from. What it does not feel like it does not begin.
+bool Stage::sets(Actor& a, Deed d) {
+    if (!suits(a, d)) return false;
+    heart::Heart& h = a.heart;
+    const heart::Mask k = under(a, d);
+    if (h.allows(k)) return true;
+    int best = -1;
+    auto much = [&](int i) { return h.score[size_t(i)] + (heart::brings(d) == Feel(i) ? 0.32f : 0.f); };
+    for (int i = 0; i < heart::FEELS; i++) if (k & heart::one(Feel(i)) && !heart::clash(Feel(i), h.feel) && (best < 0 || much(i) > much(best))) best = i;
+    if (best < 0) return h.power <= 0.42f;
+    h.feel = Feel(best), h.held = 0, h.power = sat(much(best));
+    return true;
+}
 bool Stage::consent(const Actor& a, Deed d, int who) const {
     const Mind& m = a.e.mind;
-    const heart::Heart& h = a.heart;
-    if (const heart::Mask k = heart::deed(d); k != heart::ANY && !h.allows(k) && h.power > 0.42f) {
-        float best = 0;
-        for (int i = 0; i < heart::FEELS; i++) if (k & heart::one(Feel(i)) && !heart::clash(Feel(i), h.feel)) best = std::max(best, h.score[size_t(i)]);
-        if (best < 0.8f * h.power) return false;
-    }
+    if (a.balkT > 0 && a.balked == d) return false;
+    if (!suits(a, d)) return false;
     if (who < 0) return true;
     // so hungry that nobody matters any more, except those who are everything to it
     if (famished(a) > 0.9f && bond(a, who) < 0.5f) switch (heart::sort(d)) { case Sort::Help: case Sort::Talk: case Sort::Fun: return false; default: break; }
@@ -144,33 +184,39 @@ void Stage::ledger(Actor& a, mind::Stim s, float x, int source) {
     float ill = 0, good = 0;
     switch (s) {
         case S_PUNCHED: ill = 0.35f * x; break;
-        case S_PUSHED: ill = 0.15f * x; break;
+        case S_PUSHED: if (by->will.busy && heart::sort(by->will.now.deed) != Sort::Harm && heart::sort(by->will.now.deed) != Sort::Take && by->will.now.who != a.e.id) return;      // they have run into each other: nobody meant it
+                       ill = 0.15f * x; break;
         case S_STABBED: case S_SHOT: case S_EYE_LOST: ill = 0.9f * x; break;
         case S_TEAR: case S_CUT: case S_KNIFE_CUT: case S_PART_LOST: ill = 0.8f * x; break;
         case S_ROBBED: case S_BURGLED: case S_GIFT_TAKEN: case S_MIKAN_LOST: case S_BALE_LOST: ill = 0.35f * x; break;
         case S_SLEEVE_OFF: case S_HUMILIATED: case S_BETRAYED: ill = 0.6f * x; break;
-        case S_MOCKED: ill = 0.12f * x; break;
+        case S_MOCKED: if (const Relation* r = by->e.mind.knows(a.e.id); r && r->bond > 0.35f && x < 0.3f) return;          // banter between friends
+                       ill = 0.12f * x; break;
         case S_HELD_FAST: ill = 0.2f * x; break;
         case S_HELPED: case S_NURSED: case S_DRESSED_WOUND: good = 0.5f * x; break;
         case S_COMFORTED: case S_CONSOLED: case S_HUGGED: case S_CALMED: good = 0.25f * x; break;
         case S_RESCUED: good = 0.9f * x; break;
-        case S_PAID: good = 0.15f * x; break;
+        case S_PAID: if (a.will.busy && heart::sort(a.will.now.deed) == Sort::Take && a.will.now.who == source) return;      // it helped itself
+                     good = 0.15f * x; break;
         default: return;
     }
     Relation& mine = a.e.mind.relation(source);
     if (ill > 0) mine.hurt = sat(mine.hurt + ill), mine.tHurt = 0, mine.eased = false;
     if (good > 0) mine.helped = sat(mine.helped + good), mine.tHelped = 0;
     Relation& his = by->e.mind.relation(a.e.id);
+    if ((s == S_CALMED || s == S_PAID) && his.harm > 0.12f && his.tHarm < 25) { his.sorry = true; return; }      // making peace, or paying for it: that is how one makes up for something
     if (ill > 0) {
         if (his.tHurt > 20) his.rue = 0;                          // in a fight both hit: that is not what one is sorry for first
         his.harm = sat(his.harm + ill), his.tHarm = 0, his.sorry = false, his.eased = false;
-        if (consentSlip(*by, his)) slips.ledger++, slippage = "hurts whom it has just cared for: " + std::string(will::name(by->will.now.deed));
+        const bool fends = a.will.busy && a.will.now.who == source && (heart::sort(a.will.now.deed) == Sort::Harm || heart::sort(a.will.now.deed) == Sort::Take);      // it is being gone for just now
+        if (s != S_BETRAYED && !fends && consentSlip(*by, his)) discrepancy(), slippage = "hurts (" + std::to_string(int(s)) + ") whom it has just cared for: " + std::string(will::name(by->will.now.deed)) + " against " + will::name(a.will.now.deed);
     }
     if (good > 0) {
-        if (his.harm > 0.12f && his.tHarm < 8 && !his.sorry) slips.ledger++, slippage = "cares for whom it has just hurt: " + std::string(will::name(by->will.now.deed));
+        if (his.harm > 0.12f && his.tHarm < 8 && !his.sorry && by->will.now.who == a.e.id) discrepancy(), slippage = "cares (" + std::to_string(int(s)) + ") for whom it has just hurt: " + std::string(will::name(by->will.now.deed)) + " for " + will::name(a.will.now.deed);
         his.help = sat(his.help + good), his.tHelp = 0;
     }
 }
+__attribute__((noinline)) void Stage::discrepancy() { slips.ledger++; }
 bool Stage::consentSlip(const Actor&, const Relation& r) const { return r.tHelp < 10 && r.help > 0.15f && r.tHurt > 12; }
 
 void Stage::amends(Actor& a, float dt) {
@@ -223,11 +269,14 @@ Mien Stage::anyOf(const Actor& a, std::initializer_list<Mien> l) const {
 void Stage::discord(Actor& a, float dt) {
     if (a.e.dead || a.held || a.e.mind.out() || a.e.mind.phys[AWAKE] < 0.4f) { a.heart.slip = 0; return; }
     const heart::Heart& h = a.heart;
+    // a gesture that no longer goes with it is not carried on
+    if (a.order.left > 0.12f && a.order.act != Act::Count && !h.allows(heart::hand(a.order.act)) && h.held > 0.35f) a.order.left = 0.12f;
     const bool face = !h.allows(heart::face(a.a.mien));
     const bool hand = a.order.left > 0 && a.order.act != Act::Count && !h.allows(heart::hand(a.order.act));
-    const bool deed = a.will.busy && h.power > 0.5f && !h.allows(heart::deed(a.will.now.deed));
+    const bool deed = a.will.busy && h.power > 0.5f && !h.allows(under(a, a.will.now.deed));
     bool words = false;
     if (a.speaking > 0.3f && a.clip >= 0 && bank && bank->ready() && (*bank)[a.clip].kind == audio::SPOKEN) words = !h.allows(heart::mood(Topic((*bank)[a.clip].id), (*bank)[a.clip].odd).feel);
+    a.heart.tongue = words ? a.heart.tongue + dt : 0;
     if (!(face || hand || deed || words)) { a.heart.slip = std::max(0.f, a.heart.slip - 2 * dt); return; }
     if ((a.heart.slip += dt) < 1.0f) return;
     a.heart.slip = -3;

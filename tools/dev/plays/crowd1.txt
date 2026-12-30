@@ -1,0 +1,5 @@
+wait 1
+set town 55
+box 3
+shot a
+state
