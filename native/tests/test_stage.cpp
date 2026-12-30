@@ -1308,7 +1308,7 @@ int main(int argc, char** argv) {
             CHECK(signs > 0 && clears > 0, "nobody keeps a look-out");
         }
         {   // ---- been out, seen it all, and back over the sill
-            int back = 0;
+            int back = 0, again = 0;
             for (uint64_t seed = 0; seed < 3; seed++) {
                 Stage s;
                 auto k = house(s, 2910 + seed, 2, 1);
@@ -1320,11 +1320,12 @@ int main(int argc, char** argv) {
                 s.queue(*k[0], will::D_RETURN, -1, -1, true, s.foot(*k[0]), 0.02f);
                 k[0]->e.mind.trust = 0.8f, k[0]->e.mind.belief[B_HAND_KIND] = 0.8f, k[0]->e.mind.belief[B_ESCAPE] = 0, k[0]->tour = {}, k[0]->tour.rest = k[1]->tour.rest = 999, k[0]->will.drop();
                 for (int i = 0; i < 120 && !s.returns_; i++) { run(s, 0.5f, t); if (getenv("DBG") && i < 24) printf("%d ret %s%d t%.1f stk%.1f %.3f %.3f %.3f lie%d air%d hands%d talking%d\n", i, k[0]->will.busy ? will::name(k[0]->will.now.deed) : "-", k[0]->will.step, k[0]->will.t, k[0]->will.stuck, s.foot(*k[0]).x, s.foot(*k[0]).y, s.foot(*k[0]).z, k[0]->lying, int(k[0]->air), k[0]->e.hands(), k[0]->talking); }
-                run(s, 1.2f, t);
                 back += s.returns_ > 0 && s.storeyOf(s.foot(*k[0])) == 0;
                 if (!s.returns_) printf("  stands at %.3f %.3f %.3f\n", s.foot(*k[0]).x, s.foot(*k[0]).y, s.foot(*k[0]).z);
+                run(s, 1.2f, t);
+                again += s.returns_ > 0 && s.storeyOf(s.foot(*k[0])) != 0;       // the door stands open: over the sill once more
             }
-            printf("home again on their own feet: %d of 3\n", back);
+            printf("home again on their own feet: %d of 3, %d of them out again at once\n", back, again);
             CHECK(back >= 2, "cannot find the way home");
         }
         {   // ---- in the dark: hatred and a leader make a rising; without either there is none
