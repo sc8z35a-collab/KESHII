@@ -81,9 +81,12 @@ int main(int argc, char** argv) {
             a->held.kind = 1, a->held.id = who->e.id, a->held.finger = 1, a->held.at = a->factory.phys.bodies[size_t(who->body)].p, who->held = true;
             step(*a, 1.5f);
         }
+        int ids = 0;
         for (const char* how : {"in the middle of it", "put away"}) {
+            ids = a->nextId;
             if (how[0] == 'p') a->suspend(); else a->keepNow(false), state::wait();
             auto b = fresh(99);
+            printf("  %s: kept %u, taken up %u, what was in the hand %d\n", how, a->serial_, b->serial_, a->held.kind);
             a->resound_ = b->resound_, a->paused = b->paused, a->park();
             CHECK(compare(*a, *b, how) == 0, "%s: something is not kept", how);
             CHECK(!who || (b->held.kind == 1 && b->held.id == who->e.id && b->held.finger == PARKED), "%s: it has fallen out of the hand", how);
@@ -111,7 +114,7 @@ int main(int argc, char** argv) {
         // an exact state of another version is not touched; what can be read of the other one is
         { FILE* q = fopen(now.c_str(), "r+b"); fseek(q, 8, SEEK_SET); const uint32_t w = 1; fwrite(&w, 4, 1, q), fclose(q); }
         auto c = fresh(5);
-        CHECK(c->started && c->money == a->money && c->nextId > a->nextId - 6 && !c->factory.actors.empty(), "the other one is of no use: started %d money %d/%d next %d/%d there %zu/%zu", c->started, c->money, a->money, c->nextId, a->nextId, c->factory.actors.size(), a->factory.actors.size());
+        CHECK(c->started && c->money == a->money && c->nextId > ids - 6 && !c->factory.actors.empty(), "the other one is of no use: started %d money %d/%d next %d/%d there %zu/%zu", c->started, c->money, a->money, c->nextId, a->nextId, c->factory.actors.size(), a->factory.actors.size());
     }
     if (part < 0 || part == 2) {      // sixty at most, wherever they are; and the thoughts go to those who need them, all of them
         g_dataDir = getenv("KESHII_DATA") ? getenv("KESHII_DATA") : ".";

@@ -437,6 +437,13 @@ class Game {
     void outage(float dt, Fx& fx);
     void failNow() { outAt = clock; }                      // for scripts
     void lodge();
+    // ---- what they undertake together against him; see raids.cpp
+    void campaigns(float dt, Fx& fx);
+    void outside(Stage& s, int id, Fx& fx);
+    void pullOut(Fx& fx);
+    void drawWar(SceneView& v, float up);
+    float jam_ = 0, sore_ = 0, numb_ = 0, raw_ = 0, heldT_ = 0, raidT_ = 0;      // s the belt stands; his hand: how sore it is, s it is of no use; ...
+    int raidAt_ = 0;
     void lodgersNight();
     void lodgersDay(float dt, Fx& fx);
     void slipOut();

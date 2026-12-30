@@ -1878,7 +1878,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
             const Memory& k = m.memory[size_t(a.e.mind.why.turn(int(m.memory.size())))];
             if (k.weight > 70 && k.what != S_NONE) a.tale = {k.what, k.who, float(k.valence) * 0.01f, 0};
         }
-        if ((!asleep || m.arousal() > 0.45f) && !(a.will.busy && a.will.now.deed == D_FEND)) {
+        if ((!asleep || m.arousal() > 0.45f) && !(a.will.busy && (a.will.now.deed == D_FEND || ((a.will.now.deed == D_RAID || a.will.now.deed == D_SAVE) && m.emo[PANIC] < 0.8f)))) {      // under orders there is nothing to choose
             offers(a, menu_);
             if (a.oath.left > 0) minds(a, menu_);
             if (peril) std::erase_if(menu_, [&](const Offer& o) { return !urgent(o.deed); });

@@ -405,7 +405,7 @@ void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part 
             const bool his = source == -1 && !(cut && other) && (knock ? a.thrown > 0 : !(cut || s == S_SHAKE || s == S_THROWN) || a.held || a.thrown > 0 || a.agony.byHand > 10 || a.place == AT_PRESS || (hand_.there && hand_.tool && length(hand_.p - shoulder(a)) < 0.45f));
             if (source == -1 && !his) source = other ? a.struckBy : -2;
             if (strength > 0.08f && (blow || strength > 0.25f)) a.agony.by = source, a.agony.byHand = his ? 12.f : 0.f;
-            if (his && blow) harm_ = 1;
+            if (his && blow) { harm_ = 1; if (strength > 0.25f) wronged(a, strength); }
         } else if (source == -1 && (s == S_SLEEVE_TUG || s == S_SLEEVE_OFF)) harm_ = 1;
     }
     // it saw that coming
@@ -420,6 +420,7 @@ void Stage::feel(Actor& a, Stim s, float strength, int source, vec3 where, Part 
     const float was = a.e.mind.painTotal();
     a.e.mind.feel(ev);
     ledger(a, s, strength, source);
+    if (strength > 0.2f) a.stirs_[size_t(a.stirAt_++ & 7)] = {uint8_t(s), source, strength, dayT_};
     chronicle(a, s, strength, source, len2(where) > 0 ? where : a.body >= 0 ? foot(a) : a.tour.at);
     a.a.jolt(a.e, ev);
     if ((s == S_IMPACT || s == S_FALL) && strength > 0.55f) happen(Happening::Fall, a.e.id, foot(a));
@@ -1362,7 +1363,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
         a.a.say = Voice::None, a.a.sayForce = 0;
         a.tug = std::max(0.f, a.tug - dt * 3);
     }
-    dialogue(dt, fx), serverTick(dt, fx), roam(dt, fx), hunting(dt, fx), counselling(dt, fx), community(dt, fx), address(dt, fx), repartee(dt, fx), tidingsTick(dt);
+    dialogue(dt, fx), serverTick(dt, fx), roam(dt, fx), hunting(dt, fx), counselling(dt, fx), community(dt, fx), storming(dt, fx), address(dt, fx), repartee(dt, fx), tidingsTick(dt);
     for (Bit& b : bits) {
         b.wet = std::max(0.f, b.wet - dt * 0.02f);
         // nothing stays lying on top of somebody who sways and bends: it slides off
@@ -1476,6 +1477,7 @@ void Stage::night(float white, float black) {
         refit(*a);
     }
     tiesNight(), outlawsNight(), needsNight(), dearNight(), hearsayNight();
+    familyNight();
     if (Fx quiet; site == HOME) roamNight(quiet);
     eatenWhite.clear(), eatenBlack.clear(), eatenJunk.clear();
     for (Bit& b : bits) b.days += 1, b.s.rot = sat(b.s.rot + 0.09f), b.wet = 0;

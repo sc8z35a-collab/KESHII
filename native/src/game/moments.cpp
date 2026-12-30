@@ -5,7 +5,7 @@
 #include "game/stage.h"
 
 using namespace mind;
-constexpr size_t SCENES = 256, ROLL = 400 * 1024;          // so much of a life fits; the least is let go first
+constexpr size_t SCENES = 256, ROLL = 640 * 1024;          // so much of a life fits; the least is let go first
 constexpr float STEP = Moment::STEP;
 
 // ------------------------------------------------------------------------------------------------- the film
@@ -81,6 +81,15 @@ static void outward(Moment::Pose& p) {
     at(p.box.c), dir(p.box.ax), dir(p.box.ay), dir(p.box.az);
 }
 static float along(vec3 o, Kind k) { return k == X ? o.x : k == Y ? o.y : k == Z ? o.z : 0; }
+// The same picture measured from somewhere else.
+void rebase(Slots& s, vec3 by) {
+    size_t at = 1;
+    for (const Slot& k : layout()) {
+        if (k.kind == Exact) { at += 2; continue; }
+        if (k.kind == X || k.kind == Y || k.kind == Z) s[at] = half(whole(s[at]) + along(by, k.kind));
+        at++;
+    }
+}
 Slots slots(const Moment::Pose& pose, vec3 org) {
     Moment::Pose p = pose;
     inward(p);
@@ -144,7 +153,7 @@ void change(Bytes& out, Slots& now, const Slots& was) {
         uint16_t& h = now[at];
         const uint16_t w = was[at++];
         if (h == w) continue;
-        const float v = whole(h), step = std::fabs(v - whole(w)), least = s.kind == Num ? std::max(0.006f, std::fabs(v) * 0.005f) : s.kind == Look ? std::max(0.016f, std::fabs(v) * 0.012f) : 0.00012f;
+        const float v = whole(h), step = std::fabs(v - whole(w)), least = s.kind == Num ? std::max(0.010f, std::fabs(v) * 0.008f) : s.kind == Look ? std::max(0.035f, std::fabs(v) * 0.03f) : 0.00016f;
         if (step < least) { h = w; continue; }
         const int d = rank(h) - rank(w);
         if (brief(d) >= 0) continue;
@@ -337,7 +346,26 @@ size_t Stage::reelBytes(const Actor& a) {
 // What it will not forget: the first thing it ever saw, and whatever has gone deep since then.
 void Stage::remember(Actor& a, float dt) {
     a.memT -= dt;
-    if (a.hidden || a.air || a.e.dead || a.dying > 0) return;
+    if (a.e.dead) return;
+    if (int(dayT_ / STEP) != int((dayT_ - dt) / STEP)) {     // one clock for all of them
+        const vec3 f = foot(a), o{std::round(f.x * 50) / 50, std::round(f.y * 50) / 50, std::round(f.z * 50) / 50};
+        a.strip_.push_back({film::slots(likeness(a), o), o});
+        if (a.strip_.size() > size_t(Moment::BEFORE)) a.strip_.erase(a.strip_.begin());
+    }
+    if (a.hidden || a.dying > 0 || (a.air && a.shoot < 0)) return;
+    auto expose = [&](Moment& m, int ago) {                  // ago: so many pictures back
+        for (size_t i = 0; i < m.cast.size(); i++) {
+            Actor* o = i ? find(m.cast[i].id) : &a;
+            Slots now = a.last_[i];
+            if (o && !o->hidden) {
+                if (!ago) now = film::slots(likeness(*o), m.org);
+                else if (const auto& k = o->strip_; !k.empty()) { const auto& s = k[size_t(std::max(int(k.size()) - ago, 0))]; now = s.s, film::rebase(now, s.org - m.org); }
+            }
+            film::change(m.film, now, a.last_[i]), a.last_[i] = std::move(now);
+        }
+        m.frames++;
+        if (a.speaking > 0.3f && m.clip < 0) m.clip = a.clip, m.pitch = 1.05f + 0.5f * (a.e.look.voice - 1) + 0.06f * float(a.e.look.throat >> 1);
+    };
     auto shoot = [&](Moment& m) {
         if (m.frames == 0) {
             const vec3 f = foot(a);
@@ -349,15 +377,11 @@ void Stage::remember(Actor& a, float dt) {
             for (size_t i = 0; i < std::min<size_t>(near.size(), 4); i++) {
                 Slots now = film::slots(likeness(*near[i].second), m.org), base;
                 m.cast.push_back({near[i].second->e.id, portrait(a, near[i].second->e.id, now, base), 0});
-                film::change(m.film, now, base), a.last_.push_back(std::move(now));
+                a.last_.push_back(std::move(base));
             }
-        } else for (size_t i = 0; i < m.cast.size(); i++) {
-            Actor* o = i ? find(m.cast[i].id) : &a;
-            Slots now = o && !o->hidden ? film::slots(likeness(*o), m.org) : a.last_[i];
-            film::change(m.film, now, a.last_[i]), a.last_[i] = std::move(now);
+            for (int k = Moment::BEFORE; k > 0; k--) expose(m, k);
         }
-        m.frames++;
-        if (a.speaking > 0.3f && m.clip < 0) m.clip = a.clip, m.pitch = 1.05f + 0.5f * (a.e.look.voice - 1) + 0.06f * float(a.e.look.throat >> 1);
+        expose(m, 0);
     };
     if (a.shoot >= 0 && a.shoot < int(a.past.size())) {    // the rest of the moment
         Moment& m = a.past[size_t(a.shoot)];
@@ -380,11 +404,27 @@ void Stage::remember(Actor& a, float dt) {
     float d0 = 0.12f;
     if (!who) for (auto& o : actors) if (o.get() != &a && !o->hidden) if (const float d = length(foot(*o) - foot(a)); d < d0) d0 = d, who = o.get();
     const Relation* r = who ? a.e.mind.knows(who->e.id) : nullptr;
-    const float like = r ? r->like + 0.6f * r->bond : 0;
-    if (a.held || (handSeen_ && length(handAt_ - shoulder(a)) < 0.07f)) m.with = Moment::TheHand;
+    float like = r ? r->like + 0.6f * r->bond : 0;
+    // what happened: the strongest of what has just been done to it, if such a thing can be felt like that
+    int by = -9;
+    float force = 0;
+    for (const Actor::Stir& k : a.stirs_) {
+        const float ago = dayT_ - k.at;
+        if (ago < 0 || ago > 5 || k.force * (1 - 0.1f * ago) <= force) continue;
+        const int id = pastOf({Stim(k.what), 0, 0, int16_t(k.by), 0});
+        namespace X = says::Past;
+        const bool good = (id >= X::FedThem && id <= X::SavedUnknown) || id == X::Won || id == X::Fled;
+        if (id < 0 || good != (m.kind == Moment::Glad) || (m.kind == Moment::Sad && id < X::RobbedThem)) continue;
+        if (m.kind == Moment::Ashamed && !(id >= X::StrippedThem && id < X::CutThem) && !(id >= X::MockedThem && id < X::FedThem)) continue;
+        force = k.force * (1 - 0.1f * ago), m.tells = id, by = k.by;
+    }
+    if (by >= 0) who = find(by), r = a.e.mind.knows(by), like = r ? r->like + 0.6f * r->bond : 0;
+    m.bites = a.will.busy && a.will.now.who < 0 && handSeen_ && (a.will.now.deed == will::D_STAB || a.will.now.deed == will::D_SHOOT || a.will.now.deed == will::D_RAID || a.will.now.deed == will::D_DEFEND);
+    if (by == -1 || (by < 0 && (a.held || (handSeen_ && length(handAt_ - shoulder(a)) < 0.07f)))) m.with = Moment::TheHand;
+    else if (by >= 0 && !(m.tells >= says::Past::FedThem && m.tells <= says::Past::SavedUnknown) && m.kind != Moment::Glad && like < 0.15f) m.with = Moment::Foe;
     else if (who && (like < -0.2f || victimOf(*who) == &a)) m.with = Moment::Foe;
-    else if (who && like > 0.15f) m.with = Moment::Friend;
-    m.other = who ? who->e.id : -1, m.at = now(), m.site = uint8_t(site), m.place = a.spotNow;
+    else if ((who || by >= 0) && like > 0.15f) m.with = Moment::Friend;
+    m.other = by >= 0 ? by : who ? who->e.id : -1, m.at = now(), m.site = uint8_t(site), m.place = a.spotNow;
     // the same again: only if it went deeper, and then instead of the other one
     int like1 = -1, weak = -1;
     for (size_t i = 1; i < a.past.size(); i++) {

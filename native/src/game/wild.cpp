@@ -303,6 +303,7 @@ int Stage::sightEvent(Spot s) const {
 void Stage::arrived(Actor& a, Fx& fx) {
     Tour& t = a.tour;
     Mind& m = a.e.mind;
+    if (t.leg == Tour::War) { t.t += 0.016f; return; }              // they wait for the others
     if (t.leg == Tour::Back) {                                     // home again
         t.leg = Tour::Home, t.path.clear(), t.rest = 90 + 120 * m.trait[LAZY], t.party = -1, t.goal = -1, homecomings_++, a.stole |= uint8_t(m.trust > 0.1f ? 2 : 0);          // it went without a word to him
         m.add(JOY, 0.4f), m.add(RELIEF, 0.6f), m.ease(4), m.social = std::min(0.97f, m.social + 0.05f);
@@ -395,7 +396,7 @@ void Stage::drift(Actor& a, float dt, Fx& fx) {
     t.at = to, t.node = int16_t(t.path[size_t(t.step)]), t.step++;
     // what lies by the wayside
     for (int i = 0; i < poi::OUTSIDE; i++) if (i != t.goal && flat(poi::ALL[i].p - to) < 1.6f && std::fabs(poi::ALL[i].p.y - to.y) < 0.4f) { takeIn(a, i, fx); break; }
-    if (net().inlet[size_t(t.node)] && t.leg != Tour::Back && m.why.due(0.10f + 0.25f * m.trait[CURIOUS] + 0.5f * m.emo[PANIC])) { fallsIn(a); return; }
+    if (net().inlet[size_t(t.node)] && t.leg != Tour::Back && t.leg != Tour::War && m.why.due(0.10f + 0.25f * m.trait[CURIOUS] + 0.5f * m.emo[PANIC])) { fallsIn(a); return; }
     // whoever has not been out here before takes a wrong turning somewhere
     if (t.leg == Tour::Back && t.at.y < STREET && t.party == a.e.id && m.why.due(0.012f * (1.4f - m.trait[MEMORY]) * (e.sees() ? 1.f : 6.f) / (1 + 0.15f * float(a.atlas.outside())))) t.leg = Tour::Lost, t.path.clear(), t.step = t.hops = 0, strayed_++;
 }
@@ -498,7 +499,7 @@ void Stage::roamNight(Fx& fx) {
         a.e.night(AT_HOME, 0.4f, 0.1f, 0.1f, int(party(a).size()));
         // it sleeps somewhere, and goes on: a night is long enough for the rest of most ways
         if (t.leg == Tour::Out || t.leg == Tour::There) turnBack(a);
-        for (int k = 0; k < 4000 && !a.e.dead && (t.leg == Tour::Back || t.leg == Tour::Lost || t.leg == Tour::Down) && k * 0.5f < 900; k++) drift(a, 0.5f, fx);
+        for (int k = 0; k < 4000 && !a.e.dead && (t.leg == Tour::Back || t.leg == Tour::Lost || t.leg == Tour::Down || (t.leg == Tour::War && size_t(t.step) < t.path.size())) && k * 0.5f < 900; k++) drift(a, 0.5f, fx);
     }
     std::erase_if(rovers, [&](const std::unique_ptr<Actor>& a) { return a->e.dead && a->e.deadDays > 9; });
     faunaNight();

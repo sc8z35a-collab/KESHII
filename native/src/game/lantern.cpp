@@ -21,7 +21,7 @@ void Game::startReel(Fx& fx) {
     if (!a || held.kind) return;
     Stage& s = stage();
     Reel r;
-    r.on = true, r.who = a->e.id, r.plan = planReel(*a, s.now(), rng), r.pitch = 1.05f + 0.5f * (a->e.look.voice - 1) + 0.06f * float(a->e.look.throat >> 1);
+    r.on = true, r.who = a->e.id, r.plan = s.planReel(*a), r.pitch = 1.05f + 0.5f * (a->e.look.voice - 1) + 0.06f * float(a->e.look.throat >> 1);
     for (size_t k = 0; k < r.plan.shots.size();) {
         P::Shot& q = r.plan.shots[k];
         std::vector<std::vector<Slots>> roll;
@@ -29,7 +29,7 @@ void Game::startReel(Fx& fx) {
         r.scenes.push_back(a->past[size_t(q.scene)]), r.film.push_back(std::move(roll));
         std::array<int, 3> w{-1, -1, -1};
         float sec = 0.5f;                                  // nothing is cut off: the picture waits for the words
-        for (int i = 0; i < q.says; i++) if ((w[size_t(i)] = s.fresh(*a, audio::TALK, says::BASE[q.say[size_t(i)][0]] + q.say[size_t(i)][1])) >= 0) sec += bank[w[size_t(i)]].sec / r.pitch + 0.35f, a->clip = w[size_t(i)];
+        for (int i = 0; i < q.says; i++) if ((w[size_t(i)] = s.fresh(*a, audio::TALK, says::BASE[q.say[size_t(i)][0]] + q.say[size_t(i)][1])) >= 0) sec += bank[w[size_t(i)]].sec / r.pitch + 0.30f, a->clip = w[size_t(i)];
         q.sec = std::max(q.sec, sec + 0.3f), r.words.push_back(w), k++;
     }
     if (r.scenes.empty()) return;
@@ -71,21 +71,23 @@ void Game::project(SceneView& v) {
     const Stage& then = m.site == FACTORY ? factory : m.site == PIT ? pit : home;
     v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.strands.clear(), v.puffs.clear(), v.tileFlow.clear();
     v.origin = ORIGIN[m.site], v.age = then.age, v.unstained = true, v.handBox = -1, v.lamp = {0, 0, 0, 0};
-    // ---- how the time runs in it
-    const float n = float(strip.size() - 1), len = q.sec, x = sat(reel_.t / len), secs = n * Moment::STEP;
+    // ---- how the time runs in it: as it was. If the words take longer, it is seen once more from the other place, slower, from where it matters
+    const float n = float(strip.size() - 1), len = q.sec, x = sat(reel_.t / len), secs = std::max(n * Moment::STEP, 0.1f);
+    const float rate = secs / len, cut0 = rate > 0.62f ? 0.52f : clampf(secs / 0.85f / len, 0.30f, 0.60f);      // where the second place takes over
+    const bool second = x >= cut0;
+    const float y = second ? (x - cut0) / (1 - cut0) : x / cut0;     // 0..1 within the one that is on
     float u = 0;
-    switch (q.play) {
-        case P::Once: u = smooth(0, 1, x) * 0.6f + 0.4f * x; break;
-        case P::PingPong: u = std::fmod(reel_.t * 0.5f / secs, 2.f), u = u > 1 ? 2 - u : u; break;
-        case P::Freeze: u = x < 0.45f ? smooth(0, 0.45f, x) * 0.62f : 0.62f + 0.05f * (x - 0.45f) + 0.36f * smooth(0.82f, 1, x); break;      // it stands still where it matters
-        case P::Twice: u = x < 0.42f ? x / 0.42f : (x - 0.42f) / 0.58f; break;
-        case P::Breathe: u = x + 0.09f * std::sin(x * 12.57f); break;
-        default: u = 1 - x * 0.98f;
+    if (rate > 0.62f) u = x;
+    else if (!second) u = y;
+    else {
+        const float from = std::max(0.30f, 1 - 0.62f * (1 - cut0) * len / secs);      // six tenths of the speed
+        u = from + (1 - from) * (y - 0.10f * std::sin(2 * PI * y) / PI);
     }
     u = clampf(u, 0, 1) * n;
-    // ---- a tremble runs through every memory
     const float t = v.time;
-    vec3 mid;
+    // ---- the camera follows them as somebody would who carries it: a little late, never jerking
+    auto spot = [&](size_t who, float at) { const Moment::Pose p = film::between(strip, who, clampf(at, 0, n), m.org); return p.box.c; };
+    auto calm = [&](size_t who) { vec3 s; float w = 0; for (int k = -4; k <= 2; k++) { const float g = std::exp(-0.12f * float((k + 1) * (k + 1))); s = s + spot(who, u + float(k) * 1.1f) * g, w += g; } return s * (1 / w); };
     for (size_t who = 0; who < m.cast.size(); who++) {
         Moment::Pose p = film::between(strip, who, u, m.org);
         EraserDraw d;
@@ -95,7 +97,6 @@ void Game::project(SceneView& v) {
         d.g.pose0.x += 0.25f * breath;                     // even where time stands still something is alive
         for (vec2& g : d.face.gaze) g = g + vec2{0.012f * std::sin(t * 1.7f + ph), 0.008f * std::sin(t * 2.9f + ph)};
         const int idx = int(v.erasers.size());
-        if (who == 0) mid = p.box.c;
         v.erasers.push_back(d);
         for (int s = 0; s < 2; s++) if (p.has[s]) v.arms.push_back({p.arm[s], idx});
     }
@@ -103,33 +104,43 @@ void Game::project(SceneView& v) {
     if (m.site == FACTORY) drawFactory(v);
     else if (m.site == PIT) drawPit(v), v.exposure = 1.5f;
     else drawHome(v);
-    // ---- seen from close by, never the same way twice
-    const EraserGpu& me = v.erasers[0].g;
-    const vec3 to = mid + vec3{0, 0.010f, 0};
-    const vec3 eyes = m.site == FACTORY ? vec3{0, 0.16f, 0.47f} : m.site == PIT ? vec3{0, 0.30f, 0.46f} : to + normalize(vec3{me.r2.x + 0.25f, 0.30f, me.r2.z});
-    vec3 back = normalize(eyes - to);
+    // ---- where it is seen from
+    const vec3 mid = calm(0), other = m.cast.size() > 1 ? calm([&] { for (size_t k = 1; k < m.cast.size(); k++) if (m.cast[k].id == m.other) return k; return size_t(1); }()) : mid;
+    const Moment::Pose me = film::between(strip, 0, second ? cut0 * n : 0, m.org);                              // which way it stood then: the place does not turn with it
+    const vec3 front = normalize(vec3{me.g.r2.x, 0, me.g.r2.z + 1e-4f}), to = mid + vec3{0, 0.010f, 0};
+    const vec3 wall = m.site == FACTORY ? vec3{0, 0.16f, 0.47f} - to : m.site == PIT ? vec3{0, 0.30f, 0.46f} - to : vec3{0};
+    const bool two = m.cast.size() > 1 && length(other - mid) < 0.16f;
+    vec3 back = normalize(front + normalize(vec3{wall.x, 0, wall.z} + front * 0.01f) * 0.9f + vec3{0, 0.30f, 0});       // from the side where there is room and where its face is
     const vec3 across = normalize(cross(vec3{0, 1, 0}, back));
-    float yaw = 0.12f * q.side, up = 0, far = 0.205f, roll = 0, tan = 0.52f;
+    const float e = smooth(0, 1, y), c = y - 0.5f, s1 = q.side * (second ? -1.f : 1.f);
+    float yaw = 0.16f * s1, up = 0, far = 0.185f, roll = 0, tan = 0.50f;
     vec3 aim = to;
-    const float e = smooth(0, 1, x), c = x - 0.5f;
-    switch (q.lens) {
-        case P::Orbit: yaw += 0.75f * c * q.side; break;
-        case P::Push: far = lerp(0.240f, 0.135f, e); break;
-        case P::Pull: far = lerp(0.125f, 0.250f, e); break;
-        case P::Crane: up = lerp(0.55f, -0.10f, e), yaw += 0.2f * c * q.side; break;
-        case P::Low: up = -0.24f, far = 0.150f, yaw += 0.2f * c * q.side, tan = 0.62f; break;
-        case P::Shoulder: if (v.erasers.size() > 1) { const vec3 o = v.erasers[1].box.c, l = normalize(vec3{o.x - to.x, 0, o.z - to.z}); back = normalize(back * 0.6f + l * 0.8f + across * (0.25f * q.side)), up = 0.10f, far = 0.17f; } break;
-        case P::Above: up = 0.9f, far = 0.215f, roll = 0.35f * c * q.side; break;
-        case P::Track: aim = aim + across * (0.055f * c * q.side), yaw += 0.35f * c * q.side; break;
-        case P::Tilt: roll = 0.13f * q.side * (1 - 0.6f * e), far = lerp(0.19f, 0.165f, e); break;
-        case P::Hand: yaw += 0.03f * std::sin(t * 1.9f) + 0.02f * std::sin(t * 3.3f), up = 0.02f * std::sin(t * 2.6f), roll = 0.015f * std::sin(t * 2.1f); break;
-        default: aim = to + vec3{0, 0.014f, 0}, far = lerp(0.100f, 0.088f, e), tan = 0.44f;           // the face
+    switch (second ? q.turn : q.lens) {
+        case P::Orbit: yaw += 0.60f * c * s1; break;
+        case P::Push: far = lerp(0.215f, 0.120f, e); break;
+        case P::Pull: far = lerp(0.115f, 0.270f, e), up = 0.15f * e; break;
+        case P::Crane: up = lerp(0.95f, 0.02f, e), far = lerp(0.30f, 0.165f, e), yaw += 0.25f * c * s1; break;
+        case P::Low: up = -0.26f, far = 0.135f, yaw += 0.22f * c * s1, tan = 0.62f; break;
+        case P::Shoulder: if (two) { const vec3 l = normalize(vec3{other.x - to.x, 0.0001f, other.z - to.z}); back = normalize(l + across * (0.34f * s1) + vec3{0, 0.22f, 0}), far = length(other - to) + 0.085f, yaw = 0.10f * c * s1, tan = 0.55f; } break;       // past the other one's head
+        case P::Pair: if (two) {                             // both of them, from the side, as wide as they stand apart
+            const vec3 l = normalize(vec3{other.x - to.x, 0.0001f, other.z - to.z});
+            vec3 side = cross(vec3{0, 1, 0}, l);
+            if (dot(side, back) < 0) side = side * -1.f;
+            back = normalize(side + vec3{0, 0.24f, 0}), aim = (to + other + vec3{0, 0.010f, 0}) * 0.5f, far = std::max(0.150f, 1.25f * length(other - to) + 0.075f) * lerp(1.06f, 0.94f, e), yaw = 0.30f * c * s1;
+        } break;
+        case P::Above: up = 1.1f, far = lerp(0.235f, 0.190f, e), roll = 0.10f * c * s1; break;
+        case P::Track: aim = two ? lerp(to, other, 0.35f) : to, yaw += 0.50f * c * s1, up = -0.08f, far = 0.165f + (two ? 0.5f * length(other - to) : 0.f); break;
+        case P::Tilt: roll = 0.12f * s1 * (1 - 0.7f * e), far = lerp(0.18f, 0.150f, e); break;
+        case P::Hand: yaw += 0.035f * std::sin(t * 1.9f) + 0.018f * std::sin(t * 3.3f), up = 0.02f * std::sin(t * 2.6f), roll = 0.018f * std::sin(t * 2.1f), far = 0.145f; break;
+        default: { const Moment::Pose p = film::between(strip, 0, u, m.org); aim = lerp(to, p.box.c, 0.6f) + p.box.ay * (0.55f * p.box.hy), far = lerp(0.098f, 0.084f, e), tan = 0.44f, up = -0.12f; }           // the face
     }
     back = normalize(back + across * yaw + vec3{0, up, 0});
+    // nothing stands between: what is in the way brings it nearer
+    if (const float g = then.phys.cast(aim, back, far + 0.02f, [&](int i) { return then.phys.statics[size_t(i)].id != ST_GLASS; }); g > 0) far = std::max(g - 0.02f, 0.055f);
     vec3 at = aim + back * far;
     at.y = std::max(at.y, m.org.y + 0.012f);
-    if (m.site == HOME && then.storeyOf(m.org) >= 0) {     // not from inside the glass or the floor above
-        const TankPlan& tp = then.plan();
+    if (m.site == HOME && then.storeyOf(m.org) >= 0) {     // not from inside the floor above
+        const TankPlan& tp = then.planAt(m.org);
         const float roof = tp.level(then.storeyOf(m.org) + 1) - 0.012f;
         if (at.y > roof) at.y = roof;
     }
@@ -137,11 +148,11 @@ void Game::project(SceneView& v) {
     v.cam.pos = at, v.cam.look(std::atan2(f.x, -f.z), std::asin(f.y), roll), v.cam.tanX = tan;
     v.focusPoint = aim;
     // ---- the colour of remembering
-    static const vec4 HAZE[P::TONES] = {{0.34f, 0.26f, 0.15f, 0.9f}, {0.42f, 0.30f, 0.10f, 0.75f}, {0.20f, 0.25f, 0.31f, 0.85f}, {0.38f, 0.22f, 0.21f, 0.8f}, {0.33f, 0.33f, 0.30f, 1.15f}, {0.25f, 0.21f, 0.16f, 0.45f}};
+    static const vec4 HAZE[P::TONES] = {{0.34f, 0.26f, 0.15f, 0.10f}, {0.42f, 0.30f, 0.10f, 0.09f}, {0.20f, 0.25f, 0.31f, 0.10f}, {0.38f, 0.22f, 0.21f, 0.09f}, {0.33f, 0.33f, 0.30f, 0.13f}, {0.25f, 0.21f, 0.16f, 0.05f}};      // the colour of it, without a veil: it is seen clearly
     v.haze = HAZE[reel_.plan.tone];
     if (m.kind == Moment::Afraid || m.kind == Moment::Sad) v.exposure *= 0.82f, v.haze.w *= 1.1f;
     if (m.kind == Moment::Glad) v.exposure *= 1.10f;
-    v.vignette = 1, v.grain = reel_.plan.tone == P::Faint ? 0.10f : 0.070f, v.bloom = 0.34f;
+    v.vignette = 0.7f, v.grain = reel_.plan.tone == P::Faint ? 0.05f : 0.030f, v.bloom = 0.12f;
     // ---- from one to the next
     const bool first = reel_.k == 0, last = reel_.k + 1 == int(reel_.scenes.size());
     const float in = first ? reel_.plan.door == P::Hush ? 1.3f : 0.9f : 0.5f, out = last ? 1.1f : 0.4f;

@@ -62,6 +62,7 @@ static int plainToSee(const Actor& o) {
 int Stage::pastOf(const Memory& k) {
     namespace X = says::Past;
     const int by = k.who >= 0 ? 0 : 1;
+    if (k.who < -1 && k.what != S_FRIEND_DEAD && k.what != S_SEE_DEATH && k.what != S_FLY_PECK && k.what != S_NOT_CHOSEN && k.what != S_LIFT_REJECT && k.what != S_PROMISE && k.what != S_FALL && k.what != S_WON_FIGHT && k.what != S_ESCAPED) return -1;      // nobody did it
     switch (k.what) {
         case S_PUNCHED: return X::HitThem + by;
         case S_ROBBED: return X::RobbedThem + by;

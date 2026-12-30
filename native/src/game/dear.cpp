@@ -241,6 +241,8 @@ bool Stage::cherished(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
     if (now.deed == D_COUNCIL) return sits(a, dt, fx);
     if (now.deed == D_BEGHOME) return begsHome(a, dt, fx);
     if (now.deed == D_FEND) return fends(a, dt, fx);
+    if (now.deed == D_RAID) return raids(a, dt, fx);
+    if (now.deed == D_SAVE) return saves(a, dt, fx);
     switch (now.deed) {
         case D_CHERISH: {
             Thing* t = now.thing >= 0 ? thing(now.thing) : nullptr;

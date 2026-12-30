@@ -459,7 +459,7 @@ void Game::hud(SceneView& v, float dt) {
     }
     if (shown_ && !ghost_) if (Actor* a = stage().find(shown_); a && !a->e.dead && !a->hidden && a->e.holds({0, a->e.look.faceY + 50, 0}))
         if (vec2 q; project(stage().restToWorld(*a, {0, 84, 0}), q) && q.x > 0.1f && q.x < aspect() - 0.1f) steps(v, *a, {q.x, clampf(q.y, 0.10f, 0.94f)}, up * sat(held.kind == 1 ? 1.f : shownT_ * 2));
-    if (!ghost_) stainMarks(v, up);
+    if (!ghost_) stainMarks(v, up), drawWar(v, up);
     if (!ghost_ && settled()) hearts(v, up);
     if (ghost_) return;                                     // only looking on
     const Touch* hand = held.kind ? finger(held.finger) : nullptr;

@@ -158,3 +158,21 @@ void Game::drawSpray(SceneView& v) {
     part(M_SLAB, {0, -0.018f, -0.008f + 0.004f * squirt_}, axisAngle({1, 0, 0}, 0.30f + 0.35f * squirt_), {0.0030f, 0.0120f, 0.0022f}, {0.80f, 0.12f, 0.08f, 0});     // the trigger
     (void)f, (void)u;
 }
+// What they have done to him and his works: the belt that stands still, the hand they have been at, and where it is going on.
+void Game::drawWar(SceneView& v, float up) {
+    const float beat = 0.5f + 0.5f * std::sin(phaseT_ * 6);
+    float x = 640 + 250;
+    if (jam_ > 0 && phase == Phase::Work) {
+        icon(v, Icon::Turn, x, 70, 44, fade({0.98f, 0.62f, 0.16f, 1}, up * (0.6f + 0.4f * beat)));
+        quad(v, 2, x - 40, 30, 80, 80, fade({0.98f, 0.62f, 0.16f, 1}, up), {sat(jam_ / 75), 7, 0, 0});
+        number(v, long(std::ceil(jam_)), x + 52, 53, 34, fade({0.95f, 0.94f, 0.90f, 1}, up), 0), x += 190;
+        vec2 q;
+        if (site_ == FACTORY && project(factory.storm.mark + vec3{0, 0.02f, 0}, q)) quad(v, 2, q.x * 1080 - 46, q.y * 1080 - 46, 92, 92, fade({0.98f, 0.62f, 0.16f, 0.5f + 0.4f * beat}, up), {1, 4, 0, 0});
+    }
+    if (sore_ > 0.03f || numb_ > 0) {
+        const vec4 red = numb_ > 0 ? vec4{0.95f, 0.10f, 0.08f, 1} : vec4{0.95f, 0.45f + 0.4f * (1 - sat(sore_)) - 0.3f * raw_, 0.35f, 1};
+        icon(v, numb_ > 0 ? Icon::Medic : Icon::Finger, x, 70, 44 + 10 * raw_, fade(red, up * sat(0.4f + 6 * sore_)));
+        quad(v, 2, x - 40, 30, 80, 80, fade(red, up * sat(0.4f + 6 * sore_)), {sat(sore_), 7, 0, 0}), x += 120;
+    }
+    if (raidT_ > 0 && site_ != raidAt_) icon(v, raidAt_ == PIT ? Icon::Pit : Icon::Carton, x, 70, 52, fade({0.95f, 0.16f, 0.12f, 1}, up * sat(raidT_) * (0.35f + 0.65f * beat)));
+}

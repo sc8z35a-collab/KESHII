@@ -92,7 +92,7 @@ struct Aims {
 
 // On its way through the world, on its own feet. See wild.cpp.
 struct Tour {
-    enum Leg : uint8_t { Home, Out, There, Back, Lost, Down, Vagrant, Prey } leg = Home;      // Down: in a drain; Vagrant: has no home; Prey: in the claws of something
+    enum Leg : uint8_t { Home, Out, There, Back, Lost, Down, Vagrant, Prey, War } leg = Home;      // Down: in a drain; Vagrant: has no home; Prey: in the claws of something; War: on the way to what they have undertaken
     int16_t goal = -1, node = -1;  // where it is going, in poi::ALL; the last crossing it came by
     int16_t den = -1;              // where it lives when it has no home
     uint8_t plan = 0;              // Board::Plan
@@ -160,9 +160,28 @@ struct Minutes {
     std::vector<int> by;
     template <class A> void io(A& a) { a(day)(lead)(hour)(place)(people)(plan)(joined)(left)(dead)(told)(by); }
 };
+// What a community undertakes against the human, or for those he holds. See raids.cpp.
+struct War {
+    enum Aim : uint8_t { None, Player, Line, Works, Pit, AIMS } aim = None;      // his hand and his home; the belt; those up there; those in the pit
+    enum Step : uint8_t { Rest, Muster, March, Wait, Strike, Back } step = Rest;
+    enum Role : uint8_t { First, Lookout, Rope, Healer };
+    struct Man { int id = -1; uint8_t role = First; bool forced = false, in = false; template <class A> void io(A& a) { a(id)(role)(forced)(in); } };
+    std::vector<Man> men;
+    std::vector<int> freed;        // whom they have brought out this time
+    int lead = -1, hits = 0;
+    float t = 0, next = 60;        // in this step; until the next one can be talked over
+    bool stopped = false;          // the belt stood still
+    int fought = 0, won = 0, lost = 0, saved = 0, stops = 0;      // since it began
+    uint8_t last = None;           // what it was the last time
+    bool lastWon = false;
+    Man* man(int who) { for (Man& m : men) if (m.id == who) return &m; return nullptr; }
+    template <class A> void io(A& a) { a(aim)(step)(men)(freed)(lead)(hits)(t)(next)(stopped)(fought)(won)(lost)(saved)(stops)(last)(lastWon); }
+};
 struct Commune {
+    enum Rule : uint8_t { Circle, Chief, Dictator, State };
+    enum Office : uint8_t { Plain, Leader, Deputy, Guard, Forager, Nurse, Scout, Teacher, Keeper, OFFICES };      // Keeper: of what they have in common
     enum Scale : uint8_t { House, Works, Town, Homeless, SCALES } scale = House;
-    struct Mate { int id = -1; uint8_t missed = 0; bool told = false, here = false; template <class A> void io(A& a) { a(id)(missed)(told); } };
+    struct Mate { int id = -1; uint8_t missed = 0; bool told = false, here = false; uint8_t office = Plain, refused = 0; template <class A> void io(A& a) { a(id)(missed)(told)(office)(refused); } };
     int id = 0, lead = -1, second = -1, born = 0;
     int16_t place = -1;            // poi::ALL
     float hour = 0;                // seconds until the next meeting
@@ -176,8 +195,14 @@ struct Commune {
     int joined = 0, left = 0, dead = 0;        // since it began
     std::vector<Minutes> book;
     bool people = false;           // it has become one great family: no limit to it, and rules
+    bool wary = false;             // he has touched one of theirs: for the rest of his life he is one to beware of
+    uint8_t rule = Circle;
+    float unrest = 0;              // how much they have had enough of the one at the top, 0..1
+    float store = 0;               // ml of crumbs that belong to all of them
+    int coups = 0;
+    War war;
     Mate* mate(int who) { for (Mate& m : all) if (m.id == who) return &m; return nullptr; }
     const Mate* mate(int who) const { for (const Mate& m : all) if (m.id == who) return &m; return nullptr; }
-    template <class A> void io(A& a) { a(scale)(id)(lead)(second)(born)(place)(hour)(spirit)(all)(barred)(met)(grudge)(people)(joined)(left)(dead)(book); }
+    template <class A> void io(A& a) { a(scale)(id)(lead)(second)(born)(place)(hour)(spirit)(all)(barred)(met)(grudge)(people)(wary)(rule)(unrest)(store)(coups)(war)(joined)(left)(dead)(book); }
 };
 }  // namespace life

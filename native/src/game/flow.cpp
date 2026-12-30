@@ -336,6 +336,8 @@ void Game::finishShift() {
         pit.bits.clear(), pit.loose.clear(), sweep_ = {};
     }
     hour_ = clampf(hour(), 17.5f, 24);
+    { Fx far; pullOut(far); }
+    jam_ = 0;
     // whoever is left on the tray was good enough, only not good enough for a box
     std::vector<int> left;
     for (auto& a : factory.actors)
@@ -686,7 +688,7 @@ void Game::findHand(float dt) {
             Stage::Pick k = stage().pick(o, d, 0.03f);
             reach = k.kind ? k.t : std::min(depthAt(t->p), 0.9f);
         }
-        h.there = true, h.p = o + d * reach;
+        h.there = numb_ <= 0, h.p = o + d * reach;
         if (!reachable(h.p)) {                             // it stops at the glass
             const TankPlan& tp = home.planAt(h.p);
             const vec3 k = tp.size() * 0.5f;
@@ -807,8 +809,10 @@ void Game::places(float dt, Fx& fx) {
     }
     slides(dt, fx);
     carry(dt, fx);
+    campaigns(dt, fx);
+    if (!inSight(HOME) && phase == Phase::Work) { Fx far; home.clockOf = hour(), home.afar(dt, far); fx.clearTiles.insert(fx.clearTiles.end(), far.clearTiles.begin(), far.clearTiles.end()); }
     if (inSight(FACTORY)) hall(dt, fx);
-    else if (watch_ && phase == Phase::Work) {             // the belt goes on while he looks after those at home
+    else if ((watch_ || factory.storm.on) && phase == Phase::Work) {             // the belt goes on while he looks after those at home
         Fx far;
         watchers(dt, far), factory.tick(dt, {}, far, nullptr);
         owedClear_.insert(owedClear_.end(), far.clearTiles.begin(), far.clearTiles.end());

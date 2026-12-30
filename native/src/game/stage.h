@@ -163,8 +163,8 @@ struct Moment {
     enum With : uint8_t { Alone, Friend, Foe, TheHand };
     struct Pose { int id = 0; bool naked = false, has[2] = {}; EraserGpu g{}; FaceGpu face{}; ArmGpu arm[2]; BoxGpu box; };
     struct Cast { int32_t id; uint16_t portrait, pad; };
-    static constexpr float STEP = 0.2f;       // seconds between two pictures of it
-    static constexpr int FRAMES = 9;
+    static constexpr float STEP = 0.12f;      // seconds between two pictures of it
+    static constexpr int BEFORE = 6, FRAMES = 22;      // it begins a little before it went deep: what happened is in the picture, not only how it looked afterwards
     uint8_t kind = 0, site = 0, place = 255, with = Alone, frames = 0;      // place: as in mind::Trace
     int other = -1;                // the one it is about
     uint32_t at = 0;               // thousandths of a day
@@ -174,7 +174,10 @@ struct Moment {
     std::vector<Cast> cast;        // itself first
     Bytes film;
     bool wound = false;            // the roll is finished and wound up
-    template <class A> void io(A& s) { s(wound)(kind)(site)(place)(with)(frames)(other)(at)(weight)(pitch)(org)(cast)(film); }
+    int tells = -1;                // says::Past: what happened, and who did it; -1: nothing that has a name
+    bool bites = false;            // it was standing up to him
+    float light() const;           // how it felt: above nothing is good
+    template <class A> void io(A& s) { s(wound)(kind)(site)(place)(with)(frames)(other)(at)(weight)(pitch)(org)(cast)(film)(tells)(bites); }
 };
 struct Portrait { int32_t id = 0; Bytes film; template <class A> void io(A& s) { s(id)(film); } };
 using Slots = std::vector<uint16_t>;          // one Pose, rounded
@@ -189,24 +192,22 @@ Bytes unwind(const Bytes& in);
 bool open(const Moment& m, const std::vector<Portrait>& album, std::vector<std::vector<Slots>>& out);
 Moment::Pose between(const std::vector<std::vector<Slots>>& f, size_t who, float t, vec3 org);      // t in frames
 }  // namespace film
-// The order in which a life passes by, how it is looked at and what is said to it: made up anew every time.
+// What of a life passes by, how it is looked at and what is said to it: reel.cpp.
 struct ReelPlan {
-    enum Order : uint8_t { Chronicle, Backwards, Places, People, Valley, Fall, Bookends, Waves, Stream, Spiral, Heights, One, Wander, ORDERS };
-    enum Lens : uint8_t { Orbit, Push, Pull, Crane, Low, Shoulder, Above, Track, Tilt, Hand, Close, LENSES };
-    enum Play : uint8_t { Once, PingPong, Freeze, Twice, Breathe, Reverse, PLAYS };
+    enum Theme : uint8_t { Whole, Dear, Quarrels, His, Joys, Losses, Wounds, Flight, Shame, THEMES };
+    enum Lens : uint8_t { Orbit, Push, Pull, Crane, Low, Shoulder, Above, Track, Tilt, Hand, Close, Pair, LENSES };
     enum Cut : uint8_t { Light, Dark, Burn, Blink, Melt, CUTS };
     enum Tone : uint8_t { Sepia, Gold, Silver, Rose, Faint, Vivid, TONES };
     enum Pace : uint8_t { Steady, Faster, Slower, Beats, Last, PACES };
     enum Door : uint8_t { White, Pulse, Eye, Hush, DOORS };
-    struct Shot { int scene = 0; Lens lens = Orbit; Play play = Once; Cut cut = Light; float sec = 3, side = 1; std::array<std::array<int16_t, 2>, 3> say{}; int says = 0; };
-    Order order = Chronicle;
+    struct Shot { int scene = 0; Lens lens = Orbit, turn = Close; Cut cut = Light; float sec = 3, side = 1; std::array<std::array<int16_t, 2>, 3> say{}; int says = 0; };
+    Theme theme = Whole;
     Tone tone = Sepia;
     Pace pace = Steady;
     Door door = White, close = White;
     std::vector<Shot> shots;
 };
 struct Actor;
-ReelPlan planReel(const Actor& a, uint32_t now, Rng& rng);
 
 struct Actor {
     Eraser e;
@@ -297,6 +298,11 @@ struct Actor {
     std::vector<Moment> past;      // the lantern: every scene that has stayed with it
     std::vector<Portrait> album;   // those who appear in it
     std::vector<Slots> last_;      // the last picture of the one that is still going on
+    struct Still { Slots s; vec3 org; };
+    std::vector<Still> strip_;     // how it looked just now, the oldest first
+    struct Stir { uint8_t what = 0; int by = -1; float force = 0, at = -99; };
+    std::array<Stir, 8> stirs_{};  // what has just moved it
+    int stirAt_ = 0;
     float lantern = 0;             // seconds since its life began to pass before its eyes
     float since = 0;               // seconds without anything to remember
     float memT = 1.5f;             // until it looks again
@@ -418,6 +424,15 @@ struct Actor {
     float penT = 0, freeT = 0;     // so long shut in or in his hand; so long out of it
     int doneSeen = 0;              // the last thing it did that the others have watched
     bool sold = false;             // has once been let go of by its owner
+    int war = -1;                  // the community it is under arms for; which part it has, life::War::Role; who is getting it out of here
+    uint8_t warRole = 0;
+    int ledBy = -1;
+    int warN = 0;                  // how often it has struck, or argued, in this undertaking
+    float warT = 0;                // it has said no: nobody asks again so soon
+    vec3 wedgeP;                   // has not got away from here for so long, and how often it has had to jump
+    float wedgeT = 0;
+    int wedged = 0, hushed = 0;
+    uint8_t said_ = 0;             // which reasons have been put to it already
     uint8_t agreed = 0;            // life::Board::Plan it has given its word on, for so many seconds
     float agreedT = 0, seekT = 0, begT_ = 0, begW_ = 0;
     int seeks = -1, turnedDown = 0;        // the community that is to look it over; how often it has been sent away
@@ -642,6 +657,9 @@ class Stage {
     void buildHome(int level, bool twin = false);
     // ---- recall.cpp: a whole life, and what it does
     static int pastOf(const mind::Memory& k);
+    static bool rings(const Moment& m);
+    Line captionOf(const Actor& a, const Moment& m) const;
+    ReelPlan planReel(const Actor& a) const;
     static int theirsOf(const mind::Trace& t);
     static int feltOf(const mind::Trace& t);
     static int lessonOf(const mind::Trace& t);
@@ -811,6 +829,39 @@ class Stage {
     void drawWild(vec3 cam, float now, const std::function<void(int, const mat4&, vec4, float)>& put) const;      // 0 van 1 small car 2 wheel 3 ball
     // ---- server.cpp
     Server server;
+    // ---- what a community does to him, or against him, on this stage. See raids.cpp.
+    struct Storm {
+        bool on = false, back = false, done = false;
+        uint8_t aim = 0;
+        int commune = -1, lead = -1, hits = 0, freed = 0, men = 0, lost = 0;
+        float t = 0, call = 0, jam = 0, wait = 0;      // jam: how far the drive has been wrecked, 0..1
+        vec3 way, mark;            // where they came in; the thing they are after
+        std::vector<int> out;      // gone out that way since the game last looked
+        template <class A> void io(A& s) { s(on)(back)(done)(aim)(commune)(lead)(hits)(freed)(men)(lost)(t)(jam)(way)(mark)(out); }
+    } storm;
+    struct Held { int id; uint8_t site; float state; };      // somebody up there or down there, as far as it is known here
+    std::vector<Held> held_;
+    float stings = 0;                         // what his hand has been given since the game last looked
+    int storms_ = 0, rescued_ = 0, argued_ = 0, refusedHelp_ = 0, coups_ = 0, conscripts_ = 0, applied_ = 0;
+    void wronged(Actor& a, float how);        // he has laid hands on one of theirs
+    bool willing(const life::Commune& c, const Actor& a) const;
+    bool fit(const Actor& a) const;
+    void regime(life::Commune& c, const std::vector<Actor*>& in, Fx& fx);
+    void warCouncil(life::Commune& c, const std::vector<Actor*>& in, Fx& fx);
+    bool marchTo(Actor& a, vec3 goal, int lead);
+    void campaign(life::Commune& c, float h, Fx& fx);
+    void storming(float dt, Fx& fx);
+    void afar(float dt, Fx& fx);
+    bool afar_ = false;                       // he is not at home
+    bool raids(Actor& a, float dt, Fx& fx);
+    bool saves(Actor& a, float dt, Fx& fx);
+    bool withdraws(Actor& a, float dt, Fx& fx);
+    void frees(Actor& a, float dt);
+    bool besides(const Actor& o, vec3 from, vec3& at) const;
+    Actor* captive(Actor& a);
+    float persuaded(const Actor& o, const Actor& by) const;
+    void familyNight();
+    void cheer(const std::vector<Actor*>& in, const Actor& to, Move m, int arg, float after);
     float m_free_ = 0;
     bool penned(vec3 p) const;                                            // on the tray of the inspected ones
     vec3 inPen(vec3 p) const;

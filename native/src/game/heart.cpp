@@ -141,6 +141,7 @@ Mask deed(Deed d) {
     constexpr Mask EASY = ANY & ~(HURTING | BAD | of(F::Worried, F::Sorry, F::Ashamed, F::Numb));
     switch (d) {
         case D_HELP: case D_COMFORT: case D_NURSE: case D_FREE: case D_DRESS: case D_LICKWOUND: case D_DRAG: case D_CHECK: return ANY & ~(BAD | of(F::Playful, F::Numb));
+        case D_SAVE: case D_RAID: case D_FEND: return ANY;                                     // it has made up its mind before: fear and pain come along
         case D_SHIELD: case D_MEDIATE: return ANY & ~of(F::Spite, F::Playful, F::Numb);
         case D_SHARE: case D_HUG: case D_CONSOLE: case D_ATTEND: case D_TEACH: return ANY & ~(BAD | of(F::Afraid, F::Numb, F::Pain));
         case D_PLAY: case D_HUM: case D_STRUT: case D_FEAST: case D_APPEAL: case D_CRAFT: case D_INVENT: case D_WEB: case D_MAKE: return EASY;
@@ -204,6 +205,8 @@ Mask tone(char t) {
     }
 }
 Mask words(Move m, int arg) {
+    // said because it has to be said, whatever it feels like: orders, answers to them, and what gets somebody out of danger
+    if (m == Move::Army || m == Move::ArmyBack || m == Move::Save || m == Move::SaveBack || m == Move::Lead || m == Move::Follow) return ANY;
     if (m >= says::WORD_FIRST && m < Move::Count) return tone(says::WORDS[says::BASE[int(m)] + arg - says::BASE[int(says::WORD_FIRST)]].tone);
     using enum Move;
     constexpr Mask OPEN = ANY & ~(HURTING | BAD | of(F::Numb)), CARING = of(F::Tender, F::Worried, F::Calm, F::Sorry, F::Glad, F::Curious, F::Grief, F::Tired);

@@ -100,7 +100,7 @@ void Game::line(float dt, Fx& fx) {
         if (beltRun_ > 0.01f || s < -0.10f) factory.phys.bodies[size_t(a.body)].wake();       // the rubber moves under its feet
     }
     bool go = n > 0 && front < -0.017f;
-    const bool dead = dark_.left > 0;                      // no current, no belt
+    const bool dead = dark_.left > 0 || jam_ > 0;          // no current, or the drive wrecked: no belt
     bool was = beltRun_ > 0.02f;
     beltRun_ = approach(beltRun_, !dead && (go || n == 0) ? 0.095f : 0, go ? 5 : 16, dt);
     if (go && !was && !dead) fx.play(Snd::Clank, BELT_END, 0.18f, 0.8f);

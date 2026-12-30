@@ -342,9 +342,12 @@ float Stage::examined(const Commune& c, const Actor& a) {
     return 0.10f + 0.35f * like + 0.30f * m.social + 0.15f * m.trait[POLITE] + 0.12f * m.trait[CLEVER] + 0.12f * m.trait[AGILE] + 0.012f * float(std::min(a.atlas.outside(), 20)) + 0.10f * a.merit - 0.45f * m.scum() - 0.25f * m.trait[CRUEL] - 0.003f * std::min(m.squalor, 80.f) + (c.scale == Commune::Homeless ? 0.25f : 0.f);
 }
 void Stage::admit(Commune& c, Actor& a, Actor& by, Fx& fx) {
-    const bool in = examined(c, a) > 0.30f && c.all.size() < 14;
+    // a great family takes in as many as there are, but only those who will stand by it
+    const float true_ = 0.45f * a.e.mind.trait[LOYAL] + 0.30f * a.e.mind.social + 0.35f * std::max(bond(a, c.lead), bond(a, by.e.id));
+    const bool in = c.people ? a.e.mind.scum() < 0.5f && (true_ > 0.50f || (true_ > 0.33f && examined(c, a) > 0.18f)) : examined(c, a) > 0.30f && c.all.size() < 14;
+    if (c.people) applied_++;
     a.seeks = -1;
-    if (a.body >= 0 && by.body >= 0) say(by, in ? Topic::CommIn : Topic::CommOut, 0.7f, fx, a.e.id);
+    if (a.body >= 0 && by.body >= 0 && !(c.people && in && speaks(by, {Move::Army, says::Army::Family}, a.e.id, 0.7f, fx))) say(by, in ? Topic::CommIn : Topic::CommOut, 0.7f, fx, a.e.id);
     if (!in) { refused_++, a.turnedDown++, a.e.mind.add(SHAME, 0.35f), a.e.mind.add(LONELY, 0.3f), a.seekT = 400; if (a.turnedDown >= 3) homeless(a, fx); return; }
     c.all.push_back({a.e.id, 0, true, false}), admitted_++, a.turnedDown = 0, c.joined++, befalls(a, says::Tide::Joined, 0.7f), befalls(a, says::Tide::Exam, 0.4f, 0);
     a.e.mind.add(JOY, 0.6f), a.e.mind.add(RELIEF, 0.4f), a.e.mind.emo[LONELY] *= 0.3f, a.e.mind.social = std::min(0.97f, a.e.mind.social + 0.05f);
@@ -364,14 +367,22 @@ void Stage::approaches(float dt, Fx& fx) {
         const bool judge = b->e.id == c->lead || b->e.id == c->second;
         auto ask = [&](Actor& s, Topic t, Act g, int to) { if (!talk(s, t, 0.85f, fx, to) && p.t < 26) return false; act(s, g, eyesOf(*find(to)), 1, 1.6f), p.step++; return true; };
         switch (p.step) {
-            case 0: ask(*a, judge ? Topic::CommAsk : Topic::CommSearch, judge ? Act::Beg : Act::PalmsOut, b->e.id), asked_ += p.step == 1; break;
+            case 0:
+                if (c->people && judge) { if (speaks(*a, {Move::Army, says::Army::Apply}, b->e.id, 0.8f, fx) || p.t > 26) act(*a, Act::Beg, eyesOf(*b), 1, 1.6f), asked_++, p.step = 2, p.wait = 3; break; }
+                ask(*a, judge ? Topic::CommAsk : Topic::CommSearch, judge ? Act::Beg : Act::PalmsOut, b->e.id), asked_ += p.step == 1; break;
             case 1:
                 if (judge) { ask(*b, Topic::CommTest, Act::Crossed, a->e.id); break; }
                 // an ordinary member only says when and where, and only to somebody he does not dislike
                 if (const Relation* r = b->e.mind.knows(a->e.id); r && r->like < -0.15f) { say(*b, Topic::CommOut, 0.6f, fx, a->e.id), a->seekT = 200, p = {}; break; }
                 if (ask(*b, Topic::CommWhen, Act::Point, a->e.id)) a->seeks = c->id, toldOf_++, p = {};
                 break;
-            case 2: ask(*a, Topic::CommAnswer, Act::HandOnChest, b->e.id); break;
+            case 2:
+                if (c->people) {                                   // somebody has to answer for it
+                    Actor* v = nullptr;
+                    for (const Commune::Mate& k : c->all) if (Actor* o = find(k.id); o && o != b && o != a && !o->e.dead && bond(*o, a->e.id) > 0.25f && flat(foot(*o) - foot(*a)) < 0.4f) v = o;
+                    if (v && speaks(*v, {Move::Army, says::Army::Vouch}, b->e.id, 0.6f, fx)) closer(*v, *a, 0.05f);
+                }
+                ask(*a, Topic::CommAnswer, Act::HandOnChest, b->e.id); break;
             default: admit(*c, *a, *b, fx), p = {}; break;
         }
         return;
@@ -443,6 +454,8 @@ void Stage::community(float dt, Fx& fx) {
     if ((foundT_ -= h) <= 0) { foundT_ = 15; if (site == HOME) founds(Commune::House, fx), founds(Commune::Town, fx), founds(Commune::Homeless, fx); else if (site == FACTORY) founds(Commune::Works, fx); }
     for (size_t i = 0; i < communes.size(); i++) {
         Commune& c = communes[i];
+        // while they are in the works or in the pit nobody else takes their places
+        if (c.war.step == life::War::Strike || c.war.step == life::War::Back) { campaign(c, h, fx); continue; }
         c.dead += int(std::erase_if(c.all, [&](const Commune::Mate& k) { const Actor* a = someone(k.id); return a && a->e.dead; }));
         // the leader is gone: the deputy steps in, and says so
         if (const Actor* l = someone(c.lead); !l || l->e.dead) {
@@ -454,6 +467,9 @@ void Stage::community(float dt, Fx& fx) {
             if (s->body >= 0) talk(*s, Topic::CommLead, 0.7f, fx);
         }
         if (c.all.size() < 2) { communes.erase(communes.begin() + long(i--)), dissolved_++; continue; }
+        campaign(c, h, fx);
+        c.grudge = std::max(0.f, c.grudge - (c.wary ? 0.f : 0.0006f * h));
+        if (c.war.step != life::War::Rest) { c.stage = 0; continue; }          // first things first
         c.hour -= h, c.t += h;
         Actor& l = *someone(c.lead);
         const vec3 at = c.place >= 0 ? poi::ALL[c.place].p : spotOf(*this, l);
@@ -534,6 +550,7 @@ void Stage::met(Commune& c, Fx& fx) {
             for (auto [x, y] : {std::pair{a, o}, std::pair{o, a}}) { int n = 0; for (const life::Known& k : x->atlas.all) if (k.site == HOME && n < 4 && !y->atlas.find(k.spot, k.site, k.p, 3) && y->atlas.all.size() < life::Atlas::MOST) { life::Known t = k; t.times = 0, t.joy *= 0.5f, t.dread *= 0.8f, y->atlas.all.push_back(t), n++, spread_++; } }
         }
     }
+    regime(c, in, fx), warCouncil(c, in, fx);
     c.spirit = sat(c.spirit + 0.12f * float(in.size()) / float(std::max<size_t>(c.all.size(), 1)) - 0.04f);
     c.place = int16_t(meetsAt(c)), c.hour = why.range(150, 320), c.second = deputy(c);
     // only those who are there hear when the next one is; the leader sees to it that his deputy knows
