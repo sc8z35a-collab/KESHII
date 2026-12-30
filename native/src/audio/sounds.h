@@ -2,9 +2,12 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "core/math.h"
+
+namespace voice { struct Line; }
 
 enum class Snd : uint8_t {
     Thud, Slap, Clank, Splat, Drip, Squish, Rip, SleeveSlide, SleevePop, Snip, Blade, Slice, Rub, Wipe, Crush, Creak, Steam, Gate, Deny, Accept, Coin, Tape, Card, CardBurst,
@@ -26,7 +29,11 @@ struct SoundReq {
     float rasp = 0, tremble = 0;        // how rough, and how much it shakes
     float wall = 0;            // 0 open air, 1 behind glass, 2 inside cardboard
     float from = 0;            // seconds of it that are over already
+    std::shared_ptr<const voice::Line> line;       // what is said, when it is words: they are spoken there and then
 };
+
+// What a mouth is doing just now: how loud, in which shape (voice::Lips), and whether this is the syllable that carries the word.
+struct Mouth { float level = 0; uint8_t lips = 0; float beat = 0; };
 
 // What two small loudspeakers can tell apart: the same effect does not start twice within a moment, and of many at once the loudest stay.
 class SoundGate {

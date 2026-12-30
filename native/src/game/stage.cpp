@@ -1157,7 +1157,7 @@ void Stage::flyTick(Fly& f, float dt, const Hand& hand, Fx& fx) {
 }
 
 // --------------------------------------------------------------------------------------------------- one step
-void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(int)>& level) {
+void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(int)>& level) {
     if (!fluids.skin) fluids.skin = [this](int id, vec3 rest, vec3& n) {
         if (const Actor* a = find(id)) { n = body::dirWorld(a->g, n); return restToWorld(*a, rest); }
         n = {};
@@ -1350,7 +1350,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<float(i
             in.near = around;
         }
         mood(a, in);
-        a.a.voiceLevel = level ? level(e.id) : 0;
+        a.a.mouth = level ? level(e.id) : Mouth{}, a.a.voiceLevel = a.a.mouth.level;
         a.a.update(e, a.g, in);
         const bool fast = a.pinned && a.bind == 1 && a.pinT > 0;
         a.a.finish(e, a.g, a.arms, fast ? a.nail : nullptr, a.nailed);

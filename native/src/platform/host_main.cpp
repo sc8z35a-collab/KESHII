@@ -367,7 +367,7 @@ struct Player {
         G.init(&R, seed);
         G.resize(float(w), float(h));
         G.begin();
-        if (G.bank.ready()) mixer.open(&G.bank, false);
+        if (G.bank.ready()) mixer.open(&G.bank, false, getenv("KESHII_MUTE") ? nullptr : &G.words, &G.net);
     }
     void listen(const Fx& fx) {
         if (!G.bank.ready()) return;
@@ -399,13 +399,14 @@ struct Player {
         Fx fx;
         const float dt = pace > 0 ? pace : 1.f / 60;
         double t0 = nowSeconds();
-        G.frame(dt, v, fx, [&](int id) { return mixer.level(id); });
+        G.frame(dt, v, fx, [&](int id) { return mixer.mouth(id); });
         double t = nowSeconds() - t0;
         cpu += t, worst = std::max(worst, t), frames++, simulated += dt;
         for (const SoundReq& s : fx.sounds) {
             if (s.id == Snd::Count) {
                 said++;
-                if (s.clip < 0 || size_t(s.clip) >= size_t(G.bank.size())) continue;
+                if (s.line && getenv("KESHII_TALK")) logf("  %6.1f s  %3d %s", simulated, s.who, s.line->text.c_str());
+                if (s.line || s.clip < 0 || size_t(s.clip) >= size_t(G.bank.size())) continue;
                 const audio::Clip& c = G.bank[s.clip];
                 if (getenv("KESHII_TALK")) logf("  %6.1f s  %3d %s %d gain %.2f pitch %.2f %.1f s", simulated, s.who, c.kind == audio::CRY ? "cries" : "says", c.id, s.gain, s.pitch, c.sec);
             } else noises++, heard[int(s.id)]++;

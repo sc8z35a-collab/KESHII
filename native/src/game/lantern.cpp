@@ -27,9 +27,14 @@ void Game::startReel(Fx& fx) {
         std::vector<std::vector<Slots>> roll;
         if (!film::open(a->past[size_t(q.scene)], a->album, roll)) { r.plan.shots.erase(r.plan.shots.begin() + long(k)); continue; }
         r.scenes.push_back(a->past[size_t(q.scene)]), r.film.push_back(std::move(roll));
-        std::array<int, 3> w{-1, -1, -1};
+        Murmurs w;
         float sec = 0.5f;                                  // nothing is cut off: the picture waits for the words
-        for (int i = 0; i < q.says; i++) if ((w[size_t(i)] = s.fresh(*a, audio::TALK, says::BASE[q.say[size_t(i)][0]] + q.say[size_t(i)][1])) >= 0) sec += bank[w[size_t(i)]].sec / r.pitch + 0.30f, a->clip = w[size_t(i)];
+        for (int i = 0; i < q.says; i++) {
+            const int c = s.fresh(*a, audio::TALK, says::BASE[q.say[size_t(i)][0]] + q.say[size_t(i)][1]);
+            if (c < 0) continue;
+            const SoundReq in = s.inward(*a, s.words(c), c);
+            w.of[size_t(i)] = {s.words(c), c, in.line->sec / in.pitch}, sec += w.of[size_t(i)].sec + 0.45f;
+        }
         q.sec = std::max(q.sec, sec + 0.3f), r.words.push_back(w), k++;
     }
     if (r.scenes.empty()) return;
@@ -44,16 +49,16 @@ void Game::reel(float dt, Fx& fx) {
     if (r.t == 0) {
         const Moment& m = r.scenes[size_t(r.k)];
         fx.haptic(0.25f, 1), r.said = 0, r.hush = r.k ? 0.35f : 0.9f;
-        if (m.clip >= 0) { SoundReq s; s.id = Snd::Count, s.clip = m.clip, s.at = ear + cam.fwd * 1.1f, s.gain = 0.16f, s.pitch = m.pitch, s.who = 100000 + r.who, s.wall = 1; fx.sounds.push_back(s); }      // from far away
+        if (!m.says.empty()) if (const Actor* a = stage().find(r.who)) { SoundReq s = stage().inward(*a, m.says, -1); s.at = ear + cam.fwd * 1.1f, s.gain = 0.16f, s.who = 100000 + r.who, s.wall = 1; fx.sounds.push_back(s); }      // from far away
         if (q.cut == P::Burn) fx.play(Snd::Swish, ear, 0.16f, 0.45f);
     }
     // it talks to itself about what it sees
     if ((r.hush -= dt) <= 0 && r.said < 3) {
-        const int clip = r.words[size_t(r.k)][size_t(r.said++)];
-        if (clip >= 0) {
-            SoundReq s;
-            s.id = Snd::Count, s.clip = clip, s.at = ear + cam.fwd * 0.22f, s.gain = 0.95f, s.pitch = r.pitch, s.who = r.who, fx.sounds.push_back(s);
-            r.hush = bank[clip].sec / r.pitch + 0.35f;
+        const Murmur& m = r.words[size_t(r.k)].of[size_t(r.said++)];
+        if (const Actor* a = stage().find(r.who); a && !m.text.empty()) {
+            SoundReq s = stage().inward(*a, m.text, m.clip);
+            s.at = ear + cam.fwd * 0.22f, s.gain = 0.95f, fx.sounds.push_back(s);
+            r.hush = m.sec + 0.5f;
         }
     }
     r.t += dt;

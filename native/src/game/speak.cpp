@@ -122,7 +122,7 @@ void Stage::address(float dt, Fx& fx) {
         Mind& m = a.e.mind;
         // ---- has he heard?
         if (a.hopeT > 0 && (a.hopeT -= dt) <= 0) { a.unheard = uint8_t(std::min(a.unheard + 1, 20)), m.add(SADNESS, 0.05f), m.add(LONELY, 0.05f), a.wishes = -1; }
-        if (a.e.dead || a.hidden || a.talking >= 0 || a.speaking > 0 || a.nextClip >= 0 || a.hopeT > 0 || m.out() || a.agony.stage > 1 || a.dying > 0 || a.pinned || a.tour.away()) continue;
+        if (a.e.dead || a.hidden || a.talking >= 0 || a.speaking > 0 || a.hopeT > 0 || m.out() || a.agony.stage > 1 || a.dying > 0 || a.pinned || a.tour.away()) continue;
         // what is not said piles up; whoever likes to talk gets there sooner
         a.sayT += dt * (0.25f + 0.55f * m.trait[TALKATIVE] + 0.35f * m.trait[SOCIAL]) * (a.held ? 3.f : 1.f);
         if (addressT_ > 0 || a.sayT < 14) continue;
@@ -179,7 +179,7 @@ bool Stage::speakTo(Actor& a, int what, Fx& fx) {
     if (bank && bank->ready() && (c1 < 0 || c0 < 0)) return false;
     const float force = k == 5 ? 0.62f : k == 3 ? 0.5f : k == 2 ? 0.34f : 0.40f, g = 0.40f + 0.65f * force;
     a.said = Topic::Count, a.sound = Voice::None, a.rank = 1, a.breath = 0;
-    if (c0 >= 0) voice(a, c0, g, fx), a.nextGain = g, a.follows(std::array<int, 2>{c1, c2}.data(), 2);
+    if (c0 >= 0) utter(a, words(c0) + words(c1) + words(c2), c1, g, fx);
     else a.speaking = 4;
     a.addr = int8_t(k), a.wishes = int8_t(w), a.toldHim[size_t(what)] = std::max(now(), 1u), a.sayT = 0, addressT_ = m.why.pause(7, 13);
     a.hopeT = k == 0 || k == 6 ? 0 : 25;                      // a thank-you wants nothing back

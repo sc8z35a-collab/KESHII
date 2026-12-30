@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0x920ad62du;
+constexpr uint32_t STATE_KEY = 0xb9091861u;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -40,12 +40,14 @@ template <class A> void io(A& a, Eraser& v);
 template <class A> void io(A& a, vec2& v);
 template <class A> void io(A& a, FaceGpu& v);
 template <class A> void io(A& a, body::HandPose& v);
+template <class A> void io(A& a, Mouth& v);
 template <class A> void io(A& a, Anim& v);
 template <class A> void io(A& a, Glimpse& v);
 template <class A> void io(A& a, heart::Heart& v);
 template <class A> void io(A& a, Actor::Voiced& v);
 template <class A> void io(A& a, life::Tiding& v);
 template <class A> void io(A& a, Order& v);
+template <class A> void io(A& a, voice::State& v);
 template <class A> void io(A& a, Actor::Was& v);
 template <class A> void io(A& a, Actor::Told& v);
 template <class A> void io(A& a, will::Offer& v);
@@ -183,6 +185,8 @@ template <class A> void io(A& a, SoundGate::Past& v);
 template <class A> void io(A& a, SoundGate& v);
 template <class A> void io(A& a, ReelPlan::Shot& v);
 template <class A> void io(A& a, ReelPlan& v);
+template <class A> void io(A& a, Murmur& v);
+template <class A> void io(A& a, Murmurs& v);
 template <class A> void io(A& a, Game::Reel& v);
 template <class A> void io(A& a, Game& v);
 template <class A> void io(A& a, Heads& v) {
@@ -324,13 +328,17 @@ template <class A> void io(A& a, FaceGpu& v) {
 template <class A> void io(A& a, body::HandPose& v) {
     F(body::HandPose, wrist) F(body::HandPose, fwd) F(body::HandPose, back) F(body::HandPose, curl) F(body::HandPose, spread) F(body::HandPose, elbow)
 }
+template <class A> void io(A& a, Mouth& v) {
+    F(Mouth, level) F(Mouth, lips) F(Mouth, beat)
+}
 template <class A> void io(A& a, Anim& v) {
     F(Anim, face) F(Anim, hand) F(Anim, pose0) F(Anim, pose1) F(Anim, blush) F(Anim, sweat) F(Anim, mien) F(Anim, mienT) F(Anim, mienHold) F(Anim, mienScore)
     F(Anim, pairI) F(Anim, lead) F(Anim, pairT) F(Anim, act) F(Anim, actT) F(Anim, dwell) F(Anim, tempo) F(Anim, reach) F(Anim, spell) F(Anim, pause) F(Anim, gore)
     F(Anim, crouch) F(Anim, floorY) F(Anim, tall) F(Anim, tallV) F(Anim, leadNow_) F(Anim, dizzy) F(Anim, gaze) F(Anim, gazeTo) F(Anim, gazeHold) F(Anim, blink)
     F(Anim, blinkWait) F(Anim, breath) F(Anim, beat) F(Anim, t) F(Anim, sway) F(Anim, swayV) F(Anim, lastV) F(Anim, pulse) F(Anim, eyeRed) F(Anim, swell)
-    F(Anim, voiceLevel) F(Anim, voiceWait) F(Anim, say) F(Anim, about) F(Anim, sayForce) F(Anim, words) F(Anim, reel) F(Anim, poker) F(Anim, chew) F(Anim, lick)
-    F(Anim, shown) F(Anim, wristP) F(Anim, wristV) F(Anim, wristOn) F(Anim, wiggle) F(Anim, glance) F(Anim, rng) F(Anim, swivel) F(Anim, tuck) F(Anim, tuckTo)
+    F(Anim, mouth) F(Anim, voiceLevel) F(Anim, talk) F(Anim, stress) F(Anim, lipsNow) F(Anim, voiceWait) F(Anim, say) F(Anim, about) F(Anim, sayForce) F(Anim, words)
+    F(Anim, reel) F(Anim, poker) F(Anim, chew) F(Anim, lick) F(Anim, shown) F(Anim, wristP) F(Anim, wristV) F(Anim, wristOn) F(Anim, wiggle) F(Anim, glance)
+    F(Anim, rng) F(Anim, swivel) F(Anim, tuck) F(Anim, tuckTo)
 }
 template <class A> void io(A& a, Glimpse& v) {
     F(Glimpse, who) F(Glimpse, at) F(Glimpse, eyed) F(Glimpse, asked) F(Glimpse, kept) F(Glimpse, called) F(Glimpse, sure) F(Glimpse, where) F(Glimpse, wound)
@@ -350,6 +358,10 @@ template <class A> void io(A& a, life::Tiding& v) {
 }
 template <class A> void io(A& a, Order& v) {
     F(Order, act) F(Order, target) F(Order, urge) F(Order, left) F(Order, target2) F(Order, two) F(Order, lean) F(Order, ph) F(Order, style) F(Order, arm)
+}
+template <class A> void io(A& a, voice::State& v) {
+    F(voice::State, mood) F(voice::State, whisper) F(voice::State, tremble) F(voice::State, gasp) F(voice::State, sob) F(voice::State, strain) F(voice::State, hoarse)
+    F(voice::State, drowsy) F(voice::State, stammer) F(voice::State, muffled)
 }
 template <class A> void io(A& a, Actor::Was& v) {
     F(Actor::Was, on) F(Actor::Was, ill) F(Actor::Was, hungry) F(Actor::Was, dozes) F(Actor::Was, board) F(Actor::Was, shut) F(Actor::Was, hidden) F(Actor::Was, met)
@@ -399,7 +411,7 @@ template <class A> void io(A& a, Moment::Cast& v) {
 }
 template <class A> void io(A& a, Moment& v) {
     F(Moment, kind) F(Moment, site) F(Moment, place) F(Moment, with) F(Moment, frames) F(Moment, other) F(Moment, at) F(Moment, weight) F(Moment, pitch)
-    F(Moment, org) F(Moment, clip) F(Moment, cast) F(Moment, film) F(Moment, wound) F(Moment, tells) F(Moment, bites)
+    F(Moment, org) F(Moment, says) F(Moment, cast) F(Moment, film) F(Moment, wound) F(Moment, tells) F(Moment, bites)
 }
 template <class A> void io(A& a, Portrait& v) {
     F(Portrait, id) F(Portrait, film)
@@ -505,22 +517,22 @@ template <class A> void io(A& a, ArmGpu& v) {
 }
 template <class A> void io(A& a, Actor& v) {
     F(Actor, e) F(Actor, a) F(Actor, regard_) F(Actor, lookT) F(Actor, heart) F(Actor, place) F(Actor, spotT) F(Actor, museT) F(Actor, spotNow) F(Actor, recounted)
-    F(Actor, recountedAt) F(Actor, voiced) F(Actor, heardLog) F(Actor, tidings) F(Actor, queue_) F(Actor, queueAfter) F(Actor, body) F(Actor, slot) F(Actor, tile)
-    F(Actor, held) F(Actor, lying) F(Actor, air) F(Actor, airT) F(Actor, groundT) F(Actor, order) F(Actor, think) F(Actor, foe) F(Actor, busy) F(Actor, tearT)
-    F(Actor, peckT) F(Actor, flow) F(Actor, hop) F(Actor, squash) F(Actor, tall) F(Actor, tug) F(Actor, stretch) F(Actor, neckY) F(Actor, neck) F(Actor, thrown)
-    F(Actor, handKind) F(Actor, visits) F(Actor, passed) F(Actor, escapee) F(Actor, homeOwned) F(Actor, hidden) F(Actor, speaking) F(Actor, clip) F(Actor, pitch)
-    F(Actor, said) F(Actor, sound) F(Actor, talking) F(Actor, talked) F(Actor, lastTalk) F(Actor, jaws) F(Actor, venom) F(Actor, bellyT) F(Actor, pleaT)
-    F(Actor, standT) F(Actor, perilT) F(Actor, tugT) F(Actor, fled) F(Actor, shouted) F(Actor, was) F(Actor, refusedBy) F(Actor, refusedT) F(Actor, gossip)
-    F(Actor, gossipAt) F(Actor, settled) F(Actor, told) F(Actor, wear) F(Actor, wearT) F(Actor, will) F(Actor, guide) F(Actor, gait) F(Actor, sole) F(Actor, go)
-    F(Actor, goT) F(Actor, struckBy) F(Actor, struckT) F(Actor, retch) F(Actor, retchT) F(Actor, reunion) F(Actor, loss) F(Actor, mate) F(Actor, vow) F(Actor, turf)
-    F(Actor, tieT) F(Actor, kenT) F(Actor, ken) F(Actor, pacts) F(Actor, blow) F(Actor, putty) F(Actor, rag) F(Actor, ragOf) F(Actor, lore) F(Actor, leads)
-    F(Actor, ammo) F(Actor, loaded) F(Actor, wants) F(Actor, gifts) F(Actor, gifted) F(Actor, past) F(Actor, album) F(Actor, last_) F(Actor, strip_) F(Actor, stirs_)
-    F(Actor, stirAt_) F(Actor, lantern) F(Actor, since) F(Actor, memT) F(Actor, shoot) F(Actor, dying) F(Actor, fading) F(Actor, farewell) F(Actor, lastFoe)
-    F(Actor, foeT) F(Actor, marks) F(Actor, span) F(Actor, wayT) F(Actor, wayTo) F(Actor, wayAt) F(Actor, paths) F(Actor, did) F(Actor, sights) F(Actor, been)
-    F(Actor, spoke) F(Actor, fought) F(Actor, argued) F(Actor, beat) F(Actor, beatOf) F(Actor, shifted) F(Actor, idle) F(Actor, rank) F(Actor, cutT) F(Actor, breath)
-    F(Actor, mute) F(Actor, nextClip) F(Actor, addr) F(Actor, wishes) F(Actor, hopeT) F(Actor, sayT) F(Actor, unheard) F(Actor, stole) F(Actor, toldHim)
-    F(Actor, nextGain) F(Actor, turnT) F(Actor, freed) F(Actor, spooked) F(Actor, step) F(Actor, wise) F(Actor, braced) F(Actor, sly) F(Actor, faked) F(Actor, tellT)
-    F(Actor, heard) F(Actor, pinned) F(Actor, nail) F(Actor, nailed) F(Actor, pinT) F(Actor, gloat) F(Actor, guilt) F(Actor, corpseT) F(Actor, wriggle)
+    F(Actor, recountedAt) F(Actor, voiced) F(Actor, heardLog) F(Actor, tidings) F(Actor, body) F(Actor, slot) F(Actor, tile) F(Actor, held) F(Actor, lying)
+    F(Actor, air) F(Actor, airT) F(Actor, groundT) F(Actor, order) F(Actor, think) F(Actor, foe) F(Actor, busy) F(Actor, tearT) F(Actor, peckT) F(Actor, flow)
+    F(Actor, hop) F(Actor, squash) F(Actor, tall) F(Actor, tug) F(Actor, stretch) F(Actor, neckY) F(Actor, neck) F(Actor, thrown) F(Actor, handKind) F(Actor, visits)
+    F(Actor, passed) F(Actor, escapee) F(Actor, homeOwned) F(Actor, hidden) F(Actor, speaking) F(Actor, clip) F(Actor, pitch) F(Actor, lasting) F(Actor, loudness)
+    F(Actor, paced) F(Actor, words) F(Actor, sounds) F(Actor, take) F(Actor, said) F(Actor, sound) F(Actor, talking) F(Actor, talked) F(Actor, lastTalk)
+    F(Actor, jaws) F(Actor, venom) F(Actor, bellyT) F(Actor, pleaT) F(Actor, standT) F(Actor, perilT) F(Actor, tugT) F(Actor, fled) F(Actor, shouted) F(Actor, was)
+    F(Actor, refusedBy) F(Actor, refusedT) F(Actor, gossip) F(Actor, gossipAt) F(Actor, settled) F(Actor, told) F(Actor, wear) F(Actor, wearT) F(Actor, will)
+    F(Actor, guide) F(Actor, gait) F(Actor, sole) F(Actor, go) F(Actor, goT) F(Actor, struckBy) F(Actor, struckT) F(Actor, retch) F(Actor, retchT) F(Actor, reunion)
+    F(Actor, loss) F(Actor, mate) F(Actor, vow) F(Actor, turf) F(Actor, tieT) F(Actor, kenT) F(Actor, ken) F(Actor, pacts) F(Actor, blow) F(Actor, putty)
+    F(Actor, rag) F(Actor, ragOf) F(Actor, lore) F(Actor, leads) F(Actor, ammo) F(Actor, loaded) F(Actor, wants) F(Actor, gifts) F(Actor, gifted) F(Actor, past)
+    F(Actor, album) F(Actor, last_) F(Actor, strip_) F(Actor, stirs_) F(Actor, stirAt_) F(Actor, lantern) F(Actor, since) F(Actor, memT) F(Actor, shoot)
+    F(Actor, dying) F(Actor, fading) F(Actor, farewell) F(Actor, lastFoe) F(Actor, foeT) F(Actor, marks) F(Actor, span) F(Actor, wayT) F(Actor, wayTo) F(Actor, wayAt)
+    F(Actor, paths) F(Actor, did) F(Actor, sights) F(Actor, been) F(Actor, spoke) F(Actor, fought) F(Actor, argued) F(Actor, beat) F(Actor, beatOf) F(Actor, shifted)
+    F(Actor, idle) F(Actor, rank) F(Actor, cutT) F(Actor, breath) F(Actor, mute) F(Actor, addr) F(Actor, wishes) F(Actor, hopeT) F(Actor, sayT) F(Actor, unheard)
+    F(Actor, stole) F(Actor, toldHim) F(Actor, turnT) F(Actor, freed) F(Actor, spooked) F(Actor, step) F(Actor, wise) F(Actor, braced) F(Actor, sly) F(Actor, faked)
+    F(Actor, tellT) F(Actor, heard) F(Actor, pinned) F(Actor, nail) F(Actor, nailed) F(Actor, pinT) F(Actor, gloat) F(Actor, guilt) F(Actor, corpseT) F(Actor, wriggle)
     F(Actor, lodged) F(Actor, lodgedAt) F(Actor, tale) F(Actor, item) F(Actor, lastHaul) F(Actor, load) F(Actor, strawT) F(Actor, belly) F(Actor, bladder)
     F(Actor, gas) F(Actor, gasMax) F(Actor, windT) F(Actor, windP) F(Actor, windAt) F(Actor, windK) F(Actor, clench) F(Actor, unclench) F(Actor, blush)
     F(Actor, airs) F(Actor, brim) F(Actor, fright) F(Actor, dousedT) F(Actor, leak) F(Actor, urge) F(Actor, runs) F(Actor, illWas) F(Actor, sickSay) F(Actor, shunT)
@@ -814,7 +826,7 @@ template <class A> void io(A& a, Stage::Thread& v) {
     F(Stage::Thread, at) F(Stage::Thread, c)
 }
 template <class A> void io(A& a, Stage::Repartee& v) {
-    F(Stage::Repartee, t) F(Stage::Repartee, who) F(Stage::Repartee, to) F(Stage::Repartee, l) F(Stage::Repartee, tries)
+    F(Stage::Repartee, t) F(Stage::Repartee, who) F(Stage::Repartee, to) F(Stage::Repartee, l) F(Stage::Repartee, tries) F(Stage::Repartee, alone)
 }
 template <class A> void io(A& a, Hand& v) {
     F(Hand, there) F(Hand, p) F(Hand, v) F(Hand, holding) F(Hand, tool)
@@ -862,9 +874,9 @@ template <class A> void io(A& a, Stage& v) {
     F(Stage, later_) F(Stage, answers_) F(Stage, lately_) F(Stage, voicesUp_) F(Stage, chatter_) F(Stage, quiet_) F(Stage, targets_) F(Stage, brushes_)
     F(Stage, convos_) F(Stage, threads) F(Stage, replies_) F(Stage, turnT_) F(Stage, away_) F(Stage, tideT_) F(Stage, tides_) F(Stage, grasped_) F(Stage, doubted_)
     F(Stage, passed_) F(Stage, farthest_) F(Stage, echoed_) F(Stage, joint_) F(Stage, shelved_) F(Stage, resumed_) F(Stage, parts_) F(Stage, peaces_) F(Stage, bridged_)
-    F(Stage, swayed_) F(Stage, kinds_) F(Stage, peace_) F(Stage, told_) F(Stage, after_) F(Stage, afterOf_) F(Stage, heard_) F(Stage, lived_) F(Stage, truce_)
-    F(Stage, podWas_) F(Stage, podV_) F(Stage, shakeWas_) F(Stage, shakeWas2_) F(Stage, podWasQ_) F(Stage, podJam_) F(Stage, doorStatic_) F(Stage, roofStatic_)
-    F(Stage, threat_) F(Stage, din_) F(Stage, harm_) F(Stage, culprit_) F(Stage, hand_) F(Stage, nextFly_)
+    F(Stage, composed_) F(Stage, swayed_) F(Stage, kinds_) F(Stage, peace_) F(Stage, told_) F(Stage, after_) F(Stage, afterOf_) F(Stage, heard_) F(Stage, lived_)
+    F(Stage, truce_) F(Stage, podWas_) F(Stage, podV_) F(Stage, shakeWas_) F(Stage, shakeWas2_) F(Stage, podWasQ_) F(Stage, podJam_) F(Stage, doorStatic_)
+    F(Stage, roofStatic_) F(Stage, threat_) F(Stage, din_) F(Stage, harm_) F(Stage, culprit_) F(Stage, hand_) F(Stage, nextFly_)
 }
 template <class A> void io(A& a, Camera& v) {
     F(Camera, pos) F(Camera, right) F(Camera, up) F(Camera, fwd) F(Camera, tanX)
@@ -914,6 +926,12 @@ template <class A> void io(A& a, ReelPlan::Shot& v) {
 }
 template <class A> void io(A& a, ReelPlan& v) {
     F(ReelPlan, theme) F(ReelPlan, tone) F(ReelPlan, pace) F(ReelPlan, door) F(ReelPlan, close) F(ReelPlan, shots)
+}
+template <class A> void io(A& a, Murmur& v) {
+    F(Murmur, text) F(Murmur, clip) F(Murmur, sec)
+}
+template <class A> void io(A& a, Murmurs& v) {
+    F(Murmurs, of)
 }
 template <class A> void io(A& a, Game::Reel& v) {
     F(Game::Reel, on) F(Game::Reel, who) F(Game::Reel, k) F(Game::Reel, t) F(Game::Reel, after) F(Game::Reel, plan) F(Game::Reel, scenes) F(Game::Reel, film)
@@ -998,12 +1016,14 @@ static_assert(sizeof(Eraser) == 17456, "Eraser has changed: run tools/state/gen.
 static_assert(sizeof(vec2) == 8, "vec2 has changed: run tools/state/gen.py");
 static_assert(sizeof(FaceGpu) == 304, "FaceGpu has changed: run tools/state/gen.py");
 static_assert(sizeof(body::HandPose) == 72, "body::HandPose has changed: run tools/state/gen.py");
-static_assert(sizeof(Anim) == 960, "Anim has changed: run tools/state/gen.py");
+static_assert(sizeof(Mouth) == 12, "Mouth has changed: run tools/state/gen.py");
+static_assert(sizeof(Anim) == 992, "Anim has changed: run tools/state/gen.py");
 static_assert(sizeof(Glimpse) == 120, "Glimpse has changed: run tools/state/gen.py");
 static_assert(sizeof(heart::Heart) == 112, "heart::Heart has changed: run tools/state/gen.py");
 static_assert(sizeof(Actor::Voiced) == 16, "Actor::Voiced has changed: run tools/state/gen.py");
 static_assert(sizeof(life::Tiding) == 60, "life::Tiding has changed: run tools/state/gen.py");
 static_assert(sizeof(Order) == 64, "Order has changed: run tools/state/gen.py");
+static_assert(sizeof(voice::State) == 60, "voice::State has changed: run tools/state/gen.py");
 static_assert(sizeof(Actor::Was) == 16, "Actor::Was has changed: run tools/state/gen.py");
 static_assert(sizeof(Actor::Told) == 32, "Actor::Told has changed: run tools/state/gen.py");
 static_assert(sizeof(will::Offer) == 68, "will::Offer has changed: run tools/state/gen.py");
@@ -1017,7 +1037,7 @@ static_assert(sizeof(Ken) == 48, "Ken has changed: run tools/state/gen.py");
 static_assert(sizeof(Pact) == 52, "Pact has changed: run tools/state/gen.py");
 static_assert(sizeof(Actor::Blow) == 20, "Actor::Blow has changed: run tools/state/gen.py");
 static_assert(sizeof(Moment::Cast) == 8, "Moment::Cast has changed: run tools/state/gen.py");
-static_assert(sizeof(Moment) == 104, "Moment has changed: run tools/state/gen.py");
+static_assert(sizeof(Moment) == 136, "Moment has changed: run tools/state/gen.py");
 static_assert(sizeof(Portrait) == 32, "Portrait has changed: run tools/state/gen.py");
 static_assert(sizeof(Actor::Still) == 40, "Actor::Still has changed: run tools/state/gen.py");
 static_assert(sizeof(Actor::Stir) == 16, "Actor::Stir has changed: run tools/state/gen.py");
@@ -1046,7 +1066,7 @@ static_assert(sizeof(Bit) == 1304, "Bit has changed: run tools/state/gen.py");
 static_assert(sizeof(Loose) == 216, "Loose has changed: run tools/state/gen.py");
 static_assert(sizeof(EraserGpu) == 1328, "EraserGpu has changed: run tools/state/gen.py");
 static_assert(sizeof(ArmGpu) == 176, "ArmGpu has changed: run tools/state/gen.py");
-static_assert(sizeof(Actor) == 28128, "Actor has changed: run tools/state/gen.py");
+static_assert(sizeof(Actor) == 28232, "Actor has changed: run tools/state/gen.py");
 static_assert(sizeof(Parcel) == 72, "Parcel has changed: run tools/state/gen.py");
 static_assert(sizeof(Tally) == 60, "Tally has changed: run tools/state/gen.py");
 static_assert(sizeof(Carton) == 20, "Carton has changed: run tools/state/gen.py");
@@ -1124,9 +1144,9 @@ static_assert(sizeof(Stage::Brush) == 24, "Stage::Brush has changed: run tools/s
 static_assert(sizeof(Line) == 24, "Line has changed: run tools/state/gen.py");
 static_assert(sizeof(Convo) == 352, "Convo has changed: run tools/state/gen.py");
 static_assert(sizeof(Stage::Thread) == 356, "Stage::Thread has changed: run tools/state/gen.py");
-static_assert(sizeof(Stage::Repartee) == 40, "Stage::Repartee has changed: run tools/state/gen.py");
+static_assert(sizeof(Stage::Repartee) == 44, "Stage::Repartee has changed: run tools/state/gen.py");
 static_assert(sizeof(Hand) == 36, "Hand has changed: run tools/state/gen.py");
-static_assert(sizeof(Stage) == 22008, "Stage has changed: run tools/state/gen.py");
+static_assert(sizeof(Stage) == 22024, "Stage has changed: run tools/state/gen.py");
 static_assert(sizeof(Camera) == 52, "Camera has changed: run tools/state/gen.py");
 static_assert(sizeof(TilePool) == 804, "TilePool has changed: run tools/state/gen.py");
 static_assert(sizeof(Touch) == 80, "Touch has changed: run tools/state/gen.py");
@@ -1141,6 +1161,8 @@ static_assert(sizeof(SoundGate::Past) == 16, "SoundGate::Past has changed: run t
 static_assert(sizeof(SoundGate) == 32, "SoundGate has changed: run tools/state/gen.py");
 static_assert(sizeof(ReelPlan::Shot) == 32, "ReelPlan::Shot has changed: run tools/state/gen.py");
 static_assert(sizeof(ReelPlan) == 32, "ReelPlan has changed: run tools/state/gen.py");
+static_assert(sizeof(Murmur) == 40, "Murmur has changed: run tools/state/gen.py");
+static_assert(sizeof(Murmurs) == 120, "Murmurs has changed: run tools/state/gen.py");
 static_assert(sizeof(Game::Reel) == 144, "Game::Reel has changed: run tools/state/gen.py");
-static_assert(sizeof(Game) == 81680, "Game has changed: run tools/state/gen.py");
+static_assert(sizeof(Game) == 81904, "Game has changed: run tools/state/gen.py");
 #endif

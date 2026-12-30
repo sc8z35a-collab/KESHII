@@ -30,7 +30,7 @@ static void run(Game& g, float secs) {
     for (int i = 0; i < int(secs * 60); i++) {
         Fx fx;
         view_ = {};
-        g.frame(1.f / 60, view_, fx, [](int) { return 0.f; });
+        g.frame(1.f / 60, view_, fx, [](int) { return Mouth{}; });
     }
 }
 static void until(Game& g, Phase p) { for (int i = 0; i < 40 && (g.phase != p || g.next_.on); i++) run(g, 0.25f); }

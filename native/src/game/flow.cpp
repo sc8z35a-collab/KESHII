@@ -23,7 +23,11 @@ void Game::init(Renderer* r, uint64_t seed) {
         if (i) pack.insert(pack.end(), more.begin(), more.end()); else pack = std::move(more);
     }
     if (pack.empty() || !bank.open(std::move(pack))) logf("no sounds");
-    for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->heads = &heads, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank, s->predators = true;
+    std::vector<uint8_t> script;
+    if (!g_readAsset || !g_readAsset("script.pack", script) || !bank.script(std::move(script))) logf("no words");
+    if (!g_readAsset || !g_readAsset("words.dic", words) || !reader.open(words.data(), words.size())) logf("nobody knows how to read");
+    if (g_readAsset) g_readAsset("voice.net", net);
+    for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->heads = &heads, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank, s->reader = &reader, s->predators = true;
     earth.build();
     factory.build(FACTORY), pit.build(PIT), home.buildHome(0);
     for (size_t i = 0; i < factory.phys.statics.size(); i++)
@@ -767,17 +771,13 @@ std::string Game::inside() const {
     for (const Touch& t : touches) s += " " + std::to_string(int(t.role)) + ":" + std::to_string(t.part);
     return s;
 }
-void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>& level) {
+void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<Mouth(int)>& level) {
     dt = clampf(dt, 0.0005f, 1.f / 28);
     level_ = level;
     if (resound_) {                                        // they go on with what they were saying, from the syllable they had come to
         resound_ = false;
         if (bank.ready()) for (Stage* s : {&factory, &pit, &home}) if (inSight(s->site)) for (auto& a : s->actors)
-            if (a->speaking > 0.05f && a->clip >= 0 && a->clip < bank.size()) {
-                SoundReq r;
-                r.clip = a->clip, r.at = s->restToWorld(*a, {0, 52, 9}), r.gain = 0.85f, r.who = a->e.id, r.pitch = a->pitch, r.rasp = sat(a->e.look.rasp * 0.5f), r.from = std::max(bank[a->clip].sec - a->speaking * a->pitch, 0.f), r.wall = s->wall;
-                fx.sounds.push_back(r);
-            }
+            if (a->speaking > 0.05f && !a->words.empty()) fx.sounds.push_back(s->aloud(*a, std::max(a->lasting - a->speaking * a->pitch, 0.f)));
     }
     if ((autoT_ += dt) > 3 && started && !paused && state::idle()) keepNow(false);
     phaseT_ += dt, viewT_ += dt;

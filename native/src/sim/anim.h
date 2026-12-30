@@ -1,5 +1,6 @@
 // From an inner state to a visible one: face, gaze, arms, posture, voice.
 #pragma once
+#include "audio/sounds.h"
 #include "audio/topics.h"
 #include "sim/eraser.h"
 #include "sim/gesture.h"
@@ -50,7 +51,10 @@ struct Anim {
     vec3 lastV;                    // for inertia
     float pulse = 0;
     float eyeRed = 0, swell = 0;
-    float voiceLevel = 0;          // mouth follows the sound actually played
+    Mouth mouth;                   // what is really heard from it at this moment; the lips form it
+    float voiceLevel = 0;          // the same, how loud
+    float talk = 0, stress = 0;    // it is in the middle of a sentence; the syllable that carries the word
+    vec3 lipsNow;                  // open, wide, pursed
     float voiceWait = 0.5f;
     Voice say = Voice::None;       // request, consumed by the world each frame
     Topic about = Topic::Count;    // the same in words, if it has any

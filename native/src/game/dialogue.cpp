@@ -1196,28 +1196,28 @@ void Stage::heard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx) {
 
 // Mouth, face and hands go together.
 void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
-    a.said = Topic::Count, a.sound = Voice::None, a.nextClip = -1, a.rank = 1, a.breath = 0;
+    a.said = Topic::Count, a.sound = Voice::None, a.rank = 1, a.breath = 0;
     const vec3 face = restToWorld(o, {0, 55, 8});
     const bool hush_ = l.move == Move::News || l.move == Move::Source || (l.move == Move::Propose && (l.arg == P::Escape || l.arg == P::Rob || l.arg == P::Attack)) || (l.move == Move::WontTell && l.arg == says::WontTell::Afraid);
     if (l.about >= 0 && l.about != a.e.id && !a.e.mind.named(l.about) && a.e.hands()) if (const Actor* x = find(l.about)) act(a, Act::Point, restToWorld(*x, {0, 50, 0}), 1.1f, 1.6f);      // no name for it: that one there
     const float force = l.move == Move::BreakOff ? 0.75f : l.move == Move::NoForgive || l.move == Move::Accuse ? 0.55f : hush_ ? 0.22f : 0.36f, g = 0.40f + 0.65f * force;
     if (l.topic != Topic::Count) say(a, l.topic, force + 0.15f, fx);
     else {
-        if (!pronounce(a, l, g, fx)) a.speaking = l.about >= 0 ? 2.2f : 1.5f;
+        if (!pronounce(a, l, g, fx, &o, &c)) a.speaking = l.about >= 0 ? 2.2f : 1.5f;
     }
     if (l.move == Move::Tale && l.arg % 8 == 0) { told_.push_back(l.arg / 8); if (told_.size() > 45) told_.erase(told_.begin()); }
     remembers(a, o.e.id, l);
     if (onLine) onLine(a, o, l);
     // ---- the face
     using enum Mien;
-    auto wear = [&](std::initializer_list<Mien> k) { a.wear = anyOf(a, k), a.wearT = 0.6f + (a.speaking > 0 ? a.speaking : 1.5f) + (a.nextClip >= 0 ? 1.5f : 0.f); };
+    auto wear = [&](std::initializer_list<Mien> k) { a.wear = anyOf(a, k), a.wearT = 0.6f + (a.speaking > 0 ? a.speaking : 1.5f); };
     auto hands = [&](std::initializer_list<Act> k, float p, float secs = 1.5f, vec3 at = {}) { if (a.e.hands() && a.e.mind.why.due(p)) act(a, anyOf(a, k), len2(at) > 0 ? at : face, 0.95f, secs); };
     Actor* third = l.about >= 0 ? find(l.about) : nullptr;
     const vec3 there = third && third != &a ? restToWorld(*third, {0, 45, 0}) : face;
     a.order.lean = {};
     if (const says::Word* k = l.topic == Topic::Count ? word(l.move, l.arg) : nullptr) {
         const bool him = l.move == Move::OfHuman || (l.move == Move::Tide && l.arg >= says::Tide::HFed && l.arg <= says::Tide::HSpared);
-        toneFace(a, k->tone, him && length(eye - shoulder(a)) < 2 ? eye : there, a.speaking + (a.nextClip >= 0 ? 1.2f : 0.f));
+        toneFace(a, k->tone, him && length(eye - shoulder(a)) < 2 ? eye : there, a.speaking);
         if (k->tone == 'k') a.order.lean = {0.22f, 0, 0};
         o.regard = restToWorld(a, {0, 55, 8}), o.regardT = 0.6f + a.speaking;
         return;
@@ -1323,10 +1323,10 @@ void Stage::utter(Convo& c, Actor& a, Actor& o, const Line& l, Fx& fx) {
 // The two of them have the word between them. They listen when everybody listens to one, they let a scream pass and somebody's words right
 // beside them; but they do not wait until the whole room is silent.
 bool Stage::turnIn(const Convo& c, const Actor& me) const {
-    if (me.speaking > 0.06f || me.nextClip >= 0) return false;
+    if (me.speaking > 0.06f) return false;
     for (auto& up : actors) {
         const Actor& k = *up;
-        if (&k == &me || k.hidden || (k.speaking <= 0.10f && k.nextClip < 0)) continue;
+        if (&k == &me || k.hidden || k.speaking <= 0.10f) continue;
         if (k.e.id == c.who[0] || k.e.id == c.who[1]) return false;
         const float d = k.body >= 0 && me.body >= 0 ? length(foot(k) - foot(me)) : 0;
         const bool star = k.held || k.e.id == focus || k.place == AT_PRESS;
@@ -1386,7 +1386,7 @@ void Stage::dialogue(float dt, Fx& fx) {
         c.t += dt, c.lull = std::max(0.f, c.lull - dt), c.chimed = std::max(0.f, c.chimed - dt);
         if (c.t > 240) { part(c, 0.2f); continue; }
         Actor &me = c.turn ? *b : *a, &you = c.turn ? *a : *b;
-        if (me.speaking > 0.03f || me.nextClip >= 0) continue;
+        if (me.speaking > 0.03f) continue;
         if (c.open) {                                             // that line is out
             c.open = false;
             const Line l = c.line[c.at - 1];

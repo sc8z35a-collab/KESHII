@@ -343,7 +343,7 @@ void Anim::chooseActs(const Eraser& e, const EraserGpu& g, const In& in) {
         if (roams(act[s])) {
             if ((spell[s] -= in.dt) <= 0) pause[s] = pause[s] > 0 ? 0.f : 1.f, spell[s] = pause[s] > 0 ? rng.range(0.25f, 1.3f) * (1.2f - 0.6f * m.arousal()) : rng.range(0.9f, 3.2f) * (0.7f + 0.8f * m.arousal());
         } else pause[s] = 0;
-        actT[s] += in.dt * tempo[s] * (1 + 0.18f * noise1(t * 0.7f, uint32_t(e.id) * 5 + uint32_t(s))) * (pause[s] > 0 ? 0.10f : 1.f), dwell[s] -= in.dt;
+        actT[s] += in.dt * tempo[s] * (1 + 0.18f * noise1(t * 0.7f, uint32_t(e.id) * 5 + uint32_t(s))) * (pause[s] > 0 ? 0.10f : 1.f) * (talk > 0.05f && (act[s] == Act::TalkHands || act[s] == Act::TalkSelf || act[s] == Act::CountFingers || act[s] == Act::PalmsOut || act[s] == Act::ShakeFist) ? 0.25f + 1.5f * std::sqrt(sat(voiceLevel)) + 1.2f * stress : 1.f), dwell[s] -= in.dt;
         const bool dead = e.arm[size_t(s)].nerve <= 0.3f && !e.dead;       // nothing gets through to it: it hangs there
         const Act w = dead ? Act::Limp : want[(s ? -1 : 1) * ld > 0 ? 0 : 1];
         if (w != act[s] && (dead || now || dwell[s] <= 0)) {
@@ -389,7 +389,10 @@ void Anim::faceTargets(const Eraser& e, const In& in, FaceGpu& f) const {
     const float env = sat(voiceLevel);
     float open = std::max(0.f, mix(&MienDef::mouth, 0) + 0.6f * throb) * (d.mood == Mood::Pain ? 0.98f : d.mood == Mood::Fear ? 0.80f : 0.9f) + 0.95f * env + 0.10f * m.phys[BREATH] * m.phys[ADRENALINE] * still + 0.10f * dem;
     const float chewing = chew > 0 ? 0.22f + 0.22f * std::sin(t * 15) : 0;
-    f.mouth0 = {clampf(std::max(open, chewing), 0, d.mood == Mood::Pain || mien == Mien::Roar ? 1.32f : 1.12f), sat(mix(&MienDef::mouth, 1) + 0.12f * env), clampf(mix(&MienDef::mouth, 2) - 0.10f * old, -1, 1), sat(mix(&MienDef::mouth, 3) - 0.4f * env)};
+    // Words: every sound has its own mouth. What the face feels stays visible in it, but lips that say "m" are closed, however frightened it is.
+    const float feltOpen = std::max(0.f, mix(&MienDef::mouth, 0)), push = 0.45f + 0.75f * std::sqrt(env);
+    open = lerp(open, clampf(lipsNow.x * push * (1 + 0.35f * feltOpen) + 0.22f * feltOpen * sat(lipsNow.x * 3), 0, 1.25f), talk);
+    f.mouth0 = {clampf(std::max(open, chewing), 0, d.mood == Mood::Pain || mien == Mien::Roar ? 1.32f : 1.12f), sat(mix(&MienDef::mouth, 1) + lerp(0.12f * env, lipsNow.y, talk)), clampf(mix(&MienDef::mouth, 2) - 0.10f * old, -1, 1), sat(lerp(mix(&MienDef::mouth, 3) - 0.4f * env, 0.35f * mix(&MienDef::mouth, 3) + lipsNow.z, talk))};
     const float shut = 1 - 0.6f * sat(env * 1.6f), sn = mix(&MienDef::more, 0), crook = mix(&MienDef::odd, 0);
     f.mouth1 = {sat(sn * (side < 0.5f ? 1.f : 1 - 0.8f * crook)), sat(sn * (side > 0.5f ? 1.f : 1 - 0.8f * crook)), sat(mix(&MienDef::more, 1) * shut), clampf(d.more[2] > 1 ? d.more[2] * smooth(0.f, 0.25f, mienT) : mix(&MienDef::more, 2) + 0.2f * dem, 0, 2)};
     if (lick > 0) f.mouth0.x = std::max(f.mouth0.x, 0.42f + 0.12f * std::sin(t * 9)), f.mouth1.w = 1.7f, f.mouth1.z = 0;
@@ -415,6 +418,15 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
     float dt = in.dt;
     t += dt;
     chew = std::max(0.f, chew - dt), lick = std::max(0.f, lick - dt), reel = std::max(0.f, reel - 1.6f * dt), gore = std::max(0.f, gore - dt), dizzy = std::max(0.f, dizzy - 0.28f * dt);
+    // ---- the mouth goes after the sounds it is making
+    {
+        const bool words = mouth.lips > 0;
+        talk = approach(talk, words ? 1.f : 0.f, words ? 30.f : 5.f, dt), stress = approach(stress, mouth.beat, 22, dt);
+        static constexpr vec3 TO[] = {{0.06f, 0, 0}, {1.0f, 0.10f, 0}, {0.26f, 0.42f, 0}, {0.22f, -0.28f, 0.85f}, {0.55f, 0.28f, 0}, {0.62f, -0.14f, 0.62f}, {0, 0.02f, 0.05f}, {0.12f, 0.02f, 0.08f}, {0.20f, 0.16f, 0}};       // voice::Lips
+        const vec3 to = TO[mouth.lips < 9 ? mouth.lips : 0];
+        const float k = 1 - std::exp(-dt * (to.x < lipsNow.x ? 34.f : 24.f));
+        lipsNow += (to - lipsNow) * k;
+    }
     chooseMien(e, in);
     const MienDef& look = mienDef(mien);
     float slow = 1 - 0.62f * m.phys[STIFFNESS] - 0.25f * m.phys[FATIGUE];
@@ -493,7 +505,7 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         if (dem > 0.2f) face.gaze[s].x += (s ? 0.25f : -0.1f) * dem;
         if (glance == 1 && in.lookPull > 0.4f) face.gaze[s].x += (s == 0 ? 0.07f : -0.07f);
     }
-    ease(face.mouth0, f.mouth0, std::max(quick, voiceLevel > 0.02f ? mk : 0.f)), ease(face.mouth1, f.mouth1, quick), ease(face.mouth2, f.mouth2, quick * 0.8f);
+    ease(face.mouth0, f.mouth0, std::max(quick, voiceLevel > 0.02f || talk > 0.1f ? 1 - std::exp(-dt * 45) : 0.f)), ease(face.mouth1, f.mouth1, quick), ease(face.mouth2, f.mouth2, quick * 0.8f);
     float colour = 1 - std::exp(-dt * 1.6f);
     ease(face.skin0, f.skin0, colour), ease(face.skin1, f.skin1, colour), ease(face.gore, f.gore, quick * 0.35f), face.mark = f.mark;
     face.geo.y = e.look.eye * (1 + 0.05f * m.emo[PANIC]);
@@ -603,6 +615,8 @@ void Anim::update(Eraser& e, EraserGpu& g, const In& in) {
         const float k = (torn ? 0.75f : 0.34f) * (0.5f + 0.5f * m.ordeal.force), w = 3.1f + 1.7f * noise1(t * 0.7f, uint32_t(e.id) + 81);
         want += vec3{noise1(t * w, uint32_t(e.id) + 82), noise1(t * w * 1.15f, uint32_t(e.id) + 83), 1.5f * noise1(t * w * 0.8f, uint32_t(e.id) + 84)} * k;
     }
+    // the word that matters is said with the whole body: forward when it is sure of itself or angry, back when it shrinks
+    if (!e.dead && stress > 0.02f) want.x += stress * (0.045f + 0.075f * m.arousal()) * (m.show(FEAR) + m.show(PANIC) > 0.6f ? -0.6f : 1.f), want.y += 0.02f * stress * std::sin(t * 0.7f + float(e.id));
     if (!e.dead && mien == Mien::Bawling) want.y += 0.10f * std::sin(t * 7.3f + float(e.id)), want.x += 0.06f * std::sin(t * 11);
     float K = 520 * (e.dead ? 0.8f : 1.f), D = 21;
     vec3 push{-al.z * 5.5f, -al.x * 5.5f, 0};

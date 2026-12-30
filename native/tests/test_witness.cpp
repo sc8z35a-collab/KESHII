@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <map>
 
-#include "assets.h"
+#include "voices.h"
 #include "game/rules.h"
 #include "game/stage.h"
 using namespace mind;
@@ -28,14 +28,13 @@ int main(int argc, char** argv) {
     const uint64_t seed = argc > 3 ? strtoull(argv[3], nullptr, 10) : 0;
     const int hz = argc > 4 ? atoi(argv[4]) : 60;
     TilePool pool;
-    audio::Bank bank;
-    Bytes all;
-    for (int i = 0; i < 9; i++) { Bytes b = readAsset(i ? ("sounds" + std::to_string(i) + ".pack").c_str() : "sounds.pack"); if (b.empty()) break; all.insert(all.end(), b.begin(), b.end()); }
-    if (!all.empty()) bank.open(std::move(all));
-    if (!bank.ready()) { printf("no voices\n"); return 1; }
+    Voices voices;
+    if (!voices.open()) { printf("no voices\n"); return 1; }
+    const audio::Bank& bank = voices.bank;
     int next = 1;
     Stage s;
-    s.tiles = &pool, s.nextId = &next, s.rng = Rng(5000 + uint64_t(scene) * 97 + seed * 1009), s.bank = &bank;
+    s.tiles = &pool, s.nextId = &next, s.rng = Rng(5000 + uint64_t(scene) * 97 + seed * 1009);
+    voices.give(s);
     // 0..3 the scenes test_audit.cpp uses. 10.. scenes nothing has ever been adjusted with.
     const int site = scene == 2 || scene == 11 ? PIT : scene == 3 || scene == 14 ? FACTORY : HOME;
     const int n = scene == 11 ? 24 : scene == 12 ? 3 : scene == 15 ? 2 : scene == 17 ? 20 : 10;
@@ -112,8 +111,7 @@ int main(int argc, char** argv) {
             const int g = a->order.left > 0.2f && a->order.act != Act::Count ? int(a->order.act) : -1;
             if (g != e.act) { e.act = g; if (g >= 0) printf("G %.2f %d %d\n", now, who(*a), g); }
             if (a->speaking > 0.3f && !(e.talk && now < e.said) && a->clip >= 0 && a->clip < int(bank.size())) {
-                const audio::Clip& c = bank[a->clip];
-                printf("S %.2f %d %d %d %d %.2f\n", now, who(*a), a->voiced.empty() ? -1 : a->voiced.back().to, a->talking, a->clip, c.sec), e.said = now + a->speaking, e.talk = true;
+                printf("S %.2f %d %d %d %d %.2f %s\n", now, who(*a), a->voiced.empty() ? -1 : a->voiced.back().to, a->talking, a->clip, a->lasting, a->words.c_str()), e.said = now + a->speaking, e.talk = true;
             } else if (now >= e.said) e.talk = false;
             if (const int o = a->e.openWounds(); o != e.wounds || std::fabs(a->e.blood - e.blood) > 0.1f) printf("H %.2f %d %d %.2f\n", now, who(*a), o, a->e.blood), e.wounds = o, e.blood = a->e.blood;
             if (i % (hz / 4) == 0) {

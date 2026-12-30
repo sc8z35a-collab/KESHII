@@ -1,5 +1,6 @@
 #include "audio/mixer.h"
 
+#include <chrono>
 #include <cmath>
 
 namespace audio {
@@ -10,13 +11,18 @@ static constexpr float LAYER_GAIN[int(Loop::Count)] = {0.088f, 0.088f, 0.10f, 0.
 struct Hall { float wet, seconds, damp; };
 static constexpr Hall HALLS[4] = {{0.16f, 1.15f, 0.42f}, {0.30f, 2.6f, 0.58f}, {0.05f, 0.32f, 0.35f}, {0.22f, 1.8f, 0.5f}};     // line, pit, room at home, anywhere else
 
+static double seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
 Mixer::~Mixer() {
-    { std::lock_guard<std::mutex> g(m_); stop_ = true; }
-    cv_.notify_all();
+    { std::lock_guard<std::mutex> g(m_), h(sm_); stop_ = true; }
+    cv_.notify_all(), scv_.notify_all();
     if (thread_.joinable()) thread_.join();
+    if (tongue_.joinable()) tongue_.join();
 }
-void Mixer::open(const Bank* b, bool threaded) {
+void Mixer::open(const Bank* b, bool threaded, const std::vector<uint8_t>* words, const std::vector<uint8_t>* net) {
     bank_ = b, threaded_ = threaded;
+    if (words && net && !threaded) speaker_.open(words->data(), words->size(), net->data(), net->size());
+    if (words && net && threaded) tongue_ = std::thread([this, words, net] { if (speaker_.open(words->data(), words->size(), net->data(), net->size())) talk(); });
     for (int i = 0; i < 8; i++) line_[i].assign(size_t(ECHO_MS[i] * 0.001f * RATE), 0);
     auto load = [this] {
         for (int i = 0; i < bank_->size(); i++) {
@@ -42,7 +48,7 @@ Mixer::Sound Mixer::fetch(int clip) {
     auto p = std::make_shared<Pcm>();
     if (!bank_->decode(clip, *p)) return nullptr;
     recent_.push_back({clip, p});
-    if (recent_.size() > 160) recent_.pop_front();
+    if (recent_.size() > 48) recent_.pop_front();
     return p;
 }
 void Mixer::prepare(const SoundReq& r) {
@@ -51,7 +57,7 @@ void Mixer::prepare(const SoundReq& r) {
     if (r.id == Snd::Count) {
         if (r.clip >= bank_->size()) return;
         p.voice = true;
-        if (r.clip >= 0) p.pcm = fetch(r.clip), p.gain = (*bank_)[r.clip].gain() * 1.6f;
+        if (r.clip >= 0) p.pcm = fetch(r.clip), p.gain = 1.6f;
         if (r.clip >= 0 && !p.pcm) return;                                 // without a recording: that one falls silent
     } else {
         std::lock_guard<std::mutex> g(m_);
@@ -62,10 +68,45 @@ void Mixer::prepare(const SoundReq& r) {
         lastEffect_[int(r.id)] = k, p.pcm = fixed_[v[size_t(k)]];
         p.r.pitch *= rng_.range(0.95f, 1.05f);
     }
+    push(std::move(p));
+}
+void Mixer::push(Play p) {
+    std::lock_guard<std::mutex> g(pm_);
     uint32_t h = head_.load(std::memory_order_relaxed);
     if ((!p.pcm && !p.voice) || h - tail_.load(std::memory_order_acquire) >= RING) return;
     ring_[h % RING] = std::move(p);
     head_.store(h + 1, std::memory_order_release);
+}
+// Makes the sound of one sentence. Whoever stands so far away that nothing of it arrives only moves his lips.
+void Mixer::speak(const Asked& q) {
+    uint32_t was = 0;
+    { std::lock_guard<std::mutex> g(sm_); was = broken_[q.r.who]; }
+    const std::shared_ptr<voice::Voiced> v = speaker_.speak(*q.r.line);
+    if (!v) return;
+    throat_.said.fetch_add(1, std::memory_order_relaxed), throat_.sound.store(throat_.sound.load() + v->sec), throat_.spent.store(throat_.spent.load() + v->spent);
+    throat_.late.store(std::max(throat_.late.load() * 0.98f, float(seconds() - q.at)));
+    auto pcm = std::make_shared<Pcm>();
+    pcm->rate = voice::Net::RATE, pcm->channels = 1, pcm->s = std::move(v->s);
+    { std::lock_guard<std::mutex> g(sm_); if (broken_[q.r.who] != was) return; }              // it was broken off before the first sound
+    Play p;
+    p.r = q.r, p.r.line = nullptr, p.voice = true, p.pcm = std::move(pcm), p.made = v, p.gain = 1.15f;
+    push(std::move(p));
+}
+void Mixer::talk() {
+    for (;;) {
+        Asked q;
+        {
+            std::unique_lock<std::mutex> g(sm_);
+            scv_.wait(g, [&] { return stop_ || !lines_.empty(); });
+            if (stop_) return;
+            // the one he is listening to first, then whoever has waited longest; what has waited too long is over
+            size_t best = 0;
+            for (size_t i = 0; i < lines_.size(); i++) if (lines_[i].r.who == focus_.load(std::memory_order_relaxed)) { best = i; break; }
+            q = std::move(lines_[best]), lines_.erase(lines_.begin() + long(best)), throat_.waiting.store(int(lines_.size()));
+        }
+        if (seconds() - q.at > 0.4 + 0.5 * double(q.r.line->sec)) { throat_.dropped.fetch_add(1); continue; }
+        speak(q);
+    }
 }
 void Mixer::work() {
     for (;;) {
@@ -87,16 +128,29 @@ void Mixer::frame(const std::vector<SoundReq>& reqs, const Scene& s) {
     muffle_.store(s.muffle, std::memory_order_relaxed), gain_.store(s.gain, std::memory_order_relaxed), site_.store(s.site, std::memory_order_relaxed);
     focus_.store(s.focus, std::memory_order_relaxed), zoom_.store(s.zoom, std::memory_order_relaxed);
     if (reqs.empty()) return;
-    if (!threaded_) { for (const SoundReq& r : reqs) prepare(r); return; }
-    {
-        std::lock_guard<std::mutex> g(m_);
-        for (const SoundReq& r : reqs) if (asked_.size() < 64) asked_.push_back(r);
+    const double at = seconds();
+    for (const SoundReq& r : reqs) {
+        if (r.id == Snd::Count && r.clip == -2) {                              // breaks off: also what has not been made yet
+            std::lock_guard<std::mutex> g(sm_);
+            broken_[r.who]++;
+            std::erase_if(lines_, [&](const Asked& q) { return q.r.who == r.who; });
+        }
+        if (r.line) {
+            const float dist = length(r.at - s.ear) / std::max(s.zoom, 0.2f);
+            if (r.line->sec <= 0 || std::exp(-sq(std::max(dist - 0.30f, 0.f) / 0.48f)) * r.gain < 0.004f) continue;      // too far away to hear a word of it
+            if (!threaded_) { if (speaker_.ready()) speak({r, at}); continue; }
+            { std::lock_guard<std::mutex> g(sm_); if (lines_.size() < 24) lines_.push_back({r, at}); }
+            scv_.notify_one();
+        } else if (!threaded_) prepare(r);
+        else {
+            { std::lock_guard<std::mutex> g(m_); if (asked_.size() < 64) asked_.push_back(r); }
+            cv_.notify_one();
+        }
     }
-    cv_.notify_one();
 }
-float Mixer::level(int who) const {
-    float m = 0;
-    for (const Said& s : said_) if (s.who.load(std::memory_order_relaxed) == who) m = std::max(m, s.level.load(std::memory_order_relaxed));
+Mouth Mixer::mouth(int who) const {
+    Mouth m;
+    for (const Said& s : said_) if (s.who.load(std::memory_order_relaxed) == who) if (const float l = s.level.load(std::memory_order_relaxed); l >= m.level) m = {l, s.lips.load(std::memory_order_relaxed), s.beat.load(std::memory_order_relaxed)};
     return m;
 }
 void Mixer::echo(float in, float& l, float& r) {
@@ -226,8 +280,16 @@ void Mixer::render(float* out, int frames) {
             send[size_t(j)] += y * (s.l + s.r) * 0.5f * (0.5f + 0.5f * sat(dist));
             s.at += dx;
         }
-        if (s.p.voice) said_[i].who.store(s.on ? s.p.r.who : -1, std::memory_order_relaxed), said_[i].level.store(sat(peak * 2.6f), std::memory_order_relaxed);
-        else said_[i].who.store(-1, std::memory_order_relaxed);
+        if (s.p.voice) {
+            uint8_t lips = 0;
+            float beat = 0;
+            if (s.p.made) {                                                    // the mouth is a little ahead of the sound, as everywhere
+                const float now = float(s.at / double(p.rate)) + 0.05f;
+                for (const auto& k : s.p.made->lips) { if (k.t > now) break; lips = k.lips; }
+                for (float b : s.p.made->beats) if (now > b - 0.02f && now < b + 0.35f) beat = std::max(beat, sat((now - b + 0.02f) / 0.08f) * sat((b + 0.35f - now) / 0.25f));
+            }
+            said_[i].who.store(s.on ? s.p.r.who : -1, std::memory_order_relaxed), said_[i].level.store(sat(peak * 2.6f), std::memory_order_relaxed), said_[i].lips.store(lips, std::memory_order_relaxed), said_[i].beat.store(beat, std::memory_order_relaxed);
+        } else said_[i].who.store(-1, std::memory_order_relaxed);
         if (!s.on) s.p = {};
     }
 

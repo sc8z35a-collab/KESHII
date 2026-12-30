@@ -7,16 +7,23 @@
 #include "../third_party/stb_vorbis.c"
 
 namespace audio {
+struct Recorded { uint32_t at, bytes; float sec; uint16_t id; uint8_t kind, family, who, head, need, odd; };
+static_assert(sizeof(Recorded) == 20);
 bool Bank::open(std::vector<uint8_t> file) {
     file_ = std::move(file), clips_.clear(), heads_.clear(), [&] { for (auto& k : by_) k.clear(); }();
     uint32_t head[2];
     if (file_.size() < 8) return false;
     std::memcpy(head, file_.data(), 8);
-    if (std::memcmp(head, "KSN4", 4) || file_.size() < 8 + size_t(head[1]) * sizeof(Clip)) return false;
+    if (std::memcmp(head, "KSN4", 4) || file_.size() < 8 + size_t(head[1]) * sizeof(Recorded)) return false;
     clips_.resize(head[1]);
-    std::memcpy(clips_.data(), file_.data() + 8, clips_.size() * sizeof(Clip));
+    for (size_t i = 0; i < clips_.size(); i++) {
+        Recorded r;
+        std::memcpy(&r, file_.data() + 8 + i * sizeof r, sizeof r);
+        Clip& c = clips_[i];
+        c.at = r.at, c.bytes = r.bytes, c.sec = r.sec, c.id = r.id, c.kind = r.kind, c.family = r.family, c.who = r.who, c.head = r.head, c.need = r.need, c.odd = r.odd;
+    }
     // every recording made with the same settings starts with the same 4 kB; they are kept once
-    size_t at = 8 + clips_.size() * sizeof(Clip);
+    size_t at = 8 + clips_.size() * sizeof(Recorded);
     uint32_t n = 0;
     auto word = [&](uint32_t& w) { if (at + 4 > file_.size()) return false; std::memcpy(&w, file_.data() + at, 4); at += 4; return true; };
     if (!word(n) || n > 256) { clips_.clear(); return false; }
@@ -25,12 +32,38 @@ bool Bank::open(std::vector<uint8_t> file) {
         heads_.emplace_back(file_.data() + at, file_.data() + at + len), at += len;
     }
     for (size_t i = 0; i < clips_.size(); i++) {
+        if (clips_[i].kind > CRY || clips_[i].kind == SPOKEN) { clips_.clear(); return false; }      // a file from the time when sentences were recorded
         if (clips_[i].head >= heads_.size() || size_t(clips_[i].at) + clips_[i].bytes > file_.size() || clips_[i].kind >= KINDS) { clips_.clear(); return false; }
         auto& k = by_[clips_[i].kind];
         if (k.size() <= clips_[i].id) k.resize(clips_[i].id + size_t(1));
         k[clips_[i].id].push_back(int(i));
     }
     return true;
+}
+bool Bank::script(std::vector<uint8_t> file) {
+    struct Row { uint32_t at; uint16_t len, id; uint8_t kind, who, need, odd, style, weight, pace, loud; };
+    static_assert(sizeof(Row) == 16);
+    uint32_t head[3];
+    if (file.size() < 12) return false;
+    std::memcpy(head, file.data(), 12);
+    const size_t first = 12 + size_t(head[1]) * sizeof(Row);
+    if (std::memcmp(head, "KSC1", 4) || file.size() != first + head[2]) return false;
+    for (uint32_t i = 0; i < head[1]; i++) {
+        Row r;
+        std::memcpy(&r, file.data() + 12 + i * sizeof r, sizeof r);
+        if (size_t(r.at) + r.len > head[2] || r.kind >= KINDS) return false;
+        Clip c;
+        c.at = uint32_t(first) + r.at, c.bytes = r.len, c.id = r.id, c.kind = r.kind, c.who = r.who, c.need = r.need, c.odd = r.odd, c.style = r.style, c.loud = r.loud, c.weight = float(r.weight) / 20, c.pace = float(r.pace) / 100;
+        auto& k = by_[r.kind];
+        if (k.size() <= r.id) k.resize(r.id + size_t(1));
+        k[r.id].push_back(int(clips_.size())), clips_.push_back(c);
+    }
+    script_ = std::move(file);
+    return true;
+}
+std::string_view Bank::text(int i) const {
+    if (i < 0 || size_t(i) >= clips_.size() || !clips_[size_t(i)].worded()) return {};
+    return {reinterpret_cast<const char*>(script_.data()) + clips_[size_t(i)].at, clips_[size_t(i)].bytes};
 }
 const std::vector<int>& Bank::of(Kind k, int id) const {
     static const std::vector<int> none;
@@ -54,6 +87,7 @@ int Bank::pick(Kind k, int id, int family, const float persona[PERSONAS], Rng& r
 }
 bool Bank::decode(int i, Pcm& out) const {
     const Clip& c = clips_[size_t(i)];
+    if (c.worded()) return false;
     short* pcm = nullptr;
     std::vector<uint8_t> whole = heads_[c.head];
     whole.insert(whole.end(), file_.begin() + c.at, file_.begin() + c.at + c.bytes);

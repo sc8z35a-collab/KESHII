@@ -6,9 +6,12 @@
 #include <map>
 
 #include "game/stage.h"
+#include "voices.h"
 
 int main(int argc, char** argv) {
     openAssets();
+    auto voices = std::make_unique<Voices>();
+    if (!voices->open()) { printf("no words\n"); return 1; }
     const uint64_t seed = argc > 1 ? strtoull(argv[1], nullptr, 10) : 1;
     const float minutes = argc > 2 ? float(atof(argv[2])) : 4;
     const int where = argc > 3 ? atoi(argv[3]) : HOME;
@@ -16,6 +19,7 @@ int main(int argc, char** argv) {
     int next = 100;
     Stage s;
     s.rng = Rng(seed), s.tiles = &pool, s.nextId = &next;
+    voices->give(s);
     if (where == HOME) s.buildHome(2, false);
     else s.build(where);
     for (int i = 0; i < 6; i++) {
@@ -44,7 +48,7 @@ int main(int argc, char** argv) {
         a.e.mind.persona(w);
         int p = 0;
         for (int i = 1; i < audio::PERSONAS; i++) if (w[i] > w[p]) p = i;
-        printf("L %.1f %d %d %d %d %d %d %d %d %d %d %d\n", double(clock), a.e.id, o.e.id, int(l.move), l.arg, l.about, int(l.topic), p, l.link, l.subj, l.spot, l.so);
+        printf("L %.1f %d %d %d %d %d %d %d %d %d %d %d\t%s\n", double(clock), a.e.id, o.e.id, int(l.move), l.arg, l.about, int(l.topic), p, l.link, l.subj, l.spot, l.so, a.words.c_str());
     };
     std::map<int, std::string> last;
     s.eye = {0, 0.15f, 0.5f}, s.lens = {0, 0.05f, 0};
@@ -62,6 +66,6 @@ int main(int argc, char** argv) {
             if (d != last[a->e.id]) last[a->e.id] = d, printf("D %.1f %d %s %d\n", double(clock), a->e.id, d.c_str(), a->will.busy ? a->will.now.who : -1);
         }
     }
-    printf("W passed %d doubted %d farthest %d echoed %d bridged %d parts %d joint %d shelved %d resumed %d peace %d kinds %zu swayed %.2f\n", s.passed_, s.doubted_, s.farthest_, s.echoed_, s.bridged_, s.parts_, s.joint_, s.shelved_, s.resumed_, s.peaces_, s.kinds_.size(), double(s.swayed_));
+    printf("W composed %d passed %d doubted %d farthest %d echoed %d bridged %d parts %d joint %d shelved %d resumed %d peace %d kinds %zu swayed %.2f\n", s.composed_, s.passed_, s.doubted_, s.farthest_, s.echoed_, s.bridged_, s.parts_, s.joint_, s.shelved_, s.resumed_, s.peaces_, s.kinds_.size(), double(s.swayed_));
     printf("E lines %d cries %d words %d alive %d\n", lines, cries, words, int(std::count_if(s.actors.begin(), s.actors.end(), [](auto& a) { return !a->e.dead; })));
 }

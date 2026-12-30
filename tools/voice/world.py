@@ -20,7 +20,10 @@ def forms(kind, a, b=None):
     if kind == 'fact' and a.endswith('だろう'):               # that is a guess already: nothing can be hung on to it
         z = a[:-3]
         return dict(zip(WHO, ((a + '。', a + 'な。'), (z + 'だろ。', 'いやあ、' + z + 'だろ？'), (a + 'ね……？', z + 'でしょ……？'), (a + '。', z + 'だろうが。'), (z + 'でしょう。', z + 'でしょう？'))))
-    if kind == 'fact': return dict(zip(WHO, ((x + 'んだ。', a + '。'), (x + 'んだよな。', 'いやあ、' + x + 'んだよ。'), (x + 'んだ……。', x + 'の……。'), (a + '。', x + 'んだよ。'), (x + 'んです。', x + 'のですよ。'))))
+    if kind == 'fact': return dict(zip(WHO, ((x + 'んだ。', a + '。', x + 'んだよ。', a + 'よ。'), (x + 'んだよね。', x + 'んだぜ。', a + 'って。', x + 'んだよ。'), (x + 'んだ……。', x + 'の……。', a + 'よ……。'), (a + '。', x + 'んだよ。', a + 'ぜ。'), (x + 'んです。', x + 'んですよ。', x + 'のです。'))))
+    if a == 'ことわる': return dict(zip(WHO, (('ことわる。', 'ことわるよ。'), ('やなこった。', 'ことわるぜ。'), ('いや……。', 'いやだよ……。'), ('ことわる。', 'おことわりだ。'), ('お断りします。', 'お断りいたします。'))))
+    if kind == 'will':                                          # what it is going to do, or has made up its mind to
+        return dict(zip(WHO, ((a + '。', a + 'よ。', a + 'からな。'), (a + 'ぜ。', a + 'からさ。', a + 'って。'), (a + '……。', a + 'ね……。', a + 'よ……。'), (a + '。', a + 'ぜ。', a + 'からな。'), (a + 'つもりです。', a + 'と、決めています。'))))
     if kind == 'told': return dict(zip(WHO, ((a + 'らしいぞ。' if not noun else a[:-1] + 'らしいぞ。', a + 'って話だ。'), (x + 'んだってさ。', a + 'って聞いたぜ。'), (x + 'んだって……。', a + 'って、聞いたの……。'), ((a[:-1] if noun else a) + 'らしい。', a + 'そうだ。'), (a + 'そうです。', (a[:-1] if noun else a) + 'らしいですよ。'))))
     if kind == 'echo': return dict(zip(WHO, ((x + 'のか。', 'えっ、' + x + 'のか。'), (x + 'のかよ。', 'マジで、' + x + 'の？'), (x + 'の……？', 'そんな……' + x + 'の……？'), (x + 'のか。', a + 'だと？' if not noun else a + 'と？'), (x + 'のですか。', 'まあ……' + x + 'んですね。'))))
     if kind == 'yn': return dict(zip(WHO, ((x + 'のか？', 'なあ、' + x + 'のか？'), (x + 'の？', 'なに、' + x + 'のかよ？'), (x + 'の……？', 'ねえ、' + x + 'の……？'), (x + 'のか。', 'おい、' + x + 'のか。'), (x + 'のですか。', 'あの、' + x + 'んですか。'))))
@@ -310,16 +313,16 @@ HumanBad a order 人間なんか、信じるな|人間なんか、信じない�
 for k in '''GotIt n fact そういうことだった
 NoWonder c fact それで、元気がなかった
 ThatFace c fact だから、あんな顔をしてた
-Remember n fact ちゃんと、覚えておく
-WillTell n fact みんなにも、伝えておく
+Remember n will ちゃんと、覚えておく
+WillTell n will みんなにも、伝えておく
 WontTell k fact だれにも、言わない
-WillCome p fact {I}も、いっしょに行く
-WillWatch n fact あそこには、近よらないことにする
+WillCome p will {I}も、いっしょに行く
+WillWatch n will あそこには、近よらないことにする
 New u fact ぜんぜん、知らなかった
 Knew n fact その話なら、もう聞いた
 Differs d fact {I}が聞いた話と、ちがう
 Doubt d fact どうも、信じられない
-Believe c fact {you}が言うなら、信じる
+Believe c will {you}が言うなら、信じる
 More q order もっと、くわしく話せ|もっと、くわしく話して
 When q wh それは、いつのことだ
 Where q wh それは、どこのことだ
@@ -345,7 +348,7 @@ Pit s fact {I}は、廃棄所からはい上がってきた|s:IntroBack.Pity c:I
 JobWatch p fact {I}は、見はりの役をしてる|+:IntroBack.Respect =:IntroBack.Interest
 JobLead p fact みんなを、まとめてるのは{I}だ|+:IntroBack.Respect p:IntroBack.Doubt =:IntroBack.Interest
 JobNurse c fact けがした仲間を、手当てしてる|+:IntroBack.Respect =:IntroBack.Interest
-JobFight p fact いざという時は、{I}が戦う|c:IntroBack.Respect p:IntroBack.Doubt =:IntroBack.Interest
+JobFight p will いざという時は、{I}が戦う|c:IntroBack.Respect p:IntroBack.Doubt =:IntroBack.Interest
 JobCarry n fact {I}の仕事は、荷物運びだ|=:IntroBack.Interest h:IntroBack.Laugh
 JobNone g fact とくに、役目はない|s:IntroBack.Same m:IntroBack.Laugh =:IntroBack.Interest
 LikeWalk h fact 知らない所を、歩くのが好きだ|q:IntroBack.Same =:IntroBack.Interest
@@ -407,9 +410,9 @@ Swear p fact この目で、ちゃんと見た
 Heard n fact 人から、聞いただけだ
 Thanks h fact いいことを、聞いた
 Price k fact ただで教えるわけには、いかない|-:Swap.Refuse p:Swap.Refuse =:Swap.Pay
-Pay n fact わかった。あとで、カスを分ける
+Pay n will わかった。あとで、カスを分ける
 Refuse d fact それなら、聞かなくていい
-Later n fact また、なにかわかったら知らせる'''.split('\n'):
+Later n will また、なにかわかったら知らせる'''.split('\n'):
     n_, tone, kind, t = k.split(' ', 3); t, _, to = t.partition('|')
     if kind == 'order': t, _, r = (t + '|' + to).partition('|'); t2, _, to = r.partition('|'); W('Swap', n_, tone, kind, t, t2, to=to)
     else: W('Swap', n_, tone, kind, t, to=to)
@@ -439,7 +442,7 @@ Glad h fact うまくいくと、いいと思ってる
 Care c fact 話してくれて、うれしい
 Same k fact じつは、{I}もそうだ
 Fear f fact 聞いただけで、体がふるえる
-With p fact その話、{I}も乗る
+With p will その話、{I}も乗る
 Angry a wh なんで、今までだまってた
 Leak g fact 口止めされてたけど、もうだまっていられない
 Told a wh なんで、しゃべった|p:SecretBack.Sorry =:SecretBack.Sorry
@@ -466,7 +469,7 @@ Think n fact 少し、考えてみたい
 Why q wh なんで、{I}に声をかけた
 Doubt d fact そううまい話が、あるとは思えない
 Fear f fact 人前で話すのは、こわい
-Swear p fact おきては、かならず守る
+Swear p will おきては、かならず守る
 Proud h fact 仲間に入れて、ほんとうにうれしい
 Angry a fact こっちから、願いさげだ
 Sad s fact やっぱり、だめだった
@@ -492,7 +495,7 @@ Rite s let みんなで、送ってやろう|みんなで、送ってあげ|l:Mo
 Keep x fact {I}は、ずっとあいつといっしょにいる|s:MournBack.LetGo =:MournBack.Silent
 Token c fact これを持っていれば、いつも思いだせる|s:MournBack.Memory =:MournBack.Memory
 Empty x fact 涙も、出ない|s:MournBack.Beside =:MournBack.Time
-Live p fact あいつの分まで、生きてやる|+:MournBack.With =:MournBack.With
+Live p will あいつの分まで、生きてやる|+:MournBack.With =:MournBack.With
 Miss s fact もう一度だけ、会いたい|s:MournBack.Cry =:MournBack.Time
 Dream s fact 夢に、あいつが出てきた|q:MournBack.Said =:MournBack.Beside
 Seat s fact あいつのいた場所が、あいたままだ|s:MournBack.Beside =:MournBack.Silent''')
@@ -502,16 +505,16 @@ Silent s fact なんて言えばいいのか、わからない
 Nobody s fact だれのせいでも、ない
 NotYou c fact {you}のせいじゃ、ない
 Human a fact あの人間だけは、ゆるせない
-Revenge a fact 仇は、かならず討つ
+Revenge a will 仇は、かならず討つ
 Doubt n fact 人間だって、わざとじゃなかったかもしれない
 Careful c fact 次は、だれも死なせない
 Memory s fact {I}も、あいつのことは忘れない
 Knew c fact あいつは、ちゃんとわかってた
 Truth d fact 死んだやつは、もう帰ってこない
-Come s fact {I}も、いっしょに送る
+Come s will {I}も、いっしょに送る
 LetGo c fact そろそろ、休ませてやったほうがいい
 Time c fact 時間が、かかると思う
-With p fact {I}も、いっしょに生きる
+With p will {I}も、いっしょに生きる
 Said q wh なんて、言ってた
 Eat c order 少しでもいいから、食え|少しでもいいから、食べて''')
 # ------------------------------------------------------------------------------------------ those whose head or heart is ill
@@ -546,8 +549,8 @@ Back f fact うしろに、ずっとだれかいる|s:OddBack.Look c:OddBack.Sca
 many('OddBack', '''Worry c yn {you}、ほんとうにだいじょうぶな
 Rest c order いいから、横になれ|いいから、横になって
 Here c fact {I}は、ここにいる
-Near c fact だまって、となりにいるだけにする
-Leave n fact それなら、そっとしておく
+Near c will だまって、となりにいるだけにする
+Leave n will それなら、そっとしておく
 NotSo c fact じゃまだなんて、だれも思ってない
 Eat c order ひと口だけでも、食え|ひと口だけでも、食べて
 Fever c fact ひどい熱が、ある
@@ -563,7 +566,7 @@ Joke h fact それは、すごい。{I}にも見せてほしい
 PlayKing h fact それなら、{I}は家来だ
 Doubt d fact また、おかしなことを言ってる
 Laugh h fact {I}なんか、毎日そうだ
-Help n fact だれか、呼んでくる''')
+Help n will だれか、呼んでくる''')
 # ------------------------------------------------------------------------------------------ quarrels
 many('Quar', '''Food a fact それは、{I}のカスだ|h:QuarBack.First s:QuarBack.Half i:QuarBack.Proof =:QuarBack.First
 Turf a fact ここは、{I}の場所だ|p:QuarBack.First c:QuarBack.Leave =:QuarBack.Proof
@@ -583,19 +586,19 @@ many('QuarBack', '''First a fact {I}のほうが、先だった|a:QuarBack.Fight
 Proof d yn そんな証拠が、どこにある|a:QuarBack.Fight =:QuarBack.All
 Half c let 半分ずつに、しよう|半分ずつに、し|=:QuarBack.Fine
 Sorry g fact たしかに、{I}が悪かった|s:QuarBack.Fine =:QuarBack.Fine
-No a fact ことわる|a:QuarBack.Fight c:QuarBack.Leave =:QuarBack.All
+No a will ことわる|a:QuarBack.Fight c:QuarBack.Leave =:QuarBack.All
 True d fact {I}は、ほんとうのことを言ってるだけだ|i:QuarBack.All =:QuarBack.Leave
 Why a wh {you}に、なんの関係がある|=:QuarBack.Leave
 Strong p fact 強いやつが決めて、なにが悪い|c:QuarBack.Leave a:QuarBack.Fight =:QuarBack.All
 Scared g fact こわくて、足が動かなかった|s:QuarBack.Fine =:QuarBack.Leave
 Kind h fact あの人間には、助けてもらった|=:QuarBack.Leave
 All n let みんなに、決めてもらおう|みんなに、決めてもらい|=:QuarBack.Fine
-Fight a fact そこまで言うなら、力で決める|c:QuarBack.Leave s:QuarBack.Enough =:QuarBack.Come
+Fight a will そこまで言うなら、力で決める|c:QuarBack.Leave s:QuarBack.Enough =:QuarBack.Come
 Come a order いいだろう、かかってこい|かかってきて
 Enough c let もう、やめよう|もう、やめ|=:QuarBack.Fine
 Fine n fact それなら、いい
 Leave d fact もう、勝手にすればいい
-Grudge a fact このことは、忘れない''')
+Grudge a will このことは、忘れない''')
 # ------------------------------------------------------------------------------------------ on the way: who leads and who follows
 many('Lead', '''Follow p order しっかり、ついてこい|ちゃんと、ついてきて|+:Follow.Yes c:Follow.Scared w:Follow.Slow =:Follow.Yes
 Way p fact 道は、こっちだ|d:Follow.Doubt +:Follow.Trust =:Follow.Yes
@@ -623,7 +626,7 @@ Here h fact ここが、前に話した場所だ|=:Follow.Wow
 Wait c order そこで、待ってろ|そこで、待ってて|c:Follow.Scared =:Follow.Yes
 Hand c order {I}の手に、つかまれ|手に、つかまって|=:Follow.Trust''')
 many('Follow', '''Yes n fact ちゃんと、ついていく
-Trust h fact {you}に、まかせる
+Trust h will {you}に、まかせる
 Slow e order ちょっと、待ってくれ|ちょっと、待って
 Tired e fact もう、足が動かない
 Scared f fact こわくて、進めない
@@ -680,7 +683,7 @@ Won h fact {I}たちの、勝ちだ
 Eat h fact こいつは、食える
 Power h fact 食ったら、力がわいてきた
 Bellyache e fact 食ったら、腹が痛くなってきた
-Mine a fact あいつは、{I}がやる''')
+Mine a will あいつは、{I}がやる''')
 many('Prey', '''Drag f cry いやだ、引きずられる|いや、引きずられる
 Lair f fact ここは、やつの巣だ
 Young f fact 子どもが、いっぱいいる
@@ -733,12 +736,12 @@ Think n fact きっと、なにかわけがある
 Unknown q fact 人間のことは、よくわからない
 Laugh h fact 考えたことも、なかった
 Pity s fact そう思うと、少しかわいそうだ
-Leave p fact いつか、外に出てみせる
+Leave p will いつか、外に出てみせる
 Use k fact それは、いつか使える''')
 # ------------------------------------------------------------------------------------------ a community that has grown into a people
 many('Army', '''FallIn p cry 整列|整列してください|=:ArmyBack.Here
 Number p cry 番号|番号をお願いします|=:ArmyBack.Here
-Enlist p fact 今日から、全員に戦ってもらう|l:ArmyBack.Yes c:ArmyBack.Afraid X:ArmyBack.Yes s:ArmyBack.NoWar =:ArmyBack.Yes
+Enlist p will 今日から、全員に戦ってもらう|l:ArmyBack.Yes c:ArmyBack.Afraid X:ArmyBack.Yes s:ArmyBack.NoWar =:ArmyBack.Yes
 Duty p fact それが、{you}の役目だ|l:ArmyBack.Yes p:ArmyBack.Why =:ArmyBack.Yes
 Law p fact ここでは、{I}の言うことがおきてだ|l:ArmyBack.Yes p:ArmyBack.Rebel c:ArmyBack.Yes =:ArmyBack.Quiet
 Enemy a fact 人間は、{I}たちの敵だ|X:ArmyBack.Yes H:ArmyBack.NotAll =:ArmyBack.Quiet
@@ -747,10 +750,10 @@ Face a fact ねらうのは、人間の手と顔だ|b:ArmyBack.Yes s:ArmyBack.No
 Line k let 工場のベルトを、止めてやろう|工場のベルトを、止め|q:ArmyBack.How b:ArmyBack.Yes =:ArmyBack.Yes
 Rescue p let 工場の仲間を、救いだそう|工場の仲間を、救いだし|=:ArmyBack.Yes
 Pit p let 廃棄所の仲間を、引きあげよう|廃棄所の仲間を、引きあげ|=:ArmyBack.Yes
-Roles p fact 登るやつと、見はるやつと、縄を持つやつに分ける|=:ArmyBack.Yes
+Roles p will 登るやつと、見はるやつと、縄を持つやつに分ける|=:ArmyBack.Yes
 Go p cry 行くぞ、続け|行きましょう、続いて|=:ArmyBack.Shout
 Hit h cry やったぞ|やりました|=:ArmyBack.Shout
-Again p fact もう一度、最初からやる|w:ArmyBack.Tired =:ArmyBack.Yes
+Again p will もう一度、最初からやる|w:ArmyBack.Tired =:ArmyBack.Yes
 Back f cry 引きあげろ|引きあげましょう|=:ArmyBack.Yes
 LostIt s fact 今日は、{I}たちの負けだ|b:ArmyBack.Next =:ArmyBack.Quiet
 Never p fact 一度で、あきらめるつもりはない|=:ArmyBack.Next
@@ -765,9 +768,9 @@ Health c order 無理をせずに、長生きしろ|無理をせずに、長生�
 Wary k fact あの人間は、一生ゆるすな。それが、決まりだ|H:ArmyBack.NotAll =:ArmyBack.Yes
 Touched a fact 仲間に手を出したら、全員が相手になる|=:ArmyBack.Shout
 Punish a fact おきてをやぶったやつは、ここにはいられない|l:ArmyBack.Yes =:ArmyBack.Quiet
-Watch p fact 夜の見はりは、交代でやる|=:ArmyBack.Yes'''.replace('一生ゆるすな。それが、決まりだ', '一生ゆるさない。それが、決まりだ'))
+Watch p will 夜の見はりは、交代でやる|=:ArmyBack.Yes'''.replace('一生ゆるすな。それが、決まりだ', '一生ゆるさない。それが、決まりだ'))
 many('ArmyBack', '''Here n cry ここにいる|ここにおります
-Yes p fact 言われたとおりに、やる
+Yes p will 言われたとおりに、やる
 Afraid f fact 戦いなんて、{I}には無理だ
 NoWar s fact もう、だれも傷つけたくない
 Why d wh なんで、{I}がやらなきゃいけない
@@ -777,8 +780,8 @@ NotAll c fact 人間が、みんな敵とはかぎらない
 How q wh どうやって、やる
 Shout h cry おう|はい
 Tired e fact もう、体が動かない
-Next p fact 次は、かならず勝つ
-Honour h fact 命をかけて、みんなを守る''')
+Next p will 次は、かならず勝つ
+Honour h will 命をかけて、みんなを守る''')
 # ------------------------------------------------------------------------------------------ fetched out of the works and out of the pit
 many('Save', '''Call k fact 助けに来た|d:SaveBack.Who c:SaveBack.Afraid X:SaveBack.Take =:SaveBack.Who
 Friends c fact {I}たちは、外で暮らしてる消しゴムだ|q:SaveBack.Where d:SaveBack.Doubt =:SaveBack.Where
@@ -795,7 +798,7 @@ Grab p order 縄に、つかまれ|縄に、つかまって|=:SaveBack.Go
 Pull p cry いっせいに、引け|いっせいに、引いて
 Behind f fact 早く。やつが、見てる
 Out h fact もう、だいじょうぶだ。外に出た|=:SaveBack.Thanks
-New h fact 今日から、いっしょに暮らそう
+New h let 今日から、いっしょに暮らそう|今日から、いっしょに暮らし
 Sorry s fact 無理には、つれていけない''')
 many('SaveBack', '''Who d wh {you}たちは、だれな|=:Save.Friends
 Afraid f fact 見つかったら、殺される|=:Save.Same
@@ -805,5 +808,5 @@ Box h fact {I}は、箱に乗りたい|b:Save.Hurt =:Save.Sorry
 Kind h fact ここの人間は、やさしくしてくれる|=:Save.Sorry
 No a fact {I}は、行かない|=:Save.Sorry
 Take p order いっしょに、つれていってくれ|いっしょに、つれていって|=:Save.Climb
-Go p fact 今、登る
+Go p will 今、登る
 Thanks h fact ほんとうに、助かった|=:Save.New''')

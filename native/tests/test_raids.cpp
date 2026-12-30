@@ -94,7 +94,7 @@ int main(int argc, char** argv) {
             g->init(nullptr, 5 + uint64_t(what)), g->resize(2400, 1080), g->begin();
             g->home.rovers.clear(), g->home.communes.clear();
             for (Stage* s : {&g->factory, &g->pit, &g->home}) s->predators = false;
-            auto step = [&](float t, const std::function<bool()>& until) { for (int i = 0; i < int(t * 60); i++) { Fx f; SceneView v; g->autoT_ = -1e9f, g->frame(1.f / 60, v, f, [](int) { return 0.f; }); if (until()) return float(i) / 60; } return t; };
+            auto step = [&](float t, const std::function<bool()>& until) { for (int i = 0; i < int(t * 60); i++) { Fx f; SceneView v; g->autoT_ = -1e9f, g->frame(1.f / 60, v, f, [](int) { return Mouth{}; }); if (until()) return float(i) / 60; } return t; };
             step(18, [] { return false; });
             std::vector<Actor*> v;
             for (int i = 0; i < 5; i++) {

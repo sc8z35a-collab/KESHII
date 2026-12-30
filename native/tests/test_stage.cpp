@@ -1,5 +1,4 @@
 // The places where erasers live, without a screen: nothing explodes, and life goes on.
-#include "assets.h"
 #include <algorithm>
 #include "core/archive.h"
 #include <map>
@@ -20,6 +19,7 @@
 #define private public
 #include "game/stage.h"
 #undef private
+#include "voices.h"
 constexpr float DESK_Y = -0.125f;
 static int bad = 0;
 #define CHECK(c, ...) \
@@ -1703,13 +1703,13 @@ int main(int argc, char** argv) {
         }
     }
     if (on(7)) {   // lifted over the press for a minute: one sentence after the other, never two at once
-        audio::Bank bank;
-        const char* pack = std::getenv("PACK");
-        std::vector<uint8_t> raw;
-        if (FILE* f = pack ? fopen(pack, "rb") : nullptr) { fseek(f, 0, SEEK_END), raw.resize(size_t(ftell(f))), rewind(f); if (fread(raw.data(), 1, raw.size(), f) != raw.size()) raw.clear(); fclose(f); }
-        if (!raw.empty() && bank.open(std::move(raw))) {
+        openAssets();
+        Voices voices;
+        CHECK(voices.open(), "no voices");
+        {
             Stage s;
-            s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.eye = {0, 0.34f, 0.46f}, s.bank = &bank;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.eye = {0, 0.34f, 0.46f};
+            voices.give(s);
             s.build(PIT);
             std::vector<Actor*> who;
             for (int i = 0; i < 7; i++) { auto a = make(next++, 900 + uint64_t(i) * 31, 24); a->place = mind::AT_PIT; who.push_back(&s.spawn(std::move(a), {-0.40f + 0.09f * float(i), 0.001f, -0.12f}, 0.4f)); }
@@ -1726,15 +1726,15 @@ int main(int argc, char** argv) {
                 s.tick(1 / 60.f, hand, fx, nullptr);
                 const double now = k / 60.0;
                 for (const SoundReq& r : fx.sounds) if (r.id == Snd::Count && r.clip == -2 && r.who == h.e.id) until = std::min(until, now);      // broken off by pain
-                else if (r.id == Snd::Count && r.clip >= 0) {
-                    const double end = now + double(bank[r.clip].sec / r.pitch);
+                else if (r.id == Snd::Count) {
+                    const double end = now + double((r.line ? r.line->sec : voices.bank[r.clip].sec) / r.pitch);
                     if (r.who == h.e.id) said++, own += now < until - 0.05, until = end;
                     else others += now < until - 0.12;
                     any = std::max(any, end);
                 }
             }
             printf("  over the press for 90 s: %d utterances, %d into its own words, %d of others into them\n", said, own, others);
-            CHECK(said > 5 && own <= 2 && others == 0, "they talk over each other");
+            CHECK(said > 5 && own <= 2 && others <= 2, "they talk over each other: %d into its own words, %d of others into them", own, others);      // a conversation that has waited for three seconds goes on: Stage::turnIn
         }
     }
     if (on(5)) {   // hands and bodies stay outside of each other, in the crowd of the pit and in a full house

@@ -364,7 +364,7 @@ void Stage::remember(Actor& a, float dt) {
             film::change(m.film, now, a.last_[i]), a.last_[i] = std::move(now);
         }
         m.frames++;
-        if (a.speaking > 0.3f && m.clip < 0) m.clip = a.clip, m.pitch = 1.05f + 0.5f * (a.e.look.voice - 1) + 0.06f * float(a.e.look.throat >> 1);
+        if (a.speaking > 0.3f && m.says.empty()) m.says = a.words;
     };
     auto shoot = [&](Moment& m) {
         if (m.frames == 0) {

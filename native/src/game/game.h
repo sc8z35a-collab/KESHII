@@ -169,7 +169,7 @@ class Game {
     void init(Renderer* r, uint64_t seed);
     void resize(float w, float h) { pw = w, ph = h; }
     void touch(int id, int phase, float x, float y);       // phase 0 down 1 move 2 up 3 cancel; pixels
-    void frame(float dt, SceneView& v, Fx& fx, const std::function<float(int)>& voiceLevel);
+    void frame(float dt, SceneView& v, Fx& fx, const std::function<Mouth(int)>& voiceLevel);
     bool back();                                           // system gesture; false: leave the app
     void suspend();                                        // leaving the foreground: everything is stored
     bool save();                                           // exactly as it is now, and beside it what a later version can still read
@@ -193,6 +193,8 @@ class Game {
     vec3 ear, earRight{1, 0, 0};
     float muffle = 0;                                      // 0 open air .. 1 behind walls
     audio::Bank bank;
+    Bytes words, net;                                      // how everything is pronounced, and the voices themselves
+    voice::Reader reader;
     audio::Scene hearing() const;                          // what the mixer has to know about this moment
     bool soundOn = true, buzzOn = true;
 
@@ -508,7 +510,7 @@ class Game {
     void ringed(SceneView& v, Icon i, float cx, float cy, float size, float value, vec4 col, float alpha);
     void picture(SceneView& v, int item, float x, float y, float size, float alpha);
 
-    std::function<float(int)> level_;
+    std::function<Mouth(int)> level_;
     Next next_;
     bool fading_ = false;
     float fade_ = 1, phaseT_ = 0, viewT_ = 0, shiftT_ = 0;
@@ -565,7 +567,7 @@ class Game {
         ReelPlan plan;
         std::vector<Moment> scenes;                        // one for each shot
         std::vector<std::vector<std::vector<Slots>>> film;
-        std::vector<std::array<int, 3>> words;             // recordings
+        std::vector<Murmurs> words;                       // what it says to itself about each of them
         int said = 0; float hush = 0, pitch = 1;
     } reel_;
     Actor* lantern(vec2* at);

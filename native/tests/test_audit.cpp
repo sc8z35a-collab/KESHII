@@ -1,6 +1,6 @@
 // Do word, face, hands and deed go together, for hours, whatever happens to them? (REQUIREMENTS 399, 402 to 406, 557.) Everything that
 // does not is counted and named; the test wants none. Whoever hides something for a reason of his own is not counted: that is meant.
-#include "assets.h"
+#include "voices.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -42,11 +42,8 @@ int main(int argc, char** argv) {
     const float minutes = argc > 2 ? float(atof(argv[2])) : 14;
     const uint64_t seed = argc > 3 ? strtoull(argv[3], nullptr, 10) : 0;
     TilePool pool;
-    auto bank = std::make_unique<audio::Bank>();
-    Bytes all;
-    for (int i = 0; i < 9; i++) { Bytes b = readAsset(i ? ("sounds" + std::to_string(i) + ".pack").c_str() : "sounds.pack"); if (b.empty()) break; all.insert(all.end(), b.begin(), b.end()); }
-    if (!all.empty()) bank->open(std::move(all));
-    CHECK(bank->ready(), "no voices");
+    auto voices = std::make_unique<Voices>();
+    CHECK(voices->open(), "no voices");
     int next = 1;
     for (int p = 0; p < 4; p++) {            // at home in peace; at home, and much goes wrong; the pit; the works
         if (part >= 0 && p != part) continue;
@@ -57,7 +54,8 @@ int main(int argc, char** argv) {
         float watched = 0;
         for (int rep = 0; rep < 2; rep++) {
             Stage s;
-            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(900 + p * 10 + rep) + seed * 1000), s.bank = bank.get();
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(900 + p * 10 + rep) + seed * 1000);
+            voices->give(s);
             const int site = p < 2 ? HOME : p == 2 ? PIT : FACTORY;
             if (site == HOME) s.buildHome(2, false); else s.build(site);
             for (int i = 0; i < 10; i++) {
@@ -80,7 +78,8 @@ int main(int argc, char** argv) {
                 if (auto q = last.find(key); q != last.end() && t - when[key] < 9) {
                     if (const auto w = ANSWERS.find(q->second.second.move); w != ANSWERS.end() && q->second.first != a.e.id) {
                         questions++;
-                        if (w->second.count(l.move) || ALWAYS.count(l.move)) right++;
+                        const bool ails = l.move == Move::State && (l.arg == says::State::Pain || l.arg == says::State::Bleeding);         // in too much pain to answer, and says so: Stage::instead
+                        if (w->second.count(l.move) || ALWAYS.count(l.move) || ails) right++;
                         else wrong[std::string(says::NAMES[int(q->second.second.move)]) + " > " + (l.move < Move::Count ? says::NAMES[int(l.move)] : "?")]++;
                     }
                 } else talks++;

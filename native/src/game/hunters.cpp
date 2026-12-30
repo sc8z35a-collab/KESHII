@@ -407,7 +407,7 @@ void Stage::mouths(Beast& b, Actor& a, float dt) {
 // What it still has to say: to those who let go of it, to its friends, to the thing that eats it. One after the other, as it gets worse.
 void Stage::pleads(Beast& b, Actor& a, float dt, Fx& fx) {
     uproar = std::max(uproar, 1.f);
-    if (a.e.dead || a.speaking > 0 || a.nextClip >= 0 || a.e.mind.out() || (a.pleaT -= dt) > 0) return;
+    if (a.e.dead || a.speaking > 0 || a.e.mind.out() || (a.pleaT -= dt) > 0) return;
     a.pleaT = 0.7f + 0.8f * a.e.mind.phys[FATIGUE], a.breath = 0;
     act(a, a.e.hands() ? (int(time) & 1 ? Act::Flail : Act::ReachOut) : Act::Convulse, b.p, 1.5f, 1.2f);
     std::vector<Line> say_;

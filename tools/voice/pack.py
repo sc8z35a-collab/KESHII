@@ -116,8 +116,8 @@ def topics():
             tone, to = world.WORDS[q]; words.append(f"{{'{tone}', {len(to)}, {len(rep)}}}"); rep += [f"{{'{w}', Move::{m}, {talk.ARGS[m].index(a)}}}" for w, m, a in to]
         for name, t, v in (('WORDS', 'Word', words), ('REPLIES', 'Reply', rep)):
             f.write(f'inline constexpr {t} {name}[] = {{\n'); f.write(''.join('    ' + ', '.join(v[i:i + 10]) + ',\n' for i in range(0, len(v), 10))); f.write('};\n')
-        f.write('// What there is to report. where: the kinds of places it can happen at (letters, see world.py); own: it happens to somebody; so: what follows from it\nstruct Event { const char* where; char tone; bool own; int8_t so[6]; };\ninline constexpr Event EVENTS[] = {\n')
-        for n, s, tone, places, so, own in world.TIDES: f.write(f'    {{"{places}", \'{tone}\', {str(own).lower()}, {{{", ".join(str(talk.ARGS["So"].index(x)) for x in so + ["Near"] * 0)}{", -1" * (6 - len(so))}}}}},      // {n}\n')
+        f.write('// What there is to report. where: the kinds of places it can happen at (letters, see world.py); own: it happens to somebody; so: what follows from it\nstruct Event { const char* where; char tone; bool own; int8_t so[6]; const char* fact; };\ninline constexpr Event EVENTS[] = {\n')
+        for n, s, tone, places, so, own in world.TIDES: f.write(f'    {{"{places}", \'{tone}\', {str(own).lower()}, {{{", ".join(str(talk.ARGS["So"].index(x)) for x in so + ["Near"] * 0)}{", -1" * (6 - len(so))}}}, "{s.replace("、", "")}"}},      // {n}\n')
         f.write('};\n}  // namespace says\n')
     with open(os.path.join(ROOT, 'audio', 'moods.h'), 'w') as f:
         base, kinds = feel.topics(), feel.kinds()

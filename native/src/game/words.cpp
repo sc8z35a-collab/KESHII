@@ -598,7 +598,12 @@ bool Stage::resume(Actor& a, Actor& b, Convo& out) {
         Line& l = c.line[c.at];
         Actor& s = c.who[c.turn] == a.e.id ? a : b;
         if (l.topic == Topic::Count && !moved(s, heart::words(l.move, l.arg))) return false;       // it is in another mood by now
-        l.link = int8_t(ago > 400 ? L_::Where : L_::Resume);
+        // a nod or a good-bye is nothing to come back to; an answer that was still owed is given as one
+        switch (l.topic == Topic::Count ? l.move : Move::Count) {
+            case Move::Aizuchi: case Move::BreakOff: case Move::Bye: case Move::ByeBack: case Move::Hail: case Move::HailBack: case Move::LetItBe: case Move::Thanks: case Move::NoTalk: case Move::Agree: case Move::Decline: case Move::LaughOff: case Move::Count: return false;
+            case Move::MyName: case Move::State: case Move::When: case Move::Where: case Move::Source: case Move::View: case Move::OfHumanBack: case Move::Grasp: case Move::Going: l.link = int8_t(L_::Asked); break;
+            default: l.link = int8_t(ago > 400 ? L_::Where : L_::Resume);
+        }
         out = c, resumed_++;
         return true;
     }
@@ -866,30 +871,41 @@ int Stage::piece(const Actor& a, Move m, int arg, int way_, bool after) {
     if (best >= 0) { heard_.push_back(best); if (heard_.size() > 600) heard_.erase(heard_.begin()); }
     return best;
 }
-// Says it, part by part, with one breath. False: it has no words for the heart of it.
-bool Stage::pronounce(Actor& a, const Line& l, float gain, Fx& fx) {
+// Says it in one breath. False: it has no words for the heart of it.
+bool Stage::pronounce(Actor& a, const Line& l, float gain, Fx& fx, const Actor* to, Convo* c) {
     const int id = says::BASE[int(l.move)] + l.arg, way_ = manner(a, id);
-    if (!bank || !bank->ready()) { a.speaking = 1.5f + (l.link >= 0 ? 0.7f : 0.f) + (l.spot >= 0 ? 0.6f : 0.f) + (l.about >= 0 || l.subj >= 0 ? 0.5f : 0.f) + (l.so >= 0 ? 1.4f : 0.f), a.nextClip = -1; return true; }
+    if (!bank || !bank->ready()) { a.speaking = 1.5f + (l.link >= 0 ? 0.7f : 0.f) + (l.spot >= 0 ? 0.6f : 0.f) + (l.about >= 0 || l.subj >= 0 ? 0.5f : 0.f) + (l.so >= 0 ? 1.4f : 0.f); return true; }
     const int core = piece(a, l.move, l.arg, way_, l.link >= 0 || l.about >= 0 || l.subj >= 0 || l.spot >= 0);
     if (core < 0) return false;
-    std::array<int, 6> q{};
+    int told = 0;
+    if (std::string own = compose(a, to, c, l, way_, told); !own.empty()) {                // out of what it knows, not out of the script
+        if (c) c->asked |= (told & 2 ? 1 : 0) | (told & 4 ? 2 : 0), c->facts |= told & 1 && l.move != Move::Tide && l.move != Move::Told ? 1 : 0;
+        if (c && (l.move == Move::Tide || l.move == Move::Told || l.move == Move::Echo)) c->quizzed |= (told & 1 ? 1u << G_::Where : 0u) | (told & 2 ? 1u << G_::When : 0u);
+        utter(a, std::move(own), core, gain, fx);
+        parts_++, composed_++;
+        return true;
+    }
+    std::string s;
     int n = 0;
-    auto add = [&](int c) { if (c >= 0) q[size_t(n++)] = c; };
-    add(l.link >= 0 ? piece(a, Move::Link, l.link, way_) : -1);
-    if (l.about >= 0) add(nameClip(a, l.about)); else if (l.subj >= 0) add(piece(a, Move::Who, l.subj, way_));
-    add(l.spot >= 0 && l.spot < int(says::ARGS[int(Move::At)]) ? piece(a, Move::At, l.spot, way_) : -1);
-    add(core);
-    add(l.so >= 0 ? piece(a, Move::So, l.so, way_) : -1);
-    voice(a, q[0], gain, fx), a.nextGain = gain;
-    a.follows(q.data() + 1, n - 1);
+    const auto add = [&](std::string x) { if (x.empty()) return; if (!s.empty() && !s.ends_with("、") && !s.ends_with("。") && !s.ends_with("…") && !s.ends_with("！") && !s.ends_with("？")) s += "、"; s += x, n++; };
+    if (l.link >= 0) add(words(piece(a, Move::Link, l.link, way_)));
+    if (!s.empty() && words(core).starts_with(s)) s.clear();                                                 // the sentence begins so of its own accord
+    // whoever is talked about has his name where "that one" stands in the sentence; only where nothing stands does it go in front
+    std::string heart = words(core);
+    const bool named_ = l.about >= 0 && phrase::name(heart, calls(a, l.about));
+    if (l.about >= 0 && !named_) add(calls(a, l.about)); else if (l.about < 0 && l.subj >= 0) add(words(piece(a, Move::Who, l.subj, way_)));
+    if (l.spot >= 0 && l.spot < int(says::ARGS[int(Move::At)])) add(words(piece(a, Move::At, l.spot, way_)));
+    add(std::move(heart));
+    if (l.so >= 0) add(words(piece(a, Move::So, l.so, way_)));
+    utter(a, std::move(s), core, gain, fx);
     parts_ += n > 1;
     return true;
 }
 // Said to somebody outside a conversation: on the way, in danger, in a fight. He answers, if there is an answer; so orders are obeyed or not.
 bool Stage::speaks(Actor& a, Line l, int to, float force, Fx& fx) {
     if (a.e.dead || !hasFloor(a, force > 0.75f ? 2 : 1) || !moved(a, heart::words(l.move, l.arg))) return false;
-    a.said = Topic::Count, a.sound = Voice::None, a.nextClip = -1, a.rank = force > 0.75f ? 2 : 1, a.breath = 0;
-    if (!pronounce(a, l, 0.40f + 0.65f * force, fx)) return false;
+    a.said = Topic::Count, a.sound = Voice::None, a.rank = force > 0.75f ? 2 : 1, a.breath = 0;
+    if (!pronounce(a, l, 0.40f + 0.65f * force, fx, to >= 0 ? find(to) : nullptr)) return false;
     remembers(a, to, l);
     if (const says::Word* w = word(l.move, l.arg)) {
         const Actor* o = to >= 0 ? find(to) : nullptr;
@@ -908,6 +924,13 @@ void Stage::repartee(float dt, Fx& fx) {
         Repartee& r = replies_[i];
         if ((r.t -= dt) > 0) { i++; continue; }
         Actor *a = find(r.who), *o = find(r.to);
+        if (a && r.alone > 0 && !a->e.dead && --r.tries >= 0) {
+            if (a->speaking > 0.1f || a->e.mind.out() || !hasFloor(*a, r.alone > 0.6f ? 2 : 1)) { r.t = 0.5f; i++; continue; }
+            const Repartee k = r;
+            replies_.erase(replies_.begin() + long(i));
+            saying(*a, k.l.move, k.l.arg, k.alone, fx, k.to);
+            return;
+        }
         if (!a || !o || a->e.dead || --r.tries < 0) { replies_.erase(replies_.begin() + long(i)); continue; }
         const Repartee k = r;
         if (!speaks(*a, k.l, o->e.id, 0.55f, fx)) { r.t = 0.8f; i++; continue; }

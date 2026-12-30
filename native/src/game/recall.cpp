@@ -226,10 +226,13 @@ void Stage::recount(Convo& c, Actor& me, Actor& you, const Line& l, float warm) 
 bool Stage::saying(Actor& a, Move k, int arg, float force, Fx& fx, int to) {
     if (k >= Move::Count || arg < 0 || arg >= int(says::ARGS[int(k)])) { misread_++; return false; }          // there is no such line
     if (a.speaking > 0.1f || (a.held && k == Move::Box)) return false;
-    const int clip = fresh(a, audio::TALK, says::BASE[int(k)] + arg, to);
-    if (clip < 0) return false;
-    a.said = Topic::Count, a.sound = Voice::None, a.nextClip = -1, a.rank = force > 0.6f ? 2 : 1, a.breath = 0;
-    voice(a, clip, 0.40f + 0.65f * force, fx);
+    // somebody else has the word: it says it as soon as there is a gap, if that is not too long
+    if (!hasFloor(a, force > 0.6f ? 2 : 1)) {
+        if (std::none_of(replies_.begin(), replies_.end(), [&](const Repartee& r) { return r.who == a.e.id; })) replies_.push_back({0.5f, a.e.id, to, {k, arg}, 3, force});
+        return false;
+    }
+    a.said = Topic::Count, a.sound = Voice::None, a.rank = force > 0.6f ? 2 : 1, a.breath = 0;
+    if (!pronounce(a, {k, arg}, 0.40f + 0.65f * force, fx, to >= 0 ? find(to) : nullptr)) return false;
     uttered[size_t(k)]++;
     return true;
 }

@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
         g_dataDir = getenv("KESHII_DATA") ? getenv("KESHII_DATA") : ".";
         const std::string now = g_dataDir + "/now.bin", old = g_dataDir + "/save.bin";
         remove(now.c_str()), remove(old.c_str());
-        auto step = [](Game& g, float t) { for (int i = 0; i < int(t * 60); i++) { Fx f; SceneView v; g.frame(1.f / 60, v, f, [](int) { return 0.f; }); } };
+        auto step = [](Game& g, float t) { for (int i = 0; i < int(t * 60); i++) { Fx f; SceneView v; g.frame(1.f / 60, v, f, [](int) { return Mouth{}; }); } };
         auto fresh = [&](uint64_t seed) { auto g = std::make_unique<Game>(); g->init(nullptr, seed), g->resize(2400, 1080), g->begin(); return g; };
         auto a = fresh(4);
         step(*a, 60);
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
             b->phase = p;
             for (Stage* q : {&b->factory, &b->pit, &b->home}) { SceneView v; q->draw(v); }
             Fx f; SceneView v;
-            b->frame(1.f / 60, v, f, [](int) { return 0.f; });
+            b->frame(1.f / 60, v, f, [](int) { return Mouth{}; });
             CHECK(halted && b->started, "it goes on without him");
         }
         int ids = 0;
@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 24; i++) g->moveIn(g->make(0.7f, 90));
         for (int i = 0; i < 55; i++) g->home.settle(g->make(0.6f, 50), (i * 37) % poi::OUTSIDE);
         int most = 0, all = 0, came = 0;
-        auto step = [&](float t) { for (int i = 0; i < int(t * 60); i++) { Fx f; SceneView v; g->frame(1.f / 60, v, f, [](int) { return 0.f; }); most = std::max(most, g->inWorks()), all = std::max(all, g->souls()); } };
+        auto step = [&](float t) { for (int i = 0; i < int(t * 60); i++) { Fx f; SceneView v; g->frame(1.f / 60, v, f, [](int) { return Mouth{}; }); most = std::max(most, g->inWorks()), all = std::max(all, g->souls()); } };
         step(20);
         const int out = int(g->home.rovers.size());
         for (int d = 0; d < 4; d++) {

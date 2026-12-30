@@ -13,11 +13,13 @@
 #include "game/band.h"
 #include "game/tank.h"
 #include "game/heart.h"
+#include "game/phrase.h"
 #include "game/regard.h"
 #include "game/life.h"
 #include "sim/anim.h"
 #include "sim/fluids.h"
 #include "sim/will.h"
+#include "voice/speaker.h"
 
 enum Site : int { FACTORY = 0, PIT = 1, HOME = 2 };
 enum StaticId : int { ST_FLOOR = 1, ST_WALL, ST_BELT, ST_TABLE, ST_THROW_FLOOR, ST_THROW_WALL, ST_TRAY, ST_BIN, ST_PRESS, ST_LIFT, ST_DESK, ST_PAPER, ST_FEEDER, ST_GLASS, ST_STOREY };
@@ -174,7 +176,7 @@ struct Moment {
     uint32_t at = 0;               // thousandths of a day
     float weight = 0, pitch = 1;
     vec3 org;                      // everything is measured from here
-    int clip = -1;                 // what it was saying; not kept
+    std::string says;              // what it was saying
     std::vector<Cast> cast;        // itself first
     Bytes film;
     bool wound = false;            // the roll is finished and wound up
@@ -183,6 +185,8 @@ struct Moment {
     float light() const;           // how it felt: above nothing is good
     template <class A> void io(A& s) { s(wound)(kind)(site)(place)(with)(frames)(other)(at)(weight)(pitch)(org)(cast)(film)(tells)(bites); }
 };
+struct Murmur { std::string text; int clip = -1; float sec = 0; };
+struct Murmurs { std::array<Murmur, 3> of; };
 struct Portrait { int32_t id = 0; Bytes film; template <class A> void io(A& s) { s(id)(film); } };
 using Slots = std::vector<uint16_t>;          // one Pose, rounded
 namespace film {
@@ -249,12 +253,6 @@ struct Actor {
     struct Voiced { uint32_t what = 0; int to = -1; uint32_t at = 0; int about = -1; };
     std::vector<Voiced> voiced, heardLog;      // every word it has said and to whom, and every word it has heard and from whom
     std::vector<life::Tiding> tidings;         // what it knows of what has happened
-    std::array<int, 6> queue_{-1, -1, -1, -1, -1, -1};       // the rest of the sentence, and upon which recording it follows
-    int queueAfter = -1;
-    void follows(const int* k, int n) {        // these after the one that is being spoken
-        queue_.fill(-1), nextClip = n > 0 ? k[0] : -1, queueAfter = nextClip;
-        for (int i = 1; i < n && i < 7; i++) queue_[size_t(i - 1)] = k[i];
-    }
     int body = -1;
     int slot = -1;                 // tray or carton position
     int tile = -1;                 // liquid film on its skin
@@ -276,8 +274,12 @@ struct Actor {
     bool passed = false, escapee = false, homeOwned = false;
     bool hidden = false;           // under a lid
     float speaking = 0;            // seconds until its sentence is over
-    int clip = -1;                 // the last recording it used, and how high
-    float pitch = 1;
+    // ---- what it said last: the sentence it was built round (audio::Bank), the words themselves, and how they came out
+    int clip = -1;
+    float pitch = 1, lasting = 0, loudness = 0, paced = 1;
+    std::string words;
+    voice::State sounds;
+    uint32_t take = 0;
     Topic said = Topic::Count;
     Voice sound = Voice::None;     // or the cry it is uttering
     int talking = -1;              // the other one in a conversation
@@ -363,13 +365,12 @@ struct Actor {
     float cutT = 0;                // seconds before a scream may break off its own words again
     float breath = 0;              // seconds before it says the next thing
     float mute = 0;                // has nothing more to say of its own accord
-    int nextClip = -1;             // the second half of a sentence that began with a name
     // ---- what it has to say to him: speak.cpp
     int8_t addr = -1, wishes = -1; // the feeling it is speaking to him from; what it would like of him
     float hopeT = 0, sayT = 0;     // for so long it waits for his answer; how much has piled up
     uint8_t unheard = 0, stole = 0;                  // how often he did nothing; 1: has eaten of his food, 2: has been away without a word
     std::array<uint32_t, 55> toldHim{};              // when it last told him which reason (says::HuWhy)
-    float nextGain = 0, turnT = 0;
+    float turnT = 0;
     float freed = 0;               // how far its hands have been worked off the needles, 0..1
     int spooked = 0;               // fellows it has seen vanish in the machine
     // ---- before the inspector's eyes
@@ -657,7 +658,8 @@ class Stage {
     int day = 0;
     vec3 eye;
     int* nextId = nullptr;
-    const audio::Bank* bank = nullptr;           // their voices; without them they only move their lips
+    const audio::Bank* bank = nullptr;           // what they can say; without it they only move their lips
+    voice::Reader* reader = nullptr;             // how it is pronounced, and with that how long it takes
     float wall = 0;                // what stands between them and the listener: 1 glass, 1.5 glass under a cloth
     // layout
     int belt = -1;                 // static index
@@ -1070,7 +1072,10 @@ class Stage {
     std::unique_ptr<Actor> take(int id);        // removes it from this place
     void removeBody(int& body);
     void pass(int kind, int id, Stage& to, vec3 d);      // a part (2), a sleeve (3) or a thing (10) goes over into the neighbouring stage, d further on
-    void tick(float dt, const Hand& hand, Fx& fx, const std::function<float(int)>& voiceLevel);
+    SoundReq inward(const Actor& a, const std::string& text, int clip) const;  // to itself, at the end of its life
+    SoundReq aloud(const Actor& a, float from) const;                         // what it is saying, from this second on
+    std::string words(int clip) const { return bank && clip >= 0 ? std::string(bank->text(clip)) : std::string(); }
+    void tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(int)>& voiceLevel);
     void draw(SceneView& v);
     void night(float whiteEach, float blackEach);
 
@@ -1276,8 +1281,24 @@ class Stage {
     bool excused(Actor& a);
     bool hasFloor(const Actor& a, int rank) const;
     void speech(Actor& a, float dt, Fx& fx);          // what it says keeps to what it does
-    float voice(Actor& a, int clip, float gain, Fx& fx);
-    int nameClip(const Actor& a, int name) const;
+    float cries(Actor& a, int clip, float gain, Fx& fx);                      // without words
+    float utter(Actor& a, std::string text, int clip, float gain, Fx& fx);    // these words; clip: the sentence of the script at the heart of them, or -1; see utter.cpp
+    voice::Manner throat(const Actor& a) const;
+    voice::State condition(const Actor& a, int style, float weight, int loud) const;
+    std::string phrased(const Actor& a, std::string_view text) const;
+    float lasts(const std::string& text, const voice::Manner& m, const voice::State& s, float pace) const;
+    float pitchOf(const Actor& a) const;
+    bool hushed(const Actor& a) const;                                        // it does not want to be heard by everybody
+    std::string calls(const Actor& a, int name) const;
+    // ---- words of its own, see compose.cpp
+    std::string compose(Actor& a, const Actor* to, const Convo* c, const Line& l, int way, int& says);
+    std::string named(const Actor& a, int id, const Actor* to, int way) const;
+    bool twice(const Actor& a, int to, const Line& l) const;
+    bool recounts(const Actor& a, const mind::Trace& t, const Actor* to, int way, bool when, bool where, std::string& head, phrase::Said& s) const;
+    bool deedWords(const Actor& a, will::Deed d, int who, const Actor* to, int way, std::string& head, phrase::Said& s) const;
+    const mind::Trace* evidence(const Actor& a, int who, bool good, float days) const;
+    std::string because(const Actor& a, const will::Offer& o, const Actor* to, int way) const;
+    std::string feltWords(Actor& a, int state, const Actor* to, int way, uint32_t dice);
     std::vector<Target> targets_;
     void impacts(Fx& fx);
     // One touch is one blow, however many corners and substeps it takes: who has been touching whom, how hard, and since when.
@@ -1290,7 +1311,7 @@ class Stage {
     // ---- words.cpp: understanding
     struct Thread { uint32_t at = 0; Convo c; template <class A> void io(A& a) { a(at)(c); } };
     std::vector<Thread> threads;              // what was broken off, to be taken up again
-    struct Repartee { float t = 0; int who = -1, to = -1; Line l; int tries = 3; };
+    struct Repartee { float t = 0; int who = -1, to = -1; Line l; int tries = 3; float alone = 0; };      // alone: said into the room, how loud; nobody has to answer
     std::vector<Repartee> replies_;
     using Wanting = std::function<void(float, int, Line, int, int, int)>;
     // Something cleverer may decide what is said: it gets the one who speaks, the one who is spoken to and what there is to choose from.
@@ -1340,11 +1361,11 @@ class Stage {
     bool grieved(const Actor& a) const;
     int manner(const Actor& a, int id) const;
     int piece(const Actor& a, Move m, int arg, int way, bool after = false);
-    bool pronounce(Actor& a, const Line& l, float gain, Fx& fx);
+    bool pronounce(Actor& a, const Line& l, float gain, Fx& fx, const Actor* to = nullptr, Convo* c = nullptr);
     bool speaks(Actor& a, Line l, int to, float force, Fx& fx);
     void repartee(float dt, Fx& fx);
     void remembers(Actor& a, int to, const Line& l);
-    int tides_[128] = {}, grasped_[32] = {}, doubted_ = 0, passed_ = 0, farthest_ = 0, echoed_ = 0, joint_ = 0, shelved_ = 0, resumed_ = 0, parts_ = 0, peaces_ = 0, bridged_ = 0;
+    int tides_[128] = {}, grasped_[32] = {}, doubted_ = 0, passed_ = 0, farthest_ = 0, echoed_ = 0, joint_ = 0, shelved_ = 0, resumed_ = 0, parts_ = 0, peaces_ = 0, bridged_ = 0, composed_ = 0;
     float swayed_ = 0;
     std::set<uint64_t> kinds_;                // how many different things have been said so far
   private:

@@ -134,7 +134,7 @@ void App::run() {
             G = std::make_unique<Game>();
             G->init(&R, uint64_t(t0 * 1e6) ^ uint64_t(getpid()) << 32);
             G->begin();
-            if (G->bank.ready()) mixer.open(&G->bank, true);
+            if (G->bank.ready()) mixer.open(&G->bank, true, &G->words, &G->net);
             logf("ready after %.2f s", nowSeconds() - t0);
         }
         if (!dev.surface) dev.createSurface(cur);
@@ -178,7 +178,7 @@ void App::run() {
         for (const Finger& f : in) G->touch(f.id, f.phase, f.x, f.y);
         while (back-- > 0) G->back();
         Fx fx;
-        G->frame(float(dt), v, fx, [&](int id) { return mixer.level(id); });
+        G->frame(float(dt), v, fx, [&](int id) { return mixer.mouth(id); });
         mixer.frame(fx.sounds, G->hearing());
         if (G->bank.ready()) speaker.start(now), speaker.keep(now);
 

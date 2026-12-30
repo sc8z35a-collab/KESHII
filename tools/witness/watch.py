@@ -12,7 +12,21 @@ def enum(path, name):
     body = re.search(r'enum (?:class )?' + name + r'\s*:\s*\w+\s*\{(.*?)\}', src, re.S).group(1)
     return [w.strip() for w in body.replace('\n', ' ').split(',') if w.strip()]
 STIM, MIEN, ACT, TRAIT = enum('sim/mind.h', 'Stim'), enum('sim/mien.h', 'Mien'), enum('sim/gesture.h', 'Act'), enum('sim/mind.h', 'Trait')
-TEXT = [l.rstrip('\n') for l in open(os.environ.get('CLIPS', '/tmp/clips.txt'))]
+def clips():
+    """What every sound of the game says; a cry in brackets."""
+    import struct
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); d = open(f'{root}/assets/sounds.pack', 'rb').read(8 + 20 * 4000); n = struct.unpack('<I', d[4:8])[0]
+    src = open(f'{root}/native/src/sim/anim.h').read(); names = [x.strip() for x in re.sub(r'//.*', '', re.search(r'enum class Voice : uint8_t \{(.*?)\}', src, re.S).group(1)).split(',') if x.strip()]
+    out = []
+    for i in range(n): r = struct.unpack('<IIfHBBBBBB', d[8 + 20 * i:28 + 20 * i]); out.append(f'({names[r[3]]})' if r[4] == 3 else '(.)')
+    d = open(f'{root}/assets/script.pack', 'rb').read(); n, _ = struct.unpack('<II', d[4:12]); base = 12 + 16 * n
+    for i in range(n): at, l = struct.unpack('<IH', d[12 + 16 * i:18 + 16 * i]); out.append(d[base + at:base + at + l].decode())
+    return out
+TEXT = clips(); KNOWN = {t: i for i, t in reversed(list(enumerate(TEXT)))}
+def said(words):
+    """The number under which these words are known; new ones are added."""
+    if words not in KNOWN: KNOWN[words] = len(TEXT); TEXT.append(words)
+    return KNOWN[words]
 
 # ------------------------------------------------------------------------------------------------ what words are about
 WORDS = {k: re.compile(v) for k, v in {
@@ -70,7 +84,7 @@ class Tape:
                 elif k[0] == 'D': s.rows.append((t, 'D', a, int(k[3]), k[4]))
                 elif k[0] == 'F': s.rows.append((t, 'F', a, MIEN[int(k[3])]))
                 elif k[0] == 'G': s.rows.append((t, 'G', a, ACT[int(k[3])]))
-                elif k[0] == 'S': s.rows.append((t, 'S', a, int(k[3]), int(k[4]), int(k[5]), float(k[6])))
+                elif k[0] == 'S': s.rows.append((t, 'S', a, int(k[3]), int(k[4]), said(' '.join(k[7:])) if len(k) > 7 and k[7] else int(k[5]), float(k[6])))
                 elif k[0] == 'X': s.rows.append((t, 'X', a, float(k[3])))
                 elif k[0] == 'H': s.rows.append((t, 'H', a, int(k[3]), float(k[4])))
             elif k[0] == 'K': s.rows.append((float(k[1]), 'K', int(k[2])))
