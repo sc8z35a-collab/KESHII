@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <queries>
         <package android:name="game.keshii.world" />
+        <package android:name="game.keshii.light" />
         <package android:name="game.keshii.voice" />
     </queries>
     <application

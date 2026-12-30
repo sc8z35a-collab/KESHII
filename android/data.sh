@@ -1,7 +1,7 @@
 #!/bin/bash
 # Packs the big files, which seldom change, into a package of their own that is installed once.
-#   android/data.sh world|voice <version> <output.apk>
-# world = the places, their light and all pictures; voice = the sound packs. What went into it is written to android/data/<name>.lock;
+#   android/data.sh world|light|voice <version> <output.apk>        (one file can be handed over only up to 400 MB)
+# world = the surfaces of the places; light = their shapes and light, the things and the sky; voice = the sound packs. What went into it is written to android/data/<name>.lock;
 # android/build.sh then puts only those files into the game itself that have changed since. Raise the version only when the package has
 # to be installed anew.
 set -euo pipefail
@@ -15,9 +15,10 @@ trap 'rm -rf "${W:?}"' EXIT
 mkdir "$W/assets"
 cd "$ROOT/assets"
 case $NAME in
-    world) LIST=$(find . -type f ! -name 'sounds*.pack' | sed 's,^\./,,' | LC_ALL=C sort) ;;
+    world) LIST=$(find world -type f -name 't*' | LC_ALL=C sort) ;;
+    light) LIST=$(find . -type f ! -name 'sounds*.pack' ! -path './world/t*' | sed 's,^\./,,' | LC_ALL=C sort) ;;
     voice) LIST=$(find . -type f -name 'sounds*.pack' | sed 's,^\./,,' | LC_ALL=C sort) ;;
-    *) echo "world or voice"; exit 1 ;;
+    *) echo "world, light or voice"; exit 1 ;;
 esac
 while read -r f; do mkdir -p "$W/assets/$(dirname "$f")"; cp -l "$f" "$W/assets/$f" 2>/dev/null || cp "$f" "$W/assets/$f"; done <<< "$LIST"
 { echo "version $VERSION"; xargs -d '\n' sha256sum <<< "$LIST"; } > "$W/lock"
