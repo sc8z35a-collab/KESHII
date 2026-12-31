@@ -622,6 +622,27 @@ struct Player {
         for (int guard = 0; guard < 30 && G.packed() < 10 && G.trayCount() > 0; guard++) carry(at("best"), at("carton"));
         logf("packed %d of %d", G.packed(), tray);
     }
+    // Somebody who does anything at all, for so many seconds: taps, drags, two fingers, things carried about, saving and going on from there.
+    bool soak(float seconds, uint64_t seed) {
+        Rng r(seed);
+        const float end = float(simulated) + seconds;
+        float saved = float(simulated), told = saved;
+        const double t0 = nowSeconds();
+        auto any = [&] { return vec2{r.range(0.02f, G.aspect() - 0.02f), r.range(0.05f, 0.97f)}; };
+        while (float(simulated) < end) {
+            const float w = r.f();
+            if (w < 0.30f) tap(any());
+            else if (w < 0.58f) carry(any(), any());
+            else if (w < 0.66f) { put(0, 0, any()), put(1, 0, any()), wait(0.05f), slide(0, any(), r.range(0.2f, 1)), slide(1, any(), r.range(0.2f, 1)), put(0, 2, fingers[0]), put(1, 2, fingers[1]), wait(0.05f); }
+            else if (w < 0.72f) { put(0, 0, any()), wait(r.range(0.5f, 3)), put(0, 2, fingers[0]), wait(0.05f); }
+            else if (w < 0.74f && G.stage().site == FACTORY) box();
+            else wait(r.range(0.3f, 5));
+            for (const Stage* q : {&G.factory, &G.pit, &G.home}) for (auto& a : q->actors) if (a->body >= 0) if (const vec3 p = q->phys.bodies[size_t(a->body)].p; !(len2(p) < 1e8f)) { logf("SOAK: %d is nowhere", a->e.id); return false; }
+            if (float(simulated) - saved > 240) { saved = float(simulated); if (!G.save() || !(G.resume() || G.load())) { logf("SOAK: cannot go on from what was saved"); return false; } }
+            if (float(simulated) - told > 300) told = float(simulated), logf("soak: %.0f s played in %.0f s, place %d, day %d, %d alive", simulated, nowSeconds() - t0, G.stage().site, G.day, G.souls());
+        }
+        return true;
+    }
     void run(std::istream& in, const std::string& dir) {
         std::string line;
         while (std::getline(in, line)) {
@@ -734,6 +755,7 @@ struct Player {
             }
             else if (c == "stand") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch; G.stand(e), wait(0.1f); }      // in the coordinates of the world, radians
             else if (c == "near") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch, e.p += ORIGIN[G.site_], G.stand(e), wait(0.1f); }      // ... of the stage
+            else if (c == "soak") { uint64_t k; s >> t >> k; const bool fine = soak(t, k); logf("soak %d: %s after %.0f s", int(k), fine ? "ok" : "WRONG", simulated), ok &= fine; }
             else if (c == "inside") {                      // inside <how far, m> <up, m>: before the newest cut of somebody that shows its inside
                 float d, up; s >> d >> up;
                 auto& q = G.stage();

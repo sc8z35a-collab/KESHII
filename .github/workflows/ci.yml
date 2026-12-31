@@ -81,6 +81,28 @@ jobs:
         run: eval "$GET"
       - uses: ./.github/actions/apk
         with: { key: '${{ secrets.KESHII_SIGN_KEY }}', token: '${{ github.token }}', data: "${{ contains(github.event.head_commit.message, '[data]') && 'data' || '' }}", ndk: '${{ env.NDK }}' }
+  soak:                                                    # two hours of somebody who does anything at all (PROMISES 26)
+    needs: build
+    if: contains(github.event.head_commit.message, '[soak]')
+    runs-on: ubuntu-24.04
+    strategy: { fail-fast: false, matrix: { seed: [1, 2, 3, 4] } }
+    steps:
+      - name: code
+        env: { NOT: "/data/" }
+        run: eval "$GET"
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: b }
+      - name: play
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tools/ci/last.sh surfaces new && cp new/*.ktex assets/world/ 2> /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers > /dev/null; chmod +x b/*; mkdir -p fail out
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) KESHII_ASSETS=$PWD/assets KESHII_NOVALIDATE=1 KESHII_BLIND=1 KESHII_DATA=$(mktemp -d)
+          echo "${{ matrix.seed == 1 && 'wait 1' || matrix.seed == 2 && 'set house 1 9' || matrix.seed == 3 && 'set town 40' || 'set house 3 14' }}" > p.txt; echo "soak 1800 ${{ matrix.seed }}" >> p.txt
+          timeout 5000 b/keshii_host play out 640 296 p.txt > soak.log 2>&1; echo "exit $?" >> soak.log
+          grep -i "soak" soak.log | tail -n 8; grep -q "soak ${{ matrix.seed }}: ok" soak.log || { grep -v "^ \|^$" soak.log | tail -n 12 | cut -c1-300 > fail/soak-${{ matrix.seed }}.txt; }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'fail-soak-${{ matrix.seed }}', path: fail, retention-days: 30, if-no-files-found: ignore }
   pictures:
     needs: build
     if: contains(github.event.head_commit.message, '[pictures]')
@@ -105,7 +127,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: fail-pictures, path: fail, retention-days: 30, if-no-files-found: ignore }
   result:
-    needs: [build, test, apk, pictures]
+    needs: [build, test, apk, pictures, soak]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
