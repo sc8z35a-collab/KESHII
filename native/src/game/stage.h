@@ -914,7 +914,11 @@ class Stage {
     void pleads(life::Beast& b, Actor& a, float dt, Fx& fx);
     bool fends(Actor& a, float dt, Fx& fx);
     void preyOffers(Actor& a, std::vector<will::Offer>& out);
-    void drawWild(vec3 cam, float now, const std::function<void(int, const mat4&, vec4, float)>& put) const;      // 0 van 1 small car 2 wheel 3 ball
+    static constexpr int SKINS = 48 * 16;
+    static std::array<int, SKINS> skins;       // the meshes of the animals' pieces; none: they are put together from balls
+    static std::string skinName(int i);
+    void zoo(int first, int n, vec3 eye, float yaw, bool aloft);
+    void drawWild(vec3 cam, float now, const std::function<void(int, const mat4&, vec4, float)>& put) const;      // 0 van 1 small car 2 wheel 3 ball; from 1000 on: a mesh by its number
     // ---- server.cpp
     Server server;
     // ---- what a community does to him, or against him, on this stage. See raids.cpp.

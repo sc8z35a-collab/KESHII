@@ -407,6 +407,16 @@ void Stage::faunaNight() {
     }
     for (int k = 0; k < KINDS; k++) if (KIND[k].most && n[size_t(k)] < std::max(1, KIND[k].most / 3)) beastBorn(k, day % 5, lairOf(k, day % 5), 7);
 }
+// For pictures: so many kinds, from this one on, stand before the eye side by side, each as near as it is long.
+void Stage::zoo(int first, int n, vec3 eye_, float yaw, bool aloft) {
+    beasts.clear();
+    for (int i = 0; i < n && first + i < KINDS; i++) {
+        const float y = yaw + 0.30f * (float(i) - 0.5f * float(n - 1)), d = 3.2f * KIND[first + i].len;
+        beastBorn(first + i, 0, eye_ + vec3{std::sin(y) * d, -0.30f * d, -std::cos(y) * d}, 20);
+        Beast& b = beasts.back();
+        b.p = b.to = eye_ + vec3{std::sin(y) * d, -0.10f * d, -std::cos(y) * d}, b.size = 1, b.t = 1e6f, b.wait = 1e6f, b.yaw = PI - y + 0.75f, b.high = aloft ? 0.06f : 0;
+    }
+}
 static constexpr float SEES = 3.5f;
 void Stage::fauna(float dt, Fx& fx) {
     if (beasts.empty()) populate();
@@ -595,7 +605,16 @@ void Stage::carries(Beast& b, float dt, Fx& fx) {
     survived_++, m.social = std::min(0.97f, m.social + 0.04f), m.add(RELIEF, 0.6f), visit(*a, Spot::Memorable, -1, a->tour.at, 4);
     a->tale = {S_FALL, a->e.id, -0.8f, 0}, tide(*a, says::Tide::Escaped, a->e.id, a->tour.at, 0.9f);
 }
-// ------------------------------------------------------------------------------------------------- what they look like: ellipsoids for now
+// ------------------------------------------------------------------------------------------------- what they look like (tools/world/beasts.py makes the pieces)
+std::array<int, Stage::SKINS> Stage::skins;
+std::string Stage::skinName(int i) {               // two for every piece: near and far
+    static constexpr const char* PART[8] = {"body", "head", "fold", "wing", "foot", "fore", "hind", "none"};
+    const int k = i / 16;
+    if (k >= KINDS) return {};
+    std::string s = "b_";
+    for (const char* c = KIND[k].name; *c && s.size() < 16; c++) if (*c != ' ') s += *c;
+    return s + "_" + PART[(i / 2) % 8] + (i & 1 ? "2" : "");
+}
 void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const mat4&, vec4, float)>& put) const {
     for (const std::vector<Beast>* all : {&beasts, &hunters}) for (const Beast& b : *all) {
         const Kind& k = KIND[b.kind];
@@ -607,10 +626,31 @@ void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const ma
         const float ph = b.gait * 2.4f, breath_ = 0.01f * std::sin(now * 2 + float(b.id));
         auto part = [&](vec3 at, vec3 r, vec4 col, quat turn = {}) { put(3, trs(b.p + vec3{0, b.high, 0} + rotate(q, at * s), q * turn, r * s), col, float(b.id)); };
         auto limb = [&](vec3 from, vec3 to, float r, vec4 col) { const vec3 d = to - from; const float L = length(d); part((from + to) * 0.5f, {r, 0.5f * L + r, r}, col, L > 1e-5f ? fromTo({0, 1, 0}, d) : quat{}); };
+        // a modelled piece: where its joint is, how it is turned there, on the other side of the body or not
+        const int far = length(b.p - cam) > 9 * s ? 1 : 0;
+        const bool modelled = skins[size_t(b.kind) * 16] > 0;
+        auto piece = [&](int what, vec3 at, quat turn = {}, float side = 1) {
+            const int id = skins[size_t(b.kind) * 16 + size_t(what) * 2 + size_t(far)];
+            if (id > 0) put(1000 + id, trs(b.p + vec3{0, b.high, 0} + rotate(q, at * s), q * turn, vec3{side * s, s, s}), {1, 1, 1, 0}, float(b.id));
+        };
+        enum { P_BODY, P_HEAD, P_FOLD, P_WING, P_FOOT, P_FORE, P_HIND };
         const float nod = still ? 0.06f * std::sin(now * 1.3f + float(b.id)) : 0.05f * std::sin(ph * 2);
         switch (k.form) {
             case BIRD: {
                 const bool fly = b.high > 0.05f;
+                if (modelled) {
+                    const quat lean = axisAngle({1, 0, 0}, fly ? 0.06f : b.state == Beast::Feed ? 0.25f + 0.25f * std::sin(now * 5 + float(b.id)) : -0.35f);
+                    const vec3 c{0, fly ? 0.30f : 0.262f, 0};
+                    piece(P_BODY, c, lean);
+                    piece(P_HEAD, c + rotate(lean, {0, 0.165f, 0.235f}) + vec3{0, 0.25f * nod, fly || still ? 0.f : 0.35f * nod}, axisAngle({0, 1, 0}, still ? 0.7f * std::sin(std::floor(now * 0.9f + float(b.id)) * 2.4f) : 0) * axisAngle({1, 0, 0}, b.state == Beast::Feed ? 0.5f : 0.4f * nod));
+                    const float flap = fly ? .85f * std::sin(now * (k.len > .5f ? 3.f : k.len > .3f ? 14.f : 28.f) + float(b.id)) * (k.len > .5f ? .25f : 1.f) + .12f : 0;
+                    for (float x : {-1.f, 1.f}) {
+                        if (fly) piece(P_WING, c + rotate(lean, {x * .070f, .050f, .02f}), lean * axisAngle({0, 0, 1}, x * flap), x); else piece(P_FOLD, c, lean, x);
+                        const float g = still ? 0 : .09f * std::sin(ph + (x > 0 ? 0.f : PI));
+                        if (!fly) piece(P_FOOT, {x * .062f, std::max(0.f, .5f * g), .035f + g}, axisAngle({1, 0, 0}, 1.5f * std::max(0.f, g)), x); else piece(P_FOOT, c + vec3{x * .05f, -.10f, -.06f}, axisAngle({1, 0, 0}, 1.9f), x);
+                    }
+                    break;
+                }
                 part({0, .30f, -.02f}, {.15f, .15f + breath_, .27f}, A, axisAngle({1, 0, 0}, fly ? 0 : -.35f)), part({0, .47f + nod, .24f}, {.085f, .085f, .10f}, A), part({0, .40f, .14f}, {.10f, .11f, .12f}, B);
                 part({0, .455f + nod, .36f}, {.022f, .022f, .06f}, {.10f, .09f, .08f, 1}), part({0, .26f, -.36f}, {.07f, .018f, .17f}, A);
                 for (float x : {-1.f, 1.f}) {
@@ -623,6 +663,34 @@ void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const ma
             }
             case FOUR: {
                 const bool cat = k.len > .4f;
+                if (modelled) {
+                    struct Build { float y, g; };
+                    static constexpr Build B_[9] = {{.34f, .105f}, {.34f, .100f}, {.34f, .108f}, {.17f, .110f}, {.19f, .130f}, {.16f, .072f}, {.30f, .140f}, {.24f, .092f}, {.115f, .135f}};
+                    const Build w = B_[std::min(int(b.kind) - 10, 8)];
+                    const float bob = still ? 0 : .010f * std::sin(ph * 2), hy = w.y + (w.y > .22f ? .100f : .040f);
+                    piece(P_BODY, {0, bob + .4f * breath_, 0});
+                    const quat look = axisAngle({0, 1, 0}, still ? .5f * std::sin(std::floor(now * .4f + float(b.id)) * 2.1f) : 0) * axisAngle({1, 0, 0}, b.state == Beast::Stalk ? .12f : b.state == Beast::Feed ? .45f : -.05f + .5f * nod);
+                    piece(P_HEAD, {0, hy + bob + .4f * nod - (b.state == Beast::Feed ? .08f : 0.f), .355f}, look);
+                    for (float x : {-1.f, 1.f}) for (int e = 0; e < 2; e++) {
+                        const float a = ph + (x > 0 ? 0.f : PI) + float(e) * PI, swing = still ? 0 : (cat ? .48f : .62f) * std::sin(a), lift = still ? 0 : std::max(0.f, std::cos(a)) * .10f * w.y;
+                        piece(e ? P_HIND : P_FORE, {x * w.g * (e ? .62f : .60f), w.y - .035f + lift, e ? -.19f : .185f}, axisAngle({1, 0, 0}, -swing), x);
+                    }
+                    // the tail: thick with fur or bare, never quite at rest
+                    const bool bare = b.kind == RAT || k.len < .1f;
+                    const int parts = 9;
+                    const float len = b.kind == 18 ? .10f : bare ? .80f : b.kind == 16 ? .28f : b.kind == 15 ? .40f : .56f, thick = bare ? .016f : b.kind == 16 ? .050f : b.kind == 15 ? .026f : .024f;
+                    vec3 t0{0, w.y + .040f, -.335f};
+                    const float up = b.state == Beast::Stalk ? -.1f : cat && b.kind < 13 ? .55f : -.35f;
+                    for (int j = 0; j < parts; j++) {
+                        const float u = float(j) / float(parts), a = .35f * std::sin(now * 1.7f + u * 4 + float(b.id)) * u * 2, rise = up * (1 - u) + (cat ? .25f * u : 0.f);
+                        vec3 t1 = t0 + vec3{std::sin(a), rise, -std::cos(a)} * (len / float(parts) / std::sqrt(1 + rise * rise));
+                        t1.y = std::max(t1.y, thick);
+                        const float r = thick * (bare ? 1 - .75f * u : b.kind == 16 ? .75f + .6f * std::sin(PI * std::min(1.f, u + .12f)) : 1 - .25f * u);
+                        const bool ring = b.kind == 10 && j % 2;
+                        limb(t0, t1, r, bare ? vec4{.62f, .42f, .38f, 0} : ring || (b.kind == 10 && j == parts - 1) ? vec4{.10f, .07f, .05f, 0} : b.kind == 12 ? vec4{j > 5 ? .60f : .82f, j > 5 ? .30f : .80f, j > 5 ? .10f : .76f, 0} : vec4{A.x, A.y, A.z, 0}), t0 = t1;
+                    }
+                    break;
+                }
                 const float hgt = cat ? .34f : .20f;
                 part({0, hgt, 0}, {.12f, .12f + breath_, .33f}, A), part({0, hgt + .10f + nod, .37f}, {.095f, .09f, .11f}, A), part({0, hgt + .065f + nod, .46f}, {.045f, .038f, .06f}, B), part({0, hgt - .03f, .10f}, {.09f, .10f, .18f}, B);
                 for (float x : {-1.f, 1.f}) {
@@ -643,21 +711,24 @@ void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const ma
                     if (k.len < .2f && j && j < n) for (float x : {-1.f, 1.f}) limb(at, at + vec3{x * .085f, -.012f, .02f * std::sin(ph * 3 + float(j))}, .006f, B);
                     was = at;
                 }
+                if (modelled) { piece(P_BODY, {0, 0, 0}); break; }
                 part({0, .036f, .47f}, {k.len > .2f ? .020f : .038f, k.len > .2f ? .014f : .024f, k.len > .2f ? .034f : .045f}, k.len > .2f ? A : B);
                 for (float x : {-1.f, 1.f}) part({x * .015f, .045f, .485f}, {.004f, .004f, .004f}, dark_);
                 break;
             }
             case FROG: {
                 const float hop = still ? 0 : .35f * std::fabs(std::sin(ph * .5f));
+                if (modelled) { piece(P_BODY, {0, hop, 0}, axisAngle({1, 0, 0}, still ? 0 : -.35f * std::cos(ph * .5f))); break; }
                 part({0, .24f + hop, 0}, {.27f, .20f + 3 * breath_, .36f}, A), part({0, .18f + hop, .10f}, {.24f, .15f, .30f}, B), part({0, .30f + hop, .30f}, {.23f, .14f, .20f}, A);
                 for (float x : {-1.f, 1.f}) part({x * .15f, .43f + hop, .30f}, {.07f, .07f, .07f}, {.72f, .56f, .16f, 1}), part({x * .19f, .44f + hop, .32f}, {.035f, .04f, .045f}, dark_), limb({x * .22f, .18f + hop, -.14f}, {x * .42f, .10f, .06f}, .07f, A), limb({x * .42f, .10f, .06f}, {x * .36f, .02f, -.22f}, .05f, A), limb({x * .20f, .16f + hop, .24f}, {x * .28f, .02f, .32f}, .04f, A);
                 break;
             }
             case LIZARD: {
-                part({0, .055f, .10f}, {.045f, .035f, .16f}, A), part({0, .065f, .32f}, {.036f, .028f, .065f}, A);
+                if (modelled) piece(P_BODY, {0, 0, 0}, axisAngle({0, 1, 0}, still ? 0 : .10f * std::sin(ph)));
+                else part({0, .055f, .10f}, {.045f, .035f, .16f}, A), part({0, .065f, .32f}, {.036f, .028f, .065f}, A);
                 vec3 t0{0, .05f, -.04f};
                 for (int j = 0; j < 7; j++) { const vec3 t1{.045f * std::sin(ph - float(j) * .7f), .045f - .005f * float(j), -.04f - .07f * float(j + 1)}; limb(t0, t1, .026f * (1 - .12f * float(j)), j % 2 ? A : B), t0 = t1; }
-                for (float x : {-1.f, 1.f}) { part({x * .024f, .082f, .335f}, {.008f, .008f, .008f}, dark_); for (int e = 0; e < 2; e++) { const float z = e ? 0.f : .20f, g = still ? 0 : .05f * std::sin(ph + (x > 0 ? 0.f : PI) + float(e) * PI); limb({x * .03f, .05f, z}, {x * .11f, .008f, z + g}, .012f, A); } }
+                for (float x : {-1.f, 1.f}) { if (!modelled) part({x * .024f, .082f, .335f}, {.008f, .008f, .008f}, dark_); for (int e = 0; e < 2; e++) { const float z = e ? 0.f : .20f, g = still ? 0 : .05f * std::sin(ph + (x > 0 ? 0.f : PI) + float(e) * PI); limb({x * .03f, .05f, z}, {x * .11f, .008f, z + g}, .012f, A); } }
                 break;
             }
             case WORM_: {
@@ -671,16 +742,18 @@ void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const ma
                 break;
             }
             case SLUG:
+                if (modelled) { piece(P_BODY, {0, 0, 0}); break; }
                 part({0, .10f, 0}, {.11f, .10f, .46f}, A), part({0, .15f, .10f}, {.10f, .08f, .20f}, B);
                 for (float x : {-1.f, 1.f}) limb({x * .05f, .15f, .42f}, {x * .09f, .30f, .52f + .02f * std::sin(now + x)}, .012f, A);
                 break;
             case BUG: case EIGHT: {
                 const int legs = k.form == EIGHT ? 4 : 3;
                 const float y = .22f;
-                part({0, y, -.24f}, {.17f, .15f, .27f}, k.form == EIGHT ? B : A), part({0, y, .10f}, {.11f, .11f, .14f}, k.form == EIGHT ? A : B);
-                if (k.form == BUG) { part({0, y + .02f, .33f}, {.11f, .09f, .10f}, A); for (int j = 0; j < 3; j++) part({0, y + .005f, -.12f - .13f * float(j)}, {.172f - .025f * float(j), .152f - .02f * float(j), .035f}, B); }
+                if (modelled) piece(P_BODY, {0, still ? 0 : .012f * std::sin(ph * 4), 0});
+                else part({0, y, -.24f}, {.17f, .15f, .27f}, k.form == EIGHT ? B : A), part({0, y, .10f}, {.11f, .11f, .14f}, k.form == EIGHT ? A : B);
+                if (k.form == BUG && !modelled) { part({0, y + .02f, .33f}, {.11f, .09f, .10f}, A); for (int j = 0; j < 3; j++) part({0, y + .005f, -.12f - .13f * float(j)}, {.172f - .025f * float(j), .152f - .02f * float(j), .035f}, B); }
                 for (float x : {-1.f, 1.f}) {
-                    part({x * .06f, y + .06f, k.form == BUG ? .37f : .22f}, {.028f, .028f, .028f}, dark_);
+                    if (!modelled) part({x * .06f, y + .06f, k.form == BUG ? .37f : .22f}, {.028f, .028f, .028f}, dark_);
                     for (int l = 0; l < legs; l++) {
                         const float z = .17f - .12f * float(l), swing = still ? 0 : .10f * std::sin(ph * 2 + float(l) * PI + (x > 0 ? 0.f : PI)), out = k.form == EIGHT ? .62f : .40f, slant = (float(l) - .5f * float(legs - 1)) * -.22f;
                         const vec3 knee{x * out * .55f, y + .16f, z + slant * .5f + swing * .5f};

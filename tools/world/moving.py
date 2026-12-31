@@ -123,15 +123,31 @@ def blob():
     return m
 
 
-def main(path):
+def read(path):
     d = open(path, 'rb').read()
     _, n, nv, ni = struct.unpack_from('<4sIII', d, 0)
     H = [struct.unpack_from('<24sIIII3f3f', d, 16 + 64 * i) for i in range(n)]
     v0 = 16 + 64 * n
     i0 = v0 + 32 * nv
-    groups = [(h[0], d[v0 + 32 * h[1]:v0 + 32 * (h[1] + h[2])], d[i0 + 4 * h[3]:i0 + 4 * (h[3] + h[4])], h[5:]) for h in H]
+    return [(h[0], d[v0 + 32 * h[1]:v0 + 32 * (h[1] + h[2])], d[i0 + 4 * h[3]:i0 + 4 * (h[3] + h[4])], h[5:]) for h in H]
+
+
+def store(path, new):
+    """new: name -> (vertices, indices, box); those of the same name are replaced"""
+    groups = [g for g in read(path) if g[0].rstrip(b'\0').decode() not in new] + [(k.encode(), *v) for k, v in new.items()]
+    head, VB, IB, v, i = [], [], [], 0, 0
+    for name, vb, ib, box in groups:
+        head.append(struct.pack('<24sIIII3f3f', name, v, len(vb) // 32, i, len(ib) // 4, *box))
+        VB.append(vb), IB.append(ib)
+        v, i = v + len(vb) // 32, i + len(ib) // 4
+    with open(path + '.new', 'wb') as f:
+        f.write(struct.pack('<4sIII', b'KMSH', len(head), v, i) + b''.join(head) + b''.join(VB) + b''.join(IB))
+    os.replace(path + '.new', path)
+
+
+def main(path):
     new = dict(car_van=(car('van'), 35), car_hatch=(car('hatch'), 35), wheel=(wheel(), 35), blob=(blob(), 60))
-    groups = [g for g in groups if g[0].rstrip(b'\0').decode() not in new]
+    done = {}
     for name, (m, smooth) in new.items():
         P, I = m.pack(smooth)
         q = np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1).astype('<f4')
@@ -146,16 +162,9 @@ def main(path):
         r['k'] = P[:, 6].astype(np.uint32) | ((ao * 255).astype(np.uint32) << 8) | ((P[:, 10] * 255).astype(np.uint32) << 16)
         c = np.clip(P[:, 7:10] * 255, 0, 255).astype(np.uint32)
         r['c'] = c[:, 0] | (c[:, 1] << 8) | (c[:, 2] << 16) | (255 << 24)
-        groups.append((name.encode(), r.tobytes(), I.tobytes(), (*q.min(0), *q.max(0))))
+        done[name] = (r.tobytes(), I.tobytes(), (*q.min(0), *q.max(0)))
         print(name, len(q), 'verts', len(I) // 3, 'tris')
-    head, VB, IB, v, i = [], [], [], 0, 0
-    for name, vb, ib, box in groups:
-        head.append(struct.pack('<24sIIII3f3f', name, v, len(vb) // 32, i, len(ib) // 4, *box))
-        VB.append(vb), IB.append(ib)
-        v, i = v + len(vb) // 32, i + len(ib) // 4
-    with open(path + '.new', 'wb') as f:
-        f.write(struct.pack('<4sIII', b'KMSH', len(head), v, i) + b''.join(head) + b''.join(VB) + b''.join(IB))
-    os.replace(path + '.new', path)
+    store(path, done)
 
 
-main(sys.argv[1])
+if __name__ == '__main__': main(sys.argv[1])

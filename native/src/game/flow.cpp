@@ -14,6 +14,7 @@ void Game::init(Renderer* r, uint64_t seed) {
                                         "camera_led", "camera_arm", "rod", "slab", "block", "ladder", "ball", "toyblock", "needle", "blade", "clasp", "catch", "lever", "knob", "drape", "pistol", "gunslide", "board", "nozzle", "hose", "eyeball", "putty", "leadgun", "lead", "bale", "mikan", "heater", "heatbar", "rope", "cup", "car_van", "car_hatch", "wheel", "blob"};
     R = r;
     for (int i = 0; i < MESHES; i++) mesh_[i] = R ? R->mesh(NAMES[i]) : -1;
+    if (R) for (int i = 0; i < Stage::SKINS; i++) { const std::string n = Stage::skinName(i); Stage::skins[size_t(i)] = n.empty() ? -1 : R->mesh(n.c_str(), true); }
     if (R) uiTex_ = R->texture("ui"), shopTex_ = R->texture("shop"), goodsTex_ = R->texture("goods"), chairTex_ = R->texture("chair"), roadTex_ = R->texture("road");
     rng = Rng(seed);
     Bytes pack;

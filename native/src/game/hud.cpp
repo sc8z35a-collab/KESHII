@@ -684,7 +684,7 @@ static mat4 place(vec3 p, const mat3& r, vec3 k = {1, 1, 1}) {
 }
 // The animals of a place, in its own coordinates.
 void Game::drawBeasts(SceneView& v, const Stage& s) {
-    s.drawWild(seen_.p, s.time, [&](int what, const mat4& m, vec4 col, float seed) { PropDraw& p = prop(v, M_CARVAN + what, m); p.tint = col, p.seed = seed; });
+    s.drawWild(seen_.p, s.time, [&](int what, const mat4& m, vec4 col, float seed) { PropDraw& p = prop(v, what < 1000 ? M_CARVAN + what : M_BLOB, m); p.tint = col, p.seed = seed; if (what >= 1000) p.mesh = what - 1000; });
 }
 void Game::drawFactory(SceneView& v) {
     drawBeasts(v, factory);

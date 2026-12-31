@@ -171,10 +171,10 @@ void Renderer::loadProps() {
     d_->uploadBuffer(propBuf_.v, q, size_t(h[2]) * 32);
     d_->uploadBuffer(propBuf_.i, q + size_t(h[2]) * 32, size_t(h[3]) * 4);
 }
-int Renderer::mesh(const char* name) const {
+int Renderer::mesh(const char* name, bool perhaps) const {
     for (size_t i = 0; i < props_.size(); i++)
         if (props_[i].name == name) return int(i);
-    logf("no mesh %s", name);
+    if (!perhaps) logf("no mesh %s", name);
     return -1;
 }
 

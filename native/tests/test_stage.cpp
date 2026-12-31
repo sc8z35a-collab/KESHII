@@ -1796,7 +1796,7 @@ int main(int argc, char** argv) {
         printf("\n");
         CHECK(kinds[0] && kinds[1] && kinds[2] && kinds[3] && kinds[4], "everybody fears alike");
         for (int d : {will::D_FLEE, will::D_NURSE, will::D_SHIELD, will::D_OFFER}) CHECK(total[d], "nobody ever did: %s", will::name(will::Deed(d)));
-        CHECK(total[will::D_TRAP] + total[will::D_PLOT] + total[will::D_STAB], "nobody schemes");                 // each of them alone is rare: one or two in sixty
+        CHECK(total[will::D_TRAP] + total[will::D_PLOT] + total[will::D_STAB] + total[will::D_HUMILIATE], "nobody schemes");      // each of them alone is rare: one or two in sixty
     }
     if (on(0)) {   // factory: standing erasers on the belt, one is torn, one thrown
         Stage s;

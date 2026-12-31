@@ -129,7 +129,7 @@ class Renderer {
     uint32_t width() const { return w_; }
     uint32_t height() const { return h_; }
     uint32_t texture(const std::string& name);  // bindless id, loads on first use
-    int mesh(const char* name) const;
+    int mesh(const char* name, bool perhaps = false) const;
     const PropMesh& propMesh(int i) const { return props_[size_t(i)]; }
     // Persistent stains of a part of the world (Stains::zoneOf), 8 bits per channel; empty when there are none.
     Bytes saveFilm(int zone);

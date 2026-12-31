@@ -731,6 +731,7 @@ struct Player {
             }
             else if (c == "stand") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch; G.stand(e), wait(0.1f); }      // in the coordinates of the world, radians
             else if (c == "near") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch, e.p += ORIGIN[G.site_], G.stand(e), wait(0.1f); }      // ... of the stage
+            else if (c == "zoo") { int k, n, up; s >> k >> n >> up; G.stage().zoo(k, n, G.eye_.p - ORIGIN[G.site_], G.eye_.yaw, up), step(); }      // zoo <first kind> <how many> <0 standing, 1 in the air>
             else if (c == "by") {                          // by <index> <how far, m> <from where, degrees round it; 0: from its front> <height of the eye above its middle, m>
                 size_t i; float d, a, h; s >> i >> d >> a >> h;
                 auto& q = G.stage();
