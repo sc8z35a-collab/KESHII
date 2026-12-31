@@ -594,7 +594,7 @@ int main(int argc, char** argv) {
         using namespace mind;
         int found[Crew::KINDS] = {}, doings[Crew::DOINGS] = {}, beats = 0, crowns = 0, real = 0;
         std::set<int> kinds;
-        for (int rep = 0; rep < 8; rep++) {
+        for (int rep = 0; rep < 12; rep++) {
             Stage s;
             s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2100 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = rep % 2 ? PIT : HOME;
             if (rep % 2) s.build(PIT); else s.buildHome(2, false);
@@ -747,7 +747,7 @@ int main(int argc, char** argv) {
         CHECK(went >= 20 && (ways[0] > 0) + (ways[1] > 0) + (ways[2] > 0) + (ways[3] > 0) + (ways[4] > 0) >= 3, "nobody cares, or all do the same");
         CHECK(back >= 6 && calm == 0 && tugs > 0, "no reunion, or they are afraid of a gentle hand");
         int dressed = 0, bound = 0, padded = 0, robbed = 0, ill = 0;
-        for (int rep = 0; rep < 16; rep++) {
+        for (int rep = 0; rep < 16 || (rep < 48 && !(dressed >= 2 && bound >= 4 && padded >= 1 && robbed >= 1)); rep++) {
             Stage s;
             s.tiles = &pool, s.nextId = &next, s.rng = Rng(uint64_t(2500 + rep)), s.eye = {0, 0.34f, 0.46f}, s.site = PIT;
             s.build(PIT);

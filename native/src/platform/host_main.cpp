@@ -731,6 +731,19 @@ struct Player {
             }
             else if (c == "stand") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch; G.stand(e), wait(0.1f); }      // in the coordinates of the world, radians
             else if (c == "near") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch, e.p += ORIGIN[G.site_], G.stand(e), wait(0.1f); }      // ... of the stage
+            else if (c == "by") {                          // by <index> <how far, m> <from where, degrees round it; 0: from its front> <height of the eye above its middle, m>
+                size_t i; float d, a, h; s >> i >> d >> a >> h;
+                auto& q = G.stage();
+                if (i >= q.actors.size()) continue;
+                const Actor& k = *q.actors[i];
+                const vec3 mid = q.restToWorld(k, {0, 40, 0}), to = normalize(vec3{body::dirWorld(k.g, {0, 0, 1}).x, 1e-4f, body::dirWorld(k.g, {0, 0, 1}).z});
+                const float y = std::atan2(to.x, to.z) + a * PI / 180;
+                Viewpoint e;
+                e.p = mid + vec3{std::sin(y) * d, h, std::cos(y) * d};
+                const vec3 l = mid - e.p;
+                e.yaw = std::atan2(l.x, -l.z), e.pitch = std::atan2(l.y, std::hypot(l.x, l.z)), e.p += ORIGIN[G.site_];
+                G.stand(e), wait(0.05f);
+            }
             else if (c == "face") s >> x, face(x);
             else if (c == "look") {                        // one finger on nothing, by so much of the screen
                 vec2 d, a = empty();

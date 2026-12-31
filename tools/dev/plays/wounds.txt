@@ -1,0 +1,21 @@
+wait 1
+maim 0 gash
+maim 1 holes
+maim 2 pain 0
+wait 0.5
+by 0 0.15 0 0.03
+shot a
+by 1 0.15 15 0.03
+shot b
+wait 1.5
+by 0 0.13 20 0.05
+shot c
+maim 3 cut
+wait 0.3
+by 3 0.13 10 0.11
+shot d
+wait 2
+by 3 0.12 -20 0.08
+shot e
+by 2 0.14 0 0.02
+shot f

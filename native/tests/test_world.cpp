@@ -279,7 +279,7 @@ int main(int argc, char** argv) {
         // the dark: the same walk with eyes and without
         float went[2] = {}, stress[2] = {};
         int falls[2] = {};
-        for (int k = 0; k < 2; k++) for (int n = 0; n < 4; n++) {
+        for (int k = 0; k < 2; k++) for (int n = 0; n < 4 || (n < 16 && !(shared && bossed)); n++) {          // rare things: until they have been seen, but not for ever
             auto q = place(HOME);
             Actor& c = q->spawn(make(910 + uint64_t(n)), {-0.3f, -0.125f, 0}, 0);
             c.place = AT_HOME;

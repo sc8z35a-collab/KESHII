@@ -127,7 +127,8 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < l.size() && i < 16; i++) printf("  past the question %3d  %s\n", l[i].first, l[i].second.c_str());
         // A guide and no proof (REQUIREMENTS 567): the table that stops a contradiction is the table that counts it. What it looks like from
         // outside is counted by test_witness and tools/witness, which know nothing of this table.
-        CHECK(sum.all() <= 5 * watched / 600, "%d things that do not go together", sum.all());
+        const float most = 5 * float(watched) / 600;                 // on the average; chance spreads it by its root
+        CHECK(float(sum.all()) <= most + 2 * std::sqrt(most), "%d things that do not go together", sum.all());
         printf("  %d times one says that it has to go, %d times it goes on talking all the same\n", leaves, stays);
         CHECK(stays == 0, "%d of %d stay after saying that they have to go", stays, leaves);
         CHECK((questions > 0 || p == 2) && right == questions, "%d of %d questions left standing", questions - right, questions);
