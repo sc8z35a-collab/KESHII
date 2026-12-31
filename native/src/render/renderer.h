@@ -142,6 +142,7 @@ class Renderer {
     float exposureNow() const { return exp_; }
     // Pictures have been shown without trouble, or the player left: the present programs can be trusted.
     void settle();
+    std::vector<int> lowered() const;
     // Translates one more program for this graphics chip; true when none is left. The first start takes a few seconds.
     bool prepare(VkFormat out);
     void drawProgress(VkImageView target, VkImage image, VkExtent2D ext, const float rot[4], VkFormat fmt);

@@ -26,7 +26,8 @@ float Game::depthAt(vec2 p) const {
     ray(p, o, d);
     const Stage& s = stage();
     float t = s.phys.cast(o, d, 24, [](int) { return true; });
-    if (t < 0) t = earth.there() ? earth.ray(o + ORIGIN[s.site], d, 60) : 0.6f;
+    // a stage knows only its own surroundings, and leaves out what it brings along itself: whatever is nearer counts
+    if (const float e = earth.there() ? earth.ray(o + ORIGIN[s.site], d, 60) : t < 0 ? 0.6f : -1.f; e >= 0 && (t < 0 || e < t)) t = e;
     if (t < 0) t = 60;
     if (const Stage::Pick k = s.pick(o, d, 0.004f, [](vec3) { return true; }); k.kind) t = std::min(t, k.t);
     return std::max(t, 0.02f);
@@ -97,6 +98,8 @@ void Game::tapEye(vec2 p) {
     ray(p, o, d);
     Viewpoint to = facing(eye_.p + d * std::max(far * 0.55f, far - 0.9f), eye_.p + d * far);
     if (far < 0.10f) return;
+    to.p = reached(to.p);
+    if (!sound(to.p) || length(to.p - eye_.p) < 0.01f) return;
     back_ = eye_, near_ = to, stepped_ = true, glideTo(to);
 }
 // Whoever carries something toward the edge of what he sees turns his head that way.
@@ -123,6 +126,23 @@ void Game::moveEye(vec3 d) {
     for (int i = 0; i < n; i++) eye_.p = earth.push(eye_.p + d / float(n), EYE);
     // the edge of what has been built
     eye_.p = {clampf(eye_.p.x, -118, 52), clampf(eye_.p.y, CELLAR_Y + 0.02f, 16), clampf(eye_.p.z, -62, 12)};
+}
+
+vec3 Game::reached(vec3 to) const {
+    vec3 p = eye_.p;
+    if (!earth.there()) return to;
+    const vec3 d = to - p;
+    const int n = std::clamp(int(length(d) / 0.018f) + 1, 1, 2500);
+    for (int i = 0; i < n; i++) {
+        const vec3 q = earth.push(p + d / float(n), EYE);
+        if (dot(q - p, d) <= 0) break;                       // it is up against something
+        p = q;
+    }
+    return p;
+}
+bool Game::sound(vec3 p) const {
+    if (!std::isfinite(p.x + p.y + p.z)) return false;
+    return !earth.there() || (earth.room(p, EYE) > 0.3f * EYE && earth.below(p, 40, true) > -1e8f);
 }
 
 vec2 Game::stick() const {
@@ -193,6 +213,13 @@ void Game::directCamera(float dt, Fx& fx) {
     }
     if (eye_.yaw > 4 * PI) eye_.yaw -= 2 * PI, from_.yaw -= 2 * PI, goal_.yaw -= 2 * PI, seen_.yaw -= 2 * PI;
     if (eye_.yaw < -4 * PI) eye_.yaw += 2 * PI, from_.yaw += 2 * PI, goal_.yaw += 2 * PI, seen_.yaw += 2 * PI;
+    // Wherever a glide was broken off, or whatever has been moved over it: never out of a wall, and never from under the floor.
+    if (!gliding_ && earth.there()) {
+        if (sound(eye_.p)) safe_ = eye_.p, safeSet_ = true;
+        else if (const vec3 q = earth.push(eye_.p, EYE); safeSet_ && length(safe_ - q) < 0.05f && sound(q)) eye_.p = safe_ = q;
+        else if (safeSet_ && sound(safe_)) eye_.p = seen_.p = safe_, walkV_ = {}, rise_ = 0;
+        else eye_ = seen_ = pose(phase == Phase::Home ? View::Tank : View::Bench), walkV_ = {}, rise_ = 0;
+    }
     // hands and feet are never quite still; the picture is
     const float quick = viewT_ < 0.05f ? 1000.f : 42.f;
     seen_.p = approach(seen_.p, eye_.p, quick, dt), seen_.yaw = approach(seen_.yaw, eye_.yaw, quick, dt), seen_.pitch = approach(seen_.pitch, eye_.pitch, quick, dt);

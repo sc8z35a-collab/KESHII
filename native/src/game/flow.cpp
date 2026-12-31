@@ -338,6 +338,8 @@ void Game::begin() {
     const int s = site_;
     next_ = {true, true, was && (saved == Phase::Work || saved == Phase::Home), saved, View::Bench}, arrive();
     if (was) eye_ = seen_ = e, site_ = s;
+    if (was && (!stood_ || !sound(eye_.p))) eye_ = seen_ = pose(phase == Phase::Home ? View::Tank : View::Bench), site_ = siteAt(eye_.p);
+    stood_ = true;
     fading_ = false, fade_ = 1;
 }
 

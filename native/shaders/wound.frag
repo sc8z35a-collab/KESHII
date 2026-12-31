@@ -29,6 +29,11 @@ void main() {
     else if (which < 4) wi = vec4(1.0, E.e[I].cutI[which].yzw);
     else if (which < 10) wi = E.e[I].biteI[which - 4];
     else wi = E.e[I].gashI[which - 10];
+#ifdef PLAIN
+    if (mis < -0.05) discard;
+    o = plain(F, P, normalize(N), mix(vec3(0.42, 0.06, 0.05), vec3(0.60, 0.50, 0.47), wi.y), kF, fF, fC, max(wi.x, wi.y));
+    return;
+#endif
     float skinned = smoothstep(0.75, 1.0, wi.y);
     // moulding chips and old bites show rubber, not flesh
     float a = smoothstep(-0.05, 0.10, mis) * max(wi.x, skinned);

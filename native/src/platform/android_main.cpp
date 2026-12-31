@@ -210,6 +210,7 @@ void App::run() {
                 if (FILE* f = fopen("/proc/self/statm", "r")) { if (fscanf(f, "%ld %ld", &pages, &own) != 2) own = 0; fclose(f); }
                 G->speed = {float(fpsN / fpsT), float(dev.gpuMs), gov.scale(), float(cpuSum / cpuN), float(longest), gov.head, float(own) * float(getpagesize()) / 1e6f};
             }
+            { const auto low = R.lowered(); for (size_t i = 0; i < 16; i++) G->speed.low[i] = i < low.size() ? low[i] : 0; }
             fpsT = 0, fpsN = 0, cpuSum = 0, cpuN = 0, longest = 0;
         }
         if (hint) {

@@ -247,6 +247,7 @@ class Game {
     // ---- the moment
     float pw = 2772, ph = 1280;
     int site_ = FACTORY;                                   // whose stage he stands on
+    bool stood_ = false;                                   // saved by a version whose eye cannot get into walls (up to 0.6-dev3 it could)
     bool watch_ = false;                                   // he looks through the small camera at home instead
     Camera cam;                                            // in the coordinates of that stage
     Earth earth;
@@ -256,7 +257,7 @@ class Game {
     Held held;
     Snip snip;
     bool paused = false;
-    struct { float fps = 0, gpu = 0, scale = 1, cpu = 0, worst = 0, heat = 0, mb = 0; } speed;   // measured by the platform, shown small on the pause screen
+    struct { float fps = 0, gpu = 0, scale = 1, cpu = 0, worst = 0, heat = 0, mb = 0; int low[16] = {}; } speed;   // measured by the platform, shown small on the pause screen
     Renderer* R = nullptr;
 
     Stage& of(int site) { return site == PIT ? pit : site == HOME ? home : factory; }
@@ -269,7 +270,7 @@ class Game {
     bool nearBench(float r = 2.4f) const { return site_ == FACTORY && !watch_ && length(cam.pos) < r; }
     float hour() const { return phase == Phase::Work || phase == Phase::Result ? 8.5f + std::min(clock / rules::HOUR, 12.f) : hour_; }
     Viewpoint pose(View v) const;
-    void stand(const Viewpoint& e) { eye_ = seen_ = e, gliding_ = false, site_ = siteAt(e.p), watch_ = false; }      // for scripts: there, at once
+    void stand(const Viewpoint& e) { eye_ = seen_ = e, gliding_ = safeSet_ = false, site_ = siteAt(e.p), watch_ = false; }      // for scripts: there, at once
     float depthAt(vec2 p) const;                           // how far away what lies under a point of the screen is
     vec2 stick() const;
     void ray(vec2 p, vec3& o, vec3& d) const;
@@ -292,7 +293,7 @@ class Game {
     void io(A& a) {
         a(money)(day)(wage)(extraTally)(food)(drink)(house)(feeder)(feederWhite)(feederBlack)(jarWhite)(jarBlack)(noodles)(drinks)(needles)(chips)(blades)(putties)(leads)(bales)(mikans)(cupsN)(cupsD)(pod)(heater)(heatOn)(plugged)(plugP_)(mop)(soap)(pellets)(drape)(camera)(annex)(blend)(coats)(pocket)(returning)(parcels)(tally)(carton)(career)(abroad)(shelf)(glove)(routine)(auditIn);
         a(suspicion)(clock)(eye_)(sense)(hour_)(due_)(site_)(mount)(nextId)(factory)(pit)(home)(rng)(saved)(soundOn)(buzzOn);
-        a(lodgers)(notes)(outAt)(larder)(hunt);
+        a(lodgers)(notes)(outAt)(larder)(hunt)(stood_);
     }
 
     void jump(Phase p) { go(p); }                          // for scripts
@@ -326,6 +327,8 @@ class Game {
     void directCamera(float dt, Fx& fx);
     void walk(float dt);
     void moveEye(vec3 d);
+    vec3 reached(vec3 to) const;                            // how far it gets on the way there
+    bool sound(vec3 p) const;                               // is that a place to look from? Not inside a wall or a floor, and with ground under it
     void glideTo(const Viewpoint& e, float sec = 0);
     void moveOver(int to, Fx& fx);
     void turnEye(const Touch& t, float dt);
@@ -528,6 +531,8 @@ class Game {
     uint32_t stamp_ = 0, serial_ = 0;
     float autoT_ = 0;
     // camera
+    vec3 safe_;                                             // the last place it could look from
+    bool safeSet_ = false;
     Viewpoint seen_, from_, goal_, back_, near_;                 // where the picture is taken; a glide; before and after a double tap
     float yawV_ = 0, pitchV_ = 0, shake_ = 0, focus_ = 0.5f, edge_ = 0, glide_ = 0, glideFor_ = 1, since_ = 9;
     bool gliding_ = false, stepped_ = false;

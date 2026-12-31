@@ -173,26 +173,41 @@ vec3 worldFromDepth(FrameRef F, vec2 uv, float d) {
 }
 
 // ------------------------------------------------------------------ the sun
-// How much of the sun's disc is seen from here: three nested maps, sixteen neighbouring texels, smooth weights.
+// How much of the sun's disc is seen from here: three nested maps, nine neighbouring texels, smooth weights.
+// Read texel by texel, with a size that is known: the driver of the Adreno 825 refuses every program that gathers four texels at once or
+// asks a picture for its size in a vertex program (0.6-dev2 and dev3: nothing but sky was seen).
+const float SUN_MAP = 2048.0;          // as in render/renderer.cpp
 float sunSeen(FrameRef F, vec3 p, vec3 n) {
-    if (F.sunOn < 0.5) return 0.0;
-    float nl = dot(n, F.sunDir);
-    if (nl <= 0.0) return 0.0;
-    float up = 1.0 + 2.0 * (1.0 - nl);
-    for (int i = 0; i < 3; i++) {
-        float tx = i == 0 ? 0.0055 : i == 1 ? 0.028 : 0.115;
-        vec3 q = (F.sunVP[i] * vec4(p + n * (tx * up), 1.0)).xyz;
-        if (any(greaterThan(abs(q.xy), vec2(0.985)))) continue;
-        vec2 N = vec2(textureSize(sampler2D(T2[nonuniformEXT(F.sunTex[i])], SM[2]), 0)), t = (q.xy * 0.5 + 0.5) * N - 0.5, b = floor(t), f = t - b;
-        #define TAKE4(ox, oy) step(textureGather(sampler2D(T2[nonuniformEXT(F.sunTex[i])], SM[2]), (b + vec2(ox, oy) + 1.0) / N), vec4(q.z))
-        vec4 A = TAKE4(-1.0, -1.0), B = TAKE4(1.0, -1.0), C = TAKE4(-1.0, 1.0), D = TAKE4(1.0, 1.0);
-        // gather gives (0,1) (1,1) (1,0) (0,0); a tent three texels wide
-        vec4 wx = vec4(1.0 - f.x, 1.0, 1.0, f.x), wy = vec4(1.0 - f.y, 1.0, 1.0, f.y);
-        float s = (A.w * wx.x + A.z * wx.y + B.w * wx.z + B.z * wx.w) * wy.x + (A.x * wx.x + A.y * wx.y + B.x * wx.z + B.y * wx.w) * wy.y +
-                  (C.w * wx.x + C.z * wx.y + D.w * wx.z + D.z * wx.w) * wy.z + (C.x * wx.x + C.y * wx.y + D.x * wx.z + D.y * wx.w) * wy.w;
-        return s / 9.0;
+    float nl = dot(n, F.sunDir), seen = 0.0;
+#ifdef PLAIN
+    if (F.sunOn > 0.5 && nl > 0.0 && F.indoors < 0.5) seen = 1.0;
+#else
+    if (F.sunOn > 0.5 && nl > 0.0) {
+        float up = 1.0 + 2.0 * (1.0 - nl);
+        vec3 q = vec3(0.0);
+        int k = -1;
+        [[dont_unroll]] for (int i = 2; i >= 0; i--) {
+            float tx = i == 0 ? 0.0055 : i == 1 ? 0.028 : 0.115;
+            vec3 a = (F.sunVP[i] * vec4(p + n * (tx * up), 1.0)).xyz;
+            if (max(abs(a.x), abs(a.y)) < 0.985) q = a, k = i;
+        }
+        seen = 1.0;
+        if (k >= 0) {
+            uint id = F.sunTex[k];
+            vec2 t = (q.xy * 0.5 + 0.5) * SUN_MAP, b = floor(t), f = t - b - 0.5;
+            vec3 wx = vec3(0.5 * sq(0.5 - f.x), 0.75 - f.x * f.x, 0.5 * sq(0.5 + f.x)), wy = vec3(0.5 * sq(0.5 - f.y), 0.75 - f.y * f.y, 0.5 * sq(0.5 + f.y));
+            seen = 0.0;
+            [[dont_unroll]] for (int y = 0; y < 3; y++) {
+                vec3 d;
+                d.x = texP(id, (b + vec2(-0.5, float(y) - 0.5)) / SUN_MAP).r;
+                d.y = texP(id, (b + vec2(0.5, float(y) - 0.5)) / SUN_MAP).r;
+                d.z = texP(id, (b + vec2(1.5, float(y) - 0.5)) / SUN_MAP).r;
+                seen += dot(step(d, vec3(q.z)), wx) * wy[y];
+            }
+        }
     }
-    return 1.0;
+#endif
+    return seen;
 }
 
 // ------------------------------------------------------------------ blood
@@ -211,6 +226,9 @@ vec3 driedOver(vec3 base, float a) { return mix(base, vec3(0.062, 0.0115, 0.0065
 // Every surface is seen along the axis it faces most and cut into squares of 8 cm. A page: 128 texels, the outer ones belong to the neighbours.
 const float PAGE = 0.08;
 bool pageAt(FrameRef F, vec3 w, vec3 n, uint anchor, out vec2 at, out vec3 U, out vec3 V) {
+#ifdef PLAIN
+    return false;
+#endif
     if (F.nStain == 0u) return false;
     vec3 a = abs(n);
     vec2 q; float d; uint side;
@@ -219,14 +237,14 @@ bool pageAt(FrameRef F, vec3 w, vec3 n, uint anchor, out vec2 at, out vec3 U, ou
     else side = n.z > 0.0 ? 4u : 5u, q = w.xy, d = w.z, U = vec3(1, 0, 0), V = vec3(0, 1, 0);
     q /= PAGE;
     ivec3 c = ivec3(floor(vec3(q, d / 0.02)));
-    uint lo = (uint(c.x) & 0xffffu) | (uint(c.y) << 16), hi = (uint(c.z) & 0xffffffu) | ((side | (anchor << 3)) << 24);
+    uint lo = (uint(c.x) & 0xffffu) + uint(c.y) * 65536u, hi = (uint(c.z) & 0xffffffu) + (side + anchor * 8u) * 16777216u;
     uint h = (lo * 2654435761u) ^ (hi * 2246822519u);
     h ^= h >> 15;
     for (int i = 0; i < 12; i++) {
         uvec4 e = F.stains.e[(h + uint(i)) & (F.nStain - 1u)];
         if (e.z == NOTEX) return false;
         if (e.x == lo && e.y == hi) {
-            at = (vec2(uvec2(e.z % 16u, e.z / 16u)) * 128.0 + 1.0 + (q - vec2(c.xy)) * 126.0) / vec2(2048.0, 3328.0);
+            at = (vec2(uvec2(e.z & 15u, e.z >> 4)) * 128.0 + 1.0 + (q - vec2(c.xy)) * 126.0) / vec2(2048.0, 3328.0);
             return true;
         }
     }

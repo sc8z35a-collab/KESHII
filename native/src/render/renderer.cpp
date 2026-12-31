@@ -20,13 +20,13 @@ constexpr uint32_t TILE_W = 192, TILE_H = 176, TILES_X = 10, TILES_Y = 10;
 
 // A graphics driver may refuse a program or even crash while translating it. Every program therefore has simpler versions, and
 // the one that works is remembered from the first start on. A line that begins with "?" was being tried when the game ended.
-static constexpr int LAST_STEP = 3;            // 0 full, 1 lite, 2 lite without the driver's optimiser, 3 left out
+static constexpr int LAST_STEP = 4;            // 0 full, 1 lite, 2 lite without the driver's optimiser, 3 plain, 4 left out
 
 void Renderer::readSteps() {
     uint64_t k = 1469598103934665603ull;
     auto mix = [&](uint64_t v) { k = (k ^ v) * 1099511628211ull; };
     mix(d_->props.driverVersion), mix(d_->props.deviceID), mix(d_->props.vendorID);
-    for (const char* n : {"body.vert", "body.frag", "wound.frag", "sleeve.frag", "arm.vert", "arm.frag", "face.frag", "film.frag", "world.vert", "world.frag", "sky.frag", "prop.frag", "post.frag"}) {
+    for (const char* n : {"body.vert", "body.frag", "wound.frag", "sleeve.vert", "sleeve.frag", "drop.vert", "prop.vert", "arm.vert", "arm.frag", "face.frag", "film.frag", "world.vert", "world.frag", "sky.frag", "prop.frag", "post.frag"}) {
         auto c = shaderCode(n);
         for (size_t i = 0; i < c.second / 4; i++) mix(c.first[i]);
     }
@@ -52,6 +52,13 @@ void Renderer::writeSteps(const std::string& trying) {
     for (auto& [n, v] : steps_) o += (n == trying ? "? " : "") + n + " " + std::to_string(v) + "\n";
     writeFileAtomic(g_dataDir + "/programs.txt", o.data(), o.size());
 }
+// Which programs run in a simpler version, as number * 10 + step: shown on the pause screen, so that a picture of it tells what the driver did.
+std::vector<int> Renderer::lowered() const {
+    std::vector<int> v;
+    for (auto& [n, s] : steps_) if (s > 0 && n != "pictures") v.push_back(atoi(n.c_str()) * 10 + s);
+    std::sort(v.begin(), v.end());
+    return v;
+}
 void Renderer::settle() {
     if (todo_.empty() || done_ < todo_.size() || shown_ < 0) return;
     shown_ = -1;
@@ -65,7 +72,7 @@ VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
     VkPipeline r = VK_NULL_HANDLE;
     for (step = std::max(step, std::min(steps_["pictures"], 1)); step < LAST_STEP; step++) {
         if (!known || step) writeSteps(name);
-        auto code = [&](const char* n) { return shaderCode((step ? std::string("lite/") + n : std::string(n)).c_str()); };
+        auto code = [&](const char* n) { return shaderCode(((step == 3 ? "plain/" : step ? "lite/" : "") + std::string(n)).c_str()); };
         auto v = code(vs);
         p.vs = v.first, p.vsBytes = v.second;
         if (fs) {

@@ -19,6 +19,10 @@ void main() {
     vec2 q = vec2(U.y * 24.0, U.z * 9.0) + a.seed * 30.0 + U.w * 5.0;
     float fn = vnoise(q * 2.2), lo = vnoise(q * 0.5);
     vec3 alb = vec3(0.80, 0.782, 0.755) * a.tint.rgb * (0.93 + 0.12 * fn);
+#ifdef PLAIN
+    o = plain(F, P, normalize(N), alb, kF, fF, fC, 1.0);
+    return;
+#endif
     float rough = 0.48 + 0.12 * lo, cav = 1.0, h = 0.0, wet = 0.0;
     if (U.x > 0.5 && U.x < 1.5) {
         // palm creases

@@ -34,6 +34,12 @@ void main() {
         alb *= mix(1.0, clamp(f, 0.55, 1.6), near * 0.55);
     }
     alb = max(mix(vec3(lum(alb)), alb, m.sat) * m.tint, vec3(0.0));
+#ifdef PLAIN
+    vec3 El = lm.x >= 0.0 ? (exp2(texCL(S.lma, lm, 0.0).r * 8.6474584) - 1.0) * S.gain[0].rgb + (exp2(texCL(S.lma, lm, 0.0).g * 8.6474584) - 1.0) * S.gain[1].rgb + (exp2(texCL(S.lmb, lm, 0.0).r * 8.6474584) - 1.0) * S.gain[2].rgb : max(pr.sh[0].rgb, vec3(0.0));
+    vec3 cl = alb * El + (m.group >= 0.0 ? m.emit * S.gain[uint(m.group)].w : vec3(0.0));
+    o = vec4(pack(mix(cl, F.haze.rgb, 1.0 - exp(-F.haze.a * dist)), F.exposure), cover);
+    return;
+#endif
     vec3 n = ng;
     float rough = m.ra, metal = m.metal;
     if (m.texB >= 0) {

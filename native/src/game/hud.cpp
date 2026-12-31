@@ -238,6 +238,8 @@ void Game::hud(SceneView& v, float dt) {
         if (speed.fps > 0) {           // frames a second; the graphics chip, the thinking and the longest frame in tenths of a millisecond; sharpness, heat; memory
             const float n[7] = {speed.fps, speed.gpu * 10, speed.cpu * 10, speed.worst * 10, speed.scale * 100, speed.heat * 100, speed.mb};
             for (int i = 0; i < 7; i++) number(v, lround(n[i]), 60 + 100 * float(i), H - 50, 26, fade(DIM, 0.8f), 0, i == 4 || i == 5 ? 8 : 0);
+            // the drawing programs that this phone took only in a simpler version (number, and how much simpler)
+            for (int i = 0; i < 16 && speed.low[i]; i++) number(v, speed.low[i], 60 + 100 * float(i), H - 90, 26, fade(RED, 0.8f), 0, 0);
         }
         return;
     }

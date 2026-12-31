@@ -28,9 +28,13 @@ foreach(S ${SHADERS})
   add_custom_command(OUTPUT ${GEN}/${N}.lite.inc
     COMMAND ${GLSLC} --target-env=vulkan1.3 -O -DLITE -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/shaders ${S} -o ${GEN}/${N}.lite.inc
     DEPENDS ${S} ${SHADER_LIBS} VERBATIM)
-  list(APPEND OUTS ${GEN}/${N}.inc ${GEN}/${N}.lite.inc)
-  string(APPEND TABLE "static const uint32_t k_${ID}[] = {\n#include \"${N}.inc\"\n};\nstatic const uint32_t l_${ID}[] = {\n#include \"${N}.lite.inc\"\n};\n")
-  string(APPEND LOOKUP "    if (!strcmp(n, \"${N}\")) return {k_${ID}, sizeof k_${ID}};\n    if (!strcmp(n, \"lite/${N}\")) return {l_${ID}, sizeof l_${ID}};\n")
+  # and the plain one where it refuses that as well: colours and light, nothing finer
+  add_custom_command(OUTPUT ${GEN}/${N}.plain.inc
+    COMMAND ${GLSLC} --target-env=vulkan1.3 -O -DLITE -DPLAIN -mfmt=num -I ${CMAKE_CURRENT_SOURCE_DIR}/shaders ${S} -o ${GEN}/${N}.plain.inc
+    DEPENDS ${S} ${SHADER_LIBS} VERBATIM)
+  list(APPEND OUTS ${GEN}/${N}.inc ${GEN}/${N}.lite.inc ${GEN}/${N}.plain.inc)
+  string(APPEND TABLE "static const uint32_t k_${ID}[] = {\n#include \"${N}.inc\"\n};\nstatic const uint32_t l_${ID}[] = {\n#include \"${N}.lite.inc\"\n};\nstatic const uint32_t p_${ID}[] = {\n#include \"${N}.plain.inc\"\n};\n")
+  string(APPEND LOOKUP "    if (!strcmp(n, \"${N}\")) return {k_${ID}, sizeof k_${ID}};\n    if (!strcmp(n, \"lite/${N}\")) return {l_${ID}, sizeof l_${ID}};\n    if (!strcmp(n, \"plain/${N}\")) return {p_${ID}, sizeof p_${ID}};\n")
 endforeach()
 file(GENERATE OUTPUT ${GEN}/shaders.cpp CONTENT "#include <cstring>\n#include \"render/shaders.h\"\n#include \"core/util.h\"\n${TABLE}std::pair<const uint32_t*, size_t> shaderCode(const char* n) {\n${LOOKUP}    fatal(\"no shader %s\", n);\n}\n")
 add_custom_target(shaders DEPENDS ${OUTS})

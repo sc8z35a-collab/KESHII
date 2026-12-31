@@ -33,6 +33,10 @@ void main() {
     vec4 t = vec4(1);
     if (TEX[m] >= 0) t = texR(F.miscTex + uint(TEX[m]) * 2u, uv);
     vec3 alb = t.rgb * BASE[m] * C.rgb * q.tint.rgb;
+#ifdef PLAIN
+    o = plain(F, P, normalize(N), alb, kF, fF, fC, 1.0);
+    return;
+#endif
     float rough = clamp(t.a * MP[m].x + MP[m].y, 0.05, 1.0), metal = MP[m].z;
     if (MP[m].w > 0.0) {
         vec2 b = (texR(F.miscTex + uint(TEX[m]) * 2u + 1u, uv).rg * 2.0 - 1.0) * MP[m].w;

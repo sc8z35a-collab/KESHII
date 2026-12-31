@@ -72,6 +72,10 @@ void main() {
     float fib = fbm(vec2(s, rest.y) * 1.7 + seed * 40.0), fine = vnoise(vec2(s * 9.0, rest.y * 2.6));
     vec3 paper = vec3(0.72, 0.70, 0.655) * (0.90 + 0.14 * fine);
     vec3 alb = print * (0.96 + 0.06 * fine);
+#ifdef PLAIN
+    o = plain(F, P, normalize(N), alb, kF, fF, fC, 1.0);
+    return;
+#endif
     float rough = 0.30, cav = 1.0;
     // worn edges and corners show the board underneath
     float edgeD = min(rest.y - bottom, top - rest.y);

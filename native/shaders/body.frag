@@ -74,6 +74,10 @@ void main() {
     // ---- plain vinyl
     float fn = vnoise(rest * 2.6 + seed * 50.0), lo = vnoise(rest * 0.21 + seed * 9.0);
     vec3 alb = vec3(0.80, 0.785, 0.76) * tint.rgb * (0.935 + 0.09 * fn + 0.05 * lo);
+#ifdef PLAIN
+    o = plain(F, P, normalize(N), alb, kF, fF, fC, 1.0);
+    return;
+#endif
     alb = mix(alb, alb * vec3(0.86, 0.93, 0.98), skinB.x);
     alb = mix(alb, alb * vec3(1.02, 0.62, 0.58), sat(skinB.y * smoothstep(20.0, 68.0, rest.y) * 0.55));
     if (skinB.w > 0.0) {                                   // ill: feverish red patches with sallow ones between them
