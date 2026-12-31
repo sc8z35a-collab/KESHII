@@ -14,6 +14,9 @@
 - `assets/world/` の人と車の表面 54 枚(t692〜t745)はリポジトリに一度も入っていなかった。`surfaces` で作り直した(成果物 `surfaces`、90 日)。167 枚を 4K / 2K にした。残り 525 枚は元の素材と照合できず、多くは 512 のまま。
 - **声**: `voice` が 16 台で録音 → 聞き取りの確認(`check.py`)→ 録り直し → 叫び声と一緒にまとめる → 声入りの APK まで自分で進む。途中の分は成果物 `voice-0`〜`voice-15`。**声の入った APK ができるまで、消しゴムは言葉を話さない(叫び声だけ)。**
 - できた物: `marks.cpp`(541〜556)、`aside.cpp`(583、見ていない場所の計算を別の CPU で)、`laws.cpp`(空気の流れ、濡れた紙、逆さの血、かさぶた)、音の遅れと物かげ。
+- 1/1 未明の続き: 外の生き物 42 種の体(`tools/world/beasts.py` が `props.kmsh` に足す。`beasts_sheet.py` で画像だけ見られる)、平たい血と細い垂れ(`rivulet.cpp beads`、`drop.frag`)、血の縁の滑らかな補間(`common.glsl texSoft`)、水の輪、相手が何を知っているかの推測(`witness.cpp reckon`)、道の途中の危険と次の一手(`heads.cpp`)、町の小物の当たり(`assets/town.hard`、`tools/world/solid_check.py`)。
+- 確かめに足した物: `test_drops`(600 回落とす、道がふさがっていないか)、`test_town` の家までの道、`test_dreams 6`(考える量の比べ)、台本 `zoo`・`places`。`.github/run/pictures` に `places@3` と書くと、描画プログラムの 3 段目で描く。
+- 描画プログラムを直したら `known.py` が必ず見る(`vec4` どうしの割り算・`mix`・足し算は、実機で通った記録が無いので使えない)。
 - **まだ実機では一度も動かしていない。`docs/PROMISES.md` も通していない。**
 
 
