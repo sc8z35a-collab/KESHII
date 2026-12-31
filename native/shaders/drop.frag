@@ -1,7 +1,7 @@
 #version 460
 #include "common.glsl"
 #include "shade.glsl"
-struct D { vec3 a; float ra; vec3 b; float rb; float kind; float seed; vec2 pad; };
+struct D { vec3 a; float ra; vec3 b; float rb; float kind; float seed; float facing; float deep; };
 layout(buffer_reference, scalar) readonly buffer DRef { D d[]; };
 layout(push_constant, scalar) uniform PC { FrameRef F; DRef A; };
 layout(location = 0) in vec3 P;
@@ -33,7 +33,7 @@ float hit(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float ra, float rb, out vec3 n) {
 void main() {
     D d;
     d.a = A.d[I].a; d.ra = A.d[I].ra; d.b = A.d[I].b; d.rb = A.d[I].rb; d.kind = A.d[I].kind;
-    vec2 lie = A.d[I].pad;
+    vec2 lie = vec2(A.d[I].facing, A.d[I].deep);
     vec3 rd = normalize(P - F.cam), n = vec3(0);
     float t0 = length(d.a - F.cam) - 4.0 * max(d.ra, d.rb) - length(d.b - d.a);
     vec3 ro = F.cam + rd * max(t0, 0.0);
@@ -46,7 +46,7 @@ void main() {
     if (lies) {
         vec2 e = vec2(mod(lie.x, 4096.0), floor(lie.x / 4096.0)) / 4095.0 * 2.0 - 1.0;
         vec3 up = vec3(e, 1.0 - abs(e.x) - abs(e.y));
-        if (up.z < 0.0) up.xy = (1.0 - abs(up.yx)) * vec2(up.x < 0.0 ? -1.0 : 1.0, up.y < 0.0 ? -1.0 : 1.0);
+        if (up.z < 0.0) up = vec3((1.0 - abs(e.y)) * (e.x < 0.0 ? -1.0 : 1.0), (1.0 - abs(e.x)) * (e.y < 0.0 ? -1.0 : 1.0), up.z);
         up = normalize(up);
         high = (dot(p - d.a, up) - lie.y) * 1000.0;
         high -= (d.ra - lie.y) * 1000.0 * 0.45 * (1.0 - vnoise((p - d.a) * 900.0 + A.d[I].seed * 37.0));

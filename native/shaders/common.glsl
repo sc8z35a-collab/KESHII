@@ -20,9 +20,9 @@ vec4 texSoft(uint id, vec2 uv, vec2 size, out vec4 dx, out vec4 dy) {
     vec2 w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
     vec2 a = w0 + w1, b = w2 + w3, lo = (i - 1.0 + w1 / a) / size, hi = (i + 1.0 + w3 / b) / size, d = (hi - lo) * size;
     vec4 c00 = texCL(id, lo, 0.0), c10 = texCL(id, vec2(hi.x, lo.y), 0.0), c01 = texCL(id, vec2(lo.x, hi.y), 0.0), c11 = texCL(id, hi, 0.0);
-    dx = mix(c00 - c10, c01 - c11, b.y) / -d.x;
-    dy = mix(c00 - c01, c10 - c11, b.x) / -d.y;
-    return mix(mix(c00, c10, b.x), mix(c01, c11, b.x), b.y);
+    dx = ((c10 - c00) * a.y + (c11 - c01) * b.y) * (1.0 / d.x);        // written out: the phone has never been seen to take the short forms with four numbers
+    dy = ((c01 - c00) * a.x + (c11 - c10) * b.x) * (1.0 / d.y);
+    return (c00 * a.x + c10 * b.x) * a.y + (c01 * a.x + c11 * b.x) * b.y;
 }
 vec4 texP(uint id, vec2 uv) { return textureLod(sampler2D(T2[nonuniformEXT(id)], SM[2]), uv, 0); }
 vec4 fetch(uint id, ivec2 p) { return texelFetch(sampler2D(T2[nonuniformEXT(id)], SM[2]), p, 0); }
