@@ -10,11 +10,51 @@
 
 #include "assets.h"
 #include "core/archive.h"
+#include "game/place.h"
 #include "game/road.h"
 #define private public
 #include "game/stage.h"
 #undef private
 #include <array>
+
+// From the works to his own room on his own feet, the eye a metre and a half above whatever he stands on: metres walked, or less than nothing.
+static float wayHome(vec3 from, vec3 to) {
+    Earth e;
+    e.build(), e.door(0, false), e.door(1, false);
+    constexpr float G = 0.25f, R = 0.025f, UP = 1.5f;
+    struct At { float g, y; int from; };
+    std::map<std::pair<int, int>, At> seen;
+    std::set<std::pair<float, std::pair<int, int>>> open;
+    auto cell = [&](vec3 p) { return std::pair<int, int>{int(std::lround(p.x / G)), int(std::lround(p.z / G))}; };
+    auto left = [&](std::pair<int, int> c) { return std::hypot(float(c.first) * G - to.x, float(c.second) * G - to.z); };
+    const auto s = cell(from), t = cell(to);
+    seen[s] = {0, e.below(from, 6), 0}, open.insert({left(s), s});
+    float near = 1e9f;
+    vec3 best;
+    while (!open.empty()) {
+        const auto c = open.begin()->second;
+        open.erase(open.begin());
+        const At a = seen[c];
+        if (left(c) < near) near = left(c), best = {float(c.first) * G, a.y, float(c.second) * G};
+        if (std::abs(c.first - t.first) < 2 && std::abs(c.second - t.second) < 2) return a.g;
+        for (int k = 0; k < 8; k++) {
+            const int dx = (k < 3) - (k > 4), dz = (k == 0 || k == 3 || k == 5) - (k == 2 || k == 4 || k == 7);
+            if (!dx && !dz) continue;
+            vec3 p{float(c.first) * G, a.y + UP, float(c.second) * G};
+            const vec3 goal{float(c.first + dx) * G, a.y + UP, float(c.second + dz) * G};
+            for (int i = 0; i < 10; i++) p = e.push(p + (goal - vec3{float(c.first) * G, a.y + UP, float(c.second) * G}) / 10.f, R);
+            if (length(p - goal) > 0.06f) continue;
+            const float y = e.below(goal, 6);
+            if (y < -1e8f || std::fabs(y - a.y) > 0.6f) continue;
+            const std::pair<int, int> n{c.first + dx, c.second + dz};
+            const float g = a.g + G * std::hypot(float(dx), float(dz));
+            if (auto it = seen.find(n); it != seen.end() && it->second.g <= g) continue;
+            seen[n] = {g, y, 0}, open.insert({g + left(n), n});
+        }
+    }
+    printf("  stuck %.1f m from home, at %.2f %.2f %.2f\n", near, best.x, best.y, best.z);
+    return -1;
+}
 
 int main(int argc, char** argv) {
     openAssets();
@@ -74,6 +114,7 @@ int main(int argc, char** argv) {
     check(crossed > 40, "cars go through the crossing", crossed), check(red == 0, "over the line on red", red), check(hit == 0, "a car in somebody", hit), check(jay == 0, "steps on the road at red", jay), check(late < 7, "still on it after red, s", late);
     check(stands < 75, "the longest a car stands, s", stands), check(slip < 45, "the longest somebody stands for no reason, s", slip), check(wait > 10, "crossings on foot", wait);
     check(skid < 1e-4, "a standing foot moves, m", skid), check(bump < 60, "two in one place, frames", bump), check(walked > 4500, "metres walked", walked);
+    if (argc < 2 || atoi(argv[1]) < 2) { const float w = wayHome({-90, HALL_Y + 1.5f, -38}, {0.6f, 0.7f, 2.0f}); check(w > 0, "metres on foot from the bench to the room", w); }
     printf("%s\n", bad ? "FAILED" : "passed");
     return bad != 0;
 }
