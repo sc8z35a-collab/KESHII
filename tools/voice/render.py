@@ -44,6 +44,9 @@ for m, a, who, st, line, k, f in sorted(talk.jobs(), key=lambda j: j[2] != '.'):
     c = count[m, a, k] = count.get((m, a, k), 0) + 1
     rank.append((min(c, 6) if m.startswith('Reel') else c if m in talk.LATEST or m == 'Tale' else c + 6, len(rank), (f, f'M{k + 1}', *st, line)))      # what is new comes first
 rank = sorted(rank); fresh = [j for c, _, j in rank if c < 7]
+# LEAD="OfHuman HuWish": these moves before everything else
+lead = os.environ.get('LEAD', '').split(); lead = {f for m, *_, f in talk.jobs() if m in lead}
+jobs = [j for _, _, j in rank if j[0] in lead] + jobs
 jobs += fresh + names + [j for c, _, j in rank if c >= 7]
 # The first voices (0.2) are the measure: nobody speaks higher than those did in the same mood. A take that comes out too high is spoken again, never bent afterwards.
 CEILING = dict(Neutral=(218, 232), Sad=(228, 212), Disgust=(200, 222), Angry=(205, 262), Happy=(262, 255), Surprise=(245, 235), Fear=(330, 310))

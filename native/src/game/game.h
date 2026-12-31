@@ -1,6 +1,7 @@
 // The game: one inspector, a line, a pit, a room with a tank. Rules live in rules.h, minds in sim/.
 #pragma once
 #include "audio/mixer.h"
+#include "audio/takes.h"
 #include "game/icons.h"
 #include "game/place.h"
 #include "game/stage.h"
@@ -193,8 +194,8 @@ class Game {
     vec3 ear, earRight{1, 0, 0};
     float muffle = 0;                                      // 0 open air .. 1 behind walls
     audio::Bank bank;
-    Bytes words, net;                                      // how everything is pronounced, and the voices themselves
-    voice::Reader reader;
+    audio::Takes takes;                                    // every sentence, recorded
+    Bytes words;                                           // how everything is read, for the shapes of the mouths
     audio::Scene hearing() const;                          // what the mixer has to know about this moment
     bool soundOn = true, buzzOn = true;
 
@@ -327,6 +328,8 @@ class Game {
     void directCamera(float dt, Fx& fx);
     void walk(float dt);
     void moveEye(vec3 d);
+    void stepBack(vec3 way, float by);
+    float comeBack(float by);
     vec3 reached(vec3 to) const;                            // how far it gets on the way there
     bool sound(vec3 p) const;                               // is that a place to look from? Not inside a wall or a floor, and with ground under it
     void glideTo(const Viewpoint& e, float sec = 0);
@@ -535,6 +538,8 @@ class Game {
     bool safeSet_ = false;
     Viewpoint seen_, from_, goal_, back_, near_;                 // where the picture is taken; a glide; before and after a double tap
     float yawV_ = 0, pitchV_ = 0, shake_ = 0, focus_ = 0.5f, edge_ = 0, glide_ = 0, glideFor_ = 1, since_ = 9;
+    std::vector<Viewpoint> backed_;            // where he stepped back from, and the way he has gone since: spreading the fingers leads him back along it
+    float still_ = 0, locked_ = 0;             // the gate does not open to him yet
     bool gliding_ = false, stepped_ = false;
     bool lean_ = false;                                    // bent down over the blades
     vec2 tapP_;

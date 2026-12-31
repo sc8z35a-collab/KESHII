@@ -21,7 +21,9 @@ struct Body {
     vec3 h{0.015f, 0.035f, 0.008f};
     float invM = 0;
     vec3 invI;
-    float friction = 0.75f, restitution = 0.28f;
+    float friction = 0.75f, restitution = 0.28f;       // against what is usual for its material (these two numbers)
+    float slick = 1;                                   // what is left of its hold on this ground: wet, bloody, dusty
+    Material ground = M_METAL;                         // what it stood on last
     float linDamp = 0, angDamp = 0.35f;
     float gravity = 1;
     Material mat = M_RUBBER;
@@ -108,6 +110,8 @@ class World {
     std::vector<Hit> hits;  // of the last advance()
     vec3 gravity{0, -9.81f, 0};
     bool airless = false;
+    vec3 (*wind)(const void* who, vec3 p) = nullptr;       // how the air moves there; none: it stands still
+    const void* windy = nullptr;
 
     int add(const Body& b);
     void remove(int i);
@@ -186,6 +190,7 @@ class World {
         int count = 0;
         Contact c[8];
         float fric, rest;
+        Material of[2] = {M_RUBBER, M_METAL};
         vec3 surf;
     };
     void collide();

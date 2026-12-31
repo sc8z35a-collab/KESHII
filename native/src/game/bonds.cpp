@@ -343,7 +343,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.step == 3) { look(q); if (go(vec3{q.x, f.y, q.z}, 0.030f, 0.45f)) next(0.42f); break; }
             // up, and down on it with one corner
             look(q);
-            if (fresh && !a.lying) { Body& b = phys.bodies[size_t(a.body)]; stopGait(a), b.wake(), b.v += vec3{(q.x - f.x) * 2.6f, 0.62f, (q.z - f.z) * 2.6f}, a.gait.daze = 0.1f; }
+            if (fresh && !a.lying) { Body& b = phys.bodies[size_t(a.body)]; stopGait(a), b.wake(), kick(a, vec3{(q.x - f.x) * 2.6f, 0.62f, (q.z - f.z) * 2.6f}), a.gait.daze = 0.1f; }
             act(a, Act::Blow, q, 1.4f, 0.25f), a.order.style = Swing::Stomp, a.order.ph = sat(w.t / a.span), lean(0.25f);
             if (w.t > 0.62f * a.span) {
                 fx.play(Snd::Splat, q, 0.7f, 1.4f), fx.play(Snd::Squish, q, 0.6f, 1.2f), fx.haptic(0.4f, 1);
@@ -381,7 +381,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (line) {                                              // it will not look on any longer: down from the line and across
                 a.place = AT_LOOSE, a.bolted = true, a.slot = -1, talk(a, Topic::Rescue, 0.8f, fx), stopGait(a);
                 Body& b = phys.bodies[size_t(a.body)];
-                b.wake(), b.v += normalize(vec3{foot(*o).x - f.x, 0, foot(*o).z - f.z}) * 0.35f + vec3{0, 0.45f, 0};
+                b.wake(), kick(a, normalize(vec3{foot(*o).x - f.x, 0, foot(*o).z - f.z}) * 0.35f + vec3{0, 0.45f, 0});
                 break;
             }
             const vec3 hand = o->arms[now.thing == 1 ? 1 : 0].w;
@@ -496,7 +496,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             if (w.step == 0) { talk(a, a.passed || a.e.mind.why.due(0.5f) ? Topic::Appeal : Topic::BoxWish, 0.55f, fx), next(a.e.mind.why.pause(2.5f, 4.5f)); break; }
             if (a.order.left <= 0.05f) act(a, one({Act::Cheer, Act::Wave, Act::Point, Act::ChestThump, Act::Clasp}), a.e.mind.why.due(0.4f) && boxR > 0 ? boxAt : eye, 1.2f, a.e.mind.why.pause(0.7f, 1.2f)), lean(-0.08f, 0.06f * std::sin(w.t * 7));
             // hops, to be seen above the others
-            if (!a.lying && !a.air && a.gait.kind == Gait::None && a.e.mind.why.builds(dt * 1.3f)) { Body& b = phys.bodies[size_t(a.body)]; b.wake(), b.v += vec3{0, a.e.mind.why.range(0.28f, 0.45f), 0}; }
+            if (!a.lying && !a.air && a.gait.kind == Gait::None && a.e.mind.why.builds(dt * 1.3f)) { Body& b = phys.bodies[size_t(a.body)]; b.wake(), kick(a, vec3{0, a.e.mind.why.range(0.28f, 0.45f), 0}); }
             if (w.t > a.span) end(0.3f);
             break;
         }

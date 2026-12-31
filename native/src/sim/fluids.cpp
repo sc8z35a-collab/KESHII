@@ -1,6 +1,36 @@
 #include "sim/fluids.h"
 #include "sim/eraser.h"
 
+// What flies there, as the laws know it.
+static nature::Liquid liquidOf(int kind, int owner) { return kind == 0 ? nature::BLOOD : owner == -9 ? nature::URINE : owner == Fluids::JET ? nature::SOAP : nature::TEARS; }
+// What a drop does where it strikes: how wide the mark is (radius, mm), how deep it stands there (mm), and what flies up again.
+struct Strike { float vol = 0, wide = 0, deep = 0, lean = 1; nature::Crown crown; };
+static Strike strike(const Drop& d, vec3 n, phys::Material on) {
+    using namespace nature;
+    Strike o;
+    const Liquid l = liquidOf(d.kind, d.owner);
+    const Flow& f = nature::of(l);
+    const Matter& m = nature::of(on);
+    const float sp = std::max(length(d.v), 0.02f), into = std::fabs(dot(d.v, n)), thick = thickness(l, sp / d.r, d.age);
+    o.crown = splash(f, thick, sp, into, d.r, m.rough);
+    o.vol = 4.18879f * d.r * d.r * d.r * 1e9f * (1 - o.crown.share);
+    o.wide = d.r * 1000 * std::max(spread(f, thick, into, d.r, m.adv), 1.05f), o.deep = o.vol / (3.1416f * o.wide * o.wide * 0.55f);
+    o.lean = clampf(into / sp, 0.18f, 1);                  // the sine of the angle it comes in at is the shape of the mark (Balthazard)
+    return o;
+}
+phys::Material Fluids::stuff(vec3 p) const {
+    phys::Material m = phys::M_METAL;
+    float best = 0.012f;
+    if (world) world->near(p, 0.012f, [&](int k) {
+        const phys::Static& s = world->statics[size_t(k)];
+        if (!s.on) return;
+        const vec3 q = s.r.tmul(p - s.c), g{std::fabs(q.x) - s.h.x, std::fabs(q.y) - s.h.y, std::fabs(q.z) - s.h.z};
+        const float out = std::max(g.x, std::max(g.y, g.z));
+        if (std::fabs(out) < best) best = std::fabs(out), m = s.mat;
+    });
+    return m;
+}
+
 static uint64_t cellOf(vec3 p, vec3 n) {
     auto c = [](float v) { return uint64_t(int64_t(std::floor(v / 0.03f)) & 0xFFFFF); };
     return c(p.x) | c(p.y) << 20 | c(p.z) << 40 | uint64_t(Stains::sideOf(n)) << 60;
@@ -160,30 +190,39 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
         Puff& q = puffs[i];
         q.t += dt;
         if (q.t > q.life) { puffs[i] = puffs.back(), puffs.pop_back(); continue; }
-        // Air takes hold of it at once (the smaller the sooner); what is warm rises, what is heavy sinks; it widens as the root of time does.
-        static constexpr float RISE[] = {0.085f, 0.022f, -0.030f, 0.055f, 0.035f}, SPREAD[] = {0.00022f, 0.00034f, 0.00012f, 0.00020f, 0.00022f};
+        // Warm or light it rises, cold or heavy it sinks; it draws in the air it goes through, and is slowed, cooled and thinned by that.
+        static constexpr nature::Air WHAT[] = {nature::STEAM, nature::FART, {28.96f, 20}, nature::SMOKE, nature::BREATH};
         const vec3 eddy{noise1(q.t * 1.7f, uint32_t(q.seed * 9999)), 0.4f * noise1(q.t * 1.3f, uint32_t(q.seed * 9999) + 3), noise1(q.t * 1.5f, uint32_t(q.seed * 9999) + 7)};
-        const vec3 air = vec3{0, RISE[q.kind], 0} + eddy * 0.022f;
-        q.v = air + (q.v - air) * std::exp(-dt * 4.2f * 0.006f / std::max(q.r, 0.002f));
-        q.p += q.v * dt, q.r = std::sqrt(sq(q.r) + 2 * SPREAD[q.kind] * dt);
+        nature::Cloud c{q.p, q.v, q.r, q.share};
+        const vec3 fall{0, q.kind == Puff::Dust ? -0.025f : 0.f, 0};                      // grains of thirty micrometres
+        nature::drifts(c, WHAT[q.kind], windAt(q.p) + eddy * 0.022f + fall, dt);
+        q.p = c.p, q.v = c.v, q.r = std::min(c.r, 0.09f), q.share = c.share;
         i++;
     }
     drops.reserve(size_t(MOST) + 256);                     // a drop that bursts adds others while it is being looked at
     for (size_t i = 0; i < drops.size();) {
         Drop& d = drops[i];
         d.age += dt;
-        float drag = d.kind >= 2 ? 1.2f : 0.35f * 0.001f / std::max(d.r, 0.0002f);
-        d.v += vec3{0, -9.81f, 0} * dt;
-        d.v *= std::exp(-drag * dt);
-        // surface tension of the thread: neighbours pull on each other until it breaks
+        const nature::Liquid what = liquidOf(d.kind, d.owner);
+        const nature::Flow& f = nature::of(what);
+        const vec3 rel = d.v - windAt(d.p);
+        d.v += vec3{0, -nature::G, 0} * dt;
+        // the air: for the finest it is thick as syrup, so the step is never longer than what is left of the speed
+        if (const vec3 brake = nature::airDrag(rel, d.r, d.kind == 2 ? 1350.f : d.kind == 3 ? 2100.f : f.density) * (d.kind >= 2 ? 2.2f : 1.f); len2(brake) > 0) {
+            const float k = length(brake) * dt / std::max(length(rel), 1e-5f);
+            d.v += rel * (std::exp(-k) - 1);
+        }
+        // the thread between two of them: its skin pulls them together, and pinches it off where it has become longer than it is round
         if (d.link >= 0 && d.link < int(drops.size()) && d.kind < 2) {
             Drop& o = drops[size_t(d.link)];
-            vec3 x = o.p - d.p;
-            float l = length(x);
-            if (l > 0.030f || o.age < d.age - 0.05f) d.link = -1;
-            else if (l > 0.003f) {
-                vec3 f = x * (dt * 55.f * (1 - l / 0.030f));
-                d.v += f, o.v -= f;
+            const vec3 x = o.p - d.p;
+            const float l = length(x), neck = std::min(d.r, o.r) * clampf(std::sqrt(0.5f * d.r / std::max(l, d.r)), 0.12f, 0.8f);
+            if (l > 2 * 3.1416f * neck) d.neck += dt / (nature::breaksAfter(f, nature::thickness(what, 60, d.age), neck) * (what == nature::BLOOD ? 6.f : 1.f));      // blood draws threads: it is elastic
+            if (d.neck > 1 || l > 0.045f || o.age < d.age - 0.05f) d.link = -1;
+            else if (l > d.r + o.r) {
+                const float md = 4.18879f * f.density * d.r * d.r * d.r, mo = 4.18879f * f.density * o.r * o.r * o.r, away = dot(o.v - d.v, x) / l;
+                const float j = std::min(3.1416f * 2 * neck * f.tension * dt, std::max(0.f, away + 0.2f * l / dt) * md * mo / (md + mo));
+                d.v += x * (j / (md * l)), o.v -= x * (j / (mo * l));
             }
         } else d.link = -1;
         vec3 a = d.p, b = d.p + d.v * dt;
@@ -234,7 +273,8 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
         }
         if (hitSolid >= 0 && hitN.y > 0.975f) {            // a floor nobody keeps an eye on: it lies there
             const vec3 q = a + (b - a) * best, slide = d.v - hitN * dot(d.v, hitN);
-            const float sp = length(d.v), vol = 4.19f * d.r * d.r * d.r * 1e9f, spread = d.r * 1000 * (2.1f + 0.9f * std::sqrt(sp)), thick = vol / (3.1416f * spread * spread * 0.55f), asp = clampf(std::fabs(dot(d.v, hitN)) / std::max(sp, 1e-3f), 0.28f, 1);
+            const Strike hit = strike(d, hitN, world->statics[size_t(hitSolid)].mat);
+            const float vol = hit.vol, spread = hit.wide, thick = hit.deep, asp = hit.lean;
             landed.push_back({-1, -1, q, d.r, d.kind, d.owner});
             if (d.owner == JET) {
                 const float red = scour(-1, hitSolid, q, hitN, 0.011f);
@@ -245,6 +285,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
             const auto wet = spots.find(cellOf(q, hitN));
             if (d.owner == -9 || (d.kind == 0 && wet != spots.end() && wet->second.wet > 0.35f)) pourOn(hitSolid, q, hitN, vol * 0.001f, d.kind == 0 ? 0.f : 1.f);
             else laid_ += vol, paint(hitSolid, q, hitN, slide, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, d.kind == 0 ? vec4{thick, 0, 0, 0} : vec4{0, thick, 0, 0}, asp < 0.72f ? asp * 0.85f : asp);
+            bursts(i, hit.crown, q, hitN);
             drops[i] = drops.back(), drops.pop_back();
             continue;
         }
@@ -261,23 +302,20 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
         }
         if (best <= 1) {
             vec3 q = a + (b - a) * best;
-            float sp = length(d.v), into = std::fabs(dot(d.v, hitN));
+            const float sp = length(d.v), into = std::fabs(dot(d.v, hitN));
             landed.push_back({hitPatch, hitTarget >= 0 ? targets[size_t(hitTarget)].id : -1, q, d.r, d.kind, d.owner});
-            float vol = 4.19f * d.r * d.r * d.r * 1e9f;                                  // mm^3
-            float spread = d.r * 1000 * (2.1f + 0.9f * std::sqrt(sp));                   // stain radius, mm
-            float thick = vol / (3.1416f * spread * spread * 0.55f);
+            const Strike hit = strike(d, hitN, hitTarget >= 0 ? phys::M_RUBBER : stuff(q));
+            const float vol = hit.vol, spread = hit.wide, thick = hit.deep;               // mm^3; the radius of the mark and how deep it stands, mm
             if (d.kind < 2) {
                 vec4 am = d.kind == 0 ? vec4{thick, 0, 0, 0} : vec4{0, thick, 0, 0};
                 if (hitPatch >= 0) {
                     const Patch& s = patches[size_t(hitPatch)];
                     if (d.owner == JET) { const float red = scour(hitPatch, -1, q, hitN, 0.011f); am = vec4{thick * TINT * red, thick * 0.4f, 0, 0}; }
-                    const bool splash = d.r > 0.0008f && sp > 0.9f && drops.size() < size_t(MOST) * 2 / 3;
-                    if (splash) vol *= 1 - 4 * 0.027f, am = am * (1 - 4 * 0.027f);            // what flies up again does not stay
                     vec2 uv;
                     s.at(q, 1, uv);
                     // grazing drops leave long marks
                     vec3 slide = d.v - hitN * dot(d.v, hitN);
-                    float asp = clampf(into / std::max(sp, 1e-3f), 0.28f, 1);
+                    const float asp = hit.lean;
                     float rot = std::atan2(dot(slide, s.v), dot(slide, s.u));
                     // a jet that sweeps along leaves an unbroken line, in the shape of its path
                     if (d.stream >= 0) {
@@ -298,8 +336,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                     }
                     if (s.n.y > 0.7f && (d.owner == -9 || (d.kind == 0 && s.wetAt(uv) > 0.35f))) pour(hitPatch, uv, vol * 0.001f, d.kind == 0 ? 0.f : 1.f);
                     else laid_ += 3.1416f * spread * spread * 0.55f * (am.x + am.y), stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, am, rot, asp < 0.72f ? asp * 0.85f : asp);
-                    if (splash)
-                        for (int k = 0; k < 4; k++) { const Drop& o = drops[i]; emit(q + hitN * 0.001f, (hitN * 0.45f + rng.dir() * 0.6f + slide * 0.2f) * (0.5f * sp * rng.f()), o.r * 0.3f, o.kind); }
+                    bursts(i, hit.crown, q, hitN);
                 } else {
                     const Target& g = targets[size_t(hitTarget)];
                     vec3 l{dot(q - g.box.c, g.box.r.c[0]), dot(q - g.box.c, g.box.r.c[1]), dot(q - g.box.c, g.box.r.c[2])};
@@ -336,13 +373,26 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
         if (d.link >= int(drops.size())) d.link = -1;
 }
 
+// The crown: as many as there are, as small and as fast as that, flat over the ground and away from where it came down. Together no more than left it.
+void Fluids::bursts(size_t i, const nature::Crown& c, vec3 at, vec3 n) {
+    if (c.n <= 0) return;
+    const Drop o = drops[i];
+    const int room = int(size_t(MOST) * 3 / 4) - int(drops.size()), m = std::min({c.n, room, 18});
+    const vec3 slide = o.v - n * dot(o.v, n), a = normalize(cross(n, std::fabs(n.y) < 0.9f ? vec3{0, 1, 0} : vec3{1, 0, 0})), b = cross(n, a);
+    const float r = o.r * std::cbrt(c.share / float(std::max(m, 1))), turn = rng.range(0, 6.28f);
+    for (int k = 0; k < m; k++) {
+        const float w = turn + 6.2832f * (float(k) + rng.range(-0.3f, 0.3f)) / float(m), up = rng.range(0.25f, 0.85f);
+        emit(at + n * 0.0006f, (a * std::cos(w) + b * std::sin(w)) * (c.speed * rng.range(0.5f, 1.1f)) + n * (c.speed * up) + slide * 0.35f, r * rng.range(0.7f, 1.15f), o.kind, o.owner >= 0 ? -1 : o.owner);
+    }
+}
+
 void Fluids::puff(Puff::Kind k, vec3 p, vec3 v, float r, float life, float dens) {
     if (puffs.size() >= 160) return;
     puffs.push_back({k, p, v, r, 0, life, dens, rng.f()});
 }
 void Fluids::clouds(std::vector<Strand>& out) const {
     for (const Puff& q : puffs) {
-        const float u = q.t / q.life, a = q.dens * smooth(0, 0.10f, u) * (1 - smooth(0.35f, 1, u));
+        const float u = q.t / q.life, a = q.dens * smooth(0, 0.10f, u) * (1 - smooth(0.35f, 1, u)) * clampf(6 * std::sqrt(q.share), 0.25f, 1.f);
         if (a < 0.004f) continue;
         Strand s{q.p, q.r, q.p + vec3{0, q.r * 0.12f, 0}, q.r, float(q.kind), q.seed};
         s.pad[0] = a, s.pad[1] = u, out.push_back(s);
@@ -410,6 +460,16 @@ void Fluids::paint(int solid, vec3 p, vec3 n, vec3 along, float radius, int kind
     const float k = std::min(3.14f * radius * radius * aspect / (0.03f * 0.03f), 1.f);
     if (c.wet + c.dried + c.grime == 0) c.p = p, c.n = n;
     c.wet = std::min(1.f, c.wet + k * std::min(amount.x * 6, 1.f)), c.dried = std::min(1.f, c.dried + k * std::min(amount.z, 1.f)), c.grime = std::min(1.f, c.grime + k * std::min(amount.w, 1.f));
+}
+nature::Wet Fluids::film(vec3 p) const {
+    nature::Wet w;
+    const vec3 up{0, 1, 0};
+    for (const Patch& k : patches) if (vec2 uv; k.n.y > 0.7f && k.at(p, 0.012f, uv)) {
+        const int x = std::clamp(int(uv.x * Patch::GX), 0, Patch::GX - 1), y = std::clamp(int(uv.y * Patch::GY), 0, Patch::GY - 1);
+        return {0, sat(k.wet[y][x] * 1.6f), sat(0.5f * k.grime[y][x]), 0};
+    }
+    if (const auto c = spots.find(cellOf(p, up)); c != spots.end() && std::fabs(c->second.p.y - p.y) < 0.02f) w.blood = sat(c->second.wet * 1.6f), w.dust = sat(0.5f * c->second.grime);
+    return w;
 }
 float Fluids::soiledAt(vec3 p, vec3 n) const {
     float most = 0;

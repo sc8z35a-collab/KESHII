@@ -1,5 +1,7 @@
 #include "audio/bank.h"
 
+#include "audio/takes.h"
+
 #include <cstdlib>
 #include <cstring>
 
@@ -20,7 +22,7 @@ bool Bank::open(std::vector<uint8_t> file) {
         Recorded r;
         std::memcpy(&r, file_.data() + 8 + i * sizeof r, sizeof r);
         Clip& c = clips_[i];
-        c.at = r.at, c.bytes = r.bytes, c.sec = r.sec, c.id = r.id, c.kind = r.kind, c.family = r.family, c.who = r.who, c.head = r.head, c.need = r.need, c.odd = r.odd;
+        c.at = r.at, c.bytes = r.bytes, c.sec = r.sec, c.id = r.id, c.kind = r.kind, c.voices = r.family == 255 ? 0xff : uint8_t(5u << (r.family & 1)), c.who = r.who, c.head = r.head, c.need = r.need, c.odd = r.odd;
     }
     // every recording made with the same settings starts with the same 4 kB; they are kept once
     size_t at = 8 + clips_.size() * sizeof(Recorded);
@@ -69,12 +71,21 @@ const std::vector<int>& Bank::of(Kind k, int id) const {
     static const std::vector<int> none;
     return id < 0 || size_t(id) >= by_[k].size() ? none : by_[k][size_t(id)];
 }
-int Bank::pick(Kind k, int id, int family, const float persona[PERSONAS], Rng& rng, int avoid) const {
+int Bank::voiced(const Takes& t) {
+    int without = 0;
+    for (size_t i = 0; i < clips_.size(); i++) if (Clip& c = clips_[i]; c.worded()) {
+        c.voices = 0;
+        for (int v = 0; v < voice::VOICES; v++) if (!t.find(text(int(i)), v).empty()) c.voices |= uint8_t(1u << v);
+        without += !c.voices;
+    }
+    return without;
+}
+int Bank::pick(Kind k, int id, int voice, const float persona[PERSONAS], Rng& rng, int avoid) const {
     float sum = 0;
     const std::vector<int>& all = of(k, id);
     auto w = [&](int i) {
         const Clip& c = clips_[size_t(i)];
-        if (c.family != 255 && c.family != family) return 0.f;
+        if (!c.by(voice)) return 0.f;
         float x = persona && c.who < PERSONAS ? persona[c.who] : 1.f;
         return i == avoid ? x * 0.02f : x;
     };

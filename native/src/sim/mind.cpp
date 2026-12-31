@@ -400,6 +400,14 @@ void Mind::persona(float w[5]) const {
     if (emo[FEAR] + emo[PANIC] > 0.7f) w[2] *= 1.8f, w[3] *= 0.5f + 0.5f * trait[BRAVADO];
 }
 
+// The way it is by nature, which its voice goes with all its life: 0 cheeky, 1 timid, 2 rough, 3 gentle.
+int Mind::manner() const {
+    if (quiet) return 3;
+    const float w[4] = {0.40f * trait[DECEIT] + 0.35f * trait[HUMOUR] + 0.35f * trait[GREED], 0.50f * trait[COWARD] + 0.55f * trait[TEARFUL],
+                        0.45f * trait[TEMPER] + 0.35f * trait[BRAVADO] + 0.30f * trait[DOMINANT], 1.3f * std::max(trait[POLITE] - 0.25f, 0.f)};
+    return int(std::max_element(w, w + 4) - w);
+}
+
 Relation& Mind::relation(int id) {
     for (auto& r : relations)
         if (r.id == id) return r;

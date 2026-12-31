@@ -87,7 +87,8 @@ struct Look {                  // the face it was born with
     float spacing = 6.2f, eye = 1, mouthY = -6.5f, faceY = 0, nose = 0.8f, lips = 0.5f, lids = 0.3f, brow = 0.7f;
     vec3 tint{1, 1, 1};
     float voice = 1;           // pitch
-    int throat = 0;            // which voice family
+    int throat = 0;            // whose voice (0 to 3, see voice::VOICES), and how small the chest is that it comes out of (the bits above)
+    int voiceOf() const { return throat & 3; }
     float rasp = 0.3f;
 };
 

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdio>
 #include <set>
+#include <string>
 
 #include "game/phrase.h"
 #include "voices.h"
@@ -15,25 +16,6 @@ static double power(const std::vector<int16_t>& s, float from, float to) {
     for (size_t i = a; i < b; i++) e += double(s[i]) * double(s[i]);
     return b > a ? std::sqrt(e / double(b - a)) / 32768 : 0;
 }
-// How much of it is a string that swings: the best agreement of a stretch with itself a little later, averaged over the loud stretches.
-static float string(const std::vector<int16_t>& s) {
-    double sum = 0;
-    int n = 0;
-    for (size_t at = 0; at + 2700 < s.size(); at += 1600) {
-        double e = 0;
-        for (size_t i = 0; i < 1300; i++) e += double(s[at + i]) * double(s[at + i]);
-        if (e / 1300 < 900.0 * 900.0) continue;
-        double best = 0;
-        for (size_t lag = 110; lag < 640; lag += 2) {
-            double x = 0, y = 0;
-            for (size_t i = 0; i < 1300; i += 2) x += double(s[at + i]) * double(s[at + i + lag]), y += double(s[at + i + lag]) * double(s[at + i + lag]);
-            best = std::max(best, 4 * x / (e + 2 * y));      // (x and y are taken from every other sample, e from all of them)
-        }
-        sum += best, n++;
-    }
-    return n ? float(sum / n) : 0;
-}
-
 int main(int argc, char**) {
     openAssets();
     Voices v;
@@ -96,45 +78,37 @@ int main(int argc, char**) {
         voice::Spoken s;
         CHECK(v.reader.read("きのうの夜、ハチキュウイチが、扇風機の裏でせんべいのかけらを七つも見つけたらしいけど、誰にも言うなよ。", s) && s.moras > 50, "a new sentence");
     }
-    // ---- speaking
-    voice::Speaker sp;
-    if (v.net.empty()) { printf("  no voices yet: only reading was checked\n"); return fails != 0; }
-    CHECK(sp.open(v.words.data(), v.words.size(), v.net.data(), v.net.size()), "the voices do not open");
-    if (fails) return 1;
-    float sound = 0, spent = 0;
-    for (int who = 0; who < 2; who++) {
-        voice::Line l;
-        l.text = "おまえが助けてくれなかったら、もう死んでたよ。", l.manner.voice = uint8_t(who), l.seed = 7;
-        const auto a = sp.speak(l), b = sp.speak(l);
-        CHECK(a && b && a->s == b->s, "the same words in the same breath sound different");
-        if (!a || !b) continue;
-        sound += a->sec + b->sec, spent += a->spent + b->spent;
-        CHECK(a->sec > 1.5f && a->sec < 5 && power(a->s, 0, a->sec) > 0.03, "voice %d: %.2f s, loudness %.3f", who, double(a->sec), power(a->s, 0, a->sec));
-        const float plain = string(a->s);
-        CHECK(plain > 0.55f, "voice %d has no string in it: %.2f", who, double(plain));
-        // it is ready when it was said to be
-        for (float want : {a->sec * 0.9f, a->sec * 1.15f}) { l.sec = want; const auto c = sp.speak(l); CHECK(c && std::fabs(c->sec - want) < 0.12f * want, "%.2f s instead of %.2f", c ? double(c->sec) : 0, double(want)); }
-        l.sec = 0;
-        voice::Line w = l;
-        w.state.whisper = 1;
-        if (const auto c = sp.speak(w)) CHECK(string(c->s) < plain - 0.15f, "a whisper swings like a voice: %.2f and %.2f", double(string(c->s)), double(plain));
-        w = l, w.state.gasp = 1;
-        if (const auto c = sp.speak(w)) CHECK(c->sec > a->sec * 1.02f, "out of breath, and no pause: %.2f and %.2f s", double(c->sec), double(a->sec));
-        w = l, w.state.stammer = 1;
-        if (const auto c = sp.speak(w)) CHECK(c->sec > a->sec, "it does not stammer");
-        // the mouth: in order, closed for m b p, as many shapes as there are sounds
-        CHECK(a->lips.size() > 12, "only %zu shapes", a->lips.size());
-        for (size_t i = 1; i < a->lips.size(); i++) CHECK(a->lips[i].t >= a->lips[i - 1].t && a->lips[i].t <= a->sec + 0.05f, "the lips run ahead");
-        for (int k = 0; k < 9; k++) {                                     // whatever happens to it, there is a voice, and nothing breaks
-            voice::Line x = l;
-            x.seed = uint32_t(k), x.manner = {uint8_t(who), 0.8f + 0.05f * float(k), 0.1f * float(k), 0.1f * float(8 - k), 0.8f, 0.5f, 0.3f, 0.5f, 0.2f, 0, 1.5f};
-            x.state = {{k == 0 ? 7.f : 0, k == 1 ? 7.f : 0, k == 2 ? 7.f : 0, k == 3 ? 7.f : 0, k == 4 ? 7.f : 0, k == 5 ? 7.f : 0}, k == 6 ? 1.f : 0, 1, k == 7 ? 1.f : 0, k == 8 ? 1.f : 0, 0.5f, 0.5f, 0.3f, 0.2f, 0.2f};
-            const auto c = sp.speak(x);
-            CHECK(c && c->sec > 1 && c->sec < 12 && power(c->s, 0, c->sec) > 0.02 && power(c->s, 0, c->sec) < 0.35, "voice %d state %d: %.2f s", who, k, c ? double(c->sec) : 0);
-            if (c) sound += c->sec, spent += c->spent;
+    // ---- the recordings: whoever says something has it in its own voice, whole, and it sounds
+    if (!v.takes.ready()) { printf("  no recordings yet: only reading was checked\n"); return fails != 0; }
+    int each[voice::VOICES] = {}, silent = 0, odd = 0, heard = 0, nobody = 0;
+    double sound = 0;
+    for (int i = 0; i < v.bank.size(); i++) {
+        if (!v.bank[i].worded()) continue;
+        if (!v.bank[i].voices) { nobody++; continue; }
+        for (int w = 0; w < voice::VOICES; w++) {
+            if (!v.bank[i].by(w)) continue;
+            each[w]++;
+            const auto parts = v.takes.find(v.bank.text(i), w);
+            CHECK(!parts.empty(), "%s: voice %d is said to have it, and has not", std::string(v.bank.text(i)).c_str(), w);
+            uint32_t at = 0;
+            for (const auto& p : parts) { CHECK(p.from == at, "words are left out"); at = p.from + p.len; }
+            const float sec = audio::Takes::length(&v.takes, parts);
+            sound += double(sec), odd += sec < 0.12f || sec > 3 + 0.16f * float(v.bank.text(i).size());
+            if ((i + w * 7) % (argc > 1 ? 1 : 97)) continue;               // one in a hundred is played, or all of them
+            for (const auto& p : parts) {
+                audio::Pcm x;
+                if (!v.takes.decode(p.take, x)) { silent++; continue; }
+                heard++, silent += power(x.s, 0, float(x.frames()) / 44100) < 0.004 || x.rate < 44100;
+                CHECK(std::fabs(float(x.frames()) / float(x.rate) - v.takes.sec(p.take)) < 0.05f, "a recording is not as long as it says");
+            }
+            // the mouth: in order, closed for m b p, as many shapes as there are sounds
+            voice::Mime m;
+            voice::mime(v.reader, v.bank.text(i), 0, sec, m);
+            for (size_t k = 1; k < m.lips.size(); k++) CHECK(m.lips[k].t >= m.lips[k - 1].t && m.lips[k].t <= sec + 0.05f, "the lips run ahead");
         }
     }
-    printf("  %.1f s of speech in %.2f s: %.1f times as fast as it is spoken\n", double(sound), double(spent), double(sound / spent));
+    printf("  %d, %d, %d and %d sentences in the four voices, %.1f hours; %d played; nobody says %d\n", each[0], each[1], each[2], each[3], sound / 3600, heard, nobody);
+    CHECK(!silent && !odd, "%d recordings are silent, %d take a strange time", silent, odd);
     if (!fails) printf("voice ok\n");
     return fails != 0;
 }

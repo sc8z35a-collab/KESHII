@@ -20,7 +20,7 @@ static constexpr std::array<float, BARS> bars(std::initializer_list<std::pair<Ba
     for (auto [k, x] : l) b[size_t(k)] = x;
     return b;
 }
-const Nature& nature(Deed d) {
+const Nature& traits(Deed d) {
     using G = Nature::Good;
     static constexpr Nature N[] = {
         /* rest      */ {0, {G{Want::Rest, 0.95f, 0.05f}, G{Want::Quiet, 0.15f, 0}}, bars({}), 8, 45},

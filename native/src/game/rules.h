@@ -34,6 +34,8 @@ constexpr int RANK_RAISE = 30;                  // yen per box with every step
 constexpr float CHAIR_MERIT = 96;               // close enough: now somebody from head office sits in the chair
 constexpr int CHAIR_DAYS = 12;                  // or after so many days as deputy
 
+// What takes hours in the world - drying, cooling down, clotting through - goes this many times as fast: a minute played is two hours.
+constexpr float SLOW = 120;
 // ---- trust: stranger, acquaintance, mate, friend, best friend, family, companion for life
 constexpr float TRUST_AT[7] = {0, 12, 60, 150, 600, 850, 1600};       // points; between a friend and a best friend lies a long way
 constexpr float TRUST_MAX = 2000;

@@ -4,7 +4,7 @@
 
 using namespace rules;
 constexpr float DEG = PI / 180;
-constexpr float EYE = 0.025f, UPRIGHT = 1.50f, LENS = 0.70f;       // how near it may come to a wall; standing; tangent of half the width: 70 degrees
+constexpr float EYE = 0.025f, UPRIGHT = 1.50f, LENS = 0.70f, REACH = 1.7f;       // how near it may come to a wall; standing; tangent of half the width: 70 degrees; how far back he steps
 
 void Game::ray(vec2 p, vec3& o, vec3& d) const {
     float a = aspect();
@@ -59,7 +59,7 @@ float Game::restDist() const { return clampf(std::max(0.30f + 0.26f * tankSize()
 
 void Game::glideTo(const Viewpoint& e, float sec) {
     from_ = eye_, goal_ = e, goal_.yaw = turned(eye_.yaw, e.yaw), glide_ = 0, glideFor_ = sec > 0 ? sec : clampf(0.35f + 0.16f * length(e.p - eye_.p), 0.35f, 1.8f), gliding_ = true;
-    yawV_ = pitchV_ = 0, walkV_ = {};
+    yawV_ = pitchV_ = 0, walkV_ = {}, backed_.clear();
 }
 
 // One finger turns the head, and what lies under it stays under it. Two fingers take hold of what lies between them.
@@ -74,7 +74,8 @@ void Game::turnEye(const Touch& t, float dt) {
         vec3 at, way;
         ray(to, at, way);
         const float k = 2 * cam.tanX / a * grasp_, on = grasp_ * (1 - grow);
-        moveEye(cam.right * (-d.x * k) + cam.up * (d.y * k) + way * on);
+        moveEye(cam.right * (-d.x * k) + cam.up * (d.y * k));
+        if (on < 0) stepBack(way, -on); else moveEye(way * comeBack(on));
         grasp_ = clampf(grasp_ - on, 0.04f, 30);
         yawV_ = pitchV_ = 0;
         return;
@@ -86,6 +87,40 @@ void Game::turnEye(const Touch& t, float dt) {
     const float turn = (across(from.x) - across(to.x)) * sense / std::max(std::cos(eye_.pitch), 0.35f), nod = (along(from.y) - along(to.y)) * sense;
     eye_.yaw += turn, eye_.pitch = clampf(eye_.pitch + nod, -88 * DEG, 88 * DEG);
     if (dt > 0) yawV_ = lerp(yawV_, turn / dt, 0.35f), pitchV_ = lerp(pitchV_, nod / dt, 0.35f);
+}
+// He steps back from what he looks at: not through the ceiling and not out of the room, no higher than his own eyes are, and never so far
+// that nobody could tell the erasers apart.
+void Game::stepBack(vec3 way, float by) {
+    if (backed_.empty()) backed_.push_back(eye_);
+    const vec3 from = backed_[0].p;
+    const float floor = earth.there() ? earth.below(from, 6) : -1e9f, top = std::max(from.y + 0.02f, floor > -1e8f ? floor + UPRIGHT + 0.15f : from.y + 0.6f);
+    const vec3 d = way * -by;
+    vec3 to = eye_.p + d;
+    if (const float l = length(to - from); l > REACH) to = from + (to - from) * (REACH / l);
+    to.y = std::min(to.y, std::max(top, eye_.p.y));
+    if (dot(to - eye_.p, d) <= 0) return;
+    moveEye(to - eye_.p);
+    if (length(eye_.p - backed_.back().p) > 0.012f && backed_.size() < 400) backed_.push_back(eye_);
+}
+// And back again the way he came, until he stands and looks exactly as he did. What is left of the movement takes him nearer.
+float Game::comeBack(float by) {
+    while (by > 0 && !backed_.empty()) {
+        const Viewpoint& t = backed_.back();
+        const vec3 d = t.p - eye_.p;
+        const float l = length(d);
+        float left = l;
+        for (size_t i = backed_.size(); i-- > 1;) left += length(backed_[i].p - backed_[i - 1].p);
+        const float go = std::min(by, l), k = left > 1e-4f ? sat(go / left) : 1.f;
+        eye_.yaw += std::remainder(backed_[0].yaw - eye_.yaw, 2 * PI) * k, eye_.pitch += (backed_[0].pitch - eye_.pitch) * k;
+        if (l > 1e-5f) eye_.p += d * (go / l);
+        by -= go;
+        if (go < l) return 0;
+        if (backed_.size() == 1) eye_.p = backed_[0].p;
+        backed_.pop_back();
+        // there he stops for a moment, so that he does not overshoot
+        if (backed_.empty()) { still_ = 0.35f; return 0; }
+    }
+    return still_ > 0 ? 0.f : by;
 }
 // Two quick taps on something: a closer look at it, and back again.
 void Game::tapEye(vec2 p) {
@@ -163,7 +198,7 @@ void Game::walk(float dt) {
     vec3 want = (f * -s.y + r * s.x) * (walkV * run * (0.35f + 0.65f * push));
     if (push <= 0) want = {};
     want.y = lift * clampf(0.8f * room + 0.05f, 0.06f, 0.9f);
-    if (push > 0 || lift != 0) gliding_ = lean_ = false;
+    if (push > 0 || lift != 0) gliding_ = lean_ = false, backed_.clear();
     walkV_ = approach(walkV_, want, 11, dt);
     if (len2(walkV_) < 1e-7f) { walkV_ = {}; ground_ = -1e9f; return; }
     moveEye(walkV_ * dt);
@@ -186,7 +221,7 @@ void Game::turnTo(int h, Fx& fx) {
 
 void Game::directCamera(float dt, Fx& fx) {
     cam.tanX = LENS;
-    since_ += dt;
+    since_ += dt, still_ = std::max(0.f, still_ - dt);
     if (watch_) {
         // the small camera on the shelf: it neither turns nor zooms, and it never blinks
         const vec3 t = home.plan().size();
@@ -237,7 +272,10 @@ void Game::directCamera(float dt, Fx& fx) {
     const vec3 w = seen_.p;
     const bool out = length(vec3{w.x - HOME_DOOR.x, 0, w.z - HOME_DOOR.z}) < 1.35f && std::fabs(w.y - HOME_DOOR.y) < 1.4f, gate = std::fabs(w.x - GATE.x) < 5 && std::fabs(w.z - GATE.z) < 6 && w.y < HALL_HI.y;
     for (int i = 0; i < 2; i++) {
-        const bool want = i ? gate || (phase == Phase::Work && clock < 60) : out;
+        // whoever is in for the day stays in until his boxes are full: the gate opens to him from outside, and from within only then
+        const bool shut = phase == Phase::Work && tally.boxes < MIN_BOXES && w.z < GATE.z;
+        const bool want = i ? gate && !shut : out;
+        if (i) { if (gate && shut && locked_ <= 0 && !fading_) fx.play(Snd::Rattle, GATE - ORIGIN[site_], 0.5f, 0.55f), fx.haptic(0.4f, 1); locked_ = gate && shut ? 1.f : std::max(0.f, locked_ - dt * 0.5f); }
         if (want != doorWant_[i] && !fading_) fx.play(i ? Snd::Rattle : Snd::Door, (i ? GATE : HOME_DOOR) - ORIGIN[site_], i ? 0.9f : 0.7f, i ? 0.7f : 1.f);
         doorWant_[i] = want;
         spring(doorA_[i], doorV_[i], want ? 1.f : 0.f, i ? 7.f : 30.f, i ? 5.4f : 9.f, dt);

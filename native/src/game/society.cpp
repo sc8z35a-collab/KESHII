@@ -919,10 +919,10 @@ bool Stage::strikes(Actor& a, Actor& foe, float dt, bool blade, Fx& fx) {
     Body& b = phys.bodies[size_t(a.body)];
     const vec3 d = at - s, dir = normalize(vec3{d.x, 0.002f, d.z} + vec3{1e-5f, 0, 0});
     if (!w.done && u >= CONTACT - 0.12f && u - dt / w.span < CONTACT - 0.12f && !a.lying && !a.air) {
-        if (k == Swing::Charge) b.wake(), b.v += dir * 0.45f;
+        if (k == Swing::Charge) b.wake(), kick(a, dir * 0.45f);
         else if (k == Swing::Spin) b.wake(), b.w.y = 14 * side;
-        else if (k == Swing::Stomp) b.wake(), b.v.y += 0.55f, b.v += dir * 0.10f;
-        else if (k == Swing::Cross || k == Swing::DoubleFist) b.wake(), b.v += dir * 0.12f;
+        else if (k == Swing::Stomp) b.wake(), kick(a, dir * 0.10f + vec3{0, 0.55f, 0});
+        else if (k == Swing::Cross || k == Swing::DoubleFist) b.wake(), kick(a, dir * 0.12f);
     }
     // hands round its neck: it lasts as long as it lasts
     if (k == Swing::Throttle && u > 0.25f && u < 0.9f && length(d) < 0.050f && a.e.mind.why.builds(dt * 6)) {
@@ -1679,7 +1679,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             if (w.step == 0) {
                 vec3 d = normalize(vec3{now.at.x - f.x, 0, now.at.z - f.z});
                 if (able(a) && !a.lying) leap(a, f + d * 0.14f, 1, 1.25f);        // over the edge in one bound
-                else b.wake(), b.w += cross(vec3{0, 1, 0}, d) * 9.f, b.v += d * 0.22f + vec3{0, 0.12f, 0};
+                else b.wake(), b.w += cross(vec3{0, 1, 0}, d) * 9.f, kick(a, d * 0.22f + vec3{0, 0.12f, 0});
                 a.bolted = true, a.place = AT_LOOSE, boltT = a.e.mind.why.pause(2.5f, 9);
                 talk(a, Topic::Run, 0.7f, fx), feel(a, S_ESCAPED, 0.4f), next();
             } else if (w.t > 0.45f) {
@@ -1966,7 +1966,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     }
     if (!a.will.busy && a.will.chained > 0) {
         a.will.begin(a.will.pop()), a.will.pull(m, a.will.now, &a.will.now.why, &a.will.now.gain);
-        if (a.will.since <= 0) a.will.span = a.e.mind.why.pause(nature(a.will.now.deed).lo, nature(a.will.now.deed).hi);
+        if (a.will.since <= 0) a.will.span = a.e.mind.why.pause(traits(a.will.now.deed).lo, traits(a.will.now.deed).hi);
         counts[a.will.now.deed]++, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1, a.think = std::max(a.think, 1.2f);
     }
     // it has had enough of it, and leaves off

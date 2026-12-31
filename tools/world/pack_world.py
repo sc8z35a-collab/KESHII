@@ -3,7 +3,7 @@
 usage: pack_world.py geo <sector> | light <sector> | tex | sky
 Game space is (x, z, -y) of Blender's.
 """
-import sys, os, json, struct, math, glob
+import sys, os, json, struct, math, glob, re
 import numpy as np
 from PIL import Image
 
@@ -36,8 +36,21 @@ G3 = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1)
 
 
 # ---------------------------------------------------------------- textures: shared by all sectors
+HI = os.environ.get('KESHII_HI', '/tmp/claude-0/s/409333587856/scratchpad/hi')      # the same surfaces photographed twice to four times as finely
+# What the little ones stand on and what the eye comes nearest to: as fine as there is. All others there is a finer picture of: half of that.
+NEAR = 'pl_belt pl_green pl_steel pl_galv pl_card pl_conc pl_concf pl_floor pl_wall pl_mat fl_floor fl_walnut fl_wood fl_tatami fl_table'.split()
+
+
+def finer(f):
+    if not f or not f.startswith(SRC + '/'):
+        return f
+    g = re.sub(r'_[12]K-JPG_', '_4K-JPG_', f.replace(SRC, HI, 1))
+    return g if os.path.exists(g) else f
+
+
 def tex_keys(k):
     """The up to three pictures of a material: colour+opacity, relief+rough+metal, light."""
+    k = dict(k, **{q: finer(k[q]) for q in ('alb', 'opa', 'nor', 'rgh', 'met')})
     a = ('A', k['alb'], k['opa'], 0) if k['alb'] or k['opa'] else None
     b = ('B', k['nor'], k['rgh'], k['met'], k.get('orm')) if any((k['nor'], k['rgh'], k['met'], k.get('orm'))) else None
     e = ('A', k['emap'], None, 0) if k['emap'] else None
@@ -55,7 +68,9 @@ def tex_list():
                 if t:
                     if t not in res:
                         L.append(t)
-                    res[t] = max(res.get(t, 0), k['res'])
+                    most = max([Image.open(f).size[0] for f in t[1:] if isinstance(f, str)], default=0)
+                    want = 4096 if k['name'] in NEAR else 2048 if k['name'][:3] in ('pl_', 'fl_', 'tn_') or most >= 4096 else max(k['res'], 1024 if s != 'town' else 0)
+                    res[t] = max(res.get(t, 0), min(want, max(most, 512)))
     return L, res
 
 
@@ -134,18 +149,46 @@ def tex():
     os.makedirs(f'{A}/world', exist_ok=True)
     L, res = tex_list()
     from multiprocessing import Pool
-    with Pool(3) as po:
-        n = sum(po.imap_unordered(one_tex, [(i, t, min(res[t], 2048)) for i, t in enumerate(L)]))
-    for f in glob.glob(f'{A}/world/t*.ktex'):
+    with Pool(int(os.environ.get('JOBS', 3))) as po:
+        n = sum(po.imap_unordered(one_tex, [(i, t, res[t]) for i, t in enumerate(L)]))
+    for f in (f for f in glob.glob(f'{A}/world/t*.ktex') if os.path.basename(f)[1:-5].isdigit()):
         if int(os.path.basename(f)[1:-5]) >= len(L):
             os.remove(f)
     print('textures', len(L), 'new', n, 'MB', sum(os.path.getsize(f) for f in glob.glob(f'{A}/world/t*.ktex')) / 1e6)
 
 
 # ---------------------------------------------------------------- geometry
+# The ground of the town goes on under the works, right through the cellar: there it is cut away. Corners, normals and both sets of picture
+# coordinates of the pieces are where they were on the whole triangle.
+CELLAR = ((-94.82, -86.18, 37.98, 43.62), (-94.72, -89.68, 35.18, 38.02))
+def hollow(d):
+    nt = len(d['m']); V = np.concatenate([d['p'].reshape(nt, 3, 3), d['n'].reshape(nt, 3, 3), d['uv'].reshape(nt, 3, 2), d['luv'].reshape(nt, 3, 2)], 2).astype(np.float64)
+    one = {k: d[k] for k in ('m', 'probe', 'part', 'size')}; cut = 0
+    for x0, x1, y0, y1 in CELLAR:
+        lo, hi = V[:, :, :3].min(1), V[:, :, :3].max(1)
+        hit = np.where((lo[:, 0] < x1) & (hi[:, 0] > x0) & (lo[:, 1] < y1) & (hi[:, 1] > y0) & (hi[:, 2] > -5.9) & (lo[:, 2] < -3.70))[0]
+        new, of = [], []
+        for i in hit:
+            poly = [V[i, k] for k in range(3)]
+            for ax, at, sg in ((0, x0, -1), (0, x1, 1), (1, y0, -1), (1, y1, 1)):       # what lies outside on this side stays, the rest goes on
+                out, inn = [], []
+                for a, b in zip(poly, poly[1:] + poly[:1]):
+                    da, db = (a[ax] - at) * sg, (b[ax] - at) * sg
+                    (out if da >= 0 else inn).append(a)
+                    if (da > 0) != (db > 0) and da != db: c = a + (b - a) * (da / (da - db)); out.append(c); inn.append(c)
+                for k in range(1, len(out) - 1): new.append((out[0], out[k], out[k + 1])); of.append(i)
+                poly = inn
+                if len(poly) < 3: break
+        keep = np.ones(len(V), bool); keep[hit] = False; cut += len(hit)
+        V = np.concatenate([V[keep], np.array(new).reshape(-1, 3, V.shape[2])]); one = {k: np.concatenate([q[keep], q[of]]) if of else q[keep] for k, q in one.items()}
+    print('cut away above the cellar:', cut)
+    n = len(V); return dict(one, p=V[:, :, :3].reshape(-1, 3).astype(np.float32), n=V[:, :, 3:6].reshape(-1, 3).astype(np.float32), uv=V[:, :, 6:8].reshape(-1, 2).astype(np.float32), luv=V[:, :, 8:10].reshape(-1, 2).astype(np.float32))
 def geo(sector):
     d = np.load(f'{W}/{sector}.npz')
+    if sector == 'town': d = hollow(d)
     J = json.load(open(f'{W}/{sector}.json'))
+    from extra import add
+    d = add(sector, J, d)
     mats = J['mats']
     nt = len(d['m'])
     P = d['p'].reshape(nt, 3, 3)

@@ -60,7 +60,9 @@ void Stage::drying(float dt) {
     for (const auto& l : fluids.landed) if (l.owner == JUICE && l.kind == 1) puddle(l.p, 4.18879e6f * l.r * l.r * l.r, -1);
     for (size_t i = 0; i < wets.size();) {
         life::Wet& w = wets[i];
-        const float dry = std::min(w.ml, dt * (0.00004f + w.ml / 420));
+        // as large as a puddle is that may spread as it likes, and as fast as the air takes it away
+        const nature::Flow& f = nature::of(nature::URINE);
+        const float deep = std::min(nature::puddle(f, 0.9f), 0.45f * std::cbrt(w.ml * 1e-6f)), area = w.ml * 1e-6f / std::max(deep, 1e-4f), dry = std::min(w.ml, dt * rules::SLOW * nature::dries(20, 0.5f, 0.1f) * area * 1000);
         w.ml -= dry, w.trace += dry;
         if (w.ml + w.trace < 0.002f) wets.erase(wets.begin() + long(i)); else i++;
     }

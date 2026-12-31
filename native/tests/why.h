@@ -31,8 +31,8 @@ inline void tellWhy(const will::Will& w, const mind::Mind& m, const std::vector<
         printf(" | %s", name(o->deed));
         if (o->who >= 0) printf(">%d", o->who);
         printf(" %.2f v%.2f u%.2f", double(s), double(o->value), double(w.urge[o->deed]));
-        for (const Nature::Good& g : nature(o->deed).good) if (g.care != Want::Count) if (const float x = (g.some + g.more * clampf(o->value, -0.6f, 1.6f)) * w.wants.of(g.care, m, *o); std::fabs(x) > 0.04f) printf(" %s%+.2f", name(g.care), double(x));
-        for (int b = 0; b < BARS; b++) if (const float x = nature(o->deed).bar[size_t(b)] * w.wants.bar(Bar(b), m, *o); x > 0.04f) { static const char* B[] = {"scruple", "pity", "fright", "gloom", "heat", "sloth", "awe", "fond", "hate", "manners", "ache"}; printf(" %s-%.2f", B[b], double(x)); }
+        for (const Nature::Good& g : traits(o->deed).good) if (g.care != Want::Count) if (const float x = (g.some + g.more * clampf(o->value, -0.6f, 1.6f)) * w.wants.of(g.care, m, *o); std::fabs(x) > 0.04f) printf(" %s%+.2f", name(g.care), double(x));
+        for (int b = 0; b < BARS; b++) if (const float x = traits(o->deed).bar[size_t(b)] * w.wants.bar(Bar(b), m, *o); x > 0.04f) { static const char* B[] = {"scruple", "pity", "fright", "gloom", "heat", "sloth", "awe", "fond", "hate", "manners", "ache"}; printf(" %s-%.2f", B[b], double(x)); }
         if (o->veto > 0.01f) printf(" qualms-%.2f", double(o->veto));
         if (o->wish > 0.01f) printf(" wish+%.2f", double(o->wish));
         if (w.tired[o->deed] > 0.05f) printf(" tired%.2f", double(w.tired[o->deed]));

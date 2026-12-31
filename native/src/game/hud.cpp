@@ -388,6 +388,8 @@ void Game::hud(SceneView& v, float dt) {
             bag(B_EAT, Icon::Food, noodles, sx + 130), bag(B_SIP, Icon::Drink, drinks, sx + 320);
             quad(v, 1, sx + sw - 200, cy - 62, 124, 124, {0.12f, 0.13f, 0.16f, up}, {62, 0, 0, 0}), plain(shelfOpen_ || replay_ ? Icon::Left : Icon::House, sx + sw - 138, cy, 60, {0.95f, 0.95f, 0.95f, up});
             regions_.push_back({B_NEXT, sx + sw - 200, cy - 62, 124, 124});
+            // on foot, through the gate and along the street
+            if (!atHome() && !shelfOpen_ && !replay_) quad(v, 1, sx + sw - 344, cy - 62, 124, 124, {0.12f, 0.13f, 0.16f, up}, {62, 0, 0, 0}), plain(Icon::Boot, sx + sw - 282, cy, 60, {0.95f, 0.95f, 0.95f, up}), regions_.push_back({B_WALK, sx + sw - 344, cy - 62, 124, 124});
             return;
         }
         case Phase::Hospital: {
@@ -562,6 +564,7 @@ void Game::hud(SceneView& v, float dt) {
             float pulse = tally.boxes >= MAX_BOXES ? 0.75f + 0.25f * std::sin(phaseT_ * 5) : 1;
             button(v, B_FINISH, Icon::Exit, R, H - 82, B, tally.boxes >= MAX_BOXES, up * pulse);
         }
+        if (locked_ > 0) icon(v, Icon::Carton, W / 2 - 36, H * 0.30f, 76, fade(RED, up * locked_)), number(v, MIN_BOXES - tally.boxes, W / 2 + 26, H * 0.30f, 64, fade(RED, up * locked_), 0);
         if (camera && bench) button(v, B_WATCH, Icon::Watch, R, H - 330, B, false, up);
         // somebody from head office
         if (bench && auditT_ > 0) {

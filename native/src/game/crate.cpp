@@ -298,7 +298,7 @@ void Stage::ringPlay(Actor& a, int beat, int index, Fx& fx) {
         a.order.lean = {b.lean.x * fire, b.lean.y * side * fire, b.lean.z};
         a.regard = to, a.regardT = b.sec, a.wear = b.wear == Mien::Calm ? a.wear : b.wear, a.wearT = b.wear == Mien::Calm ? a.wearT : b.sec;
         a.idle = std::max(a.idle, b.sec + a.e.mind.why.range(0.2f, 1.2f));
-        if (b.hop > 0) { phys::Body& q = phys.bodies[size_t(a.body)]; q.wake(), q.v += a.upAxis * (b.hop * fire); }
+        if (b.hop > 0) { phys::Body& q = phys.bodies[size_t(a.body)]; q.wake(), kick(a, a.upAxis * (b.hop * fire)); }
     }
     if (b.snd != Snd::Count) fx.play(b.snd, shoulder(a), (a.hidden ? 0.06f : 0.16f) * (index > 2 ? 0.6f : 1.f), rng.range(0.9f, 1.25f));
     const bool speaks = b.who == Lead || b.who == Second || b.who == Third || b.who == Turn || index < 2 || a.e.mind.why.due(0.3f);

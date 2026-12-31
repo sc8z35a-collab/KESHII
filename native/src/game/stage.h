@@ -7,6 +7,8 @@
 #include <set>
 
 #include "audio/bank.h"
+#include "audio/takes.h"
+#include "audio/mixer.h"
 #include "audio/moves.h"
 #include "audio/sounds.h"
 #include "audio/words.h"
@@ -285,12 +287,13 @@ struct Actor {
     bool passed = false, escapee = false, homeOwned = false;
     bool hidden = false;           // under a lid
     float speaking = 0;            // seconds until its sentence is over
+    float jolt = 0, under = 0;     // g its body is thrown about with; how much of its mouth is in a liquid
+    vec3 was_;                     // its speed a moment ago
     // ---- what it said last: the sentence it was built round (audio::Bank), the words themselves, and how they came out
     int clip = -1;
-    float pitch = 1, lasting = 0, loudness = 0, paced = 1;
+    float pitch = 1, lasting = 0, loudness = 0;
     std::string words;
-    voice::State sounds;
-    uint32_t take = 0;
+    uint32_t take = 0;             // how many sentences it has said
     Topic said = Topic::Count;
     Voice sound = Voice::None;     // or the cry it is uttering
     int talking = -1;              // the other one in a conversation
@@ -674,7 +677,7 @@ class Stage {
     vec3 eye;
     int* nextId = nullptr;
     const audio::Bank* bank = nullptr;           // what they can say; without it they only move their lips
-    voice::Reader* reader = nullptr;             // how it is pronounced, and with that how long it takes
+    const audio::Takes* takes = nullptr;         // the recordings of it
     float wall = 0;                // what stands between them and the listener: 1 glass, 1.5 glass under a cloth
     // layout
     int belt = -1;                 // static index
@@ -1125,6 +1128,7 @@ class Stage {
     void removeBody(int& body);
     void pass(int kind, int id, Stage& to, vec3 d);      // a part (2), a sleeve (3) or a thing (10) goes over into the neighbouring stage, d further on
     SoundReq inward(const Actor& a, const std::string& text, int clip) const;  // to itself, at the end of its life
+    audio::Spot mouthOf(const Actor& a, vec3 ear) const;
     SoundReq aloud(const Actor& a, float from) const;                         // what it is saying, from this second on
     float worn(const Actor& a, std::string_view text) const;      // 0..1: how lately it has said just that itself
     std::string words(int clip) const { return bank && clip >= 0 ? std::string(bank->text(clip)) : std::string(); }
@@ -1335,10 +1339,7 @@ class Stage {
     void speech(Actor& a, float dt, Fx& fx);          // what it says keeps to what it does
     float cries(Actor& a, int clip, float gain, Fx& fx);                      // without words
     float utter(Actor& a, std::string text, int clip, float gain, Fx& fx);    // these words; clip: the sentence of the script at the heart of them, or -1; see utter.cpp
-    voice::Manner throat(const Actor& a) const;
-    voice::State condition(const Actor& a, int style, float weight, int loud) const;
-    std::string phrased(const Actor& a, std::string_view text) const;
-    float lasts(const std::string& text, const voice::Manner& m, const voice::State& s, float pace) const;
+    std::shared_ptr<const voice::Line> recorded(const Actor& a, std::string text) const;       // null: nobody has recorded that in its voice
     float pitchOf(const Actor& a) const;
     bool hushed(const Actor& a) const;                                        // it does not want to be heard by everybody
     std::string calls(const Actor& a, int name) const;
@@ -1428,7 +1429,7 @@ class Stage {
     bool speaks(Actor& a, Line l, int to, float force, Fx& fx);
     void repartee(float dt, Fx& fx);
     void remembers(Actor& a, int to, const Line& l);
-    int tides_[128] = {}, grasped_[32] = {}, doubted_ = 0, passed_ = 0, farthest_ = 0, echoed_ = 0, joint_ = 0, shelved_ = 0, resumed_ = 0, parts_ = 0, peaces_ = 0, bridged_ = 0, composed_ = 0;
+    int tides_[128] = {}, grasped_[32] = {}, doubted_ = 0, passed_ = 0, farthest_ = 0, echoed_ = 0, joint_ = 0, instead_ = 0, unsaid_ = 0, shelved_ = 0, resumed_ = 0, parts_ = 0, peaces_ = 0, bridged_ = 0, composed_ = 0;
     float swayed_ = 0;
     std::set<uint64_t> kinds_;                // how many different things have been said so far
   private:
@@ -1530,6 +1531,10 @@ class Stage {
     void mood(Actor& a, Anim::In& in);
     void wish(Actor& a, Anim::In& in);
     float vim(const Actor& a) const;                         // strength at this moment, about 1
+    nature::Strength muscles(const Actor& a) const;          // ... in newtons
+    float footing(const Actor& a) const;                     // friction under its feet
+    void underfoot();                                        // what lies there makes the ground slippery
+    void kick(Actor& a, vec3 dv);                            // off the ground by its own strength
     bool able(const Actor& a) const;                         // could stand
     vec3 carried(const Actor& a) const;                      // how fast what it stands on is moving
     void ride(Actor& a, float dt);                           // its feet go along with it

@@ -121,7 +121,7 @@ float Will::pull(const Mind& m, const Offer& o, Want* why, float* gain) const {
     auto T = [&](Trait t) { return m.trait[t]; };
     const bool mask = m.quiet && !m.snapped;                    // keeps up appearances
     const float fear = wants.fear, dead = wants.dead, value = clampf(o.value, -0.6f, 1.6f);
-    const Nature& n = nature(o.deed);
+    const Nature& n = traits(o.deed);
     // ---- what it is good for
     float good = 0, most = 0;
     Want top = Want::Count;
@@ -223,7 +223,7 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt) {
     if (best == DEED_COUNT) return false;
     const float ripe = 0.17f + 0.10f * m.trait[PATIENT];            // below that nothing stirs it
     bool rush = urgent(Deed(best));
-    const Nature& at = nature(now.deed);
+    const Nature& at = traits(now.deed);
     if (busy) {
         const float have = pull(m, now);
         // It does not drop what it is doing for a trifle; the longer it has been at it, the easier it is distracted.
@@ -250,7 +250,7 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt) {
     if (now.wish > 0.2f) now.meant = true;                          // it has thought about this one
     if (since <= 0) {
         // how long it will stay with it: as long as it is worth while to it, and as is its way
-        const Nature& k = nature(now.deed);
+        const Nature& k = traits(now.deed);
         span = lerp(k.lo, k.hi, sat(0.15f + 0.45f * sat(urge[best]) + 0.30f * m.trait[PATIENT] + 0.25f * (m.trait[FOCUS] - 0.5f) + 0.25f * (m.why.lean(uint32_t(best) * 131u + 77) - 0.5f) - 0.35f * m.arousal()));
     }
     if (later) first(was), chain[0].meant = true, chainT = std::max(chainT, 60.f), waits = 1;

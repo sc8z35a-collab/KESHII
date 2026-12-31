@@ -333,6 +333,7 @@ class Mind {
     bool named(int id) const { const Relation* r = knows(id); return r && r->named; }      // has been told its number, which is its name
     float stiff() const { return phys[STIFFNESS]; }
     // Whose lines suit it: anyone's, a cheeky one's, a weeper's, a tough one's, a polite one's.
+    int manner() const;                   // the voice it was born with
     void persona(float w[5]) const;
     // Consistency guard, also used by the tests.
     bool sane() const;

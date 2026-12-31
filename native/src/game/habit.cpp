@@ -145,7 +145,7 @@ int Stage::fresh(const Actor& a, int kind, int id, int to) {
     if (!bank || !bank->ready()) return -1;
     float w[audio::PERSONAS];
     a.e.mind.persona(w);
-    const int c = bank->choose(audio::Kind(kind), id, a.e.look.throat & 1, w, rng, [&](int i) {
+    const int c = bank->choose(audio::Kind(kind), id, a.e.look.voiceOf(), w, rng, [&](int i) {
         if (const uint8_t n = (*bank)[i].need; n && !holds(a, Claim(n), to)) return 0.f;
         if (kind == audio::SPOKEN) {
             const moods::Mood& md = heart::mood(Topic(id), (*bank)[i].odd);

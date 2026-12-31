@@ -21,7 +21,7 @@ void Game::startReel(Fx& fx) {
     if (!a || held.kind) return;
     Stage& s = stage();
     Reel r;
-    r.on = true, r.who = a->e.id, r.plan = s.planReel(*a), r.pitch = 1.05f + 0.5f * (a->e.look.voice - 1) + 0.06f * float(a->e.look.throat >> 1);
+    r.on = true, r.who = a->e.id, r.plan = s.planReel(*a), r.pitch = 1.05f + 0.5f * (a->e.look.voice - 1) + 0.06f * float(a->e.look.throat >> 2);
     for (size_t k = 0; k < r.plan.shots.size();) {
         P::Shot& q = r.plan.shots[k];
         std::vector<std::vector<Slots>> roll;

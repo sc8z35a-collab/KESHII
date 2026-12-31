@@ -48,7 +48,6 @@ file(GLOB SRC CONFIGURE_DEPENDS src/core/*.cpp src/gfx/*.cpp src/render/*.cpp sr
 set_source_files_properties(third_party/stb_vorbis.c PROPERTIES COMPILE_OPTIONS "-w;-O3")
 file(GLOB OPENJTALK CONFIGURE_DEPENDS third_party/openjtalk/*.c)
 set_source_files_properties(${OPENJTALK} PROPERTIES COMPILE_OPTIONS "-w;-O2" COMPILE_DEFINITIONS "CHARSET_UTF_8")
-set_source_files_properties(src/voice/net.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 if(ANDROID)
   add_library(keshii SHARED ${SRC} ${GEN}/shaders.cpp src/platform/android_main.cpp)
   target_compile_options(keshii PRIVATE -O3 -flto=thin -fvisibility=hidden -ffunction-sections -fdata-sections -g1)

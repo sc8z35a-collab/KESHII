@@ -13,6 +13,7 @@
 #endif
 
 std::function<bool(const char*, Bytes&)> g_readAsset;
+std::function<const uint8_t*(const char*, size_t&)> g_mapAsset;
 std::string g_dataDir = ".";
 static std::string s_tail;
 static std::mutex s_mu;

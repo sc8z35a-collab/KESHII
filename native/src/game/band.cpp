@@ -428,7 +428,7 @@ void Stage::crewing(float dt, Fx& fx) {
             if (a->e.hands()) act(*a, b.act[pick], to, b.urge * fire, b.sec * why.range(0.85f, 1.2f));
             a->order.lean = {b.bend * fire, 0, 0}, a->regard = to, a->regardT = b.sec, a->think = std::max(a->think, b.sec);
             if (b.wear != Mien::Calm) a->wear = b.wear, a->wearT = b.sec + 0.4f;
-            if (b.hop > 0 && !a->air) { phys::Body& p = phys.bodies[size_t(a->body)]; p.wake(), p.v += vec3{0, b.hop * fire, 0}; }
+            if (b.hop > 0 && !a->air) { phys::Body& p = phys.bodies[size_t(a->body)]; p.wake(), kick(*a, vec3{0, b.hop * fire, 0}); }
             if (b.say >= 0 && (b.who == Lead || b.who == Subject || b.who == Deputy || q.index < 2 || why.due(0.35f))) saying(*a, Move::Rally, b.say, 0.5f, fx, face ? face->e.id : -1);
             if (b.deed) crewDeed(*c, *a, b.deed, q.index, fx);
             crewBeats_++;

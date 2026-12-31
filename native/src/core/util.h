@@ -13,6 +13,7 @@ const std::string& logTail();  // recent log text, shown by the in-app error scr
 using Bytes = std::vector<uint8_t>;
 // Read-only game data (APK assets on the phone, a directory on the host).
 extern std::function<bool(const char* name, Bytes& out)> g_readAsset;
+extern std::function<const uint8_t*(const char* name, size_t& size)> g_mapAsset;      // stays where it lies, for as long as the program runs; null: there is none
 Bytes readAsset(const char* name);
 // Private writable storage.
 extern std::string g_dataDir;

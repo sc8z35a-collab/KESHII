@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "render/renderer.h"
+#include "sim/nature.h"
 #include "sim/physics.h"
 
 // A flat piece of scenery the rules keep an eye on: where they stand and live. Everything else can be stained as well.
@@ -39,6 +40,7 @@ struct Drop {
     int owner = -1;                // does not land on this eraser at first
     float seed = 0;
     int stream = -1;               // the jet it belongs to: its landings join up into a line
+    float neck = 0;                // how far the thread to the one before has been pinched off already, 1: through
 };
 
 // An eraser as seen by falling drops.
@@ -65,6 +67,7 @@ struct Puff {
     vec3 p, v;
     float r = 0.004f, t = 0, life = 1.5f, dens = 0.3f, seed = 0;
     int8_t room = -2;              // behind which panes it hangs; -1 none, -2 nobody has looked yet
+    float share = 1;               // how much of it is still what it was: the rest is air it has drawn in
 };
 
 class Fluids {
@@ -96,6 +99,7 @@ class Fluids {
     // A burst: n drops in a cone.
     void spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, int kind, int owner = -1);
     void advance(float dt, const std::vector<Target>& targets);
+    void bursts(size_t drop, const nature::Crown& c, vec3 at, vec3 n);
     void threads(std::vector<Strand>& out) const;
 
     void stain(int patch, vec2 uv, float radius, int kind, vec4 amount, float rot = 0, float aspect = 1);
@@ -107,6 +111,7 @@ class Fluids {
     struct Spot { vec3 p, n; float wet = 0, dried = 0, grime = 0; float blood() const { return wet + dried; } };
     std::map<uint64_t, Spot> spots;                       // (in order, so that it is the same after it has been read back)
     float soiledAt(vec3 p, vec3 n) const;  // 0..1, there and right beside it
+    nature::Wet film(vec3 p) const;        // what stands on a floor there, for whoever steps on it
     // Something soft rubbed from a to b over the side n of a fixed part; returns how much came off.
     float rub(int solid, vec3 a, vec3 b, vec3 n, float radius, float clean, float soap = 0);      // soap: 1 takes off what has dried on as well
     void veil(int patch, float dirt);      // an even layer of dust over all of it
@@ -144,6 +149,9 @@ class Fluids {
     std::vector<Rill> rills;
     std::vector<Streak> streaks;
     const phys::World* world = nullptr;
+    std::function<vec3(vec3)> wind;                          // how the air moves there, m/s; none: it stands still
+    vec3 windAt(vec3 p) const { return wind ? wind(p) : vec3{}; }
+    phys::Material stuff(vec3 p) const;                      // what the surface there is made of
     std::function<bool(int body, Form&)> form;               // the shape of a severed part; false: a plain box
     std::function<vec3(int, vec3, vec3&)> skin;              // where a place on an eraser is just now, bent and breathing as it is
     void seep(Rill q);

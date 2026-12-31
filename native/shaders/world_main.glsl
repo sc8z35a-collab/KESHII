@@ -39,11 +39,13 @@ void main() {
     cover = sat((A.a - 0.42) / max(fwidth(A.a), 1e-3) + 0.5);          // edges of leaves and wire in quarters of a pixel
     if (cover <= 0.0) discard;
 #endif
-    float near = sat(1.0 - dist * 1.1);
+    float near = sat(1.2 - dist * 0.95), close = sat(1.15 - dist * 2.9), pores = 1.0;      // from a metre on, and from a hand's breadth
     vec3 alb = A.rgb;
-    if (near > 0.0 && m.texA != NOTEX) {                     // close by, the pores of the material repeat at a finer scale
-        float f = lum(texR(m.texA, uv * 6.7 + 0.31).rgb) / max(m.mean, 0.02);
-        alb *= mix(1.0, clamp(f, 0.55, 1.6), near * 0.55);
+    if (near > 0.0 && m.texA != NOTEX) {                     // close by, the pores of the material repeat at a finer scale, and at a finer one again
+        pores = clamp(lum(texR(m.texA, uv * 5.3 + 0.31).rgb) / max(m.mean, 0.02), 0.45, 1.8);
+        pores = mix(1.0, pores, near * 0.6);
+        if (close > 0.0) pores *= mix(1.0, clamp(lum(texR(m.texA, vec2(uv.x - uv.y, uv.x + uv.y) * 16.0 + 0.17).rgb) / max(m.mean, 0.02), 0.45, 1.8), close * 0.55);
+        alb *= pores;
     }
     alb = max(mix(vec3(lum(alb)), alb, m.sat) * m.tint, vec3(0.0));
 #ifdef PLAIN
@@ -60,14 +62,15 @@ void main() {
         if ((m.flags & 8u) != 0u) metal = B.a;
         if ((m.flags & 16u) != 0u) {
             vec2 b = (B.rg * 2.0 - 1.0) * m.nstr;
-            if (near > 0.0) b += (texR(m.texB, uv * 6.7 + 0.31).rg * 2.0 - 1.0) * (m.nstr * near * 0.6);
+            if (near > 0.0) b += (texR(m.texB, uv * 5.3 + 0.31).rg * 2.0 - 1.0) * (m.nstr * near * 0.65);
+            if (close > 0.0) b += (texR(m.texB, vec2(uv.x - uv.y, uv.x + uv.y) * 16.0 + 0.17).rg * 2.0 - 1.0) * (m.nstr * close * 0.55);
             vec2 d1 = dFdx(uv), d2 = dFdy(uv);
             vec3 a1 = cross(dp2, ng), a2 = cross(ng, dp1), T = a1 * d1.x + a2 * d2.x, Bt = a1 * d1.y + a2 * d2.y;
             float s = sign(dot(cross(dp1, dp2), ng)), im = inversesqrt(max(max(dot(T, T), dot(Bt, Bt)), 1e-20)) * s;
             n = normalize(ng + (T * b.x - Bt * b.y) * im);
         }
     }
-    rough = clamp(rough, 0.03, 1.0);
+    rough = clamp(rough * (1.3 - 0.3 * pores), 0.03, 1.0);                    // what lies deeper is duller
     vec3 w = P + S.shift;
     vec3 slope;
     vec4 film = stainAt(F, w, ng, 0.0, slope);

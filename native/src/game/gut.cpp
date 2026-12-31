@@ -57,11 +57,13 @@ void Stage::breakWind(Actor& a, float force, Fx& fx) {
 void Stage::makeWater(Actor& a, float flow, float dt, Fx& fx) {
     const vec3 at = restToWorld(a, {0, 2.5f, 8.2f}), out = body::dirWorld(a.g, normalize(vec3{0, 0.05f, 1}));
     const vec3 base = phys.bodies[size_t(a.body)].v;
-    const float sp = 0.10f + 0.20f * flow;                        // the head of pressure above the hole: v = root of 2 p / rho
-    for (float want = 70 * dt; want > 0 && a.e.mind.why.due(want); want -= 1) {
+    // the bladder presses; what the skin of so thin a jet holds back is taken off here already, the rest is speed. After a little way it falls into drops, twice as wide as it was
+    const nature::Flow& f = nature::of(nature::URINE);
+    const float r = 0.00026f + 0.00012f * flow, sp = nature::outflow(45 + 420 * flow * flow, f), bead = nature::beadOf(r) * 1.15f;
+    for (float want = std::min(3.14159f * r * r * sp / (4.18879f * bead * bead * bead), 220.f) * dt; want > 0 && a.e.mind.why.due(want); want -= 1) {
         int link = -1;
         if (!fluids.drops.empty() && fluids.drops.back().owner == JUICE && fluids.drops.back().age < 0.04f && fluids.drops.back().stream == a.e.id * 31 + 7) link = int(fluids.drops.size()) - 1;
-        fluids.emit(at + a.e.mind.why.dir() * 0.0003f, base + out * (sp * a.e.mind.why.range(0.93f, 1.05f)) + a.e.mind.why.dir() * 0.008f, 0.0006f + 0.0003f * flow, 1, JUICE, link, a.e.id * 31 + 7);
+        fluids.emit(at + a.e.mind.why.dir() * 0.0002f, base + out * (sp * a.e.mind.why.range(0.95f, 1.05f)) + a.e.mind.why.dir() * 0.006f, bead * a.e.mind.why.range(0.85f, 1.1f), 1, JUICE, link, a.e.id * 31 + 7);
     }
     if ((a.runs -= dt) <= 0) a.runs = 0.72f, fx.play(flow > 0.25f ? Snd::Pee : Snd::PeeDrip, at, 0.16f + 0.16f * flow, rng.range(0.95f, 1.12f));
     // warm: it steams where it lands
@@ -89,7 +91,8 @@ void Stage::gut(Actor& a, float dt, Fx& fx) {
         const float u = 1 - a.windT / a.windAt, k = a.windP * std::sin(PI * sat(u)) * (a.windK == 3 ? 0.15f : 1.f);
         // the jet pushes back: a hop at the start, then a shudder that runs through body and sleeve
         const vec3 back = body::dirWorld(a.g, {0, -0.55f, -0.85f});
-        if (free_ && u < 0.12f && a.windK != 3 && !b.asleep) b.wake(), b.v += (Y * (0.9f + 1.5f * a.windP) - back * 0.6f) * dt * (a.windK == 1 ? 1.4f : 2.2f);
+        // the jet itself pushes with less than a thousandth of a newton; what makes it hop is its own fright
+        if (free_ && a.windT + dt >= a.windAt && a.windK != 3 && !b.asleep) kick(a, Y * (0.07f + 0.09f * a.windP) - back * 0.05f);
         else if (free_ && a.windK != 3) b.wake(), b.w += a.e.mind.why.dir() * (dt * 5.0f * k);
         if (!e.naked()) e.sleeve.shift += std::sin(time * 118) * 0.35f * k;
         a.a.wiggle = std::max(a.a.wiggle, 0.5f * k);

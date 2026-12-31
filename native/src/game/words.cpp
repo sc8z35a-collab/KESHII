@@ -856,7 +856,7 @@ int Stage::manner(const Actor& a, int id) const {
     a.e.mind.persona(w);
     if (!bank || !bank->ready()) return int(std::max_element(w, w + audio::PERSONAS) - w);
     int best = -1;
-    for (int c : bank->all(audio::TALK, id)) { const audio::Clip& k = (*bank)[c]; if (k.family != 255 && k.family != (a.e.look.throat & 1)) continue; if (k.who < audio::PERSONAS && (best < 0 || w[k.who] > w[best])) best = k.who; }
+    for (int c : bank->all(audio::TALK, id)) { const audio::Clip& k = (*bank)[c]; if (!k.by(a.e.look.voiceOf())) continue; if (k.who < audio::PERSONAS && (best < 0 || w[k.who] > w[best])) best = k.who; }
     return best < 0 ? 0 : best;
 }
 int Stage::piece(const Actor& a, Move m, int arg, int way_, bool after) {
@@ -865,7 +865,7 @@ int Stage::piece(const Actor& a, Move m, int arg, int way_, bool after) {
     float top = -1;
     for (int c : bank->all(audio::TALK, says::BASE[int(m)] + arg)) {
         const audio::Clip& k = (*bank)[c];
-        if ((k.family != 255 && k.family != (a.e.look.throat & 1)) || (k.need && !holds(a, Claim(k.need)))) continue;
+        if (!k.by(a.e.look.voiceOf()) || (k.need && !holds(a, Claim(k.need)))) continue;
         float w = k.who == way_ ? 3.f : k.who == 0 ? 1.f : 0.f;
         w *= 1 - 0.9f * worn(a, bank->text(c));
         if (after && k.odd) w *= 0.05f;                            // "by the way, hey, ..."
@@ -882,25 +882,34 @@ bool Stage::pronounce(Actor& a, const Line& l, float gain, Fx& fx, const Actor* 
     const int core = piece(a, l.move, l.arg, way_, l.link >= 0 || l.about >= 0 || l.subj >= 0 || l.spot >= 0);
     if (core < 0) return false;
     int told = 0;
-    if (std::string own = compose(a, to, c, l, way_, told); !own.empty()) {                // out of what it knows, not out of the script
+    if (std::string own = compose(a, to, c, l, way_, told); !own.empty() && (!takes || recorded(a, own))) {                // out of what it knows, not out of the script
         if (c) c->asked |= (told & 2 ? 1 : 0) | (told & 4 ? 2 : 0), c->facts |= told & 1 && l.move != Move::Tide && l.move != Move::Told ? 1 : 0;
         if (c && (l.move == Move::Tide || l.move == Move::Told || l.move == Move::Echo)) c->quizzed |= (told & 1 ? 1u << G_::Where : 0u) | (told & 2 ? 1u << G_::When : 0u);
         utter(a, std::move(own), core, gain, fx);
         parts_++, composed_++;
         return true;
     }
+    // Everything that is to be said in one breath, as far as that has been recorded: with the name inside the sentence, or before it, and then with less and less.
     std::string s;
     int n = 0;
-    const auto add = [&](std::string x) { if (x.empty()) return; if (!s.empty() && !s.ends_with("、") && !s.ends_with("。") && !s.ends_with("…") && !s.ends_with("！") && !s.ends_with("？")) s += "、"; s += x, n++; };
-    if (l.link >= 0) add(words(piece(a, Move::Link, l.link, way_)));
-    if (!s.empty() && words(core).starts_with(s)) s.clear();                                                 // the sentence begins so of its own accord
-    // whoever is talked about has his name where "that one" stands in the sentence; only where nothing stands does it go in front
-    std::string heart = words(core);
-    const bool named_ = l.about >= 0 && phrase::name(heart, calls(a, l.about));
-    if (l.about >= 0 && !named_) add(calls(a, l.about)); else if (l.about < 0 && l.subj >= 0) add(words(piece(a, Move::Who, l.subj, way_)));
-    if (l.spot >= 0 && l.spot < int(says::ARGS[int(Move::At)])) add(words(piece(a, Move::At, l.spot, way_)));
-    add(std::move(heart));
-    if (l.so >= 0) add(words(piece(a, Move::So, l.so, way_)));
+    const int link = l.link >= 0 ? piece(a, Move::Link, l.link, way_) : -1, at = l.spot >= 0 && l.spot < int(says::ARGS[int(Move::At)]) ? piece(a, Move::At, l.spot, way_) : -1,
+              so = l.so >= 0 ? piece(a, Move::So, l.so, way_) : -1, who = l.about < 0 && l.subj >= 0 ? piece(a, Move::Who, l.subj, way_) : -1;
+    const std::string whom = l.about >= 0 ? calls(a, l.about) : words(who);
+    const auto build = [&](bool inside, bool linked, bool placed, bool follows, bool named_) {
+        s.clear(), n = 0;
+        const auto add = [&](std::string x) { if (x.empty()) return; if (!s.empty() && !s.ends_with("、") && !s.ends_with("。") && !s.ends_with("…") && !s.ends_with("！") && !s.ends_with("？")) s += "、"; s += x, n++; };
+        if (linked) add(words(link));
+        if (!s.empty() && words(core).starts_with(s)) s.clear();                                             // the sentence begins so of its own accord
+        std::string heart = words(core);
+        const bool in = inside && l.about >= 0 && phrase::name(heart, whom);                                 // where "that one" stands in the sentence
+        if (named_ && !in) add(whom);
+        if (placed) add(words(at));
+        add(std::move(heart));
+        if (follows) add(words(so));
+        return !takes || recorded(a, s) != nullptr;
+    };
+    if (!build(true, true, true, true, true))
+        for (int k = 0; k < 16 && !build(false, !(k & 1), !(k & 2), !(k & 4), !(k & 8)); k++) {}
     utter(a, std::move(s), core, gain, fx);
     parts_ += n > 1;
     return true;

@@ -115,7 +115,7 @@ void Device::init(bool headless, bool validate) {
                                                                       : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         si.maxLod = VK_LOD_CLAMP_NONE;
         si.anisotropyEnable = i == 1;
-        si.maxAnisotropy = 8;
+        si.maxAnisotropy = 16;
         VK(vkCreateSampler(dev, &si, nullptr, &samplers[i]));
     }
     VkDescriptorSetLayoutBinding b[3] = {

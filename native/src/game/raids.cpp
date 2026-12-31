@@ -375,7 +375,7 @@ void Stage::frees(Actor& a, float dt) {
     a.wedgeT = 1, a.wedged++;
     const float phi = 2.4f * float(a.wedged);
     Body& b = phys.bodies[size_t(a.body)];
-    stopGait(a), b.wake(), b.v += vec3{std::cos(phi) * 0.32f, 0.62f, std::sin(phi) * 0.32f};
+    stopGait(a), b.wake(), kick(a, vec3{std::cos(phi) * 0.32f, 0.62f, std::sin(phi) * 0.32f});
     act(a, Act::LeapArms, f + vec3{0, 0.1f, 0}, 1.3f, 0.5f);
 }
 // A place beside somebody where one can stand; false: there is none, only the edge.
@@ -557,7 +557,7 @@ bool Stage::saves(Actor& a, float dt, Fx& fx) {
         if (rooted(a)) {                                             // down from the line
             a.place = AT_LOOSE, a.bolted = a.escapee = false, a.slot = -1, stopGait(a);
             Body& b = phys.bodies[size_t(a.body)];
-            b.wake(), b.v += normalize(vec3{foot(*k).x - f.x, 0, foot(*k).z - f.z}) * 0.35f + vec3{0, 0.45f, 0};
+            b.wake(), kick(a, normalize(vec3{foot(*k).x - f.x, 0, foot(*k).z - f.z}) * 0.35f + vec3{0, 0.45f, 0});
             return true;
         }
         if (withdraws(a, dt, fx)) end(1);

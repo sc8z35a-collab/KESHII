@@ -1,4 +1,7 @@
 // The phone: one thread that plays and draws, paced by the display. Java only passes on surfaces, fingers and focus.
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <android/asset_manager_jni.h>
 #include <android/native_window_jni.h>
 #include <android/performance_hint.h>
@@ -40,18 +43,25 @@ struct App {
 } app;
 
 // Picks internal resolution and frame rate so that the graphics chip keeps up without running hot.
+// It goes by pictures that come too late, not by how long the chip was at work: the chip slows its clock until it is four fifths busy with
+// whatever it is given, so by its own time it never looks idle, and a picture once made coarser would stay coarse for good.
 struct Governor {
-    static constexpr float STEP[] = {1.0f, 0.90f, 0.80f, 0.71f, 0.63f, 0.56f};
-    static constexpr int LAST = 5;
-    int level = 2;
+    // Always as fine as the screen is. When it is too much, there are fewer pictures a second first; only a phone that cannot keep up forty
+    // of them gets a slightly coarser one, and that never for good.
+    struct Rung { float size, fps; };
+    static constexpr Rung RUNG[] = {{1, 120}, {1, 60}, {1, 40}, {0.92f, 40}, {0.85f, 40}};
+    static constexpr int LAST = 4;
+    int level = 0;
     float best = 120, fps = 120;                // what the panel can do, what we aim for
-    double over = 0, under = 0, ceiling = 0;    // seconds beyond / far below the budget; no climbing until then
+    double late = 0, span = 0, calm = 0;        // share of late pictures of the last seconds, seconds watched, seconds without trouble
+    double wait = 6, tried = -1;                // seconds of calm before the next finer step; when the last one was taken
     double heatAt = 0;
     bool hot = false;
     float head = 0;
     AThermalManager* heat = AThermal_acquireManager();
 
-    float scale() const { return STEP[level]; }
+    float scale() const { return RUNG[level].size; }
+    bool step(int to) { level = to, fps = std::min(best, RUNG[level].fps); return true; }
     // true: the caller has to resize
     bool update(double now, double dt, double gpuMs) {
         if (now > heatAt) {
@@ -59,19 +69,20 @@ struct Governor {
             const float h = heat ? AThermal_getThermalHeadroom(heat, 10) : 0;
             head = h == h ? h : 0, hot = head > 0.92f;
         }
-        if (gpuMs <= 0) return false;
-        double budget = 1000.0 / double(fps) * (hot ? 0.68 : 0.84);
-        over = gpuMs > budget ? over + dt : std::max(0.0, over - 2 * dt);
-        under = gpuMs < budget * (level == 0 ? 0.42 : 0.60) ? under + dt : 0;
-        if (over > 0.7) {
-            over = under = 0, ceiling = now + 45;
-            if (level < 4) { level++; return true; }
-            if (fps > 90) { fps = 60, level = 1; return true; }            // a steady half rate looks better than a torn full one
-            if (level < LAST) { level++; return true; }
-        } else if (under > 5 && now > ceiling) {
-            under = 0;
-            if (level > 0) { level--; return true; }
-            if (fps < best - 5) { fps = best, level = 1; return true; }
+        const double due = 1.0 / double(fps);
+        const bool full = gpuMs > 850 * due;                                   // late, and because of the drawing
+        const double k = 1 - std::exp(-dt / 1.2);
+        late += ((dt > 1.4 * due && dt < 0.09 && full ? 1.0 : 0.0) - late) * k, span += dt;
+        calm = late < 0.03 && !hot ? calm + dt : 0;
+        if (span < 1.5) return false;
+        if (late > 0.12 || (hot && span > 20)) {
+            if (tried > 0 && now - tried < 12) wait = std::min(wait * 3, 300.0);  // the finer step was one too many: not again soon
+            tried = -1, late = span = calm = 0;
+            return level < LAST && step(level + 1);
+        }
+        if (calm > wait && level > 0) {
+            tried = now, late = span = calm = 0;
+            return step(level - 1);
         }
         return false;
     }
@@ -107,7 +118,7 @@ void App::run() {
                 if (dev.surface) dev.destroySurface();
                 if (cur) ANativeWindow_release(cur);
                 cur = window, window = nullptr, cw = w, ch = h, have = want, resize = true;
-                gov.best = hz, gov.fps = gov.fps > 90 ? hz : std::min(hz, 60.f);
+                gov.best = hz, gov.step(gov.level);
                 cv.notify_all();
                 if (!cur) continue;
             } else if (!active || !cur) {
@@ -134,7 +145,7 @@ void App::run() {
             G = std::make_unique<Game>();
             G->init(&R, uint64_t(t0 * 1e6) ^ uint64_t(getpid()) << 32);
             G->begin();
-            if (G->bank.ready()) mixer.open(&G->bank, true, &G->words, &G->net);
+            if (G->bank.ready()) mixer.open(&G->bank, true, &G->takes, &G->words);
             logf("ready after %.2f s", nowSeconds() - t0);
         }
         if (!dev.surface) dev.createSurface(cur);
@@ -252,6 +263,21 @@ JNIEXPORT void JNICALL Java_game_keshii_MainActivity_create(JNIEnv* env, jclass,
         }
         AAsset_close(a);
         return got == o.size();
+    };
+    g_mapAsset = [](const char* n, size_t& size) -> const uint8_t* {                   // only what lies uncompressed in its package
+        AAsset* a = nullptr;
+        for (AAssetManager* m : app.assets) if ((a = AAssetManager_open(m, n, AASSET_MODE_UNKNOWN))) break;
+        if (!a) return nullptr;
+        off64_t from = 0, len = 0;
+        const int f = AAsset_openFileDescriptor64(a, &from, &len);
+        AAsset_close(a);
+        if (f < 0) return nullptr;
+        const off64_t page = from & ~off64_t(sysconf(_SC_PAGESIZE) - 1);
+        void* p = mmap64(nullptr, size_t(len + from - page), PROT_READ, MAP_SHARED, f, page);
+        close(f);
+        if (p == MAP_FAILED) return nullptr;
+        size = size_t(len);
+        return static_cast<const uint8_t*>(p) + (from - page);
     };
     app.thread = std::thread([] { app.run(); });
 }

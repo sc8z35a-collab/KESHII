@@ -542,7 +542,7 @@ void Stage::part(Convo& c, float outcome) {
 
 // What I want of you: the strongest reason to go on talking that has not been spent yet.
 // Nobody begins what it has no words for.
-bool Stage::sayable(const Actor& by, const Line& l) const { return !bank || !bank->ready() || bank->has(audio::TALK, says::BASE[int(l.move)] + l.arg, by.e.look.throat & 1); }
+bool Stage::sayable(const Actor& by, const Line& l) const { return !bank || !bank->ready() || bank->has(audio::TALK, says::BASE[int(l.move)] + l.arg, by.e.look.voiceOf()); }
 // Something to talk about for a while that suits the place, the two of them and the state they are in.
 int Stage::tale(const Actor& me, const Actor& you) {
     const int here = site == HOME ? 1 : site == PIT ? 2 : site == FACTORY ? 4 : 0;

@@ -935,7 +935,7 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
         while (a.flow[0] > 0 && beat > 0.25f) {
             const Spring& s = which();
             const uint32_t sd = uint32_t(e.id * 31 + s.key * 7);
-            const float r = a.e.mind.why.range(0.00022f, 0.00050f), sp = (0.22f + 0.95f * force) * (0.35f + 0.85f * beat);
+            const float r = a.e.mind.why.range(0.00022f, 0.00050f), sp = nature::outflow(1300 * (0.25f + 0.75f * beat) * force - 2 * nature::of(nature::BLOOD).tension / r, nature::of(nature::BLOOD)) + 0.06f;      // the pressure of its heart, less what the skin of the jet holds back
             const vec3 dir = normalize(s.out + vec3{0.30f * noise1(time * 1.1f, sd), 0.28f + 0.20f * noise1(time * 0.9f, sd + 5), 0.30f * noise1(time * 1.0f, sd + 9)});
             int link = -1;
             for (size_t k = fluids.drops.size(); k-- > 0 && k + 12 > fluids.drops.size();) if (fluids.drops[k].owner == e.id && fluids.drops[k].age < 0.03f && fluids.drops[k].stream == int(sd)) { link = int(k); break; }
@@ -1256,7 +1256,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(i
 
     targets_.clear();
     for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo, &a->e});
-    fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), drying(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx), yearning(dt, fx);
+    underfoot(), fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), drying(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx), yearning(dt, fx);
     for (const Fluids::Landing& l : fluids.landed) {
         if (l.target < 0 && din_ < 1.5f && why.due(0.06f)) din_ += 0.7f, fx.play(Snd::Drip, l.p, 0.07f, rng.range(0.85f, 1.25f));
         if (l.owner == Fluids::JET && l.target >= 0) if (Actor* a = find(l.target)) doused(*a, l, fx);

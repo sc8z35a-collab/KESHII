@@ -25,9 +25,15 @@ void Game::init(Renderer* r, uint64_t seed) {
     if (pack.empty() || !bank.open(std::move(pack))) logf("no sounds");
     std::vector<uint8_t> script;
     if (!g_readAsset || !g_readAsset("script.pack", script) || !bank.script(std::move(script))) logf("no words");
-    if (!g_readAsset || !g_readAsset("words.dic", words) || !reader.open(words.data(), words.size())) logf("nobody knows how to read");
-    if (g_readAsset) g_readAsset("voice.net", net);
-    for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->heads = &heads, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank, s->reader = &reader, s->predators = true;
+    if (!g_readAsset || !g_readAsset("words.dic", words)) logf("nobody knows how to read");
+    for (int i = 0; g_mapAsset && i < 32; i++) {                 // the recordings lie in several files, in one package or in more
+        size_t n = 0;
+        const uint8_t* p = g_mapAsset(("takes" + std::to_string(i) + ".pack").c_str(), n);
+        if (!p) break;
+        if (!takes.add(p, n)) logf("takes%d.pack cannot be read", i);
+    }
+    if (const int without = bank.voiced(takes)) logf("%d sentences have no recording yet; %zu recordings", without, takes.size());
+    for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->heads = &heads, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank, s->takes = &takes, s->predators = true;
     earth.build();
     factory.build(FACTORY), pit.build(PIT), home.buildHome(0);
     for (size_t i = 0; i < factory.phys.statics.size(); i++)
@@ -986,6 +992,8 @@ audio::Scene Game::hearing() const {
     s.ear = ear, s.right = earRight, s.muffle = muffle, s.gain = soundOn ? 1.f : 0.f;
     s.focus = stage().focus, s.zoom = 1;
     s.site = phase == Phase::Work || phase == Phase::Home ? stage().site : 3;
+    if (s.site == 2 && !watch_) if (const vec3 p = eye_.p; !(p.x > -4.7f && p.x < 2.7f && p.z > -6.3f && p.z < 2.9f && p.y > -1 && p.y < 1.6f)) s.site = 4;       // out of doors nothing comes back
+    for (const auto& a : stage().actors) if (a->speaking > 0) s.spots.push_back(stage().mouthOf(*a, ear));
     return s;
 }
 void Game::mix(float dt) {

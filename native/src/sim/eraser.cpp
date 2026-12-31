@@ -39,7 +39,7 @@ void Eraser::birth(int id_, uint64_t seed_, int pattern, float quality) {
     look.iris = IRIS[r.chance(0.62f) ? r.below(3) : r.below(7)];
     look.spacing = 6.2f + 0.35f * r.normal(), look.eye = clampf(1 + 0.085f * r.normal(), 0.82f, 1.2f), look.mouthY = -6.5f + 0.35f * r.normal(), look.faceY = 0.35f * r.normal();
     look.nose = clampf(0.75f + 0.25f * r.normal(), 0.25f, 1.3f), look.lips = r.trait(0.5f, 0.2f), look.lids = r.trait(0.32f, 0.2f), look.brow = r.trait(0.62f, 0.22f);
-    look.voice = clampf(1 + 0.10f * r.normal(), 0.78f, 1.28f), look.throat = r.below(4), look.rasp = r.trait(0.35f, 0.2f);
+    look.voice = clampf(1 + 0.10f * r.normal(), 0.78f, 1.28f), look.throat = mind.manner() + 4 * r.below(2), look.rasp = r.trait(0.35f, 0.2f);
     // ---- sleeve
     sleeve.pattern = pattern;
     sleeve.loose = r.range(0.05f, 0.25f) + 0.4f * bad * bad;

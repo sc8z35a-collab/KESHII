@@ -3,13 +3,15 @@
 #include <chrono>
 #include <cmath>
 
+#include "core/util.h"
+
 namespace audio {
 static constexpr float ECHO_MS[8] = {29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 61.7f, 71.3f, 83.9f};
 // Machines hum far below the voices: whoever whispers has to be heard.
 static constexpr float EFFECTS = 0.42f;       // single sounds, beside voices at 1
 static constexpr float LAYER_GAIN[int(Loop::Count)] = {0.088f, 0.088f, 0.10f, 0.072f, 0.08f, 0.27f, 0, 0.8f, 0.12f, 0.19f, 0.40f, 0.27f, 0.34f};
-struct Hall { float wet, seconds, damp; };
-static constexpr Hall HALLS[4] = {{0.16f, 1.15f, 0.42f}, {0.30f, 2.6f, 0.58f}, {0.05f, 0.32f, 0.35f}, {0.22f, 1.8f, 0.5f}};     // line, pit, room at home, anywhere else
+struct Hall { float wet, seconds, damp, early, size; };        // size: how far the nearest walls are, m
+static constexpr Hall HALLS[5] = {{0.16f, 1.15f, 0.42f, 0.22f, 3.2f}, {0.30f, 2.6f, 0.58f, 0.30f, 2.4f}, {0.05f, 0.32f, 0.35f, 0.26f, 1.4f}, {0.22f, 1.8f, 0.5f, 0.2f, 3}, {0.004f, 0.3f, 0.3f, 0.05f, 6}};     // line, pit, room at home, anywhere else, under the sky
 
 static double seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -19,10 +21,10 @@ Mixer::~Mixer() {
     if (thread_.joinable()) thread_.join();
     if (tongue_.joinable()) tongue_.join();
 }
-void Mixer::open(const Bank* b, bool threaded, const std::vector<uint8_t>* words, const std::vector<uint8_t>* net) {
-    bank_ = b, threaded_ = threaded;
-    if (words && net && !threaded) speaker_.open(words->data(), words->size(), net->data(), net->size());
-    if (words && net && threaded) tongue_ = std::thread([this, words, net] { if (speaker_.open(words->data(), words->size(), net->data(), net->size())) talk(); });
+void Mixer::open(const Bank* b, bool threaded, const Takes* takes, const std::vector<uint8_t>* words) {
+    bank_ = b, threaded_ = threaded, takes_ = takes && takes->ready() ? takes : nullptr;
+    if (takes_ && words && !threaded) reader_.open(words->data(), words->size());
+    if (takes_ && threaded) tongue_ = std::thread([this, words] { if (words) reader_.open(words->data(), words->size()); talk(); });
     for (int i = 0; i < 8; i++) line_[i].assign(size_t(ECHO_MS[i] * 0.001f * RATE), 0);
     auto load = [this] {
         for (int i = 0; i < bank_->size(); i++) {
@@ -77,19 +79,28 @@ void Mixer::push(Play p) {
     ring_[h % RING] = std::move(p);
     head_.store(h + 1, std::memory_order_release);
 }
-// Makes the sound of one sentence. Whoever stands so far away that nothing of it arrives only moves his lips.
+// One sentence: its recordings one after another, and what the mouth does meanwhile.
 void Mixer::speak(const Asked& q) {
     uint32_t was = 0;
     { std::lock_guard<std::mutex> g(sm_); was = broken_[q.r.who]; }
-    const std::shared_ptr<voice::Voiced> v = speaker_.speak(*q.r.line);
-    if (!v) return;
-    throat_.said.fetch_add(1, std::memory_order_relaxed), throat_.sound.store(throat_.sound.load() + v->sec), throat_.spent.store(throat_.spent.load() + v->spent);
-    throat_.late.store(std::max(throat_.late.load() * 0.98f, float(seconds() - q.at)));
+    const double t0 = seconds();
     auto pcm = std::make_shared<Pcm>();
-    pcm->rate = voice::Net::RATE, pcm->channels = 1, pcm->s = std::move(v->s);
+    auto mime = std::make_shared<voice::Mime>();
+    pcm->rate = 0;
+    for (const voice::Part& k : q.r.line->parts) {
+        Pcm one;
+        if (!takes_->decode(k.take, one) || one.channels != 1 || (pcm->rate && one.rate != pcm->rate)) { throat_.dropped.fetch_add(1); logf("a recording does not open: %d", k.take); continue; }
+        pcm->rate = one.rate;
+        voice::mime(reader_, std::string_view(q.r.line->text).substr(k.from, k.len), float(pcm->s.size()) / float(pcm->rate), float(one.s.size()) / float(one.rate), *mime);
+        pcm->s.insert(pcm->s.end(), one.s.begin(), one.s.end());
+        pcm->s.insert(pcm->s.end(), size_t(k.gap * float(pcm->rate)), 0);
+    }
+    if (pcm->s.empty()) return;
+    throat_.said.fetch_add(1, std::memory_order_relaxed), throat_.sound.store(throat_.sound.load() + float(pcm->s.size()) / float(pcm->rate)), throat_.spent.store(throat_.spent.load() + float(seconds() - t0));
+    throat_.late.store(std::max(throat_.late.load() * 0.98f, float(seconds() - q.at)));
     { std::lock_guard<std::mutex> g(sm_); if (broken_[q.r.who] != was) return; }              // it was broken off before the first sound
     Play p;
-    p.r = q.r, p.r.line = nullptr, p.voice = true, p.pcm = std::move(pcm), p.made = v, p.gain = 1.15f;
+    p.r = q.r, p.r.line = nullptr, p.voice = true, p.pcm = std::move(pcm), p.mime = std::move(mime), p.gain = 1.6f;
     push(std::move(p));
 }
 void Mixer::talk() {
@@ -104,7 +115,6 @@ void Mixer::talk() {
             for (size_t i = 0; i < lines_.size(); i++) if (lines_[i].r.who == focus_.load(std::memory_order_relaxed)) { best = i; break; }
             q = std::move(lines_[best]), lines_.erase(lines_.begin() + long(best)), throat_.waiting.store(int(lines_.size()));
         }
-        if (seconds() - q.at > 0.4 + 0.5 * double(q.r.line->sec)) { throat_.dropped.fetch_add(1); continue; }
         speak(q);
     }
 }
@@ -127,6 +137,7 @@ void Mixer::frame(const std::vector<SoundReq>& reqs, const Scene& s) {
     for (int i = 0; i < 6; i++) ear_[i].store(e[i], std::memory_order_relaxed);
     muffle_.store(s.muffle, std::memory_order_relaxed), gain_.store(s.gain, std::memory_order_relaxed), site_.store(s.site, std::memory_order_relaxed);
     focus_.store(s.focus, std::memory_order_relaxed), zoom_.store(s.zoom, std::memory_order_relaxed);
+    { std::lock_guard<std::mutex> g(wm_); spots_ = s.spots; }
     if (reqs.empty()) return;
     const double at = seconds();
     for (const SoundReq& r : reqs) {
@@ -137,9 +148,10 @@ void Mixer::frame(const std::vector<SoundReq>& reqs, const Scene& s) {
         }
         if (r.line) {
             const float dist = length(r.at - s.ear) / std::max(s.zoom, 0.2f);
-            if (r.line->sec <= 0 || std::exp(-sq(std::max(dist - 0.30f, 0.f) / 0.48f)) * r.gain < 0.004f) continue;      // too far away to hear a word of it
-            if (!threaded_) { if (speaker_.ready()) speak({r, at}); continue; }
-            { std::lock_guard<std::mutex> g(sm_); if (lines_.size() < 24) lines_.push_back({r, at}); }
+            if (r.line->parts.empty() || std::exp(-sq(std::max(dist - 0.30f, 0.f) / 0.48f)) * r.gain < 0.004f) continue;      // too far away to hear a word of it
+            if (!takes_) continue;
+            if (!threaded_) { speak({r, at}); continue; }
+            { std::lock_guard<std::mutex> g(sm_); lines_.push_back({r, at}); }
             scv_.notify_one();
         } else if (!threaded_) prepare(r);
         else {
@@ -167,8 +179,23 @@ void Mixer::echo(float in, float& l, float& r) {
     }
     l += (x[0] + x[2] - x[4] + x[6]) * 0.5f, r += (x[1] - x[3] + x[5] + x[7]) * 0.5f;
 }
+// Six walls, each at its own distance, each a little duller than the last: this is what tells the ear how large the room is.
+void Mixer::first(float in, float& l, float& r) {
+    static constexpr float AWAY[6] = {1.0f, 1.27f, 1.61f, 1.93f, 2.37f, 2.9f};
+    tap_[tapAt_] = in;
+    const size_t n = tap_.size();
+    for (int i = 0; i < 6; i++) {
+        const float back = std::min(2 * size_ * AWAY[i] / 343 * RATE, float(n - 3));
+        const size_t q = size_t(back);
+        const float f = back - float(q), y = lerp(tap_[(tapAt_ + n - q) % n], tap_[(tapAt_ + n - q - 1) % n], f) * early_ / AWAY[i];
+        (i & 1 ? r : l) += y, (i & 1 ? l : r) += y * 0.35f;
+    }
+    if (++tapAt_ >= n) tapAt_ = 0;
+}
 void Mixer::render(float* out, int frames) {
     const float dt = 1.f / RATE;
+    if (tap_.empty()) tap_.assign(size_t(RATE / 4), 0);
+    if (std::unique_lock<std::mutex> g(wm_, std::try_to_lock); g.owns_lock()) here_.assign(spots_.begin(), spots_.end());
     // ---- what is new
     uint32_t t = tail_.load(std::memory_order_relaxed), h = head_.load(std::memory_order_acquire);
     for (; t != h; t++) {
@@ -192,9 +219,9 @@ void Mixer::render(float* out, int frames) {
 
     vec3 ear{ear_[0].load(std::memory_order_relaxed), ear_[1].load(std::memory_order_relaxed), ear_[2].load(std::memory_order_relaxed)};
     vec3 right{ear_[3].load(std::memory_order_relaxed), ear_[4].load(std::memory_order_relaxed), ear_[5].load(std::memory_order_relaxed)};
-    const Hall& hall = HALLS[std::clamp(site_.load(std::memory_order_relaxed), 0, 3)];
+    const Hall& hall = HALLS[std::clamp(site_.load(std::memory_order_relaxed), 0, 4)];
     float k = std::min(1.f, float(frames) * dt * 3);
-    wet_ += (hall.wet - wet_) * k, damp_ += (hall.damp - damp_) * k, decay_ += (std::pow(0.001f, 0.05f / hall.seconds) - decay_) * k;
+    wet_ += (hall.wet - wet_) * k, damp_ += (hall.damp - damp_) * k, decay_ += (std::pow(0.001f, 0.05f / hall.seconds) - decay_) * k, early_ += (hall.early - early_) * k, size_ += (hall.size - size_) * k;
     float muffle = muffle_.load(std::memory_order_relaxed), want = gain_.load(std::memory_order_relaxed), cut = std::exp(-2 * PI * lerp(19000.f, 700.f, sat(muffle)) * dt);
     for (int i = 0; i < frames * 2; i++) out[i] = 0;
     thread_local std::vector<float> send;
@@ -237,6 +264,7 @@ void Mixer::render(float* out, int frames) {
     for (int i = 0; i < SOURCES; i++) {
         Source& s = src_[i];
         if (!s.on) { said_[i].who.store(-1, std::memory_order_relaxed); continue; }
+        if (s.p.voice && s.p.r.who >= 0) for (const Spot& w : here_) if (w.who == s.p.r.who) { s.spot = w, s.p.r.at = w.at, s.p.r.wall = w.wall; break; }
         const Pcm& p = *s.p.pcm;
         vec3 d = s.p.r.at - ear;
         float dist = length(d), near = 1 / (1 + sq(dist / 0.55f)), side = dist > 0.02f ? clampf(dot(d, right) / dist, -1, 1) * std::min(1.f, dist * 3) : 0;
@@ -247,10 +275,29 @@ void Mixer::render(float* out, int frames) {
             const float hear = std::exp(-sq(std::max(dist / zoom - 0.30f, 0.f) / 0.48f)) * (s.p.r.who == focus || focus < 0 ? 1.f : 0.27f);
             gl *= hear, gr *= hear;
         }
+        const Spot& w = s.spot;
+        // How it gets here: turned away, behind fingers, under water, through a wall, over the distance. High sounds lose most of it every time.
+        float hollow = 0, tone = 420, rings = 5, bend = 1, press = 1, wetness = 0.35f + 0.95f * sat(dist / 0.9f);
+        if (s.p.voice) {
+            const float hand = sat(w.hand), water = sat(w.water);
+            if (s.p.r.wall > 1.5f) hollow = 0.75f, tone = 330, rings = 7;                                    // a carton hums along with whoever sits in it
+            else if (hand > 0.3f) hollow = 0.55f * hand, tone = 560, rings = 3;
+            if (water > 0.3f) hollow = 0.7f * water, tone = 260, rings = 4;
+            gl *= (1 - 0.35f * w.away) * (1 - 0.45f * hand) * (1 - 0.7f * water), gr *= (1 - 0.35f * w.away) * (1 - 0.45f * hand) * (1 - 0.7f * water);
+            // whoever comes nearer sounds higher, whoever falls away lower; a blow drives the air out of it, and the voice jumps with it
+            const float off = dist > 0.03f ? dot(w.v, d) / dist : 0, jolt = clampf(w.jolt, -4, 6);
+            bend = 343.f / (343.f + clampf(off, -60, 60)) * (1 + 0.020f * jolt), press = clampf(1 + 0.16f * jolt, 0.25f, 1.7f), wetness *= 1 + 0.6f * w.away;
+        }
         if (!s.p.voice) gl *= EFFECTS, gr *= EFFECTS;             // things are quiet beside voices
         if (s.fresh) s.l = gl, s.r = gr, s.fresh = false;
         float dl = (gl - s.l) / float(frames), dr = (gr - s.r) / float(frames);
-        float top = s.p.r.wall > 1.5f ? 1100.f : s.p.r.wall > 0.5f ? 3400.f : lerp(17000.f, 5200.f, sat(dist / 2.5f)), a = std::exp(-2 * PI * top * dt), b = s.p.voice ? std::exp(-2 * PI * 210 * dt) : 0;
+        float top = s.p.r.wall > 1.5f ? 1300.f : s.p.r.wall > 0.5f ? 3400.f : lerp(17000.f, 5200.f, sat(dist / 2.5f));
+        if (s.p.voice) top = std::min(top, lerp(17000.f, 4200.f, sat(w.away))) * (1 - 0.86f * sat(w.hand)), top = lerp(top, std::min(top, 480.f), sat(w.water));
+        if (s.top <= 0) s.top = top, s.bend = bend, s.press = press;
+        s.top += (top - s.top) * std::min(1.f, float(frames) * dt * 14);
+        // two gentle slopes one after the other, and a hollow that answers at its own pitch
+        const float reso = 2 * std::sin(PI * tone * dt), loss = 1 / rings, db = (bend - s.bend) / float(frames), dp = (press - s.press) / float(frames), slope = s.p.voice ? 1.f : 0.f;
+        float a = std::exp(-2 * PI * s.top * dt), b = s.p.voice ? std::exp(-2 * PI * 210 * dt) : 0;
         float drive = 1 + 3.2f * s.p.r.rasp, back = 1 / std::tanh(drive * 0.6f) * 0.6f, peak = 0;
         const double dx0 = double(p.rate) / RATE * double(s.p.r.pitch);
         double dx = dx0;
@@ -270,23 +317,26 @@ void Mixer::render(float* out, int frames) {
                 }
                 float in = y;
                 y = b * (s.hp + y - s.hpIn), s.hp = y, s.hpIn = in;          // small chests have no bass
+                s.bend += db, s.press += dp, y *= s.press, y = s.press > 1.05f ? std::tanh(y * s.press) / s.press : y, dx *= double(s.bend);
+                if (w.water > 0.3f) s.gulp += 2 * PI * (7 + 9 * w.water) * dt, y *= 1 - 0.45f * w.water * (0.5f + 0.5f * std::sin(s.gulp + 1.3f * std::sin(s.gulp * 0.37f)));      // it bubbles
+                if (hollow > 0) s.ra += reso * s.rb, s.rb += reso * (y - s.ra - loss * s.rb), y = y * (1 - 0.6f * hollow) + s.rb * loss * 2.4f * hollow;
                 peak = std::max(peak, std::fabs(y));
             }
             s.lp += (y - s.lp) * (1 - a);
-            y = s.lp * s.fade;
+            s.lq += (s.lp - s.lq) * (1 - a), y = lerp(s.lp, s.lq, slope) * s.fade;
             s.fade = std::min(1.f, s.fade + s.fadeV);
             s.l += dl, s.r += dr;
             out[j * 2] += y * s.l, out[j * 2 + 1] += y * s.r;
-            send[size_t(j)] += y * (s.l + s.r) * 0.5f * (0.5f + 0.5f * sat(dist));
+            send[size_t(j)] += y * (s.l + s.r) * 0.5f * wetness;
             s.at += dx;
         }
         if (s.p.voice) {
             uint8_t lips = 0;
             float beat = 0;
-            if (s.p.made) {                                                    // the mouth is a little ahead of the sound, as everywhere
+            if (s.p.mime) {                                                    // the mouth is a little ahead of the sound, as everywhere
                 const float now = float(s.at / double(p.rate)) + 0.05f;
-                for (const auto& k : s.p.made->lips) { if (k.t > now) break; lips = k.lips; }
-                for (float b : s.p.made->beats) if (now > b - 0.02f && now < b + 0.35f) beat = std::max(beat, sat((now - b + 0.02f) / 0.08f) * sat((b + 0.35f - now) / 0.25f));
+                for (const auto& k : s.p.mime->lips) { if (k.t > now) break; lips = k.lips; }
+                for (float b : s.p.mime->beats) if (now > b - 0.02f && now < b + 0.35f) beat = std::max(beat, sat((now - b + 0.02f) / 0.08f) * sat((b + 0.35f - now) / 0.25f));
             }
             said_[i].who.store(s.on ? s.p.r.who : -1, std::memory_order_relaxed), said_[i].level.store(sat(peak * 2.6f), std::memory_order_relaxed), said_[i].lips.store(lips, std::memory_order_relaxed), said_[i].beat.store(beat, std::memory_order_relaxed);
         } else said_[i].who.store(-1, std::memory_order_relaxed);
@@ -298,7 +348,9 @@ void Mixer::render(float* out, int frames) {
         gainNow_ += (want - gainNow_) * 0.0006f;
         float l = 0, r = 0;
         echo(send[size_t(j)] * 0.5f, l, r);
-        l = out[j * 2] + l * wet_ * 2.2f, r = out[j * 2 + 1] + r * wet_ * 2.2f;
+        l *= wet_ * 2.2f, r *= wet_ * 2.2f;
+        first(send[size_t(j)], l, r);
+        l += out[j * 2], r += out[j * 2 + 1];
         muffleL_ += (l - muffleL_) * (1 - cut), muffleR_ += (r - muffleR_) * (1 - cut);
         l = muffleL_ * gainNow_ * 1.5f, r = muffleR_ * gainNow_ * 1.5f;
         float pk = std::max(std::fabs(l), std::fabs(r)) * limit_;

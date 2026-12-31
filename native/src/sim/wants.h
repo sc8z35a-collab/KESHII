@@ -38,7 +38,7 @@ struct Nature {
     std::array<float, BARS> bar{};
     float lo = 2, hi = 6;                                           // seconds it is worth while for, once begun
 };
-const Nature& nature(Deed d);
+const Nature& traits(Deed d);
 
 // How much it cares, just now.
 struct Wants {

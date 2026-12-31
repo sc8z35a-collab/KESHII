@@ -1,5 +1,7 @@
 #include "sim/physics.h"
 
+#include "sim/nature.h"
+
 namespace phys {
 void Body::mass(float m) {
     invM = m > 0 ? 1 / m : 0;
@@ -343,6 +345,9 @@ void World::keep() {
         }
     }
 }
+// What two materials do to each other; f, r: how much more or less than usual for that one.
+template <class M>
+static void meet(M& m, Material a, float fa, float ra, Material b, float fb, float rb) { m.of[0] = a, m.of[1] = b, m.fric = nature::friction(a, b) * fa * fb, m.rest = std::max(ra, rb); }
 void World::collide() {
     std::swap(old_, man_);
     man_.clear();
@@ -395,9 +400,9 @@ void World::collide() {
             else m.count = s.disc ? boxDisc(box[i], s, ahead, m.n, pts, dep) : boxBox(box[i], {s.c, s.r, s.h}, ahead, m.n, pts, dep);
             if (!m.count) return;
             m.a = int(i), m.b = ~k;
-            m.fric = std::sqrt(a.friction * s.friction), m.rest = std::max(a.restitution, s.restitution);
+            meet(m, a.mat, a.friction / 0.75f * a.slick, a.restitution / 0.28f, s.mat, s.friction / 0.7f, s.restitution / 0.25f);
             m.surf = s.surfaceVel;
-            if (m.n.y > 0.5f) support_[i] = 1;
+            if (m.n.y > 0.5f) support_[i] = 1, bodies[i].ground = s.mat;
             finish(m, pts, dep);
         });
         // ---- the walls of vessels
@@ -414,7 +419,7 @@ void World::collide() {
                     Manifold m;
                     m.count = boxBox({s.c, s.r, s.h}, {w.c, w.r, w.h}, ahead, m.n, pts, dep);
                     if (!m.count) return;
-                    m.a = int(i), m.b = ~g, m.part = k, m.fric = std::sqrt(s.friction * w.friction), m.rest = std::max(s.restitution, w.restitution), m.surf = {};
+                    m.a = int(i), m.b = ~g, m.part = k, meet(m, s.mat, s.friction / 0.7f, s.restitution / 0.25f, w.mat, w.friction / 0.7f, w.restitution / 0.25f), m.surf = {};
                     finish(m, pts, dep);
                 });
                 continue;
@@ -434,7 +439,7 @@ void World::collide() {
             m.count = a.ball ? ballBox(a.p, a.h.x, w, fast, m.n, pts, dep) : boxBox(box[i], w, fast, m.n, pts, dep);
             if (!m.count) continue;
             m.a = int(i), m.b = s.rides, m.part = k;
-            m.fric = std::sqrt(a.friction * s.friction), m.rest = std::max(a.restitution, s.restitution), m.surf = {};
+            meet(m, a.mat, a.friction / 0.75f * a.slick, a.restitution / 0.28f, s.mat, s.friction / 0.7f, s.restitution / 0.25f), m.surf = {};
             if (m.n.y > 0.5f) support_[i] = 1;
             finish(m, pts, dep);
         }
@@ -447,9 +452,9 @@ void World::collide() {
             m.count = touch(a, box[i], b, box[j], margin, m.n, pts, dep);
             if (!m.count) continue;
             m.a = int(i), m.b = int(j);
-            m.fric = std::sqrt(a.friction * b.friction), m.rest = std::max(a.restitution, b.restitution);
-            if (m.n.y > 0.5f) support_[i] = 1;
-            if (m.n.y < -0.5f) support_[j] = 1;
+            meet(m, a.mat, a.friction / 0.75f, a.restitution / 0.28f, b.mat, b.friction / 0.75f, b.restitution / 0.28f);
+            if (m.n.y > 0.5f) support_[i] = 1, bodies[i].ground = b.mat;
+            if (m.n.y < -0.5f) support_[j] = 1, bodies[j].ground = a.mat;
             finish(m, pts, dep);
         }
     }
@@ -520,7 +525,9 @@ void World::solve(Manifold& m, bool relax) {
 }
 
 void World::step(float h) {
-    for (Body& b : bodies) {
+    size_t i = 0;
+    for (auto at = bodies.begin(); at != bodies.end(); ++at, i++) {
+        Body& b = *at;
         if (!b.on || b.asleep) continue;
         if (b.rail) {                                      // a stiff spring, damped, with only so much force behind it
             b.p0 = b.p, b.q0 = b.q;
@@ -535,10 +542,16 @@ void World::step(float h) {
         b.v += gravity * (b.gravity * h);
         b.v *= 1 / (1 + b.linDamp * h);
         // Air: 1/2 rho Cd A v^2, against the face it turns to the wind. An eraser hardly notices, a paper sleeve does.
-        if (const float sp = length(b.v); sp > 0.05f && !airless) {
-            const vec3 l = vabs(rotate(conj(b.q), b.v)) * (1 / sp);
+        const vec3 air = wind ? wind(windy, b.p) : vec3{}, rel = b.v - air;
+        if (const float sp = length(rel); sp > 0.05f && !airless) {
+            const vec3 l = vabs(rotate(conj(b.q), rel)) * (1 / sp);
             const float area = b.ball ? 3.14159f * b.h.x * b.h.x : 4 * (l.x * b.h.y * b.h.z + l.y * b.h.x * b.h.z + l.z * b.h.x * b.h.y), cd = b.ball ? 0.47f : 1.05f;
-            b.v *= 1 / (1 + 0.5f * AIR * cd * area * sp * b.invM * h);
+            b.v = air + rel * (1 / (1 + 0.5f * AIR * cd * area * sp * b.invM * h));
+        }
+        // What rolls gives way a little under itself all the time, and that brakes it: more on soft ground
+        if (b.ball && i < support_.size() && support_[i] && len2(b.w) > 1e-6f) {
+            const float soft = b.ground == M_MAT || b.ground == M_FLESH ? 0.09f : b.ground == M_CARD || b.ground == M_RUBBER ? 0.035f : 0.018f, w = length(b.w), less = soft * 9.81f * h / b.h.x * 0.71f;
+            b.w *= std::max(0.f, w - less) / w;
         }
         // A free body keeps its angular momentum, not its rate of turning: w follows from L as the axes come round (one Newton
         // step of the implicit equation, so that it neither gains nor loses energy to speak of).
@@ -630,7 +643,8 @@ void World::step(float h) {
             Contact& c = m.c[i];
             if (c.vn0 > -0.25f || c.top <= 0) continue;
             float vn = dot(a.v + cross(a.w, c.ra) - (b ? b->v + cross(b->w, c.rb) : vec3{}), m.n);
-            float pn = std::max(c.pn - (vn + m.rest * c.vn0) * c.mn, 0.f);
+            const float back = std::min(m.rest * nature::rebound(m.of[0], m.of[1], -c.vn0), 0.90f);      // the harder, the less of it
+            float pn = std::max(c.pn - (vn + back * c.vn0) * c.mn, 0.f);
             vec3 k = m.n * (pn - c.pn);
             c.pn = pn;
             a.v += k * a.invM, a.w += a.angular(cross(c.ra, k));

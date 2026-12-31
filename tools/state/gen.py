@@ -8,9 +8,9 @@ because nobody writes this list by hand, and state.cpp does not compile when it 
 import json, os, re, subprocess, tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'native'))
 # What belongs to the machine and not to the game: the picture maker, the sounds, what is built the same way every time.
-SKIP = {'Game': {'R', 'bank', 'words', 'net', 'reader', 'level_', 'earth', 'mesh_', 'uiTex_', 'shopTex_', 'goodsTex_', 'chairTex_', 'roadTex_', 'blank_', 'resound_', 'stamp_', 'autoT_', 'pw', 'ph', 'ear', 'earRight', 'muffle', 'loops'},
-        'Stage': {'cage', 'feeder', 'tiles', 'heads', 'nextId', 'bank', 'reader', 'onLine', 'brain', 'menu_'},
-        'Feeder': {'white', 'black'}, 'Fluids': {'vein', 'world', 'form', 'skin', 'now_'}, 'Target': {'e'}, 'phys::World': {'ix_'}}
+SKIP = {'Game': {'R', 'bank', 'words', 'takes', 'level_', 'earth', 'mesh_', 'uiTex_', 'shopTex_', 'goodsTex_', 'chairTex_', 'roadTex_', 'blank_', 'resound_', 'stamp_', 'autoT_', 'pw', 'ph', 'ear', 'earRight', 'muffle', 'loops'},
+        'Stage': {'cage', 'feeder', 'tiles', 'heads', 'nextId', 'bank', 'takes', 'onLine', 'brain', 'menu_'},
+        'Feeder': {'white', 'black'}, 'Fluids': {'wind', 'vein', 'world', 'form', 'skin', 'now_'}, 'Target': {'e'}, 'phys::World': {'wind', 'windy', 'ix_'}}
 HEAD = ''.join(f'#include <{h}>\n' for h in 'algorithm array atomic cmath condition_variable cstdint cstdio cstdlib cstring deque functional map memory mutex optional set string string_view thread unordered_map unordered_set vector'.split())
 GDB = r'''
 import gdb, json

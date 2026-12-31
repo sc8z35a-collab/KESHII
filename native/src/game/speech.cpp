@@ -176,7 +176,7 @@ float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
     if (!hasFloor(a, rankOf(v))) return 0;
     if (a.speaking > 0.06f) a.cutT = 5;            // not again so soon
     a.rank = rankOf(v);
-    int c = bank && bank->ready() ? bank->pick(audio::CRY, int(v), a.e.look.throat & 1, nullptr, rng, a.clip) : -1;
+    int c = bank && bank->ready() ? bank->pick(audio::CRY, int(v), a.e.look.voiceOf(), nullptr, rng, a.clip) : -1;
     a.said = Topic::Count, a.sound = v;
     overhears(a, v, force);
     if (c >= 0) return cries(a, c, 0.30f + 0.75f * std::min(force, 1.1f), fx);
@@ -196,7 +196,7 @@ float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to, int rank) {
     if (t == Topic::Count || !hasFloor(a, rank) || !truth(a, t, to) || !moved(a, heart::words(t)) || !mouth(a, to, force, rank)) return 0;
     const int c = fresh(a, audio::SPOKEN, int(t), to);
     if (c < 0 && bank && bank->ready()) {                       // nothing it could honestly say about that, or it has said all of it already
-        for (int i : bank->all(audio::SPOKEN, int(t))) if (force > 0.45f && (*bank)[i].family != 1 - (a.e.look.throat & 1) && worn(a, bank->text(i)) > 0.25f) return cry(a, heart::voice(a.heart.feel), force * 0.8f, fx);      // so there is only the sound
+        for (int i : bank->all(audio::SPOKEN, int(t))) if (force > 0.45f && (*bank)[i].by(a.e.look.voiceOf()) && worn(a, bank->text(i)) > 0.25f) return cry(a, heart::voice(a.heart.feel), force * 0.8f, fx);      // so there is only the sound
         return 0;
     }
     a.rank = rank;

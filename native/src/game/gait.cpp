@@ -29,6 +29,51 @@ void upright(Body& b, vec3 up, float limit, float dt) {
 // Whether that corner is there, and whether what it is told still gets down to it.
 bool Stage::corner(const Actor& a, int side) const { return a.e.lo.y < 1.5f && a.e.holds({float(side) * 13.2f, 1.6f, 0}) && a.e.organs.leg(side > 0 ? 0 : 1) > 0.3f; }
 int Stage::corners(const Actor& a) const { return int(corner(a, 1)) + int(corner(a, -1)); }
+// What its muscles can do just now.
+nature::Strength Stage::muscles(const Actor& a) const {
+    nature::Strength s;
+    if (a.body >= 0) s.mass = 1 / std::max(phys.bodies[size_t(a.body)].invM, 1e-3f);
+    s.power = clampf(vim(a), 0.05f, 1.7f), s.arms = a.e.hands();
+    return s;
+}
+// How well its feet hold on what it stands on: with what is spilt there and under its soles.
+float Stage::footing(const Actor& a) const {
+    const phys::Body& b = phys.bodies[size_t(a.body)];
+    return nature::friction(b.mat, b.ground) * b.slick;
+}
+void Stage::underfoot() {
+    for (auto& a : actors) {
+        if (a->body < 0 || a->hidden) continue;
+        phys::Body& b = phys.bodies[size_t(a->body)];
+        // what its chest feels of all this: along its own length, against its weight
+        a->jolt = approach(a->jolt, clampf(dot(b.v - a->was_, body::dirWorld(a->g, {0, 1, 0})) * 60 / 9.81f, -8, 12), 22, 1 / 60.f), a->was_ = b.v;
+        // with its mouth down in a puddle
+        const vec3 lips = restToWorld(*a, {0, 50, 9});
+        float in = 0;
+        if (a->lying && lips.y < boxOf(*a).c.y - 0.004f) { const nature::Wet q = fluids.film(lips); in = sat(1.6f * std::max(q.water, q.blood) - 0.5f); }
+        a->under = approach(a->under, in, 6, 1 / 60.f);
+        if (b.asleep || b.held || !phys.supported(a->body)) continue;
+        nature::Wet w = fluids.film(a->lying ? b.p - vec3{0, 0.010f, 0} : foot(*a));
+        w.blood = std::max(w.blood, sat(a->sole * 1.5f));
+        const float s = nature::friction(b.mat, b.ground, w) / nature::friction(b.mat, b.ground);
+        b.slick = approach(b.slick, s, 12, 1 / 60.f);
+    }
+}
+// Off the ground by its own strength: never harder than its legs are, never further sideways than the ground holds it, and whatever it
+// kicks away from gets the same kick the other way. In the air there is nothing to kick.
+void Stage::kick(Actor& a, vec3 dv) {
+    phys::Body& b = phys.bodies[size_t(a.body)];
+    b.wake();
+    if (!phys.supported(a.body)) return;
+    const vec3 v = nature::spring(muscles(a), dv, footing(a));
+    b.v += v;
+    int under = 0;
+    for (const auto& t : phys.touches) under += (t.a == a.body && t.n.y > 0.5f) || (t.b == a.body && t.n.y < -0.5f);
+    for (const auto& t : phys.touches) if ((t.a == a.body && t.n.y > 0.5f) || (t.b == a.body && t.n.y < -0.5f)) {
+        phys::Body& o = phys.bodies[size_t(t.a == a.body ? t.b : t.a)];
+        if (!o.held && b.invM > 0) o.wake(), o.v += v * (-o.invM / (b.invM * float(under)));
+    }
+}
 float Stage::vim(const Actor& a) const {
     const Eraser& e = a.e;
     const Mind& m = e.mind;
@@ -270,7 +315,7 @@ void Stage::throes(Actor& a, float dt, Fx& fx) {
     const float side = o.part == P_ARM_R || o.part == P_RIGHT ? -1.f : o.part == P_ARM_L || o.part == P_LEFT ? 1.f : a.e.mind.why.due(0.5f) ? 1.f : -1.f;
     if (o.t < 0.10f && g.sink >= 0) {                              // it jolts as if it had touched fire
         g.sink = -1, g.fit = 0.20f, g.press = -0.17f, g.again = 0;
-        b.wake(), b.v += vec3{-side * 0.13f, 0.50f, 0.06f} * k, b.w += rotate(b.q, vec3{a.e.mind.why.range(-3.5f, 3.5f), a.e.mind.why.range(-8, 8), side * 3.0f} * k);
+        b.wake(), kick(a, vec3{-side * 0.13f, 0.50f, 0.06f} * k), b.w += rotate(b.q, vec3{a.e.mind.why.range(-3.5f, 3.5f), a.e.mind.why.range(-8, 8), side * 3.0f} * k);
         return;
     }
     if (o.t >= 0.10f) g.sink = 0;
@@ -308,7 +353,7 @@ void Stage::throes(Actor& a, float dt, Fx& fx) {
     switch (up && g.throe > Stagger ? int(Fold) : !up && g.throe <= Stagger ? int(Roll) : g.throe) {
         case Leap: {                                               // leaps about without knowing where
             const float w = a.e.mind.why.range(0, 6.28f);
-            b.v += vec3{std::sin(w) * 0.32f, a.e.mind.why.range(0.45f, 0.72f), std::cos(w) * 0.32f} * k;
+            kick(a, vec3{std::sin(w) * 0.32f, a.e.mind.why.range(0.45f, 0.72f), std::cos(w) * 0.32f} * k);
             turn({a.e.mind.why.range(-6, 6), a.e.mind.why.range(-12, 12), a.e.mind.why.range(-5, 5)});
             g.press = -0.15f, g.fit = a.e.mind.why.pause(0.22f, 0.34f), noise(Snd::Swish, 0.08f, 1.5f, 1.9f);
             break;
@@ -435,7 +480,7 @@ void Stage::gait(Actor& a, float dt, Fx& fx) {
             if (g.t < g.span) break;
             const vec3 base = carried(a);
             b.held = false, b.through = true;
-            b.v = base + g.dir * g.fast + Y * g.high;
+            b.v = base, kick(a, g.dir * g.fast + Y * g.high);
             b.w = vec3{0, wrap(want - g.yaw) / std::max(2 * g.high / 9.81f, 0.08f), 0};
             g.kind = Gait::Air, g.t = 0, g.press = -0.11f;
             m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.0022f * (0.6f + g.haste) * (1.3f - m.trait[VIGOUR]));

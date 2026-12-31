@@ -1,4 +1,7 @@
 // Headless build for development: same engine, frames written as PNG, validation layer on.
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <sys/stat.h>
 
 #include <cstdlib>
@@ -367,7 +370,7 @@ struct Player {
         G.init(&R, seed);
         G.resize(float(w), float(h));
         G.begin();
-        if (G.bank.ready()) mixer.open(&G.bank, false, getenv("KESHII_MUTE") ? nullptr : &G.words, &G.net);
+        if (G.bank.ready()) mixer.open(&G.bank, false, getenv("KESHII_MUTE") ? nullptr : &G.takes, &G.words);
     }
     void listen(const Fx& fx) {
         if (!G.bank.ready()) return;
@@ -844,6 +847,15 @@ int main(int argc, char** argv) {
     if (const char* a = getenv("KESHII_ASSETS")) assetDir = a;
     g_dataDir = getenv("KESHII_DATA") ? getenv("KESHII_DATA") : ".";
     g_readAsset = [](const char* n, Bytes& o) { return readFile(assetDir + "/" + n, o); };
+    g_mapAsset = [](const char* n, size_t& size) -> const uint8_t* {
+        const int f = open((assetDir + "/" + n).c_str(), O_RDONLY);
+        struct stat st {};
+        void* p = f >= 0 && !fstat(f, &st) && st.st_size > 0 ? mmap(nullptr, size_t(st.st_size), PROT_READ, MAP_PRIVATE, f, 0) : MAP_FAILED;
+        if (f >= 0) close(f);
+        if (p == MAP_FAILED) return nullptr;
+        size = size_t(st.st_size);
+        return static_cast<const uint8_t*>(p);
+    };
     gfx::Device dev;
     dev.init(true, !getenv("KESHII_NOVALIDATE"));
     Renderer r;
