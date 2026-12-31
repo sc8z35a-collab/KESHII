@@ -279,7 +279,7 @@ int main(int argc, char** argv) {
         // the dark: the same walk with eyes and without
         float went[2] = {}, stress[2] = {};
         int falls[2] = {};
-        for (int k = 0; k < 2; k++) for (int n = 0; n < 4 || (n < 16 && !(shared && bossed)); n++) {          // rare things: until they have been seen, but not for ever
+        for (int k = 0; k < 2; k++) for (int n = 0; n < 4; n++) {
             auto q = place(HOME);
             Actor& c = q->spawn(make(910 + uint64_t(n)), {-0.3f, -0.125f, 0}, 0);
             c.place = AT_HOME;
@@ -385,7 +385,7 @@ int main(int argc, char** argv) {
     }
     if (on(11)) {  // the crumb server: one blow, one crumb; they take turns, share, or somebody keeps it to himself
         int shared = 0, bossed = 0, balls = 0;
-        for (int n = 0; n < 4; n++) {
+        for (int n = 0; n < 4 || (n < 16 && !(shared && bossed)); n++) {          // rare things: until they have been seen, but not for ever
             auto s = place(FACTORY);
             s->serverToys();
             for (int i = 0; i < 4; i++) {
@@ -399,7 +399,7 @@ int main(int argc, char** argv) {
             bool boss = false, plays = false;
             run(*s, 130, [&] { most = std::max(most, s->server.line.size()), boss |= s->server.boss >= 0; for (auto& a : s->actors) plays |= a->will.busy && a->will.now.deed == will::D_PLAY; return false; });
             printf("  server %d: %d blows, %zu in the line, somebody keeps it %d, plays %d, handed on %d, driven off %d\n", n, s->server.hits, most, boss, plays, s->server.shared, s->server.fights);
-            CHECK(s->server.hits >= 6 && most >= 2, "nobody uses it");
+            CHECK(n >= 4 || (s->server.hits >= 6 && most >= 2), "nobody uses it");
             shared += s->server.shared, bossed += boss, balls += plays;
         }
         CHECK(shared >= 1 && bossed >= 1, "shared %d, kept %d", shared, bossed);
