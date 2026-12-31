@@ -76,35 +76,11 @@ jobs:
   apk:
     runs-on: ubuntu-24.04
     steps:
-      - name: is there a key
-        id: key
-        env: { K: '${{ secrets.KESHII_SIGN_KEY }}' }
-        run: if [ -n "$K" ]; then echo there=1 >> $GITHUB_OUTPUT; else echo "::notice title=apk::no signing key yet, the package is only compiled"; fi
       - name: code
         env: { NOT: "/data/" }
         run: eval "$GET"
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 21 }
-      - uses: actions/cache@v4
-        with: { path: ~/.cache/ccache, key: 'ccache-arm-${{ github.sha }}', restore-keys: ccache-arm- }
-      - name: tools
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache > /dev/null
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;$NDK" < /dev/null 2>&1 | tr '\r' '\n' | grep -v "\[=" | tail -n 12; ls $ANDROID_HOME/ndk $ANDROID_HOME/platforms $ANDROID_HOME/build-tools | tr '\n' ' '
-      - name: package
-        env: { K: '${{ secrets.KESHII_SIGN_KEY }}', GH_TOKEN: '${{ github.token }}', DATA_VERSION: '${{ github.run_number }}', CMAKE_CXX_COMPILER_LAUNCHER: ccache, CMAKE_C_COMPILER_LAUNCHER: ccache }
-        run: ANDROID_NDK=$ANDROID_HOME/ndk/$NDK tools/ci/apk.sh ${{ contains(github.event.head_commit.message, '[data]') && 'data' || '' }}
-      - uses: actions/upload-artifact@v4
-        if: steps.key.outputs.there && contains(github.event.head_commit.message, '[data]')
-        with: { name: locks, path: locks, retention-days: 90 }
-      - uses: actions/upload-artifact@v4
-        if: steps.key.outputs.there
-        with: { name: KESHII-apk, path: apk/KESHII-0*.apk, retention-days: 30, compression-level: 0 }
-      - uses: actions/upload-artifact@v4
-        if: steps.key.outputs.there && contains(github.event.head_commit.message, '[data]')
-        with: { name: KESHII-data, path: "apk/KESHII-[lvw]*.apk", retention-days: 60, compression-level: 0 }
-      - uses: actions/upload-artifact@v4
-        with: { name: fail-apk, path: fail, retention-days: 30, if-no-files-found: ignore }
+      - uses: ./.github/actions/apk
+        with: { key: '${{ secrets.KESHII_SIGN_KEY }}', token: '${{ github.token }}', data: "${{ contains(github.event.head_commit.message, '[data]') && 'data' || '' }}", ndk: '${{ env.NDK }}' }
   pictures:
     needs: build
     if: contains(github.event.head_commit.message, '[pictures]')

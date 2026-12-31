@@ -9,6 +9,7 @@ on:
 permissions: { contents: read, actions: read }
 concurrency: { group: voice, cancel-in-progress: false }
 env:
+  NDK: 30.0.16248370
   # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
   GET: |
     set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
@@ -22,7 +23,7 @@ jobs:
     steps:
       - &code
         name: code
-        env: { NOT: "/assets/ /data/voice/ /docs/ /native/shaders/ /native/third_party/" }
+        env: { NOT: "/assets/world/ /data/voice/ /docs/ /native/shaders/ /native/third_party/" }
         run: eval "$GET"
       - &py
         uses: actions/setup-python@v5
@@ -79,9 +80,12 @@ jobs:
           tools/ci/last.sh "$NAME" raw; mkdir -p raw; ls raw | grep -c ogg || true
       - name: record
         run: |
-          timeout -s INT -k 60 19200 python -u tools/voice/act/record.py cast raw ${{ matrix.part }}/16 > rec.log 2>&1; c=$?
+          timeout -s INT -k 60 16500 python -u tools/voice/act/record.py cast raw ${{ matrix.part }}/16 > rec.log 2>&1; c=$?
           head -n 2 rec.log; grep -E 'FAILED|Error' rec.log | head -5; tail -n 2 rec.log; rm -f raw/*.tmp
           mkdir -p fail; [ $c = 0 ] || [ $c = 124 ] || [ $c = 137 ] || { grep -v 'to record' rec.log | tail -n 8 | cut -c1-300 > "fail/record-${{ matrix.part }}.txt"; }
+      - name: listen to it
+        run: |
+          pip install -q faster-whisper pykakasi && timeout 3400 python tools/voice/act/check.py raw ${{ matrix.part }} 3000 2>&1 | tail -n 3
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'voice-${{ matrix.part }}', path: raw, retention-days: 90, compression-level: 0, overwrite: true }
@@ -120,13 +124,28 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: 'voice-[0-9]*', path: raw, merge-multiple: true }
       - uses: actions/download-artifact@v4
+        with: { name: voice-cries, path: cries }
+      - uses: actions/download-artifact@v4
         with: { pattern: 'fail-*', path: fail }
       - name: pack and count
         run: |
           mkdir -p packs fail; rm -f raw/*.npz; python tools/voice/act/pack_takes.py raw packs > pack.log 2>&1 || tail -n 5 pack.log > fail/pack.txt; cat pack.log
-          cat raw/*.txt | awk -F'\t' '{n[$2]++; d[$2]+=$3; m[$2]+=$5; f[$2]+=($5<2.0); o[$2]+=$8} END{for(s in n) printf "%s\t%d takes\t%.1f h\tmelody %.1f\tflat %.0f%%\todd %d\n", s, n[s], d[s]/3600, m[s]/n[s], 100*f[s]/n[s], o[s]}' | sort | tee counts.txt
-          { grep recordings pack.log; cat counts.txt; } | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=voice::/'; echo; cp counts.txt packs/
+          python tools/voice/act/pack_cries.py cries assets packs || echo 'the cries could not be packed' > fail/cries.txt
+          ls raw/*_heard.txt > /dev/null 2>&1 && awk -F'\t' '{n++; w+=($2>1?1:$2); b+=($2>0.55)} END{printf "%d heard, %.0f%% of the sounds wrong, %d hard to understand\n", n, 100*w/n, b}' raw/*_heard.txt >> pack.log
+          ls raw/[0-9]*.txt | grep -v _ | xargs cat | awk -F'\t' '{n[$2]++; d[$2]+=$3; m[$2]+=$5; f[$2]+=($5<2.0); o[$2]+=$8} END{for(s in n) printf "%s\t%d takes\t%.1f h\tmelody %.1f\tflat %.0f%%\todd %d\n", s, n[s], d[s]/3600, m[s]/n[s], 100*f[s]/n[s], o[s]}' | sort | tee counts.txt
+          { grep -E 'recordings|cries,|heard,' pack.log; cat counts.txt; } | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=voice::/'; echo; cp counts.txt packs/
           grep -q ' 0 not yet made' pack.log || grep recordings pack.log > fail/left.txt; tools/ci/say.sh fail
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: voice-packs, path: packs, retention-days: 90, compression-level: 0 }
+  # and at once into packages that can be installed: the newest code of the branch with everything that has been recorded
+  apk:
+    needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: code
+        env: { NOT: "/data/" }
+        run: eval "$GET"; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_REF_NAME"; git checkout -q --detach FETCH_HEAD; git log -1 --format=%h
+      - uses: ./.github/actions/apk
+        with: { key: '${{ secrets.KESHII_SIGN_KEY }}', token: '${{ github.token }}', data: data, ndk: '${{ env.NDK }}' }

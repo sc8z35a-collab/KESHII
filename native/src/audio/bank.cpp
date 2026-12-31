@@ -22,7 +22,7 @@ bool Bank::open(std::vector<uint8_t> file) {
         Recorded r;
         std::memcpy(&r, file_.data() + 8 + i * sizeof r, sizeof r);
         Clip& c = clips_[i];
-        c.at = r.at, c.bytes = r.bytes, c.sec = r.sec, c.id = r.id, c.kind = r.kind, c.voices = r.family == 255 ? 0xff : uint8_t(5u << (r.family & 1)), c.who = r.who, c.head = r.head, c.need = r.need, c.odd = r.odd;
+        c.at = r.at, c.bytes = r.bytes, c.sec = r.sec, c.id = r.id, c.kind = r.kind, c.voices = r.family == 255 ? 0xff : r.family & 16 ? uint8_t(1u << (r.family & 3)) : uint8_t(5u << (r.family & 1)), c.who = r.who, c.head = r.head, c.need = r.need, c.odd = r.odd;
     }
     // every recording made with the same settings starts with the same 4 kB; they are kept once
     size_t at = 8 + clips_.size() * sizeof(Recorded);

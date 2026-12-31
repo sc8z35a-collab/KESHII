@@ -10,7 +10,6 @@
 #include <cstring>
 #include <deque>
 #include <functional>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -19,6 +18,7 @@
 #define private public
 #include "game/game.h"
 #undef private
+#include "game/state.h"
 
 using namespace rules;
 using namespace mind;
@@ -388,6 +388,28 @@ int main(int argc, char** argv) {
             printf("\n");
             CHECK(kinds >= (k ? 40 : 10), "%d kinds of doings %s", kinds, k ? "at home" : "on the line");
         }
+    }
+    if (part(10)) {   // time goes on where nobody looks, and it is the same time whether another core does it or this one
+        auto g = fresh(77);
+        for (int i = 0; i < 6; i++) g->moveIn(g->make(0.75f, 40 + 15 * i));
+        run(*g, 20);
+        const double h = g->home.unseen_, p = g->pit.unseen_, f = g->factory.unseen_;
+        CHECK(h > 17 && p > 17 && f < 0.1, "while he works: home %.1f, pit %.1f of 20 s", h, p);
+        // from here twice: once by itself, once with the other core
+        Bytes from;
+        std::vector<state::Entry> li[2][3];
+        g->together(), state::keep(*g, from);
+        for (int other = 0; other < 2; other++) {
+            CHECK(state::back(*g, from.data(), from.size()), "cannot go back");
+            for (int i = 0; i < 300; i++) { Fx fx; view_ = {}; g->frame(1.f / 60, view_, fx, [](int) { return Mouth{}; }); if (other) g->aside(); }
+            g->together();
+            Stage* all[] = {&g->factory, &g->pit, &g->home};
+            for (int k = 0; k < 3; k++) state::list(*all[k], li[other][k]);
+        }
+        for (int k = 0; k < 3; k++) CHECK(std::equal(li[0][k].begin(), li[0][k].end(), li[1][k].begin(), li[1][k].end(), [](auto& x, auto& y) { return x.sum == y.sum; }), "place %d: another core, another story", k);
+        g->next_ = {}, g->go(Phase::Home), run(*g, 12);
+        CHECK(g->factory.unseen_ > 6 && g->pit.unseen_ > p + 6, "while he is at home: works %.1f, pit %.1f", g->factory.unseen_, g->pit.unseen_ - p);
+        printf("unseen: home %.1f s, pit %.1f s, works %.1f s; %.2f ms a step\n", h, g->pit.unseen_, g->factory.unseen_, double(g->sideMs()));
     }
     printf("game: %s\n", bad ? "FAILED" : "ok");
     return bad != 0;

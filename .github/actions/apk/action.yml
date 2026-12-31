@@ -1,0 +1,30 @@
+# The packages, signed, as artifacts KESHII-apk (the game) and, with data, KESHII-data (places, light, voices). The code has to be there already.
+name: apk
+inputs: { key: { required: false }, token: { required: true }, data: { required: false, default: '' }, ndk: { required: true } }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v5
+      with: { distribution: temurin, java-version: 21 }
+    - uses: actions/cache@v4
+      with: { path: ~/.cache/ccache, key: 'ccache-arm-${{ github.sha }}-${{ github.run_id }}', restore-keys: ccache-arm- }
+    - name: tools
+      shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache > /dev/null
+        $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;${{ inputs.ndk }}" < /dev/null 2>&1 | tr '\r' '\n' | grep -v "\[=" | tail -n 3
+    - name: package
+      shell: bash
+      env: { K: '${{ inputs.key }}', GH_TOKEN: '${{ inputs.token }}', CMAKE_CXX_COMPILER_LAUNCHER: ccache, CMAKE_C_COMPILER_LAUNCHER: ccache }
+      run: ANDROID_NDK=$ANDROID_HOME/ndk/${{ inputs.ndk }} tools/ci/apk.sh ${{ inputs.data }}
+    - uses: actions/upload-artifact@v4
+      if: inputs.key && inputs.data
+      with: { name: locks, path: locks, retention-days: 90 }
+    - uses: actions/upload-artifact@v4
+      if: inputs.key
+      with: { name: KESHII-apk, path: apk/KESHII-0*.apk, retention-days: 30, compression-level: 0 }
+    - uses: actions/upload-artifact@v4
+      if: inputs.key && inputs.data
+      with: { name: KESHII-data, path: 'apk/KESHII-[lvw]*.apk', retention-days: 60, compression-level: 0 }
+    - uses: actions/upload-artifact@v4
+      with: { name: fail-apk, path: fail, retention-days: 30, if-no-files-found: ignore }

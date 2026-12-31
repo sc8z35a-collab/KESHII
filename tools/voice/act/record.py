@@ -65,6 +65,7 @@ if __name__ == '__main__':
     refs, out = sys.argv[1:3]; part, parts = (int(x) for x in (sys.argv[3] if len(sys.argv) > 3 else '0/1').split('/')); os.makedirs(out, exist_ok=True)
     N = int(os.environ.get('BATCH', 16)); a = actor(int(os.environ.get('THREADS', 4))); J = jobs(); have = {f[:-4] for f in os.listdir(out) if f.endswith('.ogg')}
     J = [j for i, j in enumerate(J) if i // 64 % parts == part and j[1] not in have]; print(len(J), 'to record', flush=True)
+    bad = collections.Counter(open(f'{out}/{part}_bad.txt').read().split()) if os.path.exists(f'{out}/{part}_bad.txt') else collections.Counter()      # could not be understood (check.py): another try
     keep = {}; dec = a.codec.decode_latent
     log = open(f'{out}/{part}.txt', 'a'); t0, sec = time.time(), 0.0
     PART = 96
@@ -74,7 +75,7 @@ if __name__ == '__main__':
         for b in range(0, len(some), N):
             B_ = some[b:b + N]; got = []
             a.codec.decode_latent = lambda z: (got.append(z[0].clone()), dec(z))[1]
-            try: R = a.synthesize_batch([SamplingRequest(text=x, ref_latent=f'{refs}/{v}.pt', style_caption=whole, seed=zlib.crc32(n.encode()) + k * 7919 & 0x7fffffff, duration_scale=pace) for _, n, v, _, _, x, whole, pace, k in B_])
+            try: R = a.synthesize_batch([SamplingRequest(text=x, ref_latent=f'{refs}/{v}.pt', style_caption=whole, seed=zlib.crc32(n.encode()) + (k + 3 * bad[n]) * 7919 & 0x7fffffff, duration_scale=pace) for _, n, v, _, _, x, whole, pace, k in B_])
             except Exception as e: print('FAILED', B_[0][3], repr(e)[:200], flush=True); continue
             for (_, n, v, text, s, x, whole, pace, k), r, z in zip(B_, R, got):
                 y = trim(r.audio.squeeze().float().numpy()); f = feel(y); syl = max(2, len(re.sub(r'[、。…！？ー\s]', '', text)))

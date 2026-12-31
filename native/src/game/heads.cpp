@@ -34,6 +34,7 @@ float Stage::claims(const Actor& a) const {
     w += (a.perilT > 0 ? 2.5f : 0.f) + 1.5f * std::min(a.e.bleeding(), 1.f) + 0.9f * m.painTotal() + 0.8f * std::max(m.emo[FEAR], m.emo[PANIC]);
     w += (a.talking >= 0 ? 0.6f : 0.f) + (a.e.id == focus ? 0.6f : 0.f) + (a.gang == a.e.id ? 0.4f : 0.f) + 0.5f * std::max({m.need[N_FOOD], m.need[N_FREEDOM], m.need[N_SHIPPING]});
     if (a.will.busy && !Will::idle(a.will.now.deed)) w *= 0.7f;          // it knows what it is doing
+    if (watcher.y > 500) w *= 0.45f;                                    // nobody sees it: others need it more
     return w;
 }
 // Its share of the second that has just begun: how soon it thinks again, and how far.
