@@ -34,6 +34,17 @@ int Stage::knowing(const Actor& a, int news, int who) const {
     if (best < 2) for (const Memory& k : a.e.mind.memory) if (k.who == who && k.weight > 0 && newsOf(k.what) == news) best = 2;      // it was done to itself, or before its eyes
     return best;
 }
+// What the others know cannot be looked up in their heads. Whoever stood there with its eyes on it knows; whoever it has told, or was told by; and
+// everybody knows what he has done himself. All the rest it takes for strangers to the thing, also when it is wrong about that.
+void Stage::reckon(Actor& a, int news, int who, int other) {
+    if (other == a.e.id) return;
+    if (Ken* e = ken(a, Ken::Deed, who, news)) if (std::find(e->too.begin(), e->too.end(), other) == e->too.end()) e->too[e->tooAt++ % e->too.size()] = other;
+}
+bool Stage::reckons(const Actor& a, int news, int who, int other) const {
+    if (other == who) return true;
+    for (const Ken& e : a.ken) if (e.kind == Ken::Deed && e.id == who && e.what == news) if (e.from == other || std::find(e.too.begin(), e.too.end(), other) != e.too.end()) return true;
+    return false;
+}
 int Stage::newsOf(Stim s) {
     switch (s) {
         case S_ROBBED: case S_BURGLED: case S_GIFT_TAKEN: return N_::Thief;
@@ -78,7 +89,10 @@ void Stage::witness(Actor& a, float dt) {
         // what is it doing there, and to whom?
         if (Actor* v = victimOf(x); v && x.will.step > 0 && flat(foot(*v) - foot(x)) < 0.09f) {
             const Deed d = x.will.now.deed;
-            deed(d == D_ROB ? N_::Thief : d == D_FIGHT || d == D_GRAPPLE || d == D_BULLY ? N_::Brute : N_::Cruel);
+            const int news = d == D_ROB ? N_::Thief : d == D_FIGHT || d == D_GRAPPLE || d == D_BULLY ? N_::Brute : N_::Cruel;
+            deed(news), reckon(a, news, id, v->e.id);
+            for (auto& o : actors) if (o.get() != &a && o.get() != &x && !o->e.dead && !o->hidden && flat(foot(*o) - foot(x)) < 0.5f && seen(a, shoulder(*o)) && dot(body::dirWorld(o->g, {0, 0, 1}), normalize(s - shoulder(*o))) > 0.4f) reckon(a, news, id, o->e.id);
+            if (seen(x, shoulder(a))) learnt(x, Ken::Deed, id, news, foot(x), true, -1), reckon(x, news, id, a.e.id);      // and it has noticed that somebody saw it
         }
         if (x.will.busy && x.will.step > 0 && (x.will.now.deed == D_NURSE || x.will.now.deed == D_DRESS || x.will.now.deed == D_CONSOLE || x.will.now.deed == D_HELP)) deed(N_::Kind);
     }

@@ -111,7 +111,7 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
         for (auto& o : actors) {
             if (o.get() == &a || !spare(*o) || way(f, foot(*o)) > 1.1f || o->cheat == a.e.id || o->outcast > 0) continue;
             const Mind& q = o->e.mind;
-            const float x = 0.6f * q.belief[B_ESCAPE] + 0.4f * q.emo[FEAR] + 0.35f * q.trait[TRUSTING] - 0.4f * (1 - q.trait[TRUSTING]) - 0.3f * q.trait[CLEVER] + 0.3f * sat(worth(o->purse, 3)) - 0.5f * std::max(0.f, bond(a, o->e.id));
+            const float x = 0.30f + 0.4f * q.show(FEAR) + 0.75f * supposed(a, *o, TRUSTING) - 0.4f - 0.3f * supposed(a, *o, CLEVER) + 0.3f * sat(worth(o->purse, 3)) - 0.5f * std::max(0.f, bond(a, o->e.id));
             if (worth(o->purse, 3) > 0.08f && x > best) best = x, v = o.get();
         }
         if (v) { a.cheatT = a.e.mind.why.pause(80, 200), queue(a, D_SWINDLE, v->e.id, -1, true, foot(*v), 0.044f); return; }

@@ -2194,6 +2194,19 @@ int main(int argc, char** argv) {
             CHECK(did[2][2] >= 5 && did[2][0] <= 2, "the shy one does not keep away: %d", did[2][2]);
             CHECK(did[3][0] <= 1 && did[3][3] >= 3, "the cruel one: %d %d", did[3][0], did[3][3]);
         }
+        {   // what the others know is only supposed: from having seen them stand by, or told them
+            Stage s;
+            s.tiles = &pool, s.nextId = &next, s.rng = Rng(5), s.build(HOME);
+            for (int i = 0; i < 4; i++) s.spawn(make(next++, 700 + uint64_t(i), 60.f), {0.05f * float(i), 0.001f, 0}, 0);
+            Actor &a = *s.actors[0], &thief = *s.actors[1], &by = *s.actors[2], &far = *s.actors[3];
+            const int N = says::News::Thief, id = thief.e.id;
+            s.learnt(a, Ken::Deed, id, N, {}, true, -1), s.reckon(a, N, id, by.e.id);
+            CHECK(s.reckons(a, N, id, by.e.id) && s.reckons(a, N, id, id) && !s.reckons(a, N, id, far.e.id), "who is taken to know it");
+            s.learnt(far, Ken::Deed, id, N, {}, true, -1);
+            CHECK(!s.reckons(a, N, id, far.e.id), "looked into its head");
+            s.learnt(by, Ken::Deed, id, N, {}, false, far.e.id);
+            CHECK(s.reckons(by, N, id, far.e.id), "has forgotten who told it");
+        }
         {   // whoever slips out of sight is lost: one that is after him looks where he saw him last, and gives up
             int lost = 0, hit = 0;
             for (uint64_t r = 0; r < 4; r++) {

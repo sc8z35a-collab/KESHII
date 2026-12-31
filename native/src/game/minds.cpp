@@ -17,6 +17,12 @@ int Stage::aimOf(Stim s) {
         default: return -1;
     }
 }
+// What sort it takes the other one for: as he is, once it knows him well; before that, whatever his face makes it think.
+float Stage::supposed(const Actor& a, const Actor& o, Trait t) const {
+    const Relation* r = a.e.mind.knows(o.e.id);
+    const float known = r ? sat(r->known * 1.3f) : 0;
+    return lerp(0.25f + 0.5f * a.e.mind.why.lean(uint32_t(o.e.id) * 97u + uint32_t(t)), o.e.mind.trait[t], known);
+}
 const Reads& Stage::mindOf(Actor& a, int who) {
     Reads* q = &a.reads_[0];
     for (Reads& k : a.reads_) { if (k.who == who) { q = &k; break; } if (k.at < q->at) q = &k; }

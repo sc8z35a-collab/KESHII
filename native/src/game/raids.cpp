@@ -525,7 +525,7 @@ Actor* Stage::captive(Actor& a) {
         if (o.get() == &a || o->e.dead || o->war >= 0 || o->ledBy >= 0 || o->held || o->hidden || o->pinned || o->lodger || o->place == AT_BOX || o->place == AT_PRESS || o->warT > 0 || o->guide.kind != Guide::None) continue;
         float x = 0;                                                 // one of them is enough for one of those
         for (auto& k : actors) if (k->war >= 0 && k.get() != &a && k->will.busy && k->will.now.deed == D_SAVE && k->will.now.who == o->e.id) x -= 0.6f;
-        x += bond(a, o->e.id) + 0.25f * o->e.mind.emo[FEAR] + 0.2f * sat(o->e.mind.starved()) - 0.9f * flat(foot(*o) - foot(a)) - (o->e.hands() ? 0.f : 0.15f);
+        x += bond(a, o->e.id) + 0.25f * o->e.mind.show(FEAR) + 0.2f * sat(o->e.mind.starved()) - 0.9f * flat(foot(*o) - foot(a)) - (o->e.hands() ? 0.f : 0.15f);
         if (vec3 at; x > top && besides(*o, foot(a), at)) top = x, best = o.get();
     }
     return best;

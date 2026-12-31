@@ -368,9 +368,9 @@ void Stage::crewThink(Crew& c, Fx& fx) {
     Actor *low = nullptr, *best = nullptr, *rebel = nullptr, *rowdy = nullptr, *out = nullptr, *prey = nullptr, *traitor = nullptr;
     for (Actor* a : in) {
         const Mind& q = a->e.mind;
-        hungry += q.need[N_FOOD] / n, tired += q.phys[FATIGUE] / n, scared += q.show(FEAR) / n, sad += std::max(q.emo[SADNESS], q.emo[LONELY]) / n;
+        hungry += q.need[N_FOOD] / n, tired += q.phys[FATIGUE] / n, scared += q.show(FEAR) / n, sad += std::max(q.show(SADNESS), q.show(LONELY)) / n;
         if (a == lead || !spare(*a)) { if (a != lead && a->will.busy && a->will.now.deed == D_FIGHT) if (Actor* v = victimOf(*a); v && v->gang == c.lead) rowdy = a; continue; }
-        if (std::max(q.emo[SADNESS], std::max(q.emo[LONELY], q.phys[TEARS])) > 0.45f) low = a;
+        if (std::max(q.show(SADNESS), std::max(q.show(LONELY), q.phys[TEARS])) > 0.45f) low = a;
         if (a->merit > 2 && a->crewRank < 2 && (!best || a->merit > best->merit)) best = a;
         const Relation* r = q.knows(c.lead);
         if (q.trait[DOMINANT] > 0.62f && (r ? r->respect + 0.6f * r->like : 0.f) < 0.25f + 0.3f * (1 - c.unity) && lived_ - c.born > 40) rebel = a;

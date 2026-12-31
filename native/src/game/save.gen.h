@@ -44,7 +44,7 @@ S Loose io 216 s:#Sleeve id:i4 owner:i4 seed:u8 restP:#vec3 restQ:#quat
 S Loss io 28 stage:i1 path:i1 who:i4 killer:i4 depth:f4 checks:i4 days:i4
 S Turf io 40 on:b1 at:#vec3 had:f4 two:b1 other:#vec3 site:i4
 S Pact raw 52 kind@0:i1 to@4:i4 ml@8:f4 about@12:i4 what@16:i4 left@20:f4 asked@24:f4 strikes@28:i4 thing@32:i4 at@36:#vec3 reach@48:f4
-S Ken raw 48 kind@0:i1 saw@1:b1 id@4:i4 what@8:i4 from@12:i4 n@16:u2 day@20:i4 when@24:f8 at@32:#vec3
+S Ken raw 64 kind@0:i1 saw@1:b1 id@4:i4 what@8:i4 from@12:i4 n@16:u2 day@20:i4 when@24:f8 at@32:#vec3 too@44:A4,i4 tooAt@60:u1
 S Moment io 136 wound:b1 kind:u1 site:u1 place:u1 with:u1 frames:u1 other:i4 at:u4 weight:f4 pitch:f4 org:#vec3 cast:V#Moment::Cast film:Vu1 tells:i4 bites:b1
 S Moment::Cast raw 8 id@0:i4 portrait@4:u2 pad@6:u2
 S Portrait io 32 id:i4 film:Vu1

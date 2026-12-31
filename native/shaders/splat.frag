@@ -57,8 +57,11 @@ void main() {
         vec2 sat_ = vec2(1.02 + 0.10 * hash12(vec2(sd, 1.0)), 0.22 * (hash12(vec2(sd, 2.0)) - 0.5));
         m = max(m, 0.8 * smoothstep(0.17, 0.08, length((L - sat_) * vec2(0.75, 0.55))));
     } else if (s.kind == 10) {                      // where a thread of blood came down: a wavering line
-        float y = L.y + 0.45 * (vnoise(vec2(L.x * 2.6 + sd, 1.0)) - 0.5), k = 0.45 + 0.75 * vnoise(vec2(L.x * 4.2 + sd, 7.0));
-        m = smoothstep(k, k * 0.55, abs(y)) * smoothstep(1.12, 0.94, abs(L.x));
+        float y = L.y + 0.45 * (vnoise(vec2(L.x * 2.6 + sd, 1.0)) - 0.5), k = 1.15 * vnoise(vec2(L.x * 6.5 + sd, 7.0)) - 0.12;
+        // it does not come down whole: thick where a drop hung in it, and torn between them
+        float bead = vnoise(vec2(L.x * 13.0 + sd * 3.0, 2.0));
+        k = max(0.0, k * (0.45 + 0.9 * bead)) * smoothstep(1.12, 0.80, abs(L.x));
+        m = smoothstep(k, k * 0.5, abs(y)) * step(0.06, k);
     } else {                                        // wipe: a cloth pad that misses the hollows
         float st = vnoise(vec2(L.x * 1.2, L.y * 8.0) + sd);
         m = smoothstep(1.0, 0.65, r) * (0.72 + 0.4 * st);

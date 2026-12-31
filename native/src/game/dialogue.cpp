@@ -634,7 +634,7 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you, float least) {
         if (sure == 1) w *= 0.75f;
         const uint16_t key = uint16_t(kind * 1000 + about % 1000);
         for (uint16_t g : me.gossip) if (g == key) return;
-        for (uint16_t g : you.gossip) if (g == key) w *= 0.3f;
+        if (reckons(me, kind, about, you.e.id)) { if (lie) return; w *= 0.3f; }      // that one was there, or has it from here: no news to it, and no use lying
         for (const Pact& p : me.pacts) if (p.kind == Pact::Secret && p.about == about && p.what == kind) { if (p.to == you.e.id || honest(me, p.to) > 0.35f + 0.5f * m.why.lean(uint32_t(about * 31 + kind))) return; }      // it has given its word
         want(w, AIM_NEWS, {Move::News, kind, about}, -1, about);
     };
@@ -1016,7 +1016,8 @@ void Stage::reply(Convo& c, Actor& me, Actor& you, const Line& l) {
         // ---- guilt
         case Move::Accuse: {
             // it knows quite well whether it did
-            const float honest = 0.5f * T(EMPATHY) + 0.35f * T(POLITE) + 0.5f * me.guilt + 0.35f * r.like + 0.5f * r.fear - 0.6f * T(DECEIT) - 0.3f * T(PRIDE) + 0.25f + 0.12f * me.e.mind.why.normal();
+            const float honest = 0.5f * T(EMPATHY) + 0.35f * T(POLITE) + 0.5f * me.guilt + 0.35f * r.like + 0.5f * r.fear - 0.6f * T(DECEIT) - 0.3f * T(PRIDE) + 0.25f + 0.12f * me.e.mind.why.normal()
+                + ([&] { for (int n : {N_::Thief, N_::Brute, N_::Cruel}) if (reckons(me, n, me.e.id, you.e.id) && knowing(me, n, me.e.id)) return true; return false; }() ? 0.22f : 0.f);      // it was seen at it, and by this very one: what is the use of denying it
             c.crime = l.arg;
             if (honest > 0.42f) put(Move::Admit, l.arg);
             else if (honest > 0.22f) put(Move::Excuse, l.arg);
@@ -1157,6 +1158,7 @@ void Stage::heard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx) {
             const float bad = l.arg <= N_::Armed ? 1.f : l.arg == N_::Kind ? -0.8f : 0.f;
             x.like = clampf(x.like - 0.28f * faith * bad * (1 - 0.7f * x.bond), -1, 1), x.fear = sat(x.fear + 0.2f * faith * std::max(bad, 0.f) * (0.4f + q.trait[COWARD])), x.known = sat(x.known + 0.04f);
             if (faith > 0.24f) learnt(to, Ken::Deed, l.about, l.arg, s, false, by.e.id);
+            reckon(by, l.arg, l.about, to.e.id);
             rumoured(to, l.about, by.e.id, l.arg);
             if (l.arg == N_::Rich || l.arg == N_::Room) q.add(ENVY, 0.10f * faith);
             for (Pact& p : by.pacts) if (p.kind == Pact::Secret && p.about == l.about && p.what == l.arg && p.to != to.e.id) p.strikes++;      // so much for its word

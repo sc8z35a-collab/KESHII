@@ -63,6 +63,8 @@ struct Ken {
     int day = 0;
     double when = -1e3;
     vec3 at;
+    std::array<int, 4> too{-1, -1, -1, -1};      // who else must know it, as it looks to this one: they stood by and watched, or it has told them
+    uint8_t tooAt = 0;
 };
 struct Tale { mind::Stim what = mind::S_NONE; int about = -1; float charge = 0; int hops = 0; };      // hearsay; about -1: the inspector
 
@@ -781,6 +783,7 @@ class Stage {
     void kindle(Actor& a, const mind::Trace& t);
     void greatens(Actor& a, will::Yearning& x);
     void conceive(Actor& a, will::Dream d, int who, int thing, float force, const mind::Trace* why);
+    float supposed(const Actor& a, const Actor& o, mind::Trait t) const;
     void reckon(Actor& a, const will::Yearning& w, std::vector<float>& cost);
     void devises(Actor& a, will::Yearning& w);
     void thwarted(Actor& a, will::Yearning& w, bool tried);
@@ -1211,6 +1214,8 @@ class Stage {
     Ken* ken(Actor& a, Ken::Kind k, int id, int what = 0);
     void learnt(Actor& a, Ken::Kind k, int id, int what, vec3 at, bool saw, int from);
     int knowing(const Actor& a, int news, int who) const;
+    void reckon(Actor& a, int news, int who, int other);                  // a takes it that the other one knows that, too
+    bool reckons(const Actor& a, int news, int who, int other) const;
     static int newsOf(mind::Stim s);
     void witness(Actor& a, float dt);
     bool exists(const Ken& e);

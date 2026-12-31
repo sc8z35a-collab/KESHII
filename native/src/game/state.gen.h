@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0x2ccae0f4u;
+constexpr uint32_t STATE_KEY = 0x5bcb550bu;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -472,7 +472,7 @@ template <class A> void io(A& a, Turf& v) {
     F(Turf, on) F(Turf, at) F(Turf, had) F(Turf, two) F(Turf, other) F(Turf, site)
 }
 template <class A> void io(A& a, Ken& v) {
-    F(Ken, kind) F(Ken, saw) F(Ken, id) F(Ken, what) F(Ken, from) F(Ken, n) F(Ken, day) F(Ken, when) F(Ken, at)
+    F(Ken, kind) F(Ken, saw) F(Ken, id) F(Ken, what) F(Ken, from) F(Ken, n) F(Ken, day) F(Ken, when) F(Ken, at) F(Ken, too) F(Ken, tooAt)
 }
 template <class A> void io(A& a, Pact& v) {
     F(Pact, kind) F(Pact, to) F(Pact, ml) F(Pact, about) F(Pact, what) F(Pact, left) F(Pact, asked) F(Pact, strikes) F(Pact, thing) F(Pact, at) F(Pact, reach)
@@ -1155,7 +1155,7 @@ static_assert(sizeof(Guide) == 72, "Guide has changed: run tools/state/gen.py");
 static_assert(sizeof(Gait) == 192, "Gait has changed: run tools/state/gen.py");
 static_assert(sizeof(Loss) == 28, "Loss has changed: run tools/state/gen.py");
 static_assert(sizeof(Turf) == 40, "Turf has changed: run tools/state/gen.py");
-static_assert(sizeof(Ken) == 48, "Ken has changed: run tools/state/gen.py");
+static_assert(sizeof(Ken) == 64, "Ken has changed: run tools/state/gen.py");
 static_assert(sizeof(Pact) == 52, "Pact has changed: run tools/state/gen.py");
 static_assert(sizeof(Actor::Blow) == 20, "Actor::Blow has changed: run tools/state/gen.py");
 static_assert(sizeof(Moment::Cast) == 8, "Moment::Cast has changed: run tools/state/gen.py");

@@ -731,6 +731,24 @@ struct Player {
             }
             else if (c == "stand") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch; G.stand(e), wait(0.1f); }      // in the coordinates of the world, radians
             else if (c == "near") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch, e.p += ORIGIN[G.site_], G.stand(e), wait(0.1f); }      // ... of the stage
+            else if (c == "inside") {                      // inside <how far, m> <up, m>: before the newest cut of somebody that shows its inside
+                float d, up; s >> d >> up;
+                auto& q = G.stage();
+                bool found = false;
+                for (auto& a : q.actors) for (const vec4& w : a->g.cut) {
+                    const vec3 n{w.x, w.y, w.z};
+                    if (found || len2(n) < 0.5f) continue;
+                    vec3 m{0, 36, 0};
+                    m += n * (w.w - dot(n, m)), m.x = clampf(m.x, -10, 10), m.y = clampf(m.y, 4, 66), m.z = clampf(m.z, -5, 5);
+                    const vec3 at = q.restToWorld(*a, m), out = normalize(body::dirWorld(a->g, n));
+                    if (out.y < -0.5f) continue;
+                    Viewpoint e;
+                    e.p = at + out * d + vec3{0.001f, up, 0};
+                    const vec3 l = at - e.p;
+                    e.yaw = std::atan2(l.x, -l.z), e.pitch = std::atan2(l.y, std::hypot(l.x, l.z)), e.p += ORIGIN[G.site_], G.stand(e), found = true;
+                }
+                printf("inside: %d\n", found), wait(0.05f);
+            }
             else if (c == "zoo") { int k, n, up; s >> k >> n >> up; G.stage().zoo(k, n, G.eye_.p - ORIGIN[G.site_], G.eye_.yaw, up), step(); }      // zoo <first kind> <how many> <0 standing, 1 in the air>
             else if (c == "by") {                          // by <index> <how far, m> <from where, degrees round it; 0: from its front> <height of the eye above its middle, m>
                 size_t i; float d, a, h; s >> i >> d >> a >> h;
