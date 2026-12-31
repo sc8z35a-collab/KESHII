@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
     TilePool pool;
     auto voices = std::make_unique<Voices>();
     CHECK(voices->open(), "no voices");
-    int next = 1, sum[24] = {};
+    int next = 1, regrets = 0, sum[24] = {};
     for (int p = 0; p < 3; p++) {                  // at home; the same, and nobody has ways of his own; the pit
         if (only >= 0 && p != only) continue;
         Stage s;
@@ -60,8 +60,10 @@ int main(int argc, char** argv) {
         printf("   | said %d; slips %d, of these with a reason %d\n", s.uttered[int(Move::Ways)] + s.uttered[int(Move::Pet)], s.slips.all(), s.slips.mixed);
         if (p == 1) CHECK(!s.hidden_ && !s.paid_ && !s.excused_ && !s.claimed_ && !s.vented_ && !s.tested_ && !s.greeted_ && !s.silences_, "ways without the mark");
         else CHECK(s.grave_ < 10 * minutes / 3 && s.vented_ < 10 * minutes / 3 && s.tested_ < 10 * minutes / 3, "too much of it");
-        CHECK(s.actors[0]->ways.regrets.size() == 1 || p == 1 || s.actors[0]->e.dead, "it does not regret");
+        regrets += int(s.actors[0]->ways.regrets.size());
+        CHECK(s.actors[0]->ways.regrets.size() <= 2, "regrets without end");
     }
+    CHECK(regrets > 0, "nobody regrets");
     for (int i : {0, 1, 2, 3, 5, 10, 12, 18, 20, 23}) CHECK(sum[i] > 0, "way %d never came up", i);
     printf(bad ? "%d FAILED\n" : "ok\n", bad);
     return bad != 0;

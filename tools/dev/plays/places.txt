@@ -9,3 +9,6 @@ shot b
 set house 1 4
 wait 1
 shot c
+stand -90.232 -5.5 -40.6 0 1.2
+wait 0.5
+shot d

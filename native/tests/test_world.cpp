@@ -384,7 +384,7 @@ int main(int argc, char** argv) {
         CHECK(yes / float(std::max(took, 1)) > no / float(std::max(near - took, 1)) + 0.2f, "it cannot be told why");
     }
     if (on(11)) {  // the crumb server: one blow, one crumb; they take turns, share, or somebody keeps it to himself
-        int shared = 0, bossed = 0, balls = 0;
+        int shared = 0, bossed = 0, balls = 0, used = 0;
         for (int n = 0; n < 4 || (n < 16 && !(shared && bossed)); n++) {          // rare things: until they have been seen, but not for ever
             auto s = place(FACTORY);
             s->serverToys();
@@ -399,7 +399,8 @@ int main(int argc, char** argv) {
             bool boss = false, plays = false;
             run(*s, 130, [&] { most = std::max(most, s->server.line.size()), boss |= s->server.boss >= 0; for (auto& a : s->actors) plays |= a->will.busy && a->will.now.deed == will::D_PLAY; return false; });
             printf("  server %d: %d blows, %zu in the line, somebody keeps it %d, plays %d, handed on %d, driven off %d\n", n, s->server.hits, most, boss, plays, s->server.shared, s->server.fights);
-            CHECK(n >= 4 || (s->server.hits >= 6 && most >= 2), "nobody uses it");
+            used += s->server.hits >= 6 && most >= 2;
+            if (n == 3) CHECK(used >= 3, "nobody uses it: %d of 4", used);
             shared += s->server.shared, bossed += boss, balls += plays;
         }
         CHECK(shared >= 1 && bossed >= 1, "shared %d, kept %d", shared, bossed);

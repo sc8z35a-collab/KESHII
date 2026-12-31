@@ -26,8 +26,18 @@ layout(location = 0) out vec4 o;
 #define SCALE(m) F.mat[m].times
 #define TEX(m) F.mat[m].tex
 void main() {
+#ifdef PLAIN
+    // the printed target, also when everything else is left out
+    vec3 ink = vec3(1.0);
+    if (A.i[I].par.w > 0.5 && A.i[I].par.z > 0.5 && LN.z > 0.5) {
+        vec2 mt = A.i[I].ext.xy * L.xy + A.i[I].ext.zw;
+        float rt = length(mt), rings = abs(fract(rt * (1.0 / 6.0)) - 0.5), on = max(abs(mt.x) - 47.0, abs(mt.y) - 54.0) < 0.0 ? 1.0 : 0.0;
+        float dark = rt < 18.0 ? 1.0 : 0.0, line = rings > 0.47 && rt < 45.4 ? 1.0 : 0.0;
+        ink = mix(vec3(1.0), mix(mix(vec3(1.9, 1.95, 2.1), vec3(0.10), dark), mix(vec3(0.25), vec3(1.6), dark), line), on);
+    }
+#endif
 #ifdef BARE
-    vec3 w = C.rgb * A.i[I].tint.rgb * (0.6 + 0.25 * normalize(N).y);
+    vec3 w = C.rgb * A.i[I].tint.rgb * ink * (0.6 + 0.25 * normalize(N).y);
     o = vec4(w / (1.0 + max(w.r, max(w.g, w.b))), 1.0);
     return;
 #else
@@ -40,7 +50,7 @@ void main() {
     if (TEX(m) >= 0.0) t = texR(uint(TEX(m)), uv);
     vec3 alb = t.rgb * BASE(m) * C.rgb * q.tint.rgb;
 #ifdef PLAIN
-    o = plain(F, P, normalize(N), alb, kF, fF, fC, 1.0);
+    o = plain(F, P, normalize(N), alb * ink, kF, fF, fC, 1.0);
     return;
 #endif
     float rough = clamp(t.a * MP(m).x + MP(m).y, 0.05, 1.0), metal = MP(m).z;

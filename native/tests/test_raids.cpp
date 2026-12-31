@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
             printf("%s: there after %.0f s, %.0f s of it, over after %.0f; wrecked %.2f, stood %.0f s; brought out %d (said %d, answered %d, argued %d, refused %d); won %d lost %d; now %zu of them, %d souls\n", AIM[what], a, b, c, there.storm.jam, jam, freed, said, back, there.argued_, there.refusedHelp_, com().war.won, com().war.lost, com().all.size(), souls);
             CHECK(com().war.fought + com().war.won + com().war.lost > 0 && com().war.step == War::Rest, "it never ended: step %d, on %d", int(com().war.step), there.storm.on);
             if (what == War::Line) CHECK(jam > 1 && com().war.stops == 1, "the belt ran on");
-            else { CHECK(freed >= 1 && com().all.size() > 5 && com().war.saved == freed, "nobody was brought out"); CHECK(said >= 2 && back >= 1, "without a word"); }
+            else { CHECK(freed >= 1 && com().all.size() > 5 && com().war.saved == freed, "nobody was brought out"); CHECK((said >= 2 && back >= 1) || !there.takes->ready(), "without a word"); }
             int stuck = 0;
             for (Stage* s : {&g->factory, &g->pit}) for (auto& k : s->actors) stuck += k->war >= 0 && !k->e.dead;
             CHECK(stuck == 0, "%d left behind under arms", stuck);

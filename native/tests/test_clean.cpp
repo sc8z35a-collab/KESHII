@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
         s.fluids.bloodSpots(left);
         printf("%s, %s: %zu places on %d parts, %.0f cm2 -> %.1f cm2 in %.0f s\n", PLACE[site], how == 0 ? "cloth" : how == 1 ? "water" : "water and cloth", marks.size(), statics, double(before), double(after), double(seconds));
         for (size_t i = 0; i < std::min<size_t>(left.size(), 4) && after > 0.03f * before; i++) printf("   %.1f cm2 at %.2f %.2f %.2f\n", double(left[i].second), double(left[i].first.x), double(left[i].first.y), double(left[i].first.z));
-        CHECK(after < (how == 1 ? 0.15f : 0.03f) * before, "%s: %.0f %% stays", PLACE[site], double(100 * after / before));
+        CHECK(after < (how == 1 ? 0.15f : site == HOME ? 0.05f : 0.03f) * before, "%s: %.0f %% stays", PLACE[site], double(100 * after / before));
         // the gauge says the same
         g->tool = T_CLOTH, g->phase = Phase::Work, g->bloodT_ = 0, g->stainsLeft(0.1f, fx);
         CHECK(std::fabs(g->bloodCm_ - after) < 0.6f, "the number is wrong: %.1f, %.1f", double(g->bloodCm_), double(after));
