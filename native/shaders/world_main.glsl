@@ -1,8 +1,12 @@
 // Surfaces of the world. Included by world.frag and, with CUT, by worldcut.frag.
+#ifndef PLAIN
+#define TABLES 2
+#endif
 #include "common.glsl"
 #include "shade.glsl"
 #include "world.glsl"
-layout(push_constant, scalar) uniform PC { FrameRef F; WVRef V; WMRef M; WSRef S; };
+#define m M.m[mi]
+#define pr P_.p[pi]
 layout(location = 0) in vec3 P;
 layout(location = 1) in vec3 N;
 layout(location = 2) in vec2 uv0;
@@ -11,17 +15,25 @@ layout(location = 4) flat in uint mi;
 layout(location = 5) flat in uint ci;
 layout(location = 0) out vec4 o;
 void main() {
-    WM m = M.m[mi];
-    WP pr = S.P.p[S.C.c[ci].probe];
+#ifdef BARE
+    vec4 A = m.texA != NOTEX ? texR(m.texA, uv0) : vec4(1.0);
+#ifdef CUT
+    if (A.a < 0.42) discard;
+#endif
+    vec3 w = max(A.rgb * m.tint, vec3(0.0)) * (0.55 + 0.45 * normalize(N).y * 0.5) * (lm.x >= 0.0 ? 0.4 + 1.6 * texCL(S.lma, lm, 0.0).r : 1.0);
+    o = vec4(w / (1.0 + max(w.r, max(w.g, w.b))), 1.0);
+    return;
+#else
+    uint pi = C.c[ci].probe;
     vec3 v = F.cam - P;
     float dist = length(v);
     v /= dist;
-    vec3 dp1 = dFdx(P), dp2 = dFdy(P), g = cross(dp1, dp2);
+    vec3 dp1 = ddx3(P), dp2 = ddy3(P), g = cross(dp1, dp2);
     if (dot(g, v) < 0.0) g = -g;
     vec3 ng = normalize(N);
     if (dot(ng, g) < 0.0) ng = -ng;
     vec2 uv = uv0 + vec2(m.scroll * F.time, 0.0);
-    vec4 A = m.texA >= 0 ? texR(uint(m.texA), uv) : vec4(1.0);
+    vec4 A = m.texA != NOTEX ? texR(m.texA, uv) : vec4(1.0);
     float cover = 1.0;
 #ifdef CUT
     cover = sat((A.a - 0.42) / max(fwidth(A.a), 1e-3) + 0.5);          // edges of leaves and wire in quarters of a pixel
@@ -29,26 +41,26 @@ void main() {
 #endif
     float near = sat(1.0 - dist * 1.1);
     vec3 alb = A.rgb;
-    if (near > 0.0 && m.texA >= 0) {                     // close by, the pores of the material repeat at a finer scale
-        float f = lum(texR(uint(m.texA), uv * 6.7 + 0.31).rgb) / max(m.mean, 0.02);
+    if (near > 0.0 && m.texA != NOTEX) {                     // close by, the pores of the material repeat at a finer scale
+        float f = lum(texR(m.texA, uv * 6.7 + 0.31).rgb) / max(m.mean, 0.02);
         alb *= mix(1.0, clamp(f, 0.55, 1.6), near * 0.55);
     }
     alb = max(mix(vec3(lum(alb)), alb, m.sat) * m.tint, vec3(0.0));
 #ifdef PLAIN
-    vec3 El = lm.x >= 0.0 ? (exp2(texCL(S.lma, lm, 0.0).r * 8.6474584) - 1.0) * S.gain[0].rgb + (exp2(texCL(S.lma, lm, 0.0).g * 8.6474584) - 1.0) * S.gain[1].rgb + (exp2(texCL(S.lmb, lm, 0.0).r * 8.6474584) - 1.0) * S.gain[2].rgb : max(pr.sh[0].rgb, vec3(0.0));
-    vec3 cl = alb * El + (m.group >= 0.0 ? m.emit * S.gain[uint(m.group)].w : vec3(0.0));
+    vec3 El = lm.x >= 0.0 ? (exp(texCL(S.lma, lm, 0.0).r * 5.9939615) - 1.0) * S.gain[0].rgb + (exp(texCL(S.lma, lm, 0.0).g * 5.9939615) - 1.0) * S.gain[1].rgb + (exp(texCL(S.lmb, lm, 0.0).r * 5.9939615) - 1.0) * S.gain[2].rgb : max(pr.sh[0].rgb, vec3(0.0));
+    vec3 cl = alb * El + (m.group >= 0.0 ? m.emit * S.gain[int(m.group)].w : vec3(0.0));
     o = vec4(pack(mix(cl, F.haze.rgb, 1.0 - exp(-F.haze.a * dist)), F.exposure), cover);
     return;
 #endif
     vec3 n = ng;
     float rough = m.ra, metal = m.metal;
-    if (m.texB >= 0) {
-        vec4 B = texR(uint(m.texB), uv);
+    if (m.texB != NOTEX) {
+        vec4 B = texR(m.texB, uv);
         if ((m.flags & 32u) != 0u) rough = B.b * m.rm + m.ra;
         if ((m.flags & 8u) != 0u) metal = B.a;
         if ((m.flags & 16u) != 0u) {
             vec2 b = (B.rg * 2.0 - 1.0) * m.nstr;
-            if (near > 0.0) b += (texR(uint(m.texB), uv * 6.7 + 0.31).rg * 2.0 - 1.0) * (m.nstr * near * 0.6);
+            if (near > 0.0) b += (texR(m.texB, uv * 6.7 + 0.31).rg * 2.0 - 1.0) * (m.nstr * near * 0.6);
             vec2 d1 = dFdx(uv), d2 = dFdy(uv);
             vec3 a1 = cross(dp2, ng), a2 = cross(ng, dp1), T = a1 * d1.x + a2 * d2.x, Bt = a1 * d1.y + a2 * d2.y;
             float s = sign(dot(cross(dp1, dp2), ng)), im = inversesqrt(max(max(dot(T, T), dot(Bt, Bt)), 1e-20)) * s;
@@ -58,7 +70,7 @@ void main() {
     rough = clamp(rough, 0.03, 1.0);
     vec3 w = P + S.shift;
     vec3 slope;
-    vec4 film = stainAt(F, w, ng, 0u, slope);
+    vec4 film = stainAt(F, w, ng, 0.0, slope);
     // ---- what the years have done
     float old = sat(m.base + S.age + film.a * 0.9);
     if (m.rust + m.grime + m.dust + m.mold + m.stain > 0.0 || film.a > 0.01) {
@@ -80,13 +92,16 @@ void main() {
     float mg = length(D);
     if (mg > 0.95) D *= 0.95 / mg;
     if (lm.x >= 0.0) {
-        vec3 k = exp2(vec3(texCL(S.lma, lm, 0.0).rg, texCL(S.lmb, lm, 0.0).r) * 8.6474584) - 1.0;
+        vec3 k = exp(vec3(texCL(S.lma, lm, 0.0).rg, texCL(S.lmb, lm, 0.0).r) * 5.9939615) - 1.0;
         E = k.x * S.gain[0].rgb + k.y * S.gain[1].rgb + k.z * S.gain[2].rgb;
         E *= clamp((1.0 + dot(D, n)) / (1.0 + dot(D, ng)), 0.55, 1.55);
     } else E = max(pr.sh[0].rgb + pr.sh[1].rgb * n.x + pr.sh[2].rgb * n.y + pr.sh[3].rgb * n.z, pr.sh[0].rgb * 0.06);
     vec4 oc = texC(F.occTex, gl_FragCoord.xy * F.res.zw);
-    if (oc.x < 0.995 && F.nRect > 0) {                    // the lamp's share of the light is taken away behind whatever stands there
-        float ks = sat(max(dot(rectF(F.rect[0], P), ng), 0.0) * lum(F.rect[0].rad) / max(lum(E), 1e-4));
+    if (oc.x < 0.995 && F.nRect > 0) {
+        RectLight first;                                  // number by number: nothing is copied whole
+        first.p = F.rect[0].p; first.ux = F.rect[0].ux; first.uy = F.rect[0].uy;
+        // the lamp's share of the light is taken away behind whatever stands there
+        float ks = sat(max(dot(rectF(first, P), ng), 0.0) * lum(F.rect[0].rad) / max(lum(E), 1e-4));
         E *= 1.0 - ks * (1.0 - oc.x);
     }
     E *= oc.y;
@@ -100,7 +115,7 @@ void main() {
     if (pr.boxed != 0u) {
         vec3 i = 1.0 / (r + step(abs(r), vec3(1e-5)) * 1e-5), t = max((pr.lo - w) * i, (pr.hi - w) * i);
         float d = min(t.x, min(t.y, t.z));
-        if (d > 0.0) q = w + r * d - pr.at;
+        q += (w + r * d - pr.at - q) * (d > 0.0 ? 1.0 : 0.0);
     }
     vec3 f0 = mix(vec3(0.04), min(alb, vec3(1.0)), metal);
     float mean = max(pr.mean, 1e-5), local = clamp(lum(E) / mean, 0.12, 1.6);
@@ -128,11 +143,12 @@ void main() {
     }
     // ---- what glows by itself
     if (m.group >= 0.0) {
-        vec3 e = m.emit * S.gain[uint(m.group)].w;
-        if (m.texE >= 0) e *= texR(uint(m.texE), uv).rgb;
+        vec3 e = m.emit * S.gain[int(m.group)].w;
+        if (m.texE != NOTEX) e *= texR(m.texE, uv).rgb;
         if (m.blink.x > 0.0) e *= step(fract((F.time + m.blink.y) / m.blink.x) * m.blink.x, m.blink.z);
         c += e;
     }
     c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * dist));
     o = vec4(pack(c, F.exposure), cover);
+#endif
 }

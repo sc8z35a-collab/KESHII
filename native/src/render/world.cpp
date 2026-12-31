@@ -66,8 +66,8 @@ using namespace world;
 struct ProbeGpu { vec4 sh[4]; vec3 at; float gl; vec3 lo; float gs; vec3 hi; uint32_t boxed; uint32_t cubeL, cubeS; float mean, pad; vec3 colL; float p1; vec3 colS; float p2; };
 static_assert(sizeof(ProbeGpu) == 64 + 48 + 16 + 32);
 struct ChunkGpu { uint32_t probe, part; };
-struct SectorGpu { vec4 gain[3]; vec3 shift; float age; uint32_t lma, lmb, pad[2]; VkDeviceAddress c, p, t; };
-static_assert(sizeof(SectorGpu) == 48 + 16 + 16 + 24);
+struct SectorGpu { vec4 gain[3]; vec3 shift; float age; uint32_t lma, lmb, pad[2]; };
+static_assert(sizeof(SectorGpu) == 48 + 16 + 16);
 
 void WorldDraw::init(Device& d) { d_ = &d; }
 
@@ -166,7 +166,7 @@ void WorldDraw::prepare(const SceneView& s) {
         SectorGpu g{};
         for (int i = 0; i < 3; i++) g.gain[i] = {l.g[i].xyz() * (p.top[i] / 400.f), l.g[i].w};
         g.shift = s.origin, g.age = k == PLANT ? s.age : 0;
-        g.lma = s_[k].lma.id, g.lmb = s_[k].lmb.id, g.c = s_[k].c.addr, g.p = pa, g.t = ta;
+        g.lma = s_[k].lma.id, g.lmb = s_[k].lmb.id, s_[k].probes = pa, s_[k].parts = ta;
         s_[k].frame = d_->push(&g, sizeof g);
     }
 }
@@ -216,8 +216,9 @@ void WorldDraw::draw(VkCommandBuffer c, VkDeviceAddress frame, const List& l, ui
             if (h.cls != cls) return;
             if (!bound) {
                 bound = true;
-                struct { VkDeviceAddress f, v, m, s; mat4 L; uint32_t sun, pad; } pc{frame, s_[k].v.addr, s_[k].m.addr, s_[k].frame, sun ? *sun : mat4{}, sun ? 1u : 0u, 0};
-                vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, 0, sizeof pc, &pc);
+                // the frame begins with the matrix of the eye
+                const VkDeviceAddress pc[8] = {frame, s_[k].v.addr, s_[k].m.addr, s_[k].frame, s_[k].c.addr, s_[k].probes, s_[k].parts, sun ? d_->push(sun, sizeof *sun) : frame};
+                vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, 0, sizeof pc, pc);
                 vkCmdBindIndexBuffer(c, s_[k].i.h, 0, VK_INDEX_TYPE_UINT32);
             }
             vkCmdDrawIndexed(c, h.count, 1, h.first, 0, q.chunk);

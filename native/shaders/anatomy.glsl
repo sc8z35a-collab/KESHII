@@ -1,56 +1,56 @@
 // What lies at any place inside an eraser, read from the one table there is of it (sim/anatomy.cpp), and what that looks like when it has
 // just been cut through. The chart in docs/anatomy is drawn with this very file. The file that includes it says how to read the table:
-// AN_CELL(i) uvec4, AN_A(i) and AN_B(i) vec4, AN_K(i) uvec2 (tissue, shape); AN_ARG and AN_VAL hand the table on, or are empty.
-#define T_EYE 0u
-#define T_NERVE 1u
-#define T_CORD 2u
-#define T_STEM 3u
-#define T_BONE 4u
-#define T_AIRWAY 5u
-#define T_ARTERY 6u
-#define T_VEIN 7u
-#define T_HEART 8u
-#define T_GULLET 9u
-#define T_BRAIN 10u
-#define T_CEREBELLUM 11u
-#define T_MOUTH 12u
-#define T_TONGUE 13u
-#define T_GLAND 14u
-#define T_EAR 15u
-#define T_DIAPHRAGM 16u
-#define T_BLADDER 17u
-#define T_URETER 18u
-#define T_KIDNEY 19u
-#define T_GALL 20u
-#define T_PANCREAS 21u
-#define T_SPLEEN 22u
-#define T_STOMACH 23u
-#define T_LIVER 24u
-#define T_COLON 25u
-#define T_BOWEL 26u
-#define T_LUNG 27u
-#define T_MUSCLE 28u
-#define T_NONE 29u
+// AN_ID(c, i) the i-th part in cell c or 255, AN_A(i) and AN_B(i) vec4, AN_TISSUE(i), AN_SHAPE(i); AN_ARG and AN_VAL hand the table on, or are empty.
+#define T_EYE 0
+#define T_NERVE 1
+#define T_CORD 2
+#define T_STEM 3
+#define T_BONE 4
+#define T_AIRWAY 5
+#define T_ARTERY 6
+#define T_VEIN 7
+#define T_HEART 8
+#define T_GULLET 9
+#define T_BRAIN 10
+#define T_CEREBELLUM 11
+#define T_MOUTH 12
+#define T_TONGUE 13
+#define T_GLAND 14
+#define T_EAR 15
+#define T_DIAPHRAGM 16
+#define T_BLADDER 17
+#define T_URETER 18
+#define T_KIDNEY 19
+#define T_GALL 20
+#define T_PANCREAS 21
+#define T_SPLEEN 22
+#define T_STOMACH 23
+#define T_LIVER 24
+#define T_COLON 25
+#define T_BOWEL 26
+#define T_LUNG 27
+#define T_MUSCLE 28
+#define T_NONE 29
 
 struct Site {
-    uint tissue;       // T_NONE: nothing in particular
+    int tissue;       // T_NONE: nothing in particular
     float deep;        // mm inside it
     float next;        // mm to the nearest of the others
     vec3 l;            // a tube: across, across, along (mm); a ball: where in it, its surface at 1
     float R;           // a tube: how thick it is there; a ball: its smallest radius
-    uint id;
+    int id;
 };
-float anDist(AN_ARG uint i, vec3 q, out vec3 l, out float R) {
+float anDist(AN_ARG int i, vec3 q, out vec3 l, out float R) {
     vec4 a = AN_A(i), b = AN_B(i);
-    uint s = AN_K(i).y;
-    if (s == 1u) {
+    int s = AN_SHAPE(i);
+    if (s == 1) {
         vec3 ba = b.xyz - a.xyz, pa = q - a.xyz;
         float n = length(ba), h = clamp(dot(pa, ba) / max(n * n, 1e-6), 0.0, 1.0);
         vec3 w = pa - ba * h, t = ba / max(n, 1e-3), e = normalize(cross(t, abs(t.z) < 0.8 ? vec3(0, 0, 1) : vec3(1, 0, 0)));
         R = mix(a.w, b.w, h), l = vec3(dot(w, e), dot(w, cross(t, e)), h * n);
         return length(w) - R;
     }
-    if (s == 2u) {
+    if (s == 2) {
         vec3 p = q - a.xyz;
         float i2 = clamp(floor(-p.y / b.y + 0.5), 0.0, b.w - 1.0), y = p.y + i2 * b.y + 0.10 * p.z;
         vec2 e = p.xz / b.xz;
@@ -59,29 +59,29 @@ float anDist(AN_ARG uint i, vec3 q, out vec3 l, out float R) {
         return length(vec2(ring, y)) - a.w;
     }
     vec3 p = q - a.xyz;
-    if (s == 0u) { float c = cos(a.w), k = sin(a.w); p = vec3(c * p.x + k * p.y, -k * p.x + c * p.y, p.z); }
+    if (s == 0) { float c = sin(a.w + 1.5707963), k = sin(a.w); p = vec3(c * p.x + k * p.y, -k * p.x + c * p.y, p.z); }
     vec3 e = p / b.xyz, g = e / b.xyz;
     float k0 = length(e), d = k0 < 1e-3 ? -min(b.x, min(b.y, b.z)) : k0 * (k0 - 1.0) / max(length(g), 1e-5);
     l = e, R = min(b.x, min(b.y, b.z));
-    return s == 3u ? max(abs(d) - a.w * 0.5, b.w - q.y) : d;
+    return s == 3 ? max(abs(d) - a.w * 0.5, b.w - q.y) : d;
 }
 Site siteAt(AN_ARG vec3 q) {
     Site s;
-    s.tissue = T_NONE, s.deep = 0.0, s.next = 9.0, s.l = vec3(0), s.R = 1.0, s.id = 255u;
-    ivec3 c = ivec3(clamp(floor((q + vec3(15, 0, 8)) / vec3(5, 5, 4)), vec3(0), vec3(5, 13, 3)));
-    uvec4 ids = AN_CELL(c.x + 6 * (c.y + 14 * c.z));
+    s.tissue = T_NONE, s.deep = 0.0, s.next = 9.0, s.l = vec3(0), s.R = 1.0, s.id = 255;
+    int c = int(dot(clamp(floor((q + vec3(15, 0, 8)) / vec3(5, 5, 4)), vec3(0), vec3(5, 13, 3)), vec3(1.0, 6.0, 84.0)) + 0.5);
     float skull = 9.0;
     for (int i = 0; i < 16; i++) {
-        uint id = (ids[i >> 2] >> uint(8 * (i & 3))) & 255u;
-        if (id == 255u) break;
+        int id = AN_ID(c, i);
+        if (id == 255) break;
         vec3 l;
         float R, d = anDist(AN_VAL id, q, l, R);
-        uint t = AN_K(id).x;
+        int t = AN_TISSUE(id);
         if (t == T_BRAIN && s.tissue == T_NONE) skull = d;
-        if (d < 0.0 && s.tissue == T_NONE) s.tissue = t, s.deep = -d, s.l = l, s.R = R, s.id = id;
-        else s.next = min(s.next, abs(d));
+        float in_ = d < 0.0 && s.tissue == T_NONE ? 1.0 : 0.0;
+        s.l += (l - s.l) * in_, s.R += (R - s.R) * in_, s.next = min(s.next, abs(d) + 100.0 * in_);
+        if (in_ > 0.5) s.tissue = t, s.deep = -d, s.id = id;
     }
-    if (s.tissue == T_NONE && skull < 1.15 && q.y > 54.7) s.tissue = T_BONE, s.deep = min(skull, 1.15 - skull) , s.l = vec3(q.xz, 0.0), s.R = 0.575, s.id = 254u;
+    if (s.tissue == T_NONE && skull < 1.15 && q.y > 54.7) s.tissue = T_BONE, s.deep = min(skull, 1.15 - skull) , s.l = vec3(q.xz, 0.0), s.R = 0.575, s.id = 254;
     return s;
 }
 const vec3 BLOOD_A = vec3(0.30, 0.006, 0.008), BLOOD_V = vec3(0.070, 0.003, 0.010);
@@ -97,7 +97,7 @@ vec3 anMuscle(vec3 p, float seed, out float h) {
 vec4 tissueAt(Site s, vec3 p, float seed, float beat, out float rough) {
     float n1 = vnoise(p * 1.3 + seed * 9.0), n3 = vnoise(p * 7.0 + seed * 2.0), h = 0.0, a = length(s.l.xy), turn = atan(s.l.y, s.l.x);
     vec3 c = vec3(0.4, 0.06, 0.05);
-    uint t = s.tissue;
+    int t = s.tissue;
     rough = 0.17 + 0.08 * n3;
     if (t == T_NONE || t == T_MUSCLE) {
         c = anMuscle(p, seed, h);
@@ -232,7 +232,7 @@ vec4 tissueAt(Site s, vec3 p, float seed, float beat, out float rough) {
     c *= 0.62 + 0.38 * smoothstep(0.0, 0.10, s.deep + (t == T_NONE ? 1.0 : 0.0));
     return vec4(c, h);
 }
-vec3 tissuePlain(uint t) {
+vec3 tissuePlain(int t) {
     return t == T_BONE || t == T_AIRWAY || t == T_CORD || t == T_NERVE || t == T_EYE || t == T_EAR ? vec3(0.62, 0.52, 0.38) : t == T_BRAIN || t == T_CEREBELLUM || t == T_STEM ? vec3(0.62, 0.40, 0.33)
          : t == T_LUNG ? vec3(0.46, 0.13, 0.12) : t == T_LIVER || t == T_KIDNEY || t == T_SPLEEN || t == T_HEART || t == T_VEIN ? vec3(0.17, 0.022, 0.018) : t == T_BOWEL || t == T_COLON || t == T_STOMACH || t == T_PANCREAS || t == T_GULLET ? vec3(0.48, 0.17, 0.12)
          : t == T_BLADDER || t == T_URETER ? vec3(0.55, 0.36, 0.08) : t == T_MOUTH ? vec3(0.05, 0.008, 0.007) : vec3(0.33, 0.040, 0.033);

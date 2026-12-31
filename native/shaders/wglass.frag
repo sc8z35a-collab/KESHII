@@ -3,7 +3,8 @@
 #include "shade.glsl"
 #include "world.glsl"
 // Window panes, shop fronts, lamp covers: what lies behind, tinted, and the surroundings on top.
-layout(push_constant, scalar) uniform PC { FrameRef F; WVRef V; WMRef M; WSRef S; };
+#define m M.m[mi]
+#define pr P_.p[pi]
 layout(location = 0) in vec3 P;
 layout(location = 1) in vec3 N;
 layout(location = 2) in vec2 uv;
@@ -11,8 +12,7 @@ layout(location = 4) flat in uint mi;
 layout(location = 5) flat in uint ci;
 layout(location = 0) out vec4 o;
 void main() {
-    WM m = M.m[mi];
-    WP pr = S.P.p[S.C.c[ci].probe];
+    uint pi = C.c[ci].probe;
     vec3 v = normalize(F.cam - P), n = normalize(N), w = P + S.shift;
     if (dot(n, v) < 0.0) n = -n;
     // float glass is never quite flat
@@ -20,11 +20,11 @@ void main() {
     n = normalize(n + k * 0.012);
     float nv = max(dot(n, v), 0.02);
     vec3 r = reflect(-v, n), q = r;
-    bool in_ = pr.boxed != 0u && all(greaterThan(F.cam + S.shift, pr.lo - 0.3)) && all(lessThan(F.cam + S.shift, pr.hi + 0.3));
-    if (in_) {
+    vec3 in_ = min(F.cam + S.shift - pr.lo, pr.hi - F.cam - S.shift);
+    if (pr.boxed != 0u && min(in_.x, min(in_.y, in_.z)) > -0.3) {
         vec3 i = 1.0 / (r + step(abs(r), vec3(1e-5)) * 1e-5), t = max((pr.lo - w) * i, (pr.hi - w) * i);
         float d = min(t.x, min(t.y, t.z));
-        if (d > 0.0) q = w + r * d - pr.at;
+        q += (w + r * d - pr.at - q) * (d > 0.0 ? 1.0 : 0.0);
     }
     vec3 f = fresnel(nv, vec3(0.045)) * 1.8;                      // both faces of the pane
     vec3 c = (textureLod(samplerCube(TC[nonuniformEXT(pr.cubeL)], SM[0]), q, 0.4).rgb * pr.colL + textureLod(samplerCube(TC[nonuniformEXT(pr.cubeS)], SM[0]), q, 0.4).rgb * pr.colS) * f;

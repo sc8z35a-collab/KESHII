@@ -1,10 +1,11 @@
 // What a cut lays open: whatever lies there (anatomy.glsl), under a rubber skin. p: rest space mm. Returns colour, w: relief mm; rough out.
 #define AN_ARG FrameRef F,
 #define AN_VAL F,
-#define AN_CELL(i) F.anat.cell[i]
-#define AN_A(i) F.anat.part[i].a
-#define AN_B(i) F.anat.part[i].b
-#define AN_K(i) F.anat.part[i].k
+#define AN_ID(c, i) int(F.anatCell[c].id[i])
+#define AN_A(i) F.anatPart[i].a
+#define AN_B(i) F.anatPart[i].b
+#define AN_TISSUE(i) int(F.anatPart[i].tissue)
+#define AN_SHAPE(i) int(F.anatPart[i].shape)
 #include "anatomy.glsl"
 vec4 flesh(FrameRef F, vec3 p, float seed, float beat, float fresh, out float rough) {
     float rim = min(min(15.0 - abs(p.x), 8.0 - abs(p.z)), min(p.y, 70.0 - p.y));
@@ -14,7 +15,7 @@ vec4 flesh(FrameRef F, vec3 p, float seed, float beat, float fresh, out float ro
     rough = 0.2;
 #else
     vec4 r = tissueAt(s, p, seed, beat, rough);
-    r.rgb = mix(r.rgb, tissuePlain(s.tissue), 0.55 * smoothstep(0.08, 0.40, max(length(dFdx(p)), length(dFdy(p)))));      // fibres finer than a pixel
+    r = vec4(mix(r.rgb, tissuePlain(s.tissue), 0.55 * smoothstep(0.08, 0.40, max(length(ddx3(p)), length(ddy3(p))))), r.w);      // fibres finer than a pixel
 #endif
     float n1 = vnoise(p * 1.3 + seed * 9.0);
     vec3 c = r.rgb * (0.80 + 0.32 * smoothstep(0.25, 0.7, n1));                    // it is never dry in there

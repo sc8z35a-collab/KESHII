@@ -101,7 +101,7 @@ void main() {
         alb *= mix(1.0, 0.84 + 0.30 * fibre, near * bare);
         // printed in four colours: a hair out of register, a fine rosette, ink thinner on the high fibres
         float dots = sin((s * 0.966 + rest.y * 0.259) * 14.0) * sin((rest.y * 0.966 - s * 0.259) * 14.0);
-        float px = length(vec2(dFdx(s), dFdy(s)));
+        float px = length(vec2(dFdx(vec2(s)).x, dFdy(vec2(s)).x));
         alb *= 1.0 + (1.0 - bare) * near * (0.035 * dots * smoothstep(0.20, 0.05, px) - 0.05 * smoothstep(0.62, 0.85, fibre));
         // folds: the ink cracks along them, the card stands up on either side
         float cv = vnoise(vec2(s, rest.y) * 0.17 + seed * 17.0) - 0.5, cw = vnoise(vec2(s * 0.09 - rest.y * 0.13, rest.y * 0.10 + s * 0.05) + seed * 29.0) - 0.5;
@@ -109,7 +109,7 @@ void main() {
         float crack = smoothstep(0.022, 0.0, abs(cv)) * cr * near * smoothstep(0.30, 0.55, vnoise(vec2(s, rest.y) * 3.1));
         if (!inner) alb = mix(alb, paper * 1.06, max(crack, 0.7 * c2 * smoothstep(0.35, 0.6, fibre)) * 0.85);
         alb = mix(alb, alb * vec3(0.55, 0.49, 0.42), max(crack, c2) * sat(dirt * 1.5) * 0.6);                        // dirt gathers in them
-        fold += vec2(cv, cw) * exp(-vec2(cv * cv, cw * cw) / 0.0049) * vec2(9.0, 7.0) * cr * near;
+        fold += vec2(cv, cw) * vec2(exp(-cv * cv / 0.0049), exp(-cw * cw / 0.0049)) * vec2(9.0, 7.0) * cr * near;
         // rubbed: fine scratches in the varnish, all roughly along the way it slides in and out of a pocket
         float hair = smoothstep(0.80, 0.97, vnoise(vec2(s * 5.0 + 0.6 * rest.y, rest.y * 0.33) + seed * 51.0)) * sat(wear * 1.6) * near * (1.0 - bare);
         alb = mix(alb, alb * 0.75 + paper * 0.25, hair * 0.7), rough = mix(rough, 0.6, hair);
@@ -124,7 +124,7 @@ void main() {
     float tide = vnoise(vec2(s * 0.075, rest.y * 0.10) + seed * 61.0) + 0.25 * fib, reach = tide - 1.05 + 0.95 * max(wetp, 0.55 * dirt);
     float ring = exp(-sq(reach / 0.022)) * sat(max(wetp, dirt) * 2.0);
     alb = mix(alb, alb * vec3(0.62, 0.52, 0.38), ring * 0.55);
-    fold += vec2(cos(s * 0.55 + 3.0 * tide), sin(rest.y * 0.62 + 4.0 * tide)) * 0.16 * sat(wetp * 1.4 + 0.25 * cr);
+    fold += vec2(sin(s * 0.55 + 3.0 * tide + 1.5707963), sin(rest.y * 0.62 + 4.0 * tide)) * 0.16 * sat(wetp * 1.4 + 0.25 * cr);
 #endif
     alb = mix(alb, alb * vec3(0.42, 0.36, 0.29), smoothstep(0.35, 0.85, fib + dirt * 0.4 - 0.1) * sat(dirt * 1.4));
     alb *= mix(1.0, 0.60, wetp);

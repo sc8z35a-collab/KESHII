@@ -1,4 +1,5 @@
 #version 460
+#define TABLES 2
 #include "common.glsl"
 #include "eraser.glsl"
 #include "shade.glsl"
@@ -39,15 +40,15 @@ void main() {
     float a = smoothstep(-0.05, 0.10, mis) * max(wi.x, skinned);
     float seed = E.e[I].seed;
     float ridge = vnoise(vec3(carved.xz * 0.9, carved.y * 0.4) + seed);
-    vec3 n = normalize(N), dp1 = dFdx(P), dp2 = dFdy(P);
+    vec3 n = normalize(N), dp1 = ddx3(P), dp2 = ddy3(P);
     vec3 r1 = cross(dp2, n), r2 = cross(n, dp1);
     float det = dot(dp1, r1);
     float fr = 0.2;
     vec4 fl = flesh(F, carved, seed, E.e[I].beat, wi.w, fr);
     float relief = mix(fl.w, ridge * 0.35, wi.y);
     // what is finer than a pixel is not seen as relief but evens out: no grain of light and dark points
-    float px = max(length(dFdx(carved)), length(dFdy(carved)));
-    vec3 gr = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * (0.001 / (1.0 + sq(px * 11.0)));
+    float px = max(length(ddx3(carved)), length(ddy3(carved)));
+    vec3 gr = sign(det) * (dFdx(vec2(relief)).x * r1 + dFdy(vec2(relief)).x * r2) * (0.001 / (1.0 + sq(px * 11.0)));
     if (a < 0.004) discard;
     if (abs(det) > 1e-14) n = normalize(abs(det) * n - gr * 0.9);
 

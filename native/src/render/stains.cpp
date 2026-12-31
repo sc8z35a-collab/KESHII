@@ -152,31 +152,29 @@ std::vector<std::pair<int, float>> Stains::flowing(float dt) {
     return o;
 }
 
-uint32_t Stains::table(std::vector<uvec4>& t) const {
-    constexpr uint32_t SIZE = 2048;
-    t.clear();
+uint32_t Stains::table(vec4* t) const {
     if (!any()) return 0;
-    t.assign(SIZE, uvec4{0, 0, ~0u, 0});
-    auto put = [&](uint64_t k, int i) {
-        const uint32_t lo = uint32_t(k), hi = uint32_t(k >> 32);
-        uint32_t h = (lo * 2654435761u) ^ (hi * 2246822519u);
-        h ^= h >> 15;
-        for (uint32_t q = 0; q < 12; q++) {
-            uvec4& e = t[(h + q) & (SIZE - 1)];
-            if (e.z == ~0u) { e = {lo, hi, uint32_t(i), 0}; return; }
-            if (e.x == lo && e.y == hi) return;
+    std::fill(t, t + ROWS, vec4{0, 0, 0, -1});
+    // whole numbers as floats, and nothing but adding: that is all a graphics chip needs for it (pageAt in common.glsl, the same numbers)
+    auto put = [&](int cx, int cy, int cz, int side, int anchor, int i) {
+        const int z = cz * 64 + side + anchor * 8, h = (cx & 2047) * 421 + (cy & 2047) * 1033 + (z & 2047) * 1597;
+        const vec4 k{float(cx), float(cy), float(z), float(i)};
+        for (int q = 0; q < 12; q++) {
+            vec4& e = t[(h + q) & int(ROWS - 1)];
+            if (e.w < 0) { e = k; return; }
+            if (e.x == k.x && e.y == k.y && e.z == k.z) return;
         }
     };
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < N; i++) {
             const Page& p = page[i];
             if (!p.on) continue;
-            if (!pass) { put(key(p.cx, p.cy, p.cz, p.side, p.anchor), i); continue; }
+            if (!pass) { put(p.cx, p.cy, p.cz, p.side, p.anchor, i); continue; }
             const float in = p.depth / DEEP - std::floor(p.depth / DEEP);         // close to the next layer: found there as well
             if (std::fabs(dot(p.n, p.side / 2 == 1 ? vec3{0, 1, 0} : p.side / 2 == 0 ? vec3{1, 0, 0} : vec3{0, 0, 1})) < 0.985f) continue;
             const int base = int(std::floor(p.depth / DEEP));
-            if (in < 0.30f) put(key(p.cx, p.cy, base - 1, p.side, p.anchor), i);
-            if (in > 0.70f) put(key(p.cx, p.cy, base + 1, p.side, p.anchor), i);
+            if (in < 0.30f) put(p.cx, p.cy, base - 1, p.side, p.anchor, i);
+            if (in > 0.70f) put(p.cx, p.cy, base + 1, p.side, p.anchor, i);
         }
-    return SIZE;
+    return ROWS;
 }

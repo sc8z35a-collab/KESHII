@@ -155,6 +155,7 @@ class Renderer {
     void drawFilm(VkCommandBuffer c, const SceneView& s, VkDeviceAddress frame);
     void drawSun(VkCommandBuffer c, const SceneView& s, FrameGpu* F, VkDeviceAddress frame);
     void light(const SceneView& s, FrameGpu* F);
+    void tables(FrameGpu& f) const;
     VkPipeline pipe(const char* vs, const char* fs, gfx::PipeDesc d);
     void makeNoise();
     void readSteps();

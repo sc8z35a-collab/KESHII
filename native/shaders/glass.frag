@@ -1,4 +1,7 @@
 #version 460
+#ifndef PLAIN
+#define TABLES 2
+#endif
 #include "common.glsl"
 #include "prop.glsl"
 #include "shade.glsl"
@@ -71,7 +74,7 @@ void main() {
                 int an_ = int(q.ext.z + 0.5);
                 vec3 sl, on_ = normalize(N), w = P + F.origin - (an_ == 1 ? F.shove : an_ == 2 ? vec3(F.beside, 0.0, 0.0) : vec3(0.0));
                 if (an_ == 3) w = L * sz + q.tint.xyz, on_ = normalize(LN);          // the little room goes where it is carried, and what sticks to it too
-                vec4 f = stainAt(F, w, on_, uint(an_), sl);
+                vec4 f = stainAt(F, w, on_, float(an_), sl);
                 if (f.r + f.g + f.b + f.a > 0.001) {
                     float br = 0.72 + 0.56 * vnoise(P * 850.0);
                     vec3 body = bloodOver(driedOver(vec3(0.30), f.b * 1.2 * br), f.r * br * 2.4 + 0.02 * sat(f.r * 30.0));

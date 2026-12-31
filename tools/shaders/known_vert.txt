@@ -1,0 +1,273 @@
+dev4 Any b : v2b
+dev4 Bitcast i : u
+dev4 Bitcast u : i
+dev4 BitwiseAnd i : i i
+dev4 BitwiseAnd u : u u
+dev4 Branch  : L
+dev4 BranchConditional  : b L L
+dev4 CompositeInsert v3f : f v3f #
+dev4 Constant f
+dev4 Constant i
+dev4 Constant u
+dev4 ConstantComposite v2f
+dev4 ConstantComposite v3f
+dev4 ConstantComposite v4f
+dev4 ConvertFToS i : f
+dev4 ConvertSToF f : i
+dev4 ConvertSToF v2f : v2i
+dev4 ConvertUToF f : u
+dev4 CopyLogical S : S
+dev4 CopyObject u : u
+dev4 Dot f : v2f v2f
+dev4 Dot f : v3f v3f
+dev4 FAdd f : f f
+dev4 FAdd v2f : v2f v2f
+dev4 FAdd v3f : v3f v3f
+dev4 FDiv f : f f
+dev4 FDiv v2f : v2f v2f
+dev4 FDiv v3f : v3f v3f
+dev4 FMod v2f : v2f v2f
+dev4 FMul f : f f
+dev4 FMul v2f : v2f v2f
+dev4 FMul v3f : v3f v3f
+dev4 FNegate f : f
+dev4 FNegate v3f : v3f
+dev4 FOrdEqual b : f f
+dev4 FOrdGreaterThan b : f f
+dev4 FOrdGreaterThan v2b : v2f v2f
+dev4 FOrdGreaterThanEqual b : f f
+dev4 FOrdLessThan b : f f
+dev4 FOrdLessThan v2b : v2f v2f
+dev4 FOrdLessThanEqual b : f f
+dev4 FSub f : f f
+dev4 FSub v2f : v2f v2f
+dev4 FSub v3f : v3f v3f
+dev4 Function void : None L
+dev4 IAdd i : i i
+dev4 IAdd u : u u
+dev4 IEqual b : i i
+dev4 IEqual b : u u
+dev4 INotEqual b : u u
+dev4 ImageSampleExplicitLod v4f : TypeSampledImage v2f Lod f
+dev4 Load I2D_0_0_0_1_Unknown PUnif 
+dev4 Load PPhys<S> PPush 
+dev4 Load S PPhys Aligned 16
+dev4 Load TypeSampler PUnif 
+dev4 Load f PFunc 
+dev4 Load f PPhys Aligned 16
+dev4 Load f PPhys Aligned 4
+dev4 Load f PPush 
+dev4 Load i PInpu 
+dev4 Load i PPhys Aligned 4
+dev4 Load i PPhys Aligned 8
+dev4 Load m4v4f PPhys Aligned 16
+dev4 Load u PPhys Aligned 4
+dev4 Load u PPhys Aligned 8
+dev4 Load u PPush 
+dev4 Load v2f POutp 
+dev4 Load v2f PPush 
+dev4 Load v3f PFunc 
+dev4 Load v3f POutp 
+dev4 Load v3f PPhys Aligned 16
+dev4 Load v4f PPhys Aligned 16
+dev4 Load v4f PPhys Aligned 4
+dev4 Load v4f PPush 
+dev4 LogicalAnd b : b b
+dev4 LogicalNot b : b
+dev4 LogicalOr b : b b
+dev4 LoopMerge  : L L DontUnroll
+dev4 LoopMerge  : L L None
+dev4 MatrixTimesVector v4f : m4v4f v4f
+dev4 Return  : 
+dev4 SGreaterThan b : i i
+dev4 SLessThan b : i i
+dev4 SampledImage TypeSampledImage : I2D_0_0_0_1_Unknown TypeSampler
+dev4 Select f : b f f
+dev4 Select i : b i i
+dev4 Select v3f : b v3f v3f
+dev4 Select v3f : v3b v3f v3f
+dev4 SelectionMerge  : L None
+dev4 ShiftLeftLogical i : i i
+dev4 ShiftLeftLogical u : u i
+dev4 ShiftRightArithmetic i : i i
+dev4 ShiftRightLogical u : u i
+dev4 Store f PFunc 
+dev4 Store f POutp 
+dev4 Store u POutp 
+dev4 Store v2f POutp 
+dev4 Store v3f PFunc 
+dev4 Store v3f POutp 
+dev4 Store v4f POutp 
+dev4 Switch  : u L
+dev4 Variable PFunc<v3f> : Function
+dev4 Variable PInpu<i> : Input
+dev4 Variable POutp<S> : Output
+dev4 Variable POutp<f> : Output
+dev4 Variable POutp<u> : Output
+dev4 Variable POutp<v2f> : Output
+dev4 Variable POutp<v3f> : Output
+dev4 Variable POutp<v4f> : Output
+dev4 Variable PPush<S> : PushConstant
+dev4 Variable PUnif<A[TypeSampler]> : UniformConstant
+dev4 Variable PUnif<R[I2D_0_0_0_1_Unknown]> : UniformConstant
+dev4 VectorTimesScalar v2f : v2f f
+dev4 VectorTimesScalar v3f : v3f f
+dev4 cap PhysicalStorageBufferAddresses
+dev4 cap RuntimeDescriptorArray
+dev4 cap SampledImageArrayNonUniformIndexing
+dev4 cap Shader
+dev4 cap ShaderNonUniform
+dev4 chain PFunc<f> from PFunc<v3f> const
+dev4 chain PFunc<f> from PFunc<v3f> dyn
+dev4 chain POutp<v4f> from POutp<S> const
+dev4 chain PPhys<S> from PPhys<S> dyn
+dev4 chain PPhys<f> from PPhys<S> const
+dev4 chain PPhys<f> from PPhys<S> dyn
+dev4 chain PPhys<i> from PPhys<S> const
+dev4 chain PPhys<m4v4f> from PPhys<S> const
+dev4 chain PPhys<u> from PPhys<S> const
+dev4 chain PPhys<u> from PPhys<S> dyn
+dev4 chain PPhys<v3f> from PPhys<S> const
+dev4 chain PPhys<v3f> from PPhys<S> dyn
+dev4 chain PPhys<v4f> from PPhys<S> dyn
+dev4 chain PPush<PPhys<S>> from PPush<S> const
+dev4 chain PPush<f> from PPush<S> const
+dev4 chain PPush<u> from PPush<S> const
+dev4 chain PPush<v2f> from PPush<S> const
+dev4 chain PPush<v4f> from PPush<S> const
+dev4 chain PUnif<I2D_0_0_0_1_Unknown> from PUnif<R[I2D_0_0_0_1_Unknown]> const
+dev4 chain PUnif<I2D_0_0_0_1_Unknown> from PUnif<R[I2D_0_0_0_1_Unknown]> dyn
+dev4 chain PUnif<TypeSampler> from PUnif<A[TypeSampler]> const
+dev4 construct v2f
+dev4 construct v2i
+dev4 construct v3b
+dev4 construct v3f
+dev4 construct v4f
+dev4 dec D ArrayStride
+dev4 dec D Binding
+dev4 dec D Block
+dev4 dec D BuiltIn InstanceIndex
+dev4 dec D BuiltIn VertexIndex
+dev4 dec D DescriptorSet
+dev4 dec D Flat
+dev4 dec D Location
+dev4 dec D NonUniform
+dev4 dec M BuiltIn ClipDistance
+dev4 dec M BuiltIn CullDistance
+dev4 dec M BuiltIn PointSize
+dev4 dec M BuiltIn Position
+dev4 dec M ColMajor
+dev4 dec M Invariant
+dev4 dec M MatrixStride
+dev4 dec M NonWritable
+dev4 dec M Offset
+dev4 ext Atan2 f
+dev4 ext Cos f
+dev4 ext Cross v3f
+dev4 ext Exp f
+dev4 ext FAbs f
+dev4 ext FAbs v2f
+dev4 ext FAbs v3f
+dev4 ext FClamp f
+dev4 ext FClamp v2f
+dev4 ext FClamp v3f
+dev4 ext FMax f
+dev4 ext FMax v3f
+dev4 ext FMin f
+dev4 ext FMin v3f
+dev4 ext FMix f
+dev4 ext FMix v2f
+dev4 ext FMix v3f
+dev4 ext FSign f
+dev4 ext FSign v3f
+dev4 ext Floor v2f
+dev4 ext Floor v3f
+dev4 ext Fma f
+dev4 ext Fma v2f
+dev4 ext Fma v3f
+dev4 ext Fract f
+dev4 ext Fract v3f
+dev4 ext InverseSqrt f
+dev4 ext Length f
+dev4 ext Normalize v3f
+dev4 ext Pow v3f
+dev4 ext Sin f
+dev4 ext SmoothStep f
+dev4 ext SmoothStep v3f
+dev4 ext Sqrt f
+dev4 ext Step f
+dev4 ext UnpackUnorm4x8 v4f
+dev4 extract f S
+dev4 extract f v2f
+dev4 extract f v3f
+dev4 extract f v4f
+dev4 extract u S
+dev4 extract v2f S
+dev4 extract v3f S
+dev4 extract v4f S
+dev4 phi b
+dev4 phi f
+dev4 phi i
+dev4 phi v2f
+dev4 phi v3f
+dev4 phi v4f
+dev4 shuffle v2f v3f v3f
+dev4 shuffle v2f v4f v4f
+dev4 shuffle v3f v3f v3f
+dev4 shuffle v3f v4f v4f
+dev4 type A[S]
+dev4 type A[TypeSampler]
+dev4 type A[f]
+dev4 type A[m4v4f]
+dev4 type A[u]
+dev4 type A[v4f]
+dev4 type A[v4u]
+dev4 type I2D_0_0_0_1_Unknown
+dev4 type PFunc<f>
+dev4 type PFunc<v3f>
+dev4 type PInpu<i>
+dev4 type POutp<S>
+dev4 type POutp<f>
+dev4 type POutp<u>
+dev4 type POutp<v2f>
+dev4 type POutp<v3f>
+dev4 type POutp<v4f>
+dev4 type PPhys<S>
+dev4 type PPhys<f>
+dev4 type PPhys<i>
+dev4 type PPhys<m4v4f>
+dev4 type PPhys<u>
+dev4 type PPhys<v3f>
+dev4 type PPhys<v4f>
+dev4 type PPush<PPhys<S>>
+dev4 type PPush<S>
+dev4 type PPush<f>
+dev4 type PPush<u>
+dev4 type PPush<v2f>
+dev4 type PPush<v4f>
+dev4 type PUnif<A[TypeSampler]>
+dev4 type PUnif<I2D_0_0_0_1_Unknown>
+dev4 type PUnif<R[I2D_0_0_0_1_Unknown]>
+dev4 type PUnif<TypeSampler>
+dev4 type R[I2D_0_0_0_1_Unknown]
+dev4 type R[S]
+dev4 type R[v4u]
+dev4 type S
+dev4 type TypeForwardPointer
+dev4 type TypeFunction
+dev4 type TypeSampledImage
+dev4 type TypeSampler
+dev4 type b
+dev4 type f
+dev4 type i
+dev4 type m4v4f
+dev4 type u
+dev4 type v2b
+dev4 type v2f
+dev4 type v2i
+dev4 type v2u
+dev4 type v3b
+dev4 type v3f
+dev4 type v4f
+dev4 type v4u
+dev4 type void

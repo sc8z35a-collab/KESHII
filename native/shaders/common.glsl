@@ -20,11 +20,13 @@ vec4 fetch(uint id, ivec2 p) { return texelFetch(sampler2D(T2[nonuniformEXT(id)]
 struct RectLight { vec3 p; float key; vec3 ux; float hx; vec3 uy; float hy; vec3 n; float pad; vec3 rad; float pad2; };
 struct Box { vec3 c; float pad; vec3 ax; float hx; vec3 ay; float hy; vec3 az; float hz; };
 
-// The liquids on the world: a table from places to pages of the film atlas (render/stains.cpp).
-layout(buffer_reference, scalar) readonly buffer StainRef { uvec4 e[]; };
-struct AnatPart { vec4 a, b; uvec4 k; };
-// What lies where inside an eraser: which parts reach into which cell, and the parts (sim/anatomy.h, TableGpu).
-layout(buffer_reference, scalar) readonly buffer AnatRef { uvec4 cell[336]; AnatPart part[240]; };
+// No address is ever read from memory: the driver of the Adreno 825 refuses programs that follow one. Everything a program needs either hangs
+// on an address that is handed over with the draw call or stands in the frame itself.
+#ifdef TABLES
+struct AnatPart { vec4 a, b; float tissue, shape, pad0, pad1; };
+struct AnatCell { float id[16]; };
+struct PropMat { vec4 gloss, base, tex; };       // roughness scale, offset, metal, normal strength; colour, repeats; picture or -1
+#endif
 layout(buffer_reference, scalar) readonly buffer FrameRef {
     mat4 vp, ivp, view;
     vec3 cam; float time;
@@ -52,14 +54,25 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     vec3 roomLo; float pad3;
     vec3 roomHi; float pad4;
     vec3 shove; float beside;        // how far the two glass houses have been pushed
-    mat4 sunVP[3];
+    mat4 sunVP0, sunVP1, sunVP2;
     uvec4 sunTex;
     uvec4 skyTex;          // now, next, clouds, clouds that follow
     vec4 skyA, skyB, cloud, cloud2;
-    StainRef stains;
-    AnatRef anat;
+#ifdef TABLES
+    // Only the programs that read them know of these tables; all others keep the frame as the phone has always taken it.
+    PropMat mat[17];       // what the materials of the props are like (render/renderer.cpp)
+#if TABLES > 1
+    vec4 stain[2048];      // the liquids on the world: a table from places to pages of the film atlas (render/stains.cpp)
+    // What lies where inside an eraser: which parts reach into which cell, and the parts (sim/anatomy.h, TableGpu).
+    AnatCell anatCell[336];
+    AnatPart anatPart[240];
+#endif
+#endif
 };
 
+// how something changes from pixel to pixel, two numbers at a time
+#define ddx3(p) vec3(dFdx((p).xy), dFdx((p).zz).x)
+#define ddy3(p) vec3(dFdy((p).xy), dFdy((p).zz).x)
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 vec3 sat(vec3 x) { return clamp(x, 0.0, 1.0); }
 float sq(float x) { return x * x; }
@@ -134,7 +147,7 @@ vec3 fresnel(float c, vec3 f0) { return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }
 // Split-sum environment term without a lookup table.
 vec2 envBrdf(float nv, float rough) {
     vec4 r = rough * vec4(-1, -0.0275, -0.572, 0.022) + vec4(1, 0.0425, 1.04, -0.04);
-    float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    float a = min(r.x * r.x, exp(-6.4324058 * nv)) * r.x + r.y;
     return vec2(-1.04, 1.04) * a + r.zw;
 }
 // Soft shadow of a box from a large light (after Inigo Quilez).
@@ -174,9 +187,13 @@ vec3 worldFromDepth(FrameRef F, vec2 uv, float d) {
 
 // ------------------------------------------------------------------ the sun
 // How much of the sun's disc is seen from here: three nested maps, nine neighbouring texels, smooth weights.
-// Read texel by texel, with a size that is known: the driver of the Adreno 825 refuses every program that gathers four texels at once or
-// asks a picture for its size in a vertex program (0.6-dev2 and dev3: nothing but sky was seen).
+// Written out step by step, without a loop, without choosing a matrix by its number and without gathering texels: the driver of the Adreno 825
+// refuses every program that does one of these (0.6-dev2 to dev4: sky, and hardly anything else).
 const float SUN_MAP = 2048.0;          // as in render/renderer.cpp
+float sunRow(uint id, vec2 b, float y, float z, vec3 wx) {
+    float a = texP(id, (b + vec2(-0.5, y)) / SUN_MAP).r, c = texP(id, (b + vec2(0.5, y)) / SUN_MAP).r, d = texP(id, (b + vec2(1.5, y)) / SUN_MAP).r;
+    return (a <= z ? wx.x : 0.0) + (c <= z ? wx.y : 0.0) + (d <= z ? wx.z : 0.0);
+}
 float sunSeen(FrameRef F, vec3 p, vec3 n) {
     float nl = dot(n, F.sunDir), seen = 0.0;
 #ifdef PLAIN
@@ -184,26 +201,17 @@ float sunSeen(FrameRef F, vec3 p, vec3 n) {
 #else
     if (F.sunOn > 0.5 && nl > 0.0) {
         float up = 1.0 + 2.0 * (1.0 - nl);
-        vec3 q = vec3(0.0);
-        int k = -1;
-        [[dont_unroll]] for (int i = 2; i >= 0; i--) {
-            float tx = i == 0 ? 0.0055 : i == 1 ? 0.028 : 0.115;
-            vec3 a = (F.sunVP[i] * vec4(p + n * (tx * up), 1.0)).xyz;
-            if (max(abs(a.x), abs(a.y)) < 0.985) q = a, k = i;
-        }
+        vec3 a = (F.sunVP0 * vec4(p + n * (0.0055 * up), 1.0)).xyz, b = (F.sunVP1 * vec4(p + n * (0.028 * up), 1.0)).xyz, c = (F.sunVP2 * vec4(p + n * (0.115 * up), 1.0)).xyz;
+        // the finest map that holds the place, as ones and noughts
+        float ka = max(abs(a.x), abs(a.y)) < 0.985 ? 1.0 : 0.0, kb = max(abs(b.x), abs(b.y)) < 0.985 ? 1.0 - ka : 0.0, kc = max(abs(c.x), abs(c.y)) < 0.985 ? 1.0 - ka - kb : 0.0;
+        vec3 q = a * ka + b * kb + c * kc;
+        int k = int(ka + 2.0 * kb + 3.0 * kc - 1.0 + (ka + kb + kc < 0.5 ? -0.5 : 0.5));
         seen = 1.0;
-        if (k >= 0) {
+        if (k > -1) {
             uint id = F.sunTex[k];
-            vec2 t = (q.xy * 0.5 + 0.5) * SUN_MAP, b = floor(t), f = t - b - 0.5;
+            vec2 t = (q.xy * 0.5 + 0.5) * SUN_MAP, e = floor(t), f = t - e - 0.5;
             vec3 wx = vec3(0.5 * sq(0.5 - f.x), 0.75 - f.x * f.x, 0.5 * sq(0.5 + f.x)), wy = vec3(0.5 * sq(0.5 - f.y), 0.75 - f.y * f.y, 0.5 * sq(0.5 + f.y));
-            seen = 0.0;
-            [[dont_unroll]] for (int y = 0; y < 3; y++) {
-                vec3 d;
-                d.x = texP(id, (b + vec2(-0.5, float(y) - 0.5)) / SUN_MAP).r;
-                d.y = texP(id, (b + vec2(0.5, float(y) - 0.5)) / SUN_MAP).r;
-                d.z = texP(id, (b + vec2(1.5, float(y) - 0.5)) / SUN_MAP).r;
-                seen += dot(step(d, vec3(q.z)), wx) * wy[y];
-            }
+            seen = sunRow(id, e, -0.5, q.z, wx) * wy.x + sunRow(id, e, 0.5, q.z, wx) * wy.y + sunRow(id, e, 1.5, q.z, wx) * wy.z;
         }
     }
 #endif
@@ -225,33 +233,39 @@ vec3 driedOver(vec3 base, float a) { return mix(base, vec3(0.062, 0.0115, 0.0065
 // ------------------------------------------------------------------ liquids on the world
 // Every surface is seen along the axis it faces most and cut into squares of 8 cm. A page: 128 texels, the outer ones belong to the neighbours.
 const float PAGE = 0.08;
-bool pageAt(FrameRef F, vec3 w, vec3 n, uint anchor, out vec2 at, out vec3 U, out vec3 V) {
-#ifdef PLAIN
+bool pageAt(FrameRef F, vec3 w, vec3 n, float anchor, out vec2 at, out vec3 U, out vec3 V) {
+    at = vec2(0.0);
+#if defined(PLAIN) || !defined(TABLES) || TABLES < 2
     return false;
-#endif
+#else
     if (F.nStain == 0u) return false;
     vec3 a = abs(n);
-    vec2 q; float d; uint side;
-    if (a.y >= max(a.x, a.z) * 0.98) side = n.y > 0.0 ? 2u : 3u, q = w.xz, d = w.y, U = vec3(1, 0, 0), V = vec3(0, 0, 1);
-    else if (a.x > a.z) side = n.x > 0.0 ? 0u : 1u, q = w.zy, d = w.x, U = vec3(0, 0, 1), V = vec3(0, 1, 0);
-    else side = n.z > 0.0 ? 4u : 5u, q = w.xy, d = w.z, U = vec3(1, 0, 0), V = vec3(0, 1, 0);
+    // which axis it faces, as ones and noughts
+    float ay = a.y >= max(a.x, a.z) * 0.98 ? 1.0 : 0.0, ax = a.x > a.z ? 1.0 - ay : 0.0, az = 1.0 - ax - ay;
+    vec2 q = w.xz * ay + w.zy * ax + w.xy * az;
+    float d = dot(w, vec3(ax, ay, az)), side = 2.0 * ay + 4.0 * az + (dot(n, vec3(ax, ay, az)) > 0.0 ? 0.0 : 1.0);
+    U = vec3(1.0 - ax, 0.0, ax); V = vec3(0.0, 1.0 - ay, ay);
     q /= PAGE;
-    ivec3 c = ivec3(floor(vec3(q, d / 0.02)));
-    uint lo = (uint(c.x) & 0xffffu) + uint(c.y) * 65536u, hi = (uint(c.z) & 0xffffffu) + (side + anchor * 8u) * 16777216u;
-    uint h = (lo * 2654435761u) ^ (hi * 2246822519u);
-    h ^= h >> 15;
-    for (int i = 0; i < 12; i++) {
-        uvec4 e = F.stains.e[(h + uint(i)) & (F.nStain - 1u)];
-        if (e.z == NOTEX) return false;
-        if (e.x == lo && e.y == hi) {
-            at = (vec2(uvec2(e.z & 15u, e.z >> 4)) * 128.0 + 1.0 + (q - vec2(c.xy)) * 126.0) / vec2(2048.0, 3328.0);
-            return true;
+    vec2 c = floor(q);
+    // the same numbers as in render/stains.cpp: row = square across, square up, depth and side and thing in one, page
+    float z = floor(d / 0.02) * 64.0 + side + anchor * 8.0;
+    int h = int(float(int(c.x) & 2047) * 421.0 + float(int(c.y) & 2047) * 1033.0 + float(int(z) & 2047) * 1597.0);
+    bool found = false;
+    [[dont_unroll]] for (int i = 0; i < 12; i++) {
+        vec4 e = F.stain[(h + i) & 2047];
+        if (e.w < 0.0) break;
+        if (abs(e.x - c.x) + abs(e.y - c.y) + abs(e.z - z) < 0.5) {
+            float row = floor(e.w / 16.0);
+            at = (vec2(e.w - row * 16.0, row) * 128.0 + 1.0 + (q - c) * 126.0) / vec2(2048.0, 3328.0);
+            found = true;
+            break;
         }
     }
-    return false;
+    return found;
+#endif
 }
 // What lies there: blood mm, water mm, dried blood, dirt; and how its surface slopes, along U and V.
-vec4 stainAt(FrameRef F, vec3 w, vec3 n, uint anchor, out vec3 slope) {
+vec4 stainAt(FrameRef F, vec3 w, vec3 n, float anchor, out vec3 slope) {
     vec2 at; vec3 U, V;
     slope = vec3(0.0);
     if (!pageAt(F, w, n, anchor, at, U, V)) return vec4(0.0);

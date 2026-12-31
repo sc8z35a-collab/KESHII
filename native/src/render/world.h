@@ -61,7 +61,7 @@ class WorldDraw {
         gfx::Buffer v, i, m, c;
         gfx::Image lma, lmb;
         std::vector<gfx::Image> cube;
-        VkDeviceAddress frame = 0;       // today's constants
+        VkDeviceAddress frame = 0, probes = 0, parts = 0;       // today's constants
     } s_[world::SECTORS];
     gfx::Device* d_ = nullptr;
     std::vector<gfx::Image> tex_;

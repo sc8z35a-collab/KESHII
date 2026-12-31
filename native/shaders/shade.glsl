@@ -85,6 +85,6 @@ vec3 pack(vec3 c, float exposure) { c = max(c * exposure, vec3(0)); return c / (
 vec3 unpack(vec3 c) { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1.0 / 512.0); }
 // The plainest stand-in, for a driver that refuses everything finer: a colour, the lamps and the light of the room.
 vec4 plain(FrameRef F, vec3 p, vec3 n, vec3 alb, vec3 kF, vec3 fF, vec3 fC, float a) {
-    vec3 c = alb * (keyColor(F) * (max(dot(kF, n), 0.0) * 0.8 + length(kF) * 0.2) + shIrradiance(F, n) + fC * (length(fF) * 0.4));
+    vec3 c = alb * 0.7 * (keyColor(F) * (max(dot(kF, n), 0.0) * 0.8 + length(kF) * 0.1) + shIrradiance(F, n) + fC * (length(fF) * 0.4));
     return vec4(pack(mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(p - F.cam))), F.exposure), a);
 }

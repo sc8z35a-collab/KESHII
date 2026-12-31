@@ -57,7 +57,7 @@ void main() {
     alb = mix(alb, alb * vec3(0.80, 0.42, 0.38), nearCut * (1.0 - a.healed) * 0.8);
     if (end > 0.5) {
         float r = U.y;
-        vec2 k = r * vec2(cos(U.z * 6.2832), sin(U.z * 6.2832));
+        vec2 k = r * vec2(sin(U.z * 6.2832 + 1.5707963), sin(U.z * 6.2832));
         vec3 c = mix(vec3(0.19, 0.012, 0.011), vec3(0.45, 0.062, 0.050), 0.6 * vnoise(k * 34.0 + a.seed * 9.0) + 0.4 * vnoise(k * 90.0));
         c = mix(c, vec3(0.60, 0.33, 0.27), 0.6 * smoothstep(0.035, 0.01, min(abs(k.x + 0.12 * k.y), abs(k.y - 0.05))) * smoothstep(0.24, 0.30, r));       // sheaths between the muscles
         c = mix(vec3(0.80, 0.72, 0.56), c, smoothstep(0.22, 0.26, r));                                           // bone, and marrow in it

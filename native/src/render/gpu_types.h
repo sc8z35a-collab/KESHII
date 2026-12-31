@@ -41,11 +41,13 @@ struct FrameGpu {
     uvec4 sunTex;
     uvec4 skyTex;
     vec4 skyA, skyB, cloud, cloud2;
-    uint64_t stains;
-    uint64_t anat;
+    struct { vec4 gloss, base, tex; } mat[17];      // what the materials of the props are like
+    vec4 stain[2048];                               // Stains::table
+    float anatCell[336][16];                        // sim/anatomy.h, one number each
+    struct { vec4 a, b; float tissue, shape, pad0, pad1; } anatPart[240];
 };
 static_assert(sizeof(RectLightGpu) == 80 && sizeof(BoxGpu) == 64);
-static_assert(offsetof(FrameGpu, rect) == 192 + 16 * 6 && offsetof(FrameGpu, envL) == 288 + 480 + 128 + 144 && offsetof(FrameGpu, sunDir) == 1040 + 32 + 48 + 48 && offsetof(FrameGpu, stains) == 1168 + 128 + 192 + 96);
+static_assert(offsetof(FrameGpu, rect) == 192 + 16 * 6 && offsetof(FrameGpu, envL) == 288 + 480 + 128 + 144 && offsetof(FrameGpu, sunDir) == 1040 + 32 + 48 + 48 && offsetof(FrameGpu, mat) == 1168 + 128 + 192 + 96 && sizeof(FrameGpu) == offsetof(FrameGpu, mat) + 816 + 21504 + 11520 + 32768);
 
 struct EraserGpu {
     vec3 r0; float tx; vec3 r1; float ty; vec3 r2; float tz;

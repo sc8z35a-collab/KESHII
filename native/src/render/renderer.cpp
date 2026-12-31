@@ -20,7 +20,7 @@ constexpr uint32_t TILE_W = 192, TILE_H = 176, TILES_X = 10, TILES_Y = 10;
 
 // A graphics driver may refuse a program or even crash while translating it. Every program therefore has simpler versions, and
 // the one that works is remembered from the first start on. A line that begins with "?" was being tried when the game ended.
-static constexpr int LAST_STEP = 4;            // 0 full, 1 lite, 2 lite without the driver's optimiser, 3 plain, 4 left out
+static constexpr int LAST_STEP = 5;            // 0 full, 1 lite, 2 lite without the driver's optimiser, 3 plain, 4 bare, 5 left out
 
 void Renderer::readSteps() {
     uint64_t k = 1469598103934665603ull;
@@ -72,11 +72,13 @@ VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
     VkPipeline r = VK_NULL_HANDLE;
     for (step = std::max(step, std::min(steps_["pictures"], 1)); step < LAST_STEP; step++) {
         if (!known || step) writeSteps(name);
-        auto code = [&](const char* n) { return shaderCode(((step == 3 ? "plain/" : step ? "lite/" : "") + std::string(n)).c_str()); };
+        auto code = [&](const char* n) { return shaderCode(((step == 4 ? "bare/" : step == 3 ? "plain/" : step ? "lite/" : "") + std::string(n)).c_str()); };
         auto v = code(vs);
         p.vs = v.first, p.vsBytes = v.second;
-        if (fs) {
-            auto f = code(fs);
+        // the simple steps ask for nothing special of the pipeline itself either: no coverage from alpha, no missing fragment program
+        if (step >= 3) p.alphaToCoverage = false;
+        if (const char* fn = fs ? fs : step >= 3 ? "wshadow.frag" : nullptr) {
+            auto f = code(fn);
             p.fs = f.first, p.fsBytes = f.second;
         }
         p.flags = step == 2 ? VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT : 0;
@@ -96,6 +98,24 @@ VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
     }
     all_.push_back(r);
     return r;
+}
+
+// What never changes: the materials of the props, and what lies where inside an eraser. A program that carries such tables itself, or follows an
+// address it finds in memory, is refused by the driver of the Adreno 825; so they travel with the frame.
+void Renderer::tables(FrameGpu& f) const {
+    //                                card edge steel stl2 red plas clth papr rust grn sheet crumb fly dark tape glow noodle
+    static constexpr int TEX[17] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1, -1, 5, -1, -1, -1};
+    static constexpr float SCALE[17] = {3.6f, 7.0f, 6.0f, 8.0f, 9.0f, 14.0f, 13.0f, 9.0f, 6.0f, 5.0f, 1.0f, 1.0f, 1.0f, 14.0f, 1.0f, 1.0f, 1.0f};
+    static const vec4 GLOSS[17] = {          // roughness scale, offset, metal, normal strength
+        {0.9f, 0.15f, 0, 0.8f}, {0.9f, 0.2f, 0, 1.0f}, {0.75f, 0.05f, 1, 0.5f}, {0.9f, 0.10f, 1, 0.6f}, {0.8f, 0.12f, 0, 0.7f}, {0.7f, 0.08f, 0, 0.5f},
+        {0.6f, 0.5f, 0, 1.4f}, {0.9f, 0.1f, 0, 0.5f}, {1, 0, 0.4f, 1.0f}, {0.9f, 0.05f, 0.1f, 0.8f}, {1, 0, 0, 0}, {0, 0.85f, 0, 0}, {0, 0.26f, 0, 0},
+        {0.6f, 0.25f, 0, 0.5f}, {0, 0.20f, 0, 0}, {0, 0.5f, 0, 0}, {0, 0.30f, 0, 0}};
+    static const vec3 BASE[17] = {{0.80f, 0.79f, 0.80f}, {0.72f, 0.70f, 0.68f}, {1.05f, 1.05f, 1.05f}, {1, 1, 1}, {1.35f, 0.12f, 0.085f}, {1, 1, 1}, {1.5f, 1.35f, 1.2f}, {0.95f, 0.95f, 0.95f},
+        {1, 1, 1}, {1.5f, 1.9f, 1.6f}, {1, 1, 1}, {0.80f, 0.78f, 0.735f}, {1, 1, 1}, {0.028f, 0.028f, 0.028f}, {0.40f, 0.27f, 0.13f}, {1, 1, 1}, {0.86f, 0.70f, 0.40f}};
+    for (int m = 0; m < 17; m++) f.mat[m] = {GLOSS[m], {BASE[m], SCALE[m]}, {TEX[m] < 0 ? -1.f : float(miscTex_ + uint32_t(TEX[m]) * 2), 0, 0, 0}};
+    const anat::TableGpu& t = anat::table();
+    for (int c = 0; c < 336; c++) for (int i = 0; i < 16; i++) f.anatCell[c][i] = float(t.cell[c][i >> 2] >> (8 * (i & 3)) & 255u);
+    for (int i = 0; i < 240; i++) f.anatPart[i] = {{t.part[i].a, t.part[i].ra}, {t.part[i].b, t.part[i].rb}, float(t.part[i].tissue), float(t.part[i].shape), 0, 0};
 }
 
 static uint16_t half(float f) {
@@ -755,10 +775,8 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     F->skyTex = {world_.sky(s.sky.a), world_.sky(s.sky.b), world_.sky(4 + s.sky.sheet), 0};
     for (const Lay& l : s.lays) stains_.lay(l);
     world_.prepare(s);
-    std::vector<uvec4> table;
-    F->nStain = s.unstained ? 0 : stains_.table(table);
-    F->anat = d_->push(&anat::table(), sizeof(anat::TableGpu));
-    F->stains = F->nStain ? d_->push(table.data(), table.size() * sizeof(uvec4)) : fa;
+    F->nStain = s.unstained ? 0 : stains_.table(F->stain);
+    tables(*F);
 
     // ---- occluder boxes: one per eraser, then the scene's extras
     uint32_t nb = uint32_t(s.erasers.size() + s.extraBoxes.size());

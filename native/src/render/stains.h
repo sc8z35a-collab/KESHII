@@ -41,7 +41,8 @@ class Stains {
     // Pages whose liquids move in this step, and for how long.
     std::vector<std::pair<int, float>> flowing(float dt);
     // Places to pages, as stainAt() in common.glsl looks them up. Returns the size of the table.
-    uint32_t table(std::vector<uvec4>& t) const;
+    static constexpr uint32_t ROWS = 2048;
+    uint32_t table(vec4* rows) const;
     void clear(int zone);                     // 0 home and town, 1 the hall, 2 the pit
     int count(int zone = -1) const;
     bool any() const { return count() > 0; }

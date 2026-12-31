@@ -1,5 +1,6 @@
 // What the drawing programs are made of. The driver of the phone (Adreno 825, 512.800) refuses a program, or leaves it out without a word, when it
-// meets something it does not know: in 0.6-dev2 and dev3 nothing but sky was seen. Whatever has never been seen to work there is therefore not used.
+// meets something it does not know: in 0.6-dev2 to dev4 the rooms were not seen. Whatever has never been seen to work there is therefore not used;
+// tools/shaders/known.py compares every program with what the phone has accepted, this here catches the worst in the finished game.
 #include <algorithm>
 #include <cstdio>
 #include <cstdint>
@@ -22,7 +23,7 @@ int main() {
                          "wmark.frag", "world.frag", "world.vert", "worldcut.frag", "wound.frag", "wshadow.frag"};
     int seen = 0;
     for (const char* n : all)
-        for (const char* kind : {"", "lite/", "plain/"}) {
+        for (const char* kind : {"", "lite/", "plain/", "bare/"}) {
             const std::string name = std::string(kind) + n;
             const auto p = shaderCode(name.c_str());
             const bool vert = strstr(n, ".vert") != nullptr;

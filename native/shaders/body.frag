@@ -22,7 +22,7 @@ vec2 colonies(vec2 p, float cell, float sd) {
     vec2 g = floor(p / cell), best = vec2(0);
     float fray = (vnoise(vec3(p * 1.7, sd * 9.0)) - 0.5) * 0.9 + (vnoise(vec3(p * 5.3, sd * 5.0)) - 0.5) * 0.35;
     [[dont_unroll]] for (int i = 0; i < 9; i++) {
-        vec2 c = g + vec2(float(i % 3) - 1.0, float(i / 3) - 1.0);
+        vec2 c = g + vec2(float(i) - floor(float(i) / 3.0 + 0.01) * 3.0 - 1.0, floor(float(i) / 3.0 + 0.01) - 1.0);
         vec2 h = textureLod(sampler2D(T2[0], SM[1]), (c + floor(sd * 97.0) + 0.5) / 256.0, 0.0).rg;      // two random numbers per cell
         float h3 = fract(h.x * 5.13 + h.y * 11.7);
         float k = 1.0 - smoothstep(0.25, 1.0, (length(p - (c + 0.15 + 0.7 * h) * cell) + fray) / (cell * (0.10 + 0.55 * h3 * h3 * h3 + 0.12 * h3)));
@@ -46,10 +46,11 @@ void main() {
 #endif
     vec2 rash = vec2(0);
     if ((E.e[I].flags & 1024u) != 0u) {                    // raised red spots, some with a pale head
-        float many = float(E.e[I].flags >> 24 & 15u) / 15.0;
+        uint fl = E.e[I].flags;
+        float many = (((fl & 0x1000000u) != 0u ? 1.0 : 0.0) + ((fl & 0x2000000u) != 0u ? 2.0 : 0.0) + ((fl & 0x4000000u) != 0u ? 4.0 : 0.0) + ((fl & 0x8000000u) != 0u ? 8.0 : 0.0)) / 15.0;
         vec2 q = (duv + (an.z > 0.5 ? 0.0 : an.x > 0.5 ? 40.0 : 80.0)) * 0.40 + seed * 31.0, c = floor(q);
         [[dont_unroll]] for (int k = 0; k < 4; k++) {
-            vec2 cc = c + vec2(k & 1, k >> 1) - step(fract(q), vec2(0.5)), h = hash22(cc + 5.0);
+            vec2 cc = c + vec2(k & 1, k >> 1) - vec2(step(fract(q.x), 0.5), step(fract(q.y), 0.5)), h = hash22(cc + 5.0);
             float on = step(1.0 - 0.85 * many, hash12(cc + 11.0)), rr = 0.16 + 0.20 * h.x, dd = length(q - cc - 0.2 - 0.6 * h);
             rash = max(rash, on * vec2(smoothstep(rr, rr * 0.45, dd), step(0.6, h.y) * smoothstep(rr * 0.36, rr * 0.2, dd)));
         }
@@ -75,6 +76,12 @@ void main() {
     float fn = vnoise(rest * 2.6 + seed * 50.0), lo = vnoise(rest * 0.21 + seed * 9.0);
     vec3 alb = vec3(0.80, 0.785, 0.76) * tint.rgb * (0.935 + 0.09 * fn + 0.05 * lo);
 #ifdef PLAIN
+    if (restN.z > 0.5 && faceRect.z > 0.0 && rest.y > 42.0) {               // nobody is without a face, whatever the driver refuses
+        vec2 fuv = vec2((rest.x + 15.0) / 30.0, (70.0 - rest.y) / 28.0);
+        vec4 A = texCL(F.faceA, faceRect.xy + clamp(fuv, 0.003, 0.997) * faceRect.zw, 0.0);
+        alb = mix(alb, A.rgb * A.rgb * (0.55 + 0.45 * A.a), smoothstep(0.0, 1.2, min(min(fuv.x, 1.0 - fuv.x) * 30.0, (1.0 - fuv.y) * 28.0)));
+    }
+    alb = bloodOver(driedOver(alb, film.b * 1.25), film.r);
     o = plain(F, P, normalize(N), alb, kF, fF, fC, 1.0);
     return;
 #endif
@@ -156,7 +163,7 @@ void main() {
     float near = (1.0 - smoothstep(0.35, 1.1, length(P - F.cam))) * (1.0 - eyeMask);      // finer than a pixel further away
     if (near > 0.0) {
         // graphite rubbed in, fingertips, scratches, crumbs of itself and hairs that stick to it, see make_textures.py
-        vec4 wr = mark * vec4(1, 1, 1, 2) - vec4(0, 0, 0, 1);
+        vec4 wr = vec4(mark.xyz, mark.w * 2.0 - 1.0);
         float used = skinA.y, lead = wr.x * sat(used * 1.3 + dk * 0.5) * near;
         alb *= 1.0 - lead * 0.26;
         s.rough = mix(s.rough, 0.36, lead * 0.5);
