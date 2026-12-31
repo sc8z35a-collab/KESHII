@@ -9,6 +9,10 @@ on:
 permissions: { contents: read, actions: read }
 concurrency: { group: ci, cancel-in-progress: true }
 env:
+  # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
   NDK: 30.0.16248370
   MSG: ${{ github.event.head_commit.message }}
 jobs:
@@ -16,13 +20,9 @@ jobs:
     runs-on: ubuntu-24.04
     outputs: { runs: '${{ steps.pick.outputs.runs }}' }
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/assets/
-            !/data/
+      - name: code
+        env: { NOT: "/assets/ /data/" }
+        run: eval "$GET"
       - uses: actions/cache@v4
         id: glslc
         with: { path: ~/shader-tools, key: 'shader-tools-${{ env.NDK }}' }
@@ -62,13 +62,9 @@ jobs:
     runs-on: ubuntu-24.04
     strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5] } }
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/assets/world/
-            !/data/
+      - name: code
+        env: { NOT: "/assets/world/ /data/" }
+        run: eval "$GET"
       - uses: actions/download-artifact@v4
         with: { name: programs, path: b }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 > /dev/null; chmod +x b/*; tools/ci/test.sh b b/runs.txt ${{ matrix.part }}/6
@@ -83,12 +79,9 @@ jobs:
         id: key
         env: { K: '${{ secrets.KESHII_SIGN_KEY }}' }
         run: if [ -n "$K" ]; then echo there=1 >> $GITHUB_OUTPUT; else echo "::notice title=apk::no signing key yet, the package is only compiled"; fi
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/data/
+      - name: code
+        env: { NOT: "/data/" }
+        run: eval "$GET"
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: actions/cache@v4
@@ -116,12 +109,9 @@ jobs:
     if: contains(github.event.head_commit.message, '[pictures]')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/data/
+      - name: code
+        env: { NOT: "/data/" }
+        run: eval "$GET"
       - uses: actions/download-artifact@v4
         with: { name: programs, path: b }
       - name: play the scripts
@@ -138,8 +128,9 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-        with: { sparse-checkout: tools/ci }
+      - name: code
+        env: { NOT: "/assets/ /data/ /native/ /docs/" }
+        run: eval "$GET"
       - uses: actions/download-artifact@v4
         with: { pattern: 'fail-*', path: all }
       - name: result

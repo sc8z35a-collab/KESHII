@@ -9,6 +9,10 @@ on:
 permissions: { contents: read, actions: read }
 concurrency: { group: voice, cancel-in-progress: false }
 env:
+  # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
   IRODORI: /home/runner/iro
   PIP: torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cpu
   PIP2: transformers>=5.12.1,<6 sentencepiece safetensors soundfile numpy pyyaml tqdm peft gguf scipy openvino huggingface_hub
@@ -17,8 +21,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - &code
-        uses: actions/checkout@v4
-        with: { sparse-checkout-cone-mode: false, sparse-checkout: "/tools/\n/data/cast/\n/native/src/audio/\n/native/src/sim/\n" }
+        name: code
+        env: { NOT: "/assets/ /data/voice/ /docs/ /native/shaders/ /native/third_party/" }
+        run: eval "$GET"
       - &py
         uses: actions/setup-python@v5
         with: { python-version: '3.12' }
