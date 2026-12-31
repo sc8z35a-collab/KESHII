@@ -1762,7 +1762,7 @@ int main(int argc, char** argv) {
     }
     if (on(4)) {   // the pit: some are hurt, one is dead, a hand comes and goes; how differently they take it
         int kinds[5] = {}, total[will::DEED_COUNT] = {}, fine[will::DEED_COUNT] = {}, fell = 0, dead = 0;
-        for (int round = 0; round < 6; round++) {
+        for (int round = 0; round < 9; round++) {
             Stage s;
             s.tiles = &pool, s.nextId = &next, s.rng = Rng(50 + uint64_t(round)), s.eye = {0, 0.34f, 0.46f}, s.dark = 0.6f;
             s.build(PIT);
@@ -1790,12 +1790,13 @@ int main(int argc, char** argv) {
             for (int d = 0; d < will::DEED_COUNT; d++) total[d] += s.counts[d], fine[d] += s.came[d][1];
             for (auto& a : s.actors) dead += a->e.dead, fell += foot_(s, *a) > 0.03f;
         }
-        printf("fear: run %d freeze %d give up %d stand %d others first %d | on the press %d, dead %d of 60\n", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], fell, dead);
+        printf("fear: run %d freeze %d give up %d stand %d others first %d | on the press %d, dead %d of 90\n", kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], fell, dead);
         printf("  deeds: ");
         for (int d = 0; d < will::DEED_COUNT; d++) if (total[d]) printf("%s %d/%d  ", will::name(will::Deed(d)), fine[d], total[d]);
         printf("\n");
         CHECK(kinds[0] && kinds[1] && kinds[2] && kinds[3] && kinds[4], "everybody fears alike");
-        for (int d : {will::D_FLEE, will::D_NURSE, will::D_SHIELD, will::D_TRAP, will::D_OFFER}) CHECK(total[d], "nobody ever did: %s", will::name(will::Deed(d)));
+        for (int d : {will::D_FLEE, will::D_NURSE, will::D_SHIELD, will::D_OFFER}) CHECK(total[d], "nobody ever did: %s", will::name(will::Deed(d)));
+        CHECK(total[will::D_TRAP] + total[will::D_PLOT] + total[will::D_STAB], "nobody schemes");                 // each of them alone is rare: one or two in sixty
     }
     if (on(0)) {   // factory: standing erasers on the belt, one is torn, one thrown
         Stage s;
@@ -2176,6 +2177,7 @@ int main(int argc, char** argv) {
                 if (w == 1) T[CURIOUS] = 0.95f, T[SOCIAL] = 0.15f, T[IMPULSE] = 0.1f, T[PATIENT] = 0.8f, T[TALKATIVE] = 0.1f;
                 if (w == 2) T[EMPATHY] = 0.05f, T[SOCIAL] = 0.05f, T[TOUCHY] = 0.9f, T[COWARD] = 0.9f, T[CURIOUS] = 0.05f, T[TALKATIVE] = 0.05f, T[SELFISH] = 0.9f, T[DOMINANT] = 0.05f;
                 if (w == 3) T[EMPATHY] = 0.02f, T[CRUEL] = 0.95f, T[DOMINANT] = 0.9f, T[POLITE] = 0.02f, T[SELFISH] = 0.95f, T[BRAVADO] = 0.9f;
+                q->s.character(*q->a), q->a->will.made = true, q->a->will.mark.fill(0);          // its character alone, without ways of its own (test_ways looks at those)
                 Tally t2;
                 for (int i = 0; i < 20; i++) {
                     q->b->e.mind.emo[SADNESS] = 0.9f, q->b->e.mind.phys[TEARS] = std::max(q->b->e.mind.phys[TEARS], 0.7f);

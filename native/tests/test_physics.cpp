@@ -2,6 +2,7 @@
 
 #include "sim/eraser.h"
 #include "sim/fluids.h"
+#include "sim/nature.h"
 #include "sim/physics.h"
 using namespace phys;
 constexpr float DEG = PI / 180;
@@ -112,8 +113,9 @@ int main() {
         printf("  fall %.3f m (4.905 without air), paper ends at %.2f m/s (%.2f by the formula)\n", fell, -w.bodies[1].v.y, vt);
     }
     {   // the slope at which it begins to slide is the one whose tangent is the friction; once it slides it is held less
+        const float mu = nature::friction(Body{}.mat, Static{}.mat) * (0.5f / 0.75f) * (0.5f / 0.7f);         // as the pair of stuffs has it, each roughened or smoothed
         float at = 0;
-        for (float deg = 20; deg < 45 && at == 0; deg += 1) {
+        for (float deg = 12; deg < 45 && at == 0; deg += 1) {
             World w;
             Static s;
             const quat q = axisAngle({0, 0, 1}, deg * DEG);
@@ -124,7 +126,7 @@ int main() {
             for (int i = 0; i < 240; i++) w.advance(dt);
             if (length(w.bodies[0].p - b.p) > 0.02f) at = deg;
         }
-        CHECK(std::fabs(at - std::atan(0.5f) / DEG) < 1.6f, "slides at %.0f degrees, not %.1f", at, std::atan(0.5f) / DEG);
+        CHECK(std::fabs(at - std::atan(mu) / DEG) < 1.6f, "slides at %.0f degrees, not %.1f", at, std::atan(mu) / DEG);
         World w = floorWorld();
         w.statics[0].friction = 0.5f;
         Body b = eraser({0, 0.0081f, 0}, axisAngle({1, 0, 0}, PI / 2));
@@ -132,9 +134,9 @@ int main() {
         for (int i = 0; i < 24; i++) w.advance(dt);
         const float dec = (1 - w.bodies[0].v.x) / 0.1f;
         for (int i = 0; i < 240; i++) w.advance(dt);
-        const float way = w.bodies[0].p.x, must = 1 / (2 * 0.5f * KINETIC * 9.81f);
-        CHECK(std::fabs(dec - 0.5f * KINETIC * 9.81f) < 0.3f && std::fabs(way - must) < 0.08f * must, "slows at %.2f, stops after %.3f not %.3f m", dec, way, must);
-        printf("  starts to slide at %.0f deg (26.6), slows at %.2f m/s2 (%.2f), stops after %.1f cm (%.1f)\n", at, dec, 0.5f * KINETIC * 9.81f, 100 * way, 100 * must);
+        const float way = w.bodies[0].p.x, must = 1 / (2 * mu * KINETIC * 9.81f);
+        CHECK(std::fabs(dec - mu * KINETIC * 9.81f) < 0.3f && std::fabs(way - must) < 0.08f * must, "slows at %.2f, stops after %.3f not %.3f m", dec, way, must);
+        printf("  starts to slide at %.0f deg (%.1f), slows at %.2f m/s2 (%.2f), stops after %.1f cm (%.1f)\n", at, std::atan(mu) / DEG, dec, mu * KINETIC * 9.81f, 100 * way, 100 * must);
     }
     {   // a ball comes back to e^2 of the height, again and again
         World w = floorWorld();
@@ -144,7 +146,7 @@ int main() {
         float top = 0;
         bool down = true;
         for (int i = 0; i < 480 && !(top > 0 && w.bodies[0].v.y < 0); i++) { w.advance(dt); if (down && w.bodies[0].v.y > 0) down = false; if (!down) top = std::max(top, w.bodies[0].p.y - 0.0085f); }
-        const float must = 0.72f * 0.72f * 0.4915f;
+        const float e = std::min(0.72f / 0.28f * nature::rebound(Body{}.mat, Static{}.mat, std::sqrt(2 * 9.81f * 0.4915f)), 0.9f), must = e * e * 0.4915f;      // the harder it comes, the less of it goes back
         CHECK(std::fabs(top - must) < 0.09f * must, "bounces to %.3f, not %.3f", top, must);
         printf("  bounces to %.1f cm (%.1f)\n", 100 * top, 100 * must);
     }

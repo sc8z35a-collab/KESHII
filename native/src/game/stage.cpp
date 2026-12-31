@@ -1252,6 +1252,8 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(i
     belongings(dt);
     podTick(dt, fx);
     if (site == HOME && houseBody_ >= 0) { Body& k = phys.bodies[size_t(houseBody_)]; if (len2(shakeTo) + len2(shakeP) > 0) k.target = vec3{0, plan().h() * 0.5f, 0} + shakeTo, k.wake(); }
+    fluids.wind = [this](vec3 p) { return airAt(p); };
+    phys.windy = this, phys.wind = [](const void* s, vec3 p) { return static_cast<const Stage*>(s)->airAt(p); };
     phys.advance(dt);
     if (site == HOME) shaking(dt, fx);
     vessels(dt);

@@ -31,7 +31,6 @@ vec3 Stage::airAt(vec3 p) const {
     return u;
 }
 void Stage::weather(float dt, Fx& fx) {
-    fluids.wind = [this](vec3 p) { return airAt(p); };
     // ---- doors: what they sweep over has to go somewhere, and comes out where they stand open
     for (size_t i = 0; i < gusts_.size();) if ((gusts_[i].v *= std::exp(-dt / 0.45f)) < 0.01f) gusts_[i] = gusts_.back(), gusts_.pop_back(); else i++;
     if (site == HOME) for (int h = 0; h < 2; h++) {
@@ -57,7 +56,7 @@ void Stage::weather(float dt, Fx& fx) {
         const float s = length(rel), f = N::windForce(s, area), m = 1 / b.invM;
         if (s < 0.05f) return;
         const float still = len2(b.v) < 1e-5f ? N::friction(b.mat, M_WOOD) * m * N::G : 0.f;
-        if (f > still) b.wake(), b.v += rel * (std::min((f - 0.8f * still) / m * dt, 0.5f * s) / s);
+        if (f > still) b.wake();                                   // what the air does to it from then on is the business of the solver
     };
     for (Loose& l : loose) if (!l.held && l.keeper < 0) blown(l.body, 0.0013f);
     for (Thing& t : things) if (t.kind == Thing::Chip && t.holder < 0) blown(t.body, 0.00003f);

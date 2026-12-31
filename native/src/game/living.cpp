@@ -92,6 +92,7 @@ void Game::moveIn(std::unique_ptr<Actor> a) {
 }
 
 void Game::furnish(int level, int residents) {
+    together();
     house = std::clamp(level, 0, 3), feeder = true, feederWhite = 300, feederBlack = 120, jarWhite = 60, jarBlack = 25;
     needles = 9, mount = true, blades = 2, drape = true, noodles = 2, drinks = 2;
     rebuildTank();

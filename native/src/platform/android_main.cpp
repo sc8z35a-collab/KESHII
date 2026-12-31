@@ -191,6 +191,7 @@ void App::run() {
         Fx fx;
         G->frame(float(dt), v, fx, [&](int id) { return mixer.mouth(id); });
         mixer.frame(fx.sounds, G->hearing());
+        G->aside();
         if (G->bank.ready()) speaker.start(now), speaker.keep(now);
 
         R.draw(v, dev.swapViews[dev.swapIndex], dev.swapImages[dev.swapIndex], dev.swapExtent, rot, dev.swapFmt);
@@ -213,6 +214,7 @@ void App::run() {
         }
 
         // ---- keeping pace
+        G->spare(float(cpu * double(gov.fps)), gov.head);
         fpsT += real, fpsN++;
         if (!G->paused) cpuSum += cpu * 1e3, cpuN++, longest = std::max(longest, real * 1e3);
         if (fpsT > 5) {                                        // what has been measured while he played stays to be read when he pauses

@@ -75,7 +75,7 @@ int Bank::voiced(const Takes& t) {
     int without = 0;
     for (size_t i = 0; i < clips_.size(); i++) if (Clip& c = clips_[i]; c.worded()) {
         c.voices = 0;
-        for (int v = 0; v < voice::VOICES; v++) if (!t.find(text(int(i)), v).empty()) c.voices |= uint8_t(1u << v);
+        if (t.size()) for (int v = 0; v < voice::VOICES; v++) if (!t.find(text(int(i)), v).empty()) c.voices |= uint8_t(1u << v);
         without += !c.voices;
     }
     return without;

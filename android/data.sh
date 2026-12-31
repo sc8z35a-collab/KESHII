@@ -1,15 +1,15 @@
 #!/bin/bash
 # Packs the big files, which seldom change, into a package of their own that is installed once.
-#   android/data.sh <name> <version> <output.apk>        android/data.sh names: which there are        (one file can be handed over only up to 400 MB)
+#   android/data.sh <name> <version> <output.apk>        android/data.sh names: which there are        
 # world = the surfaces of the places; light = their shapes and light, the things and the sky; voice = the cries and noises, the dictionary and the recordings. What went into it is written to android/data/<name>.lock;
 # android/build.sh then puts only those files into the game itself that have changed since. Raise the version only when the package has
 # to be installed anew.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# <package> <file>: what lies where. Surfaces and recordings are cut into packages of at most 380 MB: world, world2, ...
+# <package> <file>: what lies where. Surfaces and recordings are cut into packages of at most 1.1 GB: world, world2, ...
 files() {
     cd "$ROOT/assets"
-    split_() { awk -v n="$1" '{ if (s + $1 > 380e6) { k++; s = 0 } s += $1; print n (k ? k + 1 : "") "\t" $2 }'; }
+    split_() { awk -v n="$1" '{ if (s + $1 > 1.1e9) { k++; s = 0 } s += $1; print n (k ? k + 1 : "") "\t" $2 }'; }
     find world -type f -name 't*' -printf '%s %p\n' | sort -V -k2 | split_ world
     find . -type f ! -name '*.pack' ! -name 'words.dic' ! -path './world/t*' -printf 'light\t%P\n' | LC_ALL=C sort
     find . -type f \( -name 'sounds*.pack' -o -name 'words.dic' -o -name 'takes*.pack' \) -printf '%s %P\n' | LC_ALL=C sort -k2 | split_ voice

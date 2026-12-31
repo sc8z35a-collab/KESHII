@@ -19,4 +19,4 @@ else
     tools/ci/last.sh locks locks; if ls locks/*.lock > /dev/null 2>&1; then rm -f android/data/*.lock; cp locks/*.lock android/data/; rm -f assets/world/t*.ktex; fi
 fi
 android/build.sh "apk/KESHII-$VERSION_NAME.apk" > apk.log 2>&1 || no apk.log apk
-grep "in the game itself" apk.log; ls -l apk; cat fail/* 2> /dev/null; true
+rm -f apk/*.idsig; grep "in the game itself" apk.log; ls -l apk; cat fail/* 2> /dev/null; true

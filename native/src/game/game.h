@@ -166,7 +166,12 @@ class Game {
   public:
     void startReel(Fx& fx);        // lantern.cpp
     vec3 struckAt() const { return streakB_; }      // where the last shot went
+    Game();
+    ~Game();
     // ---- platform side
+    void aside();                  // aside.cpp: nobody needs the places until the next frame; the other core may go on with those he does not see
+    void spare(float busy, float warm);                    // how much of the time for one picture is used, how warm the machine is (1: too warm)
+    float sideMs() const { return sideMs_; }
     void init(Renderer* r, uint64_t seed);
     void resize(float w, float h) { pw = w, ph = h; }
     void touch(int id, int phase, float x, float y);       // phase 0 down 1 move 2 up 3 cancel; pixels
@@ -529,6 +534,15 @@ class Game {
     std::vector<Lay> owedLays_;                            // on floors and walls
     void owe(Stage& s);
     std::vector<int> owedClear_;
+    struct Side;
+    std::unique_ptr<Side> aside_;
+    float unseen_[3] = {}, sideMs_ = 0;                    // time that is owed to the places he does not see
+    bool owedStep_ = false;
+    Fx unheard_;
+    std::vector<SoundReq> faint_;
+    void meanwhile(float dt);
+    void elsewhere();
+    void together();
     Bytes blank_;                                          // how everything is before the first day
     bool resound_ = false;                                 // who was in the middle of a sentence goes on with it
     uint32_t stamp_ = 0, serial_ = 0;

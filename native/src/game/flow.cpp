@@ -56,6 +56,7 @@ void Game::init(Renderer* r, uint64_t seed) {
 
 // ------------------------------------------------------------------------------------------------ storage
 bool Game::save() {
+    together();
     for (Stage* s : {&factory, &pit, &home}) s->settle();
     arc::Writer w;
     uint32_t head[2] = {SAVE_MAGIC, SAVE_VERSION};
@@ -70,6 +71,7 @@ bool Game::save() {
     return ok;
 }
 void Game::keepNow(bool all) {
+    together();
     serial_++, autoT_ = 0;
     const uint32_t head[4] = {SAVE_MAGIC, SAVE_VERSION, stamp_, serial_};
     Bytes b = state::buffer();
@@ -127,6 +129,7 @@ void Game::park() {
     if (held.kind && touches.empty()) { Fx quiet; drop({}, quiet); }
 }
 bool Game::resume() {
+    together();
     Bytes f, b;
     uint32_t head[4];
     if (!readFile(g_dataDir + "/now.bin", f) || f.size() < 24) return false;
@@ -207,6 +210,7 @@ void Game::settle(carry::People& f) {
     for (Stage* s : {&home, &pit}) s->settle(), s->restore();
 }
 bool Game::load() {
+    together();
     Bytes b;
     if (!readFile(g_dataDir + "/save.bin", b)) return false;
     arc::Reader r(b);
@@ -241,11 +245,13 @@ bool Game::load() {
     return true;
 }
 void Game::suspend() {
+    together();
     park();
     if (phase == Phase::Work || phase == Phase::Home) paused = true;
     if (started) save();
 }
 bool Game::back() {
+    together();
     if (phase == Phase::Work || phase == Phase::Home) { paused = !paused; return true; }
     return false;
 }
@@ -303,6 +309,7 @@ void Game::owe(Stage& s) {
     s.fluids.clearFrame();
 }
 void Game::newGame() {
+    together();
     if (!blank_.empty()) {                                 // as if nothing had ever been
         const bool s = soundOn, b = buzzOn;
         const Rng r = rng;
@@ -337,6 +344,7 @@ void Game::newGame() {
 }
 
 void Game::begin() {
+    together();
     if (resume()) { paused = paused || phase == Phase::Work || phase == Phase::Home; return; }
     const bool was = load();
     if (!was) newGame();
@@ -381,7 +389,7 @@ void Game::arrive() {
             moveOver(siteAt(eye_.p), quiet), leap_ = held.kind != 0;
             if (site_ == PIT) {
                 // life went on while nobody was looking
-                for (int i = 0; i < 90; i++) pit.tick(1.f / 60, {}, quiet, nullptr), owe(pit);
+                for (int i = 0; i < (pit.unseen_ > 1 ? 0 : 90); i++) pit.tick(1.f / 60, {}, quiet, nullptr), owe(pit);
             }
         } else if (held.kind) drop({}, quiet);
     }
@@ -780,8 +788,11 @@ std::string Game::inside() const {
     return s;
 }
 void Game::frame(float dt, SceneView& v, Fx& fx, const std::function<Mouth(int)>& level) {
+    together();
     dt = clampf(dt, 0.0005f, 1.f / 28);
     level_ = level;
+    for (SoundReq& q : faint_) fx.sounds.push_back(std::move(q));
+    faint_.clear();
     if (resound_) {                                        // they go on with what they were saying, from the syllable they had come to
         resound_ = false;
         if (bank.ready()) for (Stage* s : {&factory, &pit, &home}) if (inSight(s->site)) for (auto& a : s->actors)
@@ -874,22 +885,15 @@ void Game::places(float dt, Fx& fx) {
     slides(dt, fx);
     carry(dt, fx);
     campaigns(dt, fx);
-    if (!inSight(HOME) && phase == Phase::Work) { Fx far; home.clockOf = hour(), home.afar(dt, far); fx.clearTiles.insert(fx.clearTiles.end(), far.clearTiles.begin(), far.clearTiles.end()); }
+    meanwhile(dt);
     if (inSight(FACTORY)) hall(dt, fx);
     else if ((watch_ || factory.storm.on) && phase == Phase::Work) {             // the belt goes on while he looks after those at home
         Fx far;
-        watchers(dt, far), factory.tick(dt, {}, far, nullptr);
+        watchers(dt, far);
         owedClear_.insert(owedClear_.end(), far.clearTiles.begin(), far.clearTiles.end());
     } else if (phase == Phase::Work) rollers(dt, fx);
     if (inSight(PIT)) pitWork(dt, fx);
-    else if (pitAwake_ > 0) {
-        // what happens below is heard faintly through the shaft
-        pitAwake_ -= dt;
-        Fx far;
-        pit.tick(dt, {}, far, level_);
-        if (site_ == FACTORY) for (SoundReq& s : far.sounds) if (s.gain > 0.25f) s.gain *= 0.16f, s.at = CHUTE + vec3{0, -0.15f, 0}, s.pitch *= 0.94f, fx.sounds.push_back(s);
-        fx.clearTiles.insert(fx.clearTiles.end(), far.clearTiles.begin(), far.clearTiles.end());
-    }
+    else pitAwake_ = std::max(0.f, pitAwake_ - dt);
     if (inSight(HOME)) living(dt, fx);
 }
 

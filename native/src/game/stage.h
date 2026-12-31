@@ -653,12 +653,16 @@ struct Heads {
     float reach = 1;               // how far plans are thought ahead, on top of that (tests)
     long deep = 0;                 // thoughts that went into plans
     float pool = 200, claimed = 0, next = 0;
+    static constexpr int DEEP = 60;               // so many think things through at a time; the others go on with their lives on less
+    std::vector<std::pair<int, float>> heard;     // who has asked for how much in this round
+    float bar = 0, round = 0.7f;                  // below that much need only one look at a time
     float spent = 0, perSecond = 0, unused = 0, second = 1;
     long looks = 0, through = 0;   // so many times one of them has thought; so many possibilities thought through
     void fill(float dt);
 };
 class Stage {
   public:
+    double unseen_ = 0;            // seconds it has gone on by itself
     int site = FACTORY;
     std::vector<std::unique_ptr<Actor>> actors;
     // deques, so that a reference to one of them survives when another is added

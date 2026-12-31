@@ -15,6 +15,13 @@ static float flat(vec3 d) { return std::sqrt(d.x * d.x + d.z * d.z); }
 void Heads::fill(float dt) {
     claimed = next, next = 0;
     pool = std::min(pool + rate * power * dt, rate * power * 0.35f);
+    if ((round -= dt) <= 0) {
+        round = 0.7f, bar = 0;
+        std::sort(heard.begin(), heard.end(), [](auto& x, auto& y) { return x.first < y.first || (x.first == y.first && x.second > y.second); });
+        heard.erase(std::unique(heard.begin(), heard.end(), [](auto& x, auto& y) { return x.first == y.first; }), heard.end());
+        if (int(heard.size()) > DEEP) std::nth_element(heard.begin(), heard.begin() + DEEP, heard.end(), [](auto& x, auto& y) { return x.second > y.second; }), bar = heard[DEEP].second;
+        heard.clear();
+    }
     second -= dt;
     if (second <= 0) second = 1, perSecond = spent, unused = std::max(0.f, rate * power - spent), spent = 0;
 }
@@ -33,9 +40,11 @@ float Stage::claims(const Actor& a) const {
 float Stage::share(Actor& a, float& units) {
     Heads& h = *heads;
     const float c = claims(a);
+    if (h.heard.size() < 4096) h.heard.push_back({a.e.id, c});
     const float gap = clampf(0.40f / std::sqrt(std::max(c, 0.2f)), 0.13f, 0.65f) * (1 + 0.8f * a.e.mind.stiff()) * lerp(1, 0.5f, smooth(0.5f, 1, h.pool / (0.35f * h.rate * h.power)));      // much to spare: all the sooner
     const float mine = h.claimed > 0 ? h.rate * h.power * gap * c / h.claimed : Heads::LOOK * 2;
     units = std::min(std::max(mine, Heads::LOOK), std::max(h.pool, Heads::LOOK));
+    if (h.bar > 0 && c <= h.bar) units = Heads::LOOK;
     return gap;
 }
 void Stage::thinks(Actor& a, std::vector<Offer>& menu, float units) {

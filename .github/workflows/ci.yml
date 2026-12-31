@@ -99,7 +99,10 @@ jobs:
         with: { name: locks, path: locks, retention-days: 90 }
       - uses: actions/upload-artifact@v4
         if: steps.key.outputs.there
-        with: { name: KESHII-apk, path: apk, retention-days: 30, compression-level: 0 }
+        with: { name: KESHII-apk, path: apk/KESHII-0*.apk, retention-days: 30, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.there && contains(github.event.head_commit.message, '[data]')
+        with: { name: KESHII-data, path: "apk/KESHII-[lvw]*.apk", retention-days: 60, compression-level: 0 }
       - uses: actions/upload-artifact@v4
         with: { name: fail-apk, path: fail, retention-days: 30, if-no-files-found: ignore }
   pictures:
@@ -113,12 +116,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: programs, path: b }
       - name: play the scripts
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
+          tools/ci/last.sh surfaces new && cp new/*.ktex assets/world/ 2> /dev/null; rm -rf new
           sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers > /dev/null; chmod +x b/*; mkdir -p fail pictures
           export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) KESHII_ASSETS=$PWD/assets KESHII_BLIND=1 KESHII_NOVALIDATE=1
           python3 -c 'import PIL' 2> /dev/null || sudo apt-get install -y -qq python3-pil > /dev/null
           one() { k=$1; mkdir -p pictures/$k; KESHII_DATA=$(mktemp -d) timeout 1200 b/keshii_host play pictures/$k ${SIZE:-1040} ${HIGH:-480} tools/dev/plays/$k.txt > pictures/$k.log 2>&1 || tail -n 5 pictures/$k.log > fail/play-$k.txt; python3 tools/ci/show.py pictures/$k $k > $k.b64; }
-          export -f one; xargs -P 3 -I{} bash -c 'one {}' < .github/run/pictures; cat *.b64
+          export -f one; xargs -P 3 -I{} bash -c 'one {}' < .github/run/pictures; cat *.b64; tail -n 3 fail/* 2> /dev/null || true
       - uses: actions/upload-artifact@v4
         with: { name: pictures, path: pictures, retention-days: 15 }
       - uses: actions/upload-artifact@v4
