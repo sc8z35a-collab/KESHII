@@ -15,6 +15,12 @@ def wrong(a, b):
         for j, y in enumerate(b, 1): q.append(min(p[j] + 1, q[-1] + 1, p[j - 1] + (x != y)))
         p = q
     return p[-1] / max(len(a), 1)
+def hear(path):                          # by itself: PyAV, which faster-whisper reads files with, has changed under it
+    import numpy, soundfile
+    from math import gcd
+    from scipy.signal import resample_poly
+    a, sr = soundfile.read(path, dtype='float32', always_2d=True); a = a.mean(1); g = gcd(sr, 16000)
+    return numpy.asarray(resample_poly(a, 16000 // g, sr // g) if sr != 16000 else a, dtype=numpy.float32)
 if __name__ == '__main__':
     import pykakasi
     from faster_whisper import WhisperModel
@@ -30,7 +36,7 @@ if __name__ == '__main__':
         for name, c in rows.items():
             if name in done or not os.path.exists(f'{raw}/{name}.ogg'): continue
             if time.time() - t0 > limit: break
-            seg, _ = ear.transcribe(f'{raw}/{name}.ogg', language='ja', beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
+            seg, _ = ear.transcribe(hear(f'{raw}/{name}.ogg'), language='ja', beam_size=1, without_timestamps=True, condition_on_previous_text=False, temperature=0)
             heard = ''.join(s.text for s in seg).strip(); a = sounds(c[-1], kks); w = wrong(a, sounds(heard, kks)) if len(a) > 3 else 0.0
             n += 1; total += min(w, 1)
             if w > (0.95 if c[1] in LOOSE else 0.55) and bad[name] < 2: bad[name] += 1; out += 1; b.write(name + '\n'); os.remove(f'{raw}/{name}.ogg'); continue      # heard again when it has been played again
