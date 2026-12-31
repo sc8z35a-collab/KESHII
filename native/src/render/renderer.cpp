@@ -191,7 +191,11 @@ void Renderer::init(Device& dev) {
     for (auto& i : bodyFilm_) i = dev.image(f);
     f.w = Stains::NX * Stains::TX, f.h = Stains::NY * Stains::TX;
     for (auto& i : film_) i = dev.image(f);
-    for (auto& q : sun_) q.map = dev.image({SUN_MAP, SUN_MAP, DEP, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT});
+    for (int i = 0; i < 3; i++) {
+        const VkImageUsageFlags u = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        sun_[i].map = dev.image({SUN_MAP, SUN_MAP, DEP, u | VK_IMAGE_USAGE_TRANSFER_SRC_BIT});
+        if (i < 2) sun_[i].live = dev.image({SUN_MAP, SUN_MAP, DEP, u | VK_IMAGE_USAGE_TRANSFER_DST_BIT});
+    }
     world_.init(dev);
     dev.immediate([&](VkCommandBuffer c) {
         for (auto& q : sun_) {
@@ -480,6 +484,27 @@ void Renderer::drawSun(VkCommandBuffer c, const SceneView& s, FrameGpu* F, VkDev
         F->sunVP[i] = q.m;
         for (int k = 0; k < 3; k++) F->sunVP[i].at(k, 3) += q.m.at(k, 0) * s.origin.x + q.m.at(k, 1) * s.origin.y + q.m.at(k, 2) * s.origin.z;
         (&F->sunTex.x)[i] = float(q.map.id);
+        // Who walks or drives about throws a shadow too: drawn every time onto a copy of what the standing things have left.
+        bool any = false;
+        if (i < 2) for (const living::Figure& g : s.figures) any |= g.shade && length(g.at - q.at) < HALF[i] * 1.45f + g.r;
+        if (!any) continue;
+        barrier(c, q.map, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        barrier(c, q.live, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, true);
+        VkImageCopy all{};
+        all.srcSubresource = all.dstSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+        all.extent = {SUN_MAP, SUN_MAP, 1};
+        vkCmdCopyImage(c, q.map.h, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, q.live.h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &all);
+        barrier(c, q.map, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+        barrier(c, q.live, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+        {
+            const mat4 st = F->sunVP[i];
+            auto p = beginPass(c, SUN_MAP, SUN_MAP, {}, {&q.live, VK_ATTACHMENT_LOAD_OP_LOAD});
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSun_), world_.drawLiving(c, frame, s.figures, st, s.origin, eye, 0, &st);
+            vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSunCut_), world_.drawLiving(c, frame, s.figures, st, s.origin, eye, 1, &st);
+        }
+        toRead(c, q.live);
+        (&F->sunTex.x)[i] = float(q.live.id);
     }
 }
 
@@ -960,7 +985,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         if (reach > 0) {
             bind(pPre_);
             world_.cull(F->vp, s.origin, eye, 1, reach, false, low_);
-            world_.draw(c, fa, low_, 0);
+            world_.draw(c, fa, low_, 0), world_.drawLiving(c, fa, s.figures, F->vp, s.origin, F->cam + s.origin, 0);
         }
     }
     toRead(c, preN_), toRead(c, preD_);
@@ -1035,13 +1060,13 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         }
         // the world last: most of its pixels are then rejected early where something stands in front
         world_.cull(F->vp, s.origin, eye, 15, 1e9f, false, seen_);
-        bind(pWorld_), world_.draw(c, fa, seen_, 0);
-        bind(pCut_), world_.draw(c, fa, seen_, 1);
+        bind(pWorld_), world_.drawLiving(c, fa, s.figures, F->vp, s.origin, eye, 0), world_.draw(c, fa, seen_, 0);
+        bind(pCut_), world_.draw(c, fa, seen_, 1), world_.drawLiving(c, fa, s.figures, F->vp, s.origin, eye, 1);
         bind(pSky_);
         pc(&fa, sizeof fa);
         vkCmdDraw(c, 3, 1, 0, 0);
         bind(pMark_), world_.draw(c, fa, seen_, 3);
-        bind(pPane_), world_.draw(c, fa, seen_, 2);
+        bind(pPane_), world_.drawLiving(c, fa, s.figures, F->vp, s.origin, eye, 2), world_.draw(c, fa, seen_, 2);
         drawProps(pGlass_, clear);
         if (!s.puffs.empty()) {
             bind(pPuff_);
@@ -1130,6 +1155,7 @@ void Renderer::destroy() {
     all_.clear();
     for (Image* i : {&colorMs_, &depthMs_, &color_, &depth_, &preN_, &preD_, &occ_, &near_[0], &near_[1], &faceA_, &faceB_, &bodyFilm_[0], &bodyFilm_[1], &film_[0], &film_[1], &sun_[0].map, &sun_[1].map, &sun_[2].map}) d_->destroyImage(*i);
     for (auto& i : bloom_) d_->destroyImage(i);
+    for (auto& q : sun_) if (q.live.h) d_->destroyImage(q.live);
     world_.destroy();
     for (auto& t : tex_) d_->destroyImage(t.second);
     tex_.clear();

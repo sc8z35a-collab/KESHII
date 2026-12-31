@@ -85,6 +85,7 @@ struct SceneView {
     struct Pose { std::string name; mat4 m; };
     std::vector<Pose> parts;         // doors and the like: how they stand in the world
     // ---- who and what is there
+    std::vector<living::Figure> figures;
     std::vector<EraserDraw> erasers;
     std::vector<ArmDraw> arms;
     std::vector<BoxGpu> extraBoxes;
@@ -168,7 +169,7 @@ class Renderer {
     Stains stains_;
     WorldDraw world_;
     WorldDraw::List seen_, sunSeen_, low_;
-    struct Cascade { gfx::Image map; mat4 m; vec3 at, dir; bool good = false; } sun_[3];
+    struct Cascade { gfx::Image map, live; mat4 m; vec3 at, dir; bool good = false; } sun_[3];
     std::vector<mat4> stood_;              // how the doors stood when the shadows were drawn
     float exp_ = 0, sunAt_ = 0;            // the eye's setting; how much sun falls on what is looked at
     vec4 sh_[9];

@@ -68,13 +68,9 @@ if __name__ == '__main__':
     keep = {}; dec = a.codec.decode_latent
     log = open(f'{out}/{part}.txt', 'a'); t0, sec = time.time(), 0.0
     PART = 96
-    for at in range(0, len(J), PART):
-        some = []
-        for rank, n, v, text, kind, topic, who, style, loud in J[at:at + PART]:
-            s = scene(kind, topic, style, text) if kind != 'name' else 'talk'
-            for k in range(TAKES.get(s, 1) if kind == 'line' else 1):
-                x, whole, pace = direct(kind, topic, who, style, text, loud, k); some.append((len(text), n, v, text, s, x, whole, pace, k))
-        some.sort(key=lambda j: (j[0], j[1], j[8])); best = {}
+    # Every sentence is played once. Where that came out flat, or ran away, it is played again, up to three times, and the one that lives most stays.
+    def play(some, best):
+        some.sort(key=lambda j: (j[0], j[1], j[8]))
         for b in range(0, len(some), N):
             B_ = some[b:b + N]; got = []
             a.codec.decode_latent = lambda z: (got.append(z[0].clone()), dec(z))[1]
@@ -84,9 +80,16 @@ if __name__ == '__main__':
                 y = trim(r.audio.squeeze().float().numpy()); f = feel(y); syl = max(2, len(re.sub(r'[、。…！？ー\s]', '', text)))
                 if len(y) < 48000 * 0.12: continue
                 odd = len(y) / 48000 > 1.6 + syl * 0.42 or len(y) / 48000 < syl * 0.045
-                # of several takes the one that lives most: in its melody, in its loudness, in its breath; one that ran away counts for nothing
                 score = f[1] + 0.35 * f[2] + 3.0 * min(f[3], 0.3) - 100 * odd
                 if n not in best or score > best[n][0]: best[n] = (score, y, z.half().numpy()[:int(len(r.audio.squeeze()) / 1920) + 1], s, text, f, odd)
+    for at in range(0, len(J), PART):
+        def take(k):
+            for rank, n, v, text, kind, topic, who, style, loud in J[at:at + PART]:
+                s = scene(kind, topic, style, text) if kind != 'name' else 'talk'
+                if k and n in best and (not best[n][6] and best[n][5][1] >= (4.6 if s in TAKES else 2.6 if kind != 'name' else 0)): continue
+                x, whole, pace = direct(kind, topic, who, style, text, loud, k); yield len(text), n, v, text, s, x, whole, pace, k
+        best = {}
+        for k in range(3): play(list(take(k)), best)
         for n, (score, y, z, s, text, f, odd) in best.items():
             write(f'{out}/{n}', y, s); sec += len(y) / 48000
             log.write('\t'.join([n, s, *(f'{q:.2f}' for q in (len(y) / 48000, *f)), str(int(odd)), text]) + '\n')

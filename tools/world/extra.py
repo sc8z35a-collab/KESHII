@@ -102,10 +102,21 @@ def pit(J):
         a = k * math.pi / 3; c, q = math.cos(a), math.sin(a); b.sweep(round_([(lx + .030 * c, ly + .030 * q, lz + .082), (lx + .052 * c, ly + .052 * q, lz + .050), (lx + .052 * c, ly + .052 * q, lz - .045), (lx + .012 * c, ly + .012 * q, lz - .083), (lx, ly, lz - .0845)], .018, 6), .0017, 'pl_galv', 8, .15)
     for z, r in ((-.045, .0520), (.006, .0520), (.046, .0515)): b.sweep([(lx + r * math.cos(a), ly + r * math.sin(a), lz + z) for a in np.linspace(0, 2 * math.pi, 37)], .0017, 'pl_galv', 8, .15, False)
     return b.done(), [('pl_bulb', (lx, ly, lz), .09)]
+def town(J):
+    """the drive over the pavement to the works: slabs of concrete that go down to the road, with joints, a grating and a rounded kerb at each side"""
+    b = Bag(J, 'town'); G = -3.845; x0, x1, y0, y1 = -85.0, -75.0, 16.99, 18.72; H = lambda y: G + np.interp(y, [y0, y0 + .10, y0 + .55, y1 - .30, y1], [.004, .018, .058, .066, .063])
+    r = np.random.default_rng(4); n = 5; w = (x1 - x0) / n
+    for k in range(n):
+        for a, c in ((y0, 17.80), (17.812, y1)):
+            X, Y = np.meshgrid(np.linspace(x0 + k * w + (.006 if k else 0), x0 + (k + 1) * w - (.006 if k < n - 1 else 0), 24), np.linspace(a, c, 14)); e = np.minimum(np.minimum(X - X.min(), X.max() - X), np.minimum(Y - a, c - Y))
+            Z = H(Y) - .006 * np.exp(-e / .012) + .0022 * np.sin(X * 2.1 + k) * np.cos(Y * 3.3) + (r.random() - .5) * .006 * (Y > y0 + .12); b.grid(np.stack([X, Y, Z], 2), 'tn_conc2', 2.0)
+    X, Y = np.meshgrid([x0, x1], [y0, y1]); b.grid(np.stack([X, Y, H(Y) - .03], 2), 'tn_conc2', 5.0)
+    s = J['solids']; s.append(dict(c=[(x0 + x1) / 2, (y0 + y1) / 2 + .1, G - .02], ax=[[1., 0, 0], [0, 1., 0], [0, 0, 1.]], h=[(x1 - x0) / 2, (y1 - y0) / 2 - .1, .078], kind='floor', sector='town', name='drive'))
+    return b.done(), []
 def add(sector, J, d):
     """d with the new things in it, and without what they stand for"""
-    if sector != 'plant': return d
-    e, gone = pit(J); nt = len(d['m']); keep = np.ones(nt, bool); P = d['p'].reshape(nt, 3, 3); at = {m['name']: i for i, m in enumerate(J['mats'])}
+    if sector not in ('plant', 'town'): return d
+    e, gone = (pit if sector == 'plant' else town)(J); nt = len(d['m']); keep = np.ones(nt, bool); P = d['p'].reshape(nt, 3, 3); at = {m['name']: i for i, m in enumerate(J['mats'])}
     for mat, c, r in gone: keep &= ~((d['m'] == at[mat]) & (np.linalg.norm(P.mean(1) - np.array(c), axis=1) < r))
     k3 = np.repeat(keep, 3); n = len(e['m']); print('finer things:', n, 'triangles, taken out:', int((~keep).sum()))
     o = {k: np.concatenate([d[k][keep], e[k].astype(d[k].dtype)]) for k in ('m', 'probe', 'part', 'size')}

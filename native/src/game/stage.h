@@ -21,6 +21,7 @@
 #include "game/life.h"
 #include "sim/anim.h"
 #include "sim/fluids.h"
+#include "sim/stride.h"
 #include "sim/will.h"
 #include "voice/speaker.h"
 
@@ -554,6 +555,22 @@ struct Car {
     uint8_t kind = 0, paint = 0;
     vec3 p;
     float h = 0, roll = 0, held = 0, noise = 0;
+    float away = 0;                // it backs off so many metres still
+    bool in = false;               // it has been let into the crossing
+    float steer = 0, nod = 0;      // how far the front wheels are turned; how far it dips
+};
+namespace living { struct Figure; }
+struct BoxGpu;
+// Somebody on the way through the town. See folk.cpp.
+struct Folk {
+    int model = 0;
+    float tall = 1.7f, pace = 1.3f;                 // metres; metres per second
+    stride::Walk w;
+    int from = 0, to = 1;                           // the two places it is between
+    float along = 0, aside = 0;                     // metres from the first of them; how far it keeps from the middle
+    float wait = 0, still = 0, look = 0, noise = 0;
+    uint8_t mood = 0, seen = 0;                     // 0 on its way 1 waits at the kerb 2 crosses 3 stands and looks
+    int id = 0, turn = 0;
 };
 extern const vec3 WEB_AT;           // the middle of the spider's web
 struct Cage {                      // the state of the glass house
@@ -818,6 +835,8 @@ class Stage {
     std::vector<std::unique_ptr<Actor>> rovers;                           // on their way, too far off to be seen: points on the net of ways
     vec3 watcher{0, 0.3f, 1};                                             // where the one who looks on is, in the world
     std::vector<Car> cars;
+    std::vector<Folk> folk;
+    float lights = 0;                               // the clock of the traffic lights, that of the picture
     std::vector<life::Beast> beasts;
     int beastId_ = 0, beastTurn_ = 0;
     // (counted for the tests)
@@ -850,6 +869,9 @@ class Stage {
     void roam(float dt, Fx& fx);
     void roamNight(Fx& fx);
     void traffic(float dt, Fx& fx);
+    void people(float dt, Fx& fx);
+    void drawFolk(std::vector<living::Figure>& out, vec3 eye) const;
+    void shadeFolk(std::vector<BoxGpu>& out, vec3 eye) const;
     void fauna(float dt, Fx& fx);
     void faunaNight();
     void populate();

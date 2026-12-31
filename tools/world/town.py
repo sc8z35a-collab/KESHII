@@ -246,10 +246,10 @@ def mats():
     for i, c in enumerate(((.05, 1.0, .55), (1.0, .55, .05), (1.0, .06, .04))):
         M['sig%d' % i] = glow('tn_sig%d' % i, c, 7.0, 'prac')
         M['sgx%d' % i] = glow('tn_sgx%d' % i, c, 7.0, 'prac')
-    # the traffic light: 24 s round; the crossing street has the other half
-    for i, (s, l) in enumerate(((0, 9), (9, 2), (11, 13))):
-        REG['tn_sig%d' % i]['blink'] = [24, s, l]
-        REG['tn_sgx%d' % i]['blink'] = [24, (s + 12) % 24, l]
+    # the traffic light: 50 s round; the crossing street has the other half (native/src/game/road.h: the cars and people go by the same numbers)
+    for i, (s, l) in enumerate(((0, 22), (22, 3), (25, 25))):
+        REG['tn_sig%d' % i]['blink'] = [50, (50 - s) % 50, l]             # round, how long before the round begins it lights up, for how long
+        REG['tn_sgx%d' % i]['blink'] = [50, (75 - s) % 50, l]
     M['beacon'] = glow('tn_beacon', (1.0, .45, .05), 8.0, 'prac')
     REG['tn_beacon']['blink'] = [1.2, 0, .55]
     return M

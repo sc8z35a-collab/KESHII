@@ -1,6 +1,8 @@
 // The eye: it stands somewhere in the world and goes where it likes. One finger turns it, two draw it nearer or push it aside,
 // the ring at the lower left walks.
 #include "game/game.h"
+#include "render/living.h"
+#include "render/world.h"
 
 using namespace rules;
 constexpr float DEG = PI / 180;
@@ -219,6 +221,47 @@ void Game::turnTo(int h, Fx& fx) {
     fx.play(Snd::Swish, ear, 0.25f, 1.2f);
 }
 
+// The inspector's own body: it stands where he looks from, on the floor there, and its feet do the walking.
+void Game::myself(float dt, Fx& fx) {
+    const bool had = body_;
+    const float under = earth.there() ? earth.below(seen_.p, 2.4f) : -1e9f, high = seen_.p.y - under;
+    body_ = under > -1e8f && high > 0.95f && high < 1.75f && !watch_ && !gliding_;
+    if (!body_ || dt <= 0) return;
+    constexpr float TALL = 1.63f;
+    const float yaw = PI - seen_.yaw;                               // his eyes: 0 is north, clockwise
+    const vec3 f{std::sin(seen_.yaw), 0, -std::cos(seen_.yaw)}, at{seen_.p.x - f.x * 0.17f, under, seen_.p.z - f.z * 0.17f};
+    const auto ground = [&](vec3 p) { const float g = earth.below({p.x, under + 0.45f, p.z}, 1.2f); return std::fabs(g - under) < 0.5f ? g : under; };
+    if (!had || std::hypot(me_.p.x - at.x, me_.p.z - at.z) > 0.8f) stride::put(me_, at, yaw, TALL, ground);
+    const vec3 v = (at - me_.p) * (1 / dt);
+    // turning on the spot moves the eyes round the body, that is no walking
+    const vec3 go = len2(vec3{v.x, 0, v.z}) < 0.04f ? vec3{} : vec3{v.x, 0, v.z} * std::min(1.f, 2.4f / std::hypot(v.x, v.z));
+    me_.p.x = at.x, me_.p.z = at.z;
+    vec3 even = lerp(vel_, go, 1 - std::exp(-dt * 12));
+    vel_ = even;
+    stride::step(me_, 0, yaw, TALL, dt, ground, &even);
+    me_.p.x = at.x, me_.p.z = at.z;
+    me_.hip = std::clamp(high - 1.50f, -0.55f, 0.02f);
+    me_.look = {f.x, std::tan(std::clamp(seen_.pitch, -1.2f, 1.2f)), f.z}, me_.seen = 1;
+    if (me_.landed >= 0 && me_.v > 0.25f) fx.play(Snd::Step, me_.foot[me_.landed].at - ORIGIN[site_], 0.16f + 0.10f * sat(me_.v / 1.5f), 0.96f + 0.07f * noise1(phaseT_ * 7, 3));
+}
+void Game::drawMyself(SceneView& v) {
+    static const int model = living::model("self");
+    if (!body_ || model < 0) return;
+    static const std::vector<vec3> rest = [] { std::vector<vec3> r; for (const living::Bone& b : living::models()[size_t(model)].bones) r.push_back(b.head); return r; }();
+    living::Figure g;
+    const vec3 mid = me_.p + vec3{0, 0.8f, 0};
+    const world::Place& flat_ = world::place(world::FLAT);
+    const bool in = mid.x > flat_.lo.x && mid.x < flat_.hi.x && mid.z > flat_.lo.z && mid.z < flat_.hi.z && mid.y > flat_.lo.y;
+    g.model = model, g.sector = site_ != HOME ? world::PLANT : in ? world::FLAT : world::TOWN, g.at = mid, g.r = 1.3f, g.probe = world::probeAt(world::Sector(g.sector), mid);
+    stride::pose(me_, rest, 1.63f, g.bones);
+    v.figures.push_back(std::move(g));
+    for (const stride::Foot& q : me_.foot) {
+        const mat3 r = toMat(axisAngle({0, 1, 0}, q.yaw));
+        BoxGpu b;
+        b.c = q.at + r * vec3{0, 0.045f, 0.07f} - v.origin, b.hx = 0.045f, b.ax = r.c[0], b.hy = 0.042f, b.ay = r.c[1], b.hz = 0.125f, b.az = r.c[2], v.extraBoxes.push_back(b);
+    }
+}
+
 void Game::directCamera(float dt, Fx& fx) {
     cam.tanX = LENS;
     since_ += dt, still_ = std::max(0.f, still_ - dt);
@@ -260,11 +303,14 @@ void Game::directCamera(float dt, Fx& fx) {
     seen_.p = approach(seen_.p, eye_.p, quick, dt), seen_.yaw = approach(seen_.yaw, eye_.yaw, quick, dt), seen_.pitch = approach(seen_.pitch, eye_.pitch, quick, dt);
     if (len2(seen_.p - eye_.p) > 1) seen_ = eye_;
     if (const int s = siteAt(seen_.p, site_); s != site_) moveOver(s, fx);
+    myself(dt, fx);
     const float T = phaseT_ + shiftT_, calm = sat(room_ / 0.5f), jig = shake_ * 0.010f;
     shake_ = approach(shake_, 0, 6, dt);
     room_ = approach(room_, earth.there() ? earth.room(seen_.p, 0.6f) : 0.4f, 6, dt);
     const vec3 sway = vec3{0.0006f * noise1(T * 0.45f, 1), 0.0007f * std::sin(T * 1.55f), 0} * calm;
-    cam.pos = seen_.p - ORIGIN[site_] + sway + vec3{noise1(T * 31, 8), noise1(T * 29, 9), 0} * (jig * 0.3f);
+    // the head goes up and down with the legs, twice in a double step, and a little from side to side
+    const float gait_ = body_ ? sat(me_.v / 1.3f) : 0;
+    cam.pos = seen_.p - ORIGIN[site_] + sway + vec3{std::cos(seen_.yaw) * std::sin(me_.ph * 2 * PI) * 0.010f, -std::cos(me_.ph * 4 * PI + 0.5f) * 0.013f, std::sin(seen_.yaw) * std::sin(me_.ph * 2 * PI) * 0.010f} * gait_ + vec3{noise1(T * 31, 8), noise1(T * 29, 9), 0} * (jig * 0.3f);
     cam.look(seen_.yaw + jig * noise1(T * 27, 10), seen_.pitch + jig * noise1(T * 25, 11), 0);
     focus_ = approach(focus_, held.kind ? std::max(0.12f, dot(held.at - cam.pos, cam.fwd)) : std::min(depthAt({aspect() / 2, 0.5f}), 4.f), 9, dt);
     ear = cam.pos, earRight = cam.right;

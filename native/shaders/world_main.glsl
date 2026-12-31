@@ -13,6 +13,7 @@ layout(location = 2) in vec2 uv0;
 layout(location = 3) in vec2 lm;
 layout(location = 4) flat in uint mi;
 layout(location = 5) flat in uint ci;
+layout(location = 6) flat in vec3 dye;               // the colour that this one of them has been painted in
 layout(location = 0) out vec4 o;
 void main() {
 #ifdef BARE
@@ -20,7 +21,7 @@ void main() {
 #ifdef CUT
     if (A.a < 0.42) discard;
 #endif
-    vec3 w = max(A.rgb * m.tint, vec3(0.0)) * (0.55 + 0.45 * normalize(N).y * 0.5) * (lm.x >= 0.0 ? 0.4 + 1.6 * texCL(S.lma, lm, 0.0).r : 1.0);
+    vec3 w = max(A.rgb * m.tint, vec3(0.0)) * ((m.flags & 64u) != 0u ? dye : vec3(1.0)) * (0.55 + 0.45 * normalize(N).y * 0.5) * (lm.x >= 0.0 ? 0.4 + 1.6 * texCL(S.lma, lm, 0.0).r : 1.0);
     o = vec4(w / (1.0 + max(w.r, max(w.g, w.b))), 1.0);
     return;
 #else
@@ -48,6 +49,7 @@ void main() {
         alb *= pores;
     }
     alb = max(mix(vec3(lum(alb)), alb, m.sat) * m.tint, vec3(0.0));
+    if ((m.flags & 64u) != 0u) alb *= dye;
 #ifdef PLAIN
     vec3 El = lm.x >= 0.0 ? (exp(texCL(S.lma, lm, 0.0).r * 5.9939615) - 1.0) * S.gain[0].rgb + (exp(texCL(S.lma, lm, 0.0).g * 5.9939615) - 1.0) * S.gain[1].rgb + (exp(texCL(S.lmb, lm, 0.0).r * 5.9939615) - 1.0) * S.gain[2].rgb : max(pr.sh[0].rgb, vec3(0.0));
     vec3 cl = alb * El + (m.group >= 0.0 ? m.emit * S.gain[int(m.group)].w : vec3(0.0));

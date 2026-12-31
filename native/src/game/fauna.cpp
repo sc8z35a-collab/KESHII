@@ -3,6 +3,7 @@
 // be carried off.
 #include "game/place.h"
 #include "game/poi.h"
+#include "game/road.h"
 #include "game/stage.h"
 
 using namespace mind;
@@ -36,7 +37,7 @@ void leg(Round& r, Pose a, Pose b, bool back = false, float stop = 0) {
 Pose about(Round& r, Pose a) {
     const float c = std::cos(a.h * PI / 180), s = std::sin(a.h * PI / 180);
     auto at = [&](float f, float right, float turn) { return Pose{a.x + c * f + s * right, a.y + s * f - c * right, a.h - turn}; };
-    const Pose p = at(3.3f, 2.5f, 72), q = at(2.7f, -0.5f, 118), e = at(-2.4f, 3, 180);
+    const Pose p = at(3.3f, 2.5f, 72), q = at(2.7f, 0.6f, 118), e = at(-2.4f, 3, 180);
     leg(r, a, p, false, 0.7f), leg(r, p, q, true, 0.7f), leg(r, q, e);
     return e;
 }
@@ -91,16 +92,18 @@ void Stage::traffic(float dt, Fx& fx) {
     if (cars.empty()) {
         static constexpr int ROUND[7] = {0, 1, 1, 2, 2, 3, 3};
         static constexpr float WHERE[7] = {0.02f, 0.1f, 0.6f, 0.2f, 0.72f, 0.3f, 0.8f};
-        for (int i = 0; i < 7; i++) cars.push_back({ROUND[i], WHERE[i] * float(rounds()[size_t(ROUND[i])].at.size()), 5, 0, uint8_t(i % 2), uint8_t(i)});
+        for (int i = 0; i < 7; i++) cars.push_back({ROUND[i], WHERE[i] * float(rounds()[size_t(ROUND[i])].at.size()), 5, 0, uint8_t(i % 3), uint8_t(i)});
     }
     // where each of them will be, metre by metre, further on along its round
-    constexpr int AHEAD = 15;
-    std::vector<std::array<vec3, AHEAD>> path(cars.size());
+    constexpr int AHEAD = 15, FAR_ = 40;
+    std::vector<std::array<vec3, FAR_>> path(cars.size());
+    // the middle of the crossing with its four walks: nobody goes in who could not get out again on the other side
+    const auto middle = [](vec3 p, float more) { return p.x > -66.0f - more && p.x < -50.0f + more && p.z < -8.0f + more && p.z > -20.0f - more; };
     for (size_t q = 0; q < cars.size(); q++) {
         const std::vector<Bit_>& r = rounds()[size_t(cars[q].round)].at;
         size_t i = size_t(cars[q].s) % r.size();
         float u = cars[q].s - std::floor(cars[q].s), left = 0;
-        for (int k = 0; k < AHEAD; k++) {
+        for (int k = 0; k < FAR_; k++) {
             for (;;) {
                 const size_t j = (i + 1) % r.size();
                 const float L = std::max(flat(r[j].p - r[i].p), 0.02f);
@@ -116,25 +119,127 @@ void Stage::traffic(float dt, Fx& fx) {
         const float u = c.s - std::floor(c.s);
         c.p = lerp(r[i].p, r[j].p, u), c.p.y = -3.845f, c.h = r[i].h + wrapPi(r[j].h - r[i].h) * u;
         const vec3 fwd{std::cos(c.h), 0, -std::sin(c.h)}, side{-fwd.z, 0, fwd.x}, way_ = r[i].back ? fwd * -1.f : fwd;
-        if (c.wait > 0) { c.wait -= dt, c.v = 0; continue; }
+        if (c.wait > 0) {
+            c.wait -= dt, c.v = 0;
+            // out into the road backwards: only when nobody comes, a look over the shoulder first
+            if (c.wait <= 0 && r[(i + 2) % n].back && c.held < 45) {
+                const size_t self = size_t(&c - cars.data());
+                bool free = true;
+                for (size_t q = 0; q < cars.size(); q++) if (q != self && flat(cars[q].p - c.p) < 40)
+                    for (int d = 2; d < 10; d++) {
+                        free &= flat(path[self][size_t(d)] - vec3{cars[q].p.x, 0, cars[q].p.z}) > 3;
+                        for (int e = 0; e < 26 && cars[q].wait <= 0; e++) free &= flat(path[self][size_t(d)] - path[q][size_t(e)]) > 2.5f;
+                    }
+                if (!free) c.wait = 0.3f, c.held += 0.3f;
+                else c.held = 0;
+            }
+            continue;
+        }
         float want = r[i].v;
         // whoever stands or drives on the metres that come next: it stops behind him. And where two rounds cross or run into one, the
         // lower number goes first and the other waits outside; whoever is in there already goes on, and the first one waits for him.
         const auto brake = [](float room) { return std::sqrt(std::max(0.f, 4 * room)); };
         const size_t me = size_t(&c - cars.data());
+        // whoever turns off lets those who go straight on pass first
+        const auto rank = [&](size_t q) { const auto& a = path[q]; const vec3 u = normalize(a[1] - a[0]); float most = 1; for (size_t k = 3; k < 11; k += 2) most = std::min(most, dot(u, normalize(a[k + 1] - a[k]))); return q + (most < 0.75f ? cars.size() : 0); };
+        const size_t mine = rank(me);
+        // nose against flank and neither can go on: the one with the higher number backs away a few metres and lets the other one by
+        if (c.away <= 0 && c.held > 9) for (size_t q = 0; q < (c.held > 24 ? cars.size() : me); q++) {
+            const Car& o = cars[q];
+            if (q == me || o.held < 6 || o.wait > 0 || std::cos(o.h - c.h) > 0.8f || flat(o.p - c.p) > 7) continue;
+            bool his = false;
+            for (int d = 1; d < 8; d++) his |= flat(path[q][size_t(d)] - vec3{c.p.x, 0, c.p.z}) < 2.4f;
+            if (his) { c.away = 4; break; }
+        }
+        if (c.away > 0) {
+            bool room = true;
+            for (const Car& o : cars) if (&o != &c) room &= dot(o.p - c.p, way_) > 0 || flat(o.p - c.p) > 4.3f || std::fabs(dot(o.p - c.p, vec3{-way_.z, 0, way_.x})) > 1.7f;
+            for (const Folk& f : folk) room &= dot(f.w.p - c.p, way_) > 0 || flat(f.w.p - c.p) > 3.2f;
+            if (std::fabs(watcher.y - 1.5f - road::LEVEL) < 1) room &= dot(watcher - c.p, way_) > 0 || flat(watcher - c.p) > 3.2f;
+            c.v = room ? std::min(0.9f, c.v + 0.7f * dt) : 0;
+            const float step = c.v * dt;
+            c.away -= room ? step : dt * 0.5f, c.s -= step / std::max(flat(r[j].p - r[i].p), 0.02f), c.roll -= step * (r[i].back ? -1.f : 1.f) / 0.275f;
+            if (c.s < 0) c.s += float(n);
+            if (c.away <= 0) c.held = 0, c.v = 0, c.wait = 3.5f;
+            continue;
+        }
         for (size_t q = 0; q < cars.size(); q++) {
             const Car& o = cars[q];
             if (q == me || flat(o.p - c.p) > 30) continue;
-            for (int d = 1; d < AHEAD; d++) if (flat(path[me][size_t(d)] - vec3{o.p.x, 0, o.p.z}) < 2.4f) { if (dot(o.p - c.p, way_) > 0 || d > 2) want = std::min(want, brake(float(d) - 2.9f)); break; }
-            if (q > me || c.held > 25 || o.wait > 3) continue;
+            // two that meet in a narrow lane pass each other with a hand's breadth; behind one another they keep more
+            const float broad = std::cos(o.h - c.h) < -0.8f ? 1.60f : 2.4f;
+            for (int d = 1; d < AHEAD; d++) if (flat(path[me][size_t(d)] - vec3{o.p.x, 0, o.p.z}) < broad) { if (dot(o.p - c.p, way_) > 0 || d > 2) want = std::min(want, brake(float(d) - 2.9f)); break; }
+            if (c.held > 25 || o.wait > 3) continue;
             for (int d = 0; d < AHEAD - 1; d++) {
+                // (one that is there already goes first, whatever its number)
                 bool cross_ = false;
-                for (int e = 0; e < AHEAD && !cross_; e++) cross_ = flat(path[q][size_t(e)] - path[me][size_t(d)]) < 2.5f;
+                for (int e = 0; e < (rank(q) > mine ? 5 : AHEAD) && !cross_; e++) cross_ = flat(path[q][size_t(e)] - path[me][size_t(d)]) < (broad < 2 ? broad : 2.5f);
+                if (cross_ && middle(path[me][size_t(d)], 1)) break;     // there the ones who have been let in go, see below
                 if (cross_) { if (d > 3) want = std::min(want, brake(float(d) - 3.6f)); break; }
             }
         }
+        if (c.in && !middle(c.p, 2.4f) && middle(path[me][0], 3.2f) == false && !middle(path[me][8], 0)) c.in = false;
+        // Is there a way through for it now? Not across the way of one who is in already; whoever turns to the right lets those who come towards
+        // him go first; and behind the crossing there must be room for a whole car.
+        const auto clear = [&](size_t m, const road::Line& l) {
+            const auto& w = path[m];
+            int out_ = 0, in_ = 0;
+            while (in_ < FAR_ - 1 && !middle(w[size_t(in_)], 0)) in_++;
+            for (out_ = in_; out_ < FAR_ - 1 && middle(w[size_t(out_)], 0);) out_++;
+            const auto head = [&](const std::array<vec3, FAR_>& a, int k) { const size_t e = size_t(std::clamp(k, 1, FAR_ - 2)); return normalize(a[e + 1] - a[e - 1]); };
+            const bool right = head(w, out_).x * -l.way.z + head(w, out_).z * l.way.x > 0.5f;
+            for (size_t q = 0; q < cars.size(); q++) {
+                const Car& o = cars[q];
+                if (q == m) continue;
+                // one after the other: whoever has another one in front of him in the lane waits until that one has gone in
+                for (int k = 1; k <= in_ && !o.in; k++) if (dot(o.p - w[0], l.way) > 0.5f && flat(w[size_t(k)] - vec3{o.p.x, 0, o.p.z}) < 1.6f) return false;
+                const bool within = o.in || middle(o.p, 1.8f);
+                for (int k = out_ - 2; k < std::min(out_ + 6, FAR_); k++) if (o.v < 2 && flat(w[size_t(k)] - vec3{o.p.x, 0, o.p.z}) < 2.4f) return false;
+                const bool comes = right && !within && o.held < 8 && o.v > 0.8f && dot(head(path[q], 0), l.way) < -0.8f && dot(head(path[q], 24), l.way) < -0.8f && flat(o.p - l.at) < 38;
+                if (!within && !comes) continue;
+                for (int d = in_; d <= out_; d++) {
+                    int near_ = 0;
+                    float r_ = 1e9f;
+                    for (int e = 0; e < FAR_; e++) if (const float x = flat(path[q][size_t(e)] - w[size_t(d)]); x < r_ && (e == 0 || middle(path[q][size_t(e)], 1))) r_ = x, near_ = e;
+                    if (r_ < 2.35f && dot(head(path[q], near_), head(w, d)) < 0.88f) return false;
+                }
+            }
+            return true;
+        };
+        // the lines: the lamp's, unless it could no longer stop in front of one that has just turned; the crossing without a lamp when somebody is on it or about to be
+        for (const road::Line& l : road::LINES) {
+            if (dot(way_, l.way) < 0.6f || flat(c.p - l.at) > 17) continue;
+            const float room = dot(l.at - c.p, l.way) - 2.15f, off = std::fabs(dot(l.at - c.p, vec3{-l.way.z, 0, l.way.x}));
+            if (room < -0.6f || off > l.half + 0.4f) continue;
+            bool halt = false;
+            if (l.street >= 0) {
+                const road::Lamp a = road::lamp(lights, l.street);
+                const bool late = a == road::STOP || (a == road::CLEAR && room > c.v * c.v / 7);
+                if (late) c.in = false;
+                else if (!c.in && room < 11) c.in = clear(me, l);
+                halt = !c.in;
+            }
+            else for (const Folk& f : folk) halt |= std::fabs(f.w.p.x - (l.at.x - l.way.x * -2.0f)) < 2.6f && ((f.mood == 2 && f.w.p.z < -10.6f && f.w.p.z > -17.4f) || (f.mood == 1 && f.wait > 0.4f)) && c.v * c.v < 9 * std::max(room, 0.f) + 1;
+            if (halt) want = std::min(want, room < 0.12f ? 0.f : std::sqrt(5 * room));
+        }
+        // and people wherever they are, the inspector as well
+        const auto person = [&](vec3 p) { if (dot(p - c.p, way_) < 1.0f) return; for (int d = 1; d < AHEAD; d++) if (flat(path[me][size_t(d)] - vec3{p.x, 0, p.z}) < 1.15f) { want = std::min(want, brake(float(d) - 3.0f)); break; } };
+        for (const Folk& f : folk) if (flat(f.w.p - c.p) < 16) {
+            person(f.w.p);
+            // somebody who walks across its way, over the road or along the pavement in front of a yard, will be further on by the time it gets there: it lets him pass and does not cut in in front of him
+            if (f.w.v > 0.2f) for (float t = 0.5f; t < 4.1f; t += 0.5f) {
+                const vec3 q = f.w.p + vec3{std::sin(f.w.yaw), 0, std::cos(f.w.yaw)} * (f.w.v * t);
+                for (int d = 3; d < AHEAD; d++) if (flat(path[me][size_t(d)] - vec3{q.x, 0, q.z}) < 1.2f) { want = std::min(want, brake(float(d) - 3.4f)); break; }
+            }
+        }
+        if (std::fabs(watcher.y - 1.5f - road::LEVEL) < 1 && flat(watcher - c.p) < 16) person(watcher);
         c.held = want < 0.1f ? c.held + dt : std::max(0.f, c.held - 0.3f * dt);
-        c.v = approach(c.v, want, want < c.v ? 3.5f : 0.8f, dt);
+        const float had = c.v;
+        // what the engine and the brakes of a small car can do: at most 2 m/s more in a second, less the faster it is; 7 m/s less
+        c.v = want < c.v ? std::max(want, c.v - 7 * dt) : std::min(want, c.v + 2.0f * (1 - 0.55f * sat(c.v / 11)) * dt);
+        // on its springs: it dips with the braking and swings back; the front wheels point along the bend
+        c.nod += (std::clamp((had - c.v) / std::max(dt, 1e-3f), -2.f, 4.f) * 0.0062f - c.nod) * (1 - std::exp(-dt * 6));
+        c.steer += (std::clamp(std::atan(wrapPi(r[(i + 3) % n].h - r[i].h) * 2.5f / std::max(flat(r[(i + 3) % n].p - r[i].p), 0.3f)), -0.6f, 0.6f) * (r[i].back ? -1.f : 1.f) - c.steer) * (1 - std::exp(-dt * 7));
         const float was = c.s;
         c.s += std::max(c.v, want < 0.1f ? 0.f : 0.05f) * dt / std::max(flat(r[j].p - r[i].p), 0.02f);
         if (size_t(c.s) != size_t(was) && r[i].stop > 0) c.wait = r[i].stop;
@@ -492,14 +597,6 @@ void Stage::carries(Beast& b, float dt, Fx& fx) {
 }
 // ------------------------------------------------------------------------------------------------- what they look like: ellipsoids for now
 void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const mat4&, vec4, float)>& put) const {
-    for (const Car& c : cars) {
-        if (length(c.p - cam) > 130) continue;
-        static const vec4 PAINT[7] = {{.86f, .86f, .84f, 1}, {.10f, .12f, .16f, 1}, {.55f, .06f, .05f, 1}, {.42f, .50f, .56f, 1}, {.80f, .72f, .52f, 1}, {.14f, .30f, .26f, 1}, {.62f, .62f, .64f, 1}};
-        const quat q = axisAngle({0, 1, 0}, c.h + PI);             // its nose is at -x
-        put(c.kind ? 1 : 0, trs(c.p, q), PAINT[c.paint % 7], 0);
-        const float r = c.kind ? 0.28f : 0.27f;
-        for (float w : {-1.12f, 1.09f}) for (float s : {-0.665f, 0.665f}) put(2, trs(c.p + rotate(q, vec3{w, r, s}), q * axisAngle({0, 0, 1}, c.roll), vec3{r, r, r}), {1, 1, 1, 1}, 0);
-    }
     for (const std::vector<Beast>* all : {&beasts, &hunters}) for (const Beast& b : *all) {
         const Kind& k = KIND[b.kind];
         const float s = k.len * b.size;

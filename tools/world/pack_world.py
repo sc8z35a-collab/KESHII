@@ -59,7 +59,7 @@ def tex_keys(k):
 
 def tex_list():
     L, res = [], {}
-    for s in SECT:
+    for s in SECT + ('living',):
         f = f'{W}/{s}.json'
         if not os.path.exists(f):
             continue
@@ -69,7 +69,7 @@ def tex_list():
                     if t not in res:
                         L.append(t)
                     most = max([Image.open(f).size[0] for f in t[1:] if isinstance(f, str)], default=0)
-                    want = 4096 if k['name'] in NEAR else 2048 if k['name'][:3] in ('pl_', 'fl_', 'tn_') or most >= 4096 else max(k['res'], 1024 if s != 'town' else 0)
+                    want = 4096 if k['name'] in NEAR else 2048 if k['name'][:3] in ('pl_', 'fl_', 'tn_', 'lv_') or most >= 4096 else max(k['res'], 1024 if s != 'town' else 0)
                     res[t] = max(res.get(t, 0), min(want, max(most, 512)))
     return L, res
 
@@ -158,6 +158,24 @@ def tex():
 
 
 # ---------------------------------------------------------------- geometry
+def pack_mats(mats, avg):
+    B = []
+    L, _ = tex_list()
+    ix = {t: i for i, t in enumerate(L)}
+    for k, (c, al) in zip(mats, avg):
+        a, b, e = tex_keys(k)
+        w = k['wear'] or {}
+        em = np.array(k['emit'], float) * k['es']
+        glows = em.max() > 0 or (k['emap'] and k['es'])
+        lum = np.array([.2126, .7152, .0722])
+        mean = float((np.array(c) @ lum) / max(1e-3, np.array(k['tint'], float) @ lum))
+        fl = (1 if k['cut'] else 0) | (2 if k['two'] else 0) | (4 if k['glass'] else 0) | (8 if b and (k['met'] or (k.get('orm') is not None)) else 0) | (16 if b and k['nor'] else 0) | (32 if b and (k['rgh'] or k.get('orm')) else 0) | (64 if k.get('dyed') else 0)
+        at = w.get('at') or [0, 0, 0]
+        B.append(struct.pack('<4f4f4f4f4f4i4f4f', *(k['glass'] or k['tint']), k['rm'], *em, float(GR[k['group']]) if glows else -1.0, w.get('rust', 0), w.get('grime', 0), w.get('dust', 0), w.get('mold', 0), w.get('stain', 0), w.get('seed', 0), w.get('base', 0), w.get('r', 0),
+                             k['ra'], k['metal'] or 0, k['nstr'], k['sat'], ix[a] if a else -1, ix[b] if b else -1, ix[e] if e else -1, fl, *[float(q) for q in k['blink']], k['scroll'], min(max(mean, .02), 1.0), k.get('coat') or 0.0, 0.0, 0.0))
+    return b''.join(B)
+
+
 # The ground of the town goes on under the works, right through the cellar: there it is cut away. Corners, normals and both sets of picture
 # coordinates of the pieces are where they were on the whole triangle.
 CELLAR = ((-94.82, -86.18, 37.98, 43.62), (-94.72, -89.68, 35.18, 38.02))
@@ -183,10 +201,21 @@ def hollow(d):
         V = np.concatenate([V[keep], np.array(new).reshape(-1, 3, V.shape[2])]); one = {k: np.concatenate([q[keep], q[of]]) if of else q[keep] for k, q in one.items()}
     print('cut away above the cellar:', cut)
     n = len(V); return dict(one, p=V[:, :, :3].reshape(-1, 3).astype(np.float32), n=V[:, :, 3:6].reshape(-1, 3).astype(np.float32), uv=V[:, :, 6:8].reshape(-1, 2).astype(np.float32), luv=V[:, :, 8:10].reshape(-1, 2).astype(np.float32))
+def uncar(d, J):
+    """The cars that stand about are drawn as those that drive are (tools/living/cars.py): the first ones go, and a list of where they stood stays."""
+    nt = len(d['m']); P = d['p'].reshape(nt, 3, 3); gone = np.zeros(nt, bool); rows = []
+    for i, s in enumerate(q for q in J['solids'] if q['name'] == 'car' or abs(q['h'][0] - 1.72) < .004):
+        c, u, h = np.array(s['c']), np.array(s['ax'][0]), np.array(s['h']); u = u / np.linalg.norm(u); v = np.array([-u[1], u[0], 0]); q = P - c
+        gone |= ((np.abs(q @ u) < h[0] + .16) & (np.abs(q @ v) < h[1] + .26) & (q[..., 2] > -h[2] - .05) & (q[..., 2] < h[2] + .30)).all(1)
+        kind = 'hatch' if h[2] < .8 else ('wagon', 'van', 'wagon')[i % 3]
+        rows.append('    {"%s", {%.3ff, %.3ff, %.3ff}, %.4ff, %d},' % (kind, c[0], c[2] - h[2], -c[1], math.atan2(-u[0], u[1]), i))
+    open(os.path.join(HERE, '../../native/src/game/parked.gen.h'), 'w').write('// Written by tools/world/pack_world.py: cars that stand about in the town.\n#pragma once\nstruct Parked { const char* kind; vec3 at; float yaw; int id; };\ninline constexpr Parked PARKED[] = {\n' + '\n'.join(rows) + '\n};\n')
+    print('cars', len(rows), 'triangles', int(gone.sum()))
+    k = ~gone; k3 = np.repeat(k, 3); return {n: (d[n][k3] if len(d[n]) == 3 * nt else d[n][k]) for n in ('m', 'probe', 'part', 'size', 'p', 'n', 'uv', 'luv')}
 def geo(sector):
     d = np.load(f'{W}/{sector}.npz')
-    if sector == 'town': d = hollow(d)
     J = json.load(open(f'{W}/{sector}.json'))
+    if sector == 'town': d = uncar(hollow(d), J)
     from extra import add
     d = add(sector, J, d)
     mats = J['mats']
@@ -266,19 +295,7 @@ def geo(sector):
         lo, hi = P3[a:b].min((0, 1)), P3[a:b].max((0, 1))
         reach = (5.0, 26.0, 90.0, 1e9)[k[3]] * (1.0 if sector != 'flat' else .8)
         B.append(struct.pack('<3fI3fIIIIf', *lo, a * 3, *hi, (b - a) * 3, int(k[0]), int(k[1]), int(k[2]), reach))
-    L, _ = tex_list()
-    ix = {t: i for i, t in enumerate(L)}
-    for k, (c, al) in zip(mats, J['avg']):
-        a, b, e = tex_keys(k)
-        w = k['wear'] or {}
-        em = np.array(k['emit'], float) * k['es']
-        glows = em.max() > 0 or (k['emap'] and k['es'])
-        lum = np.array([.2126, .7152, .0722])
-        mean = float((np.array(c) @ lum) / max(1e-3, np.array(k['tint'], float) @ lum))
-        fl = (1 if k['cut'] else 0) | (2 if k['two'] else 0) | (4 if k['glass'] else 0) | (8 if b and (k['met'] or (k.get('orm') is not None)) else 0) | (16 if b and k['nor'] else 0) | (32 if b and (k['rgh'] or k.get('orm')) else 0)
-        at = w.get('at') or [0, 0, 0]
-        B.append(struct.pack('<4f4f4f4f4f4i4f4f', *(k['glass'] or k['tint']), k['rm'], *em, float(GR[k['group']]) if glows else -1.0, w.get('rust', 0), w.get('grime', 0), w.get('dust', 0), w.get('mold', 0), w.get('stain', 0), w.get('seed', 0), w.get('base', 0), w.get('r', 0),
-                             k['ra'], k['metal'] or 0, k['nstr'], k['sat'], ix[a] if a else -1, ix[b] if b else -1, ix[e] if e else -1, fl, *[float(q) for q in k['blink']], k['scroll'], min(max(mean, .02), 1.0), k.get('coat') or 0.0, 0.0, 0.0))
+    B.append(pack_mats(mats, J['avg']))
     g3 = lambda q: (q[0], q[2], -q[1])
     for s in J['solids']:
         ax = [g3(q) for q in s['ax']]

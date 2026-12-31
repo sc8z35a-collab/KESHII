@@ -6,6 +6,7 @@
 
 #include "gfx/vk.h"
 #include "render/gpu_types.h"
+#include "render/living.h"
 
 namespace world {
 enum Sector { FLAT, TOWN, PLANT, SECTORS };
@@ -52,6 +53,8 @@ class WorldDraw {
     // Today's light and where moving parts are; once per frame.
     void prepare(const SceneView& s);
     void draw(VkCommandBuffer c, VkDeviceAddress frame, const List& l, uint32_t cls, const mat4* sun = nullptr) const;
+    // Those who move about: only the ones inside the picture (or within the reach of a lamp's map).
+    void drawLiving(VkCommandBuffer c, VkDeviceAddress frame, const std::vector<living::Figure>& all, const mat4& vp, vec3 shift, vec3 eye, uint32_t cls, const mat4* sun = nullptr) const;
     const gfx::Image& cube(world::Sector s, int probe, bool sky) const { return s_[s].cube[size_t(probe) * 2 + (sky ? 1 : 0)]; }
     uint32_t sky(int i) const { return sky_[i].id; }                 // day dusk night cloudy, then nine sheets of clouds
     size_t drawn() const { return drawn_; }
@@ -63,6 +66,7 @@ class WorldDraw {
         std::vector<gfx::Image> cube;
         VkDeviceAddress frame = 0, probes = 0, parts = 0;       // today's constants
     } s_[world::SECTORS];
+    struct Living { gfx::Buffer v, i, m; VkDeviceAddress who = 0, bones = 0; } live_;
     gfx::Device* d_ = nullptr;
     std::vector<gfx::Image> tex_;
     gfx::Image sky_[13];

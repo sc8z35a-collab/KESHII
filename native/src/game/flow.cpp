@@ -864,7 +864,7 @@ bool Game::inSight(int site) const {
 }
 // Everything that goes on where he is and wherever he can see from there.
 void Game::places(float dt, Fx& fx) {
-    shiftT_ += dt;
+    shiftT_ += dt, home.lights = phaseT_ + shiftT_;
     if (phase == Phase::Work) clock += dt, outage(dt, fx), slipOut();
     else {
         hour_ = std::min(hour_ + dt / HOUR, 27.f);
@@ -944,6 +944,8 @@ void Game::compose(SceneView& v, float dt, Fx& fx) {
     v.vignette = 0.30f, v.grain = 0.018f, v.bloom = 0.05f;
     atmosphere(v);
     // ---- the doors
+    v.figures.clear(), home.drawFolk(v.figures, seen_.p), drawMyself(v);
+    if (const size_t n = v.extraBoxes.size(); s.site == HOME || seen_.p.z > HALL_HI.z - 8) { home.shadeFolk(v.extraBoxes, seen_.p); for (size_t i = n; i < v.extraBoxes.size(); i++) v.extraBoxes[i].c -= v.origin; }
     v.parts.push_back({"door_home", [&] {
         const vec3 h{-1.78f, 0, -6.39f};
         mat4 m = trs({}, axisAngle({0, 1, 0}, -1.75f * doorA_[0]));

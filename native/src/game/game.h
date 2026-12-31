@@ -536,6 +536,11 @@ class Game {
     // camera
     vec3 safe_;                                             // the last place it could look from
     bool safeSet_ = false;
+    stride::Walk me_;                                            // his own body, under his eyes
+    vec3 vel_;
+    bool body_ = false;                                          // he stands on his feet, so it can be seen
+    void myself(float dt, Fx& fx);
+    void drawMyself(SceneView& v);
     Viewpoint seen_, from_, goal_, back_, near_;                 // where the picture is taken; a glide; before and after a double tap
     float yawV_ = 0, pitchV_ = 0, shake_ = 0, focus_ = 0.5f, edge_ = 0, glide_ = 0, glideFor_ = 1, since_ = 9;
     std::vector<Viewpoint> backed_;            // where he stepped back from, and the way he has gone since: spreading the fingers leads him back along it

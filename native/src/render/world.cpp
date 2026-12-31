@@ -83,6 +83,12 @@ bool WorldDraw::load() {
                 nTex_ = std::max({nTex_, t[0] + 1, t[1] + 1, t[2] + 1});
             }
         }
+        const living::Read& l = living::read();
+        for (uint32_t i = 0; i < l.h.nM; i++) {
+            int32_t t[3];
+            memcpy(t, l.raw.data() + l.at[2] + i * 128 + 80, 12);
+            nTex_ = std::max({nTex_, t[0] + 1, t[1] + 1, t[2] + 1});
+        }
         tex_.resize(size_t(nTex_));
         total_ = SECTORS * 2 + size_t(nTex_ + 7) / 8 + 13;
     }
@@ -110,19 +116,30 @@ bool WorldDraw::load() {
     k -= SECTORS;
     if (k < size_t(nTex_ + 7) / 8) {
         for (size_t i = k * 8; i < std::min(size_t(nTex_), k * 8 + 8); i++) tex_[i] = loadKtex(*d_, readAsset(("world/t" + std::to_string(i) + ".ktex").c_str()));
-        if (k + 1 == size_t(nTex_ + 7) / 8)                                  // now the materials can name their pictures
-            for (int s = 0; s < SECTORS; s++) {
-                Loaded& l = get(Sector(s));
-                uint8_t* m = l.raw.data() + l.at[2];
-                for (uint32_t i = 0; i < l.h.nM; i++)
+        if (k + 1 == size_t(nTex_ + 7) / 8) {                                // now the materials can name their pictures
+            auto name = [&](uint8_t* m, uint32_t n) {
+                for (uint32_t i = 0; i < n; i++)
                     for (int q = 0; q < 3; q++) {
                         int32_t t;
                         memcpy(&t, m + i * 128 + 80 + size_t(q) * 4, 4);
                         if (t >= 0) t = int32_t(tex_[size_t(t)].id), memcpy(m + i * 128 + 80 + size_t(q) * 4, &t, 4);
                     }
-                s_[s].m = d_->buffer(size_t(l.h.nM) * 128, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false), d_->uploadBuffer(s_[s].m, m, size_t(l.h.nM) * 128);
+                Buffer b = d_->buffer(size_t(n) * 128, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false);
+                d_->uploadBuffer(b, m, size_t(n) * 128);
+                return b;
+            };
+            for (int s = 0; s < SECTORS; s++) {
+                Loaded& l = get(Sector(s));
+                s_[s].m = name(l.raw.data() + l.at[2], l.h.nM);
                 Bytes().swap(l.raw);
             }
+            if (living::Read& l = living::read(); !l.raw.empty()) {
+                live_.v = d_->buffer(size_t(l.h.nV) * 32, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false), d_->uploadBuffer(live_.v, l.raw.data() + l.at[0], size_t(l.h.nV) * 32);
+                live_.i = d_->buffer(size_t(l.h.nI) * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, false), d_->uploadBuffer(live_.i, l.raw.data() + l.at[1], size_t(l.h.nI) * 4);
+                live_.m = name(l.raw.data() + l.at[2], l.h.nM);
+                Bytes().swap(l.raw);
+            }
+        }
         return false;
     }
     k -= size_t(nTex_ + 7) / 8;
@@ -168,6 +185,44 @@ void WorldDraw::prepare(const SceneView& s) {
         g.shift = s.origin, g.age = k == PLANT ? s.age : 0;
         g.lma = s_[k].lma.id, g.lmb = s_[k].lmb.id, s_[k].probes = pa, s_[k].parts = ta;
         s_[k].frame = d_->push(&g, sizeof g);
+    }
+    size_t n = 1;                                                            // no bone has the number 0: that is what stands still
+    for (const living::Figure& f : s.figures) n += f.bones.size();
+    auto* C = static_cast<ChunkGpu*>(d_->alloc(std::max<size_t>(1, s.figures.size()) * sizeof(ChunkGpu), live_.who));
+    auto* T = static_cast<vec4*>(d_->alloc(n * 48, live_.bones));
+    T[0] = {1, 0, 0, 0}, T[1] = {0, 1, 0, 0}, T[2] = {0, 0, 1, 0}, n = 1;
+    for (const living::Figure& f : s.figures) {
+        const auto five = [](float x) { return uint32_t(std::sqrt(std::clamp(x, 0.f, 1.f)) * 31 + 0.5f); };
+        *C++ = {uint32_t(f.probe), uint32_t(n) | 0x10000u | (five(f.paint.x) | five(f.paint.y) << 5 | five(f.paint.z) << 10) << 17};
+        for (const mat4& m : f.bones) { for (int r = 0; r < 3; r++) T[n * 3 + size_t(r)] = {m.at(r, 0), m.at(r, 1), m.at(r, 2), m.at(r, 3)}; n++; }
+    }
+}
+
+void WorldDraw::drawLiving(VkCommandBuffer c, VkDeviceAddress frame, const std::vector<living::Figure>& all, const mat4& vp, vec3 shift, vec3 eye, uint32_t cls, const mat4* sun) const {
+    if (all.empty() || !live_.v.h) return;
+    int bound = -1;
+    const VkDeviceAddress how = sun ? d_->push(sun, sizeof *sun) : frame;
+    for (size_t i = 0; i < all.size(); i++) {
+        const living::Figure& f = all[i];
+        if (sun && !f.shade) continue;
+        const vec3 p = f.at - shift;
+        const float away = std::max(0.f, length(f.at - eye) - f.r);
+        bool in = away < 160;
+        for (int a = 0; a < 4 && in; a++) {                                  // left, right, below, above
+            const float g = a & 1 ? 1.f : -1.f;
+            const int r = a / 2;
+            const vec4 q{vp.at(3, 0) + g * vp.at(r, 0), vp.at(3, 1) + g * vp.at(r, 1), vp.at(3, 2) + g * vp.at(r, 2), vp.at(3, 3) + g * vp.at(r, 3)};
+            in = dot(q.xyz(), p) + q.w > -f.r * length(q.xyz());
+        }
+        if (!in) continue;
+        if (bound != f.sector) {
+            bound = f.sector;
+            const Gpu& g = s_[f.sector];
+            const VkDeviceAddress pc[8] = {frame, live_.v.addr, live_.m.addr, g.frame, live_.who, g.probes, live_.bones, how};
+            vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, 0, sizeof pc, pc);
+            vkCmdBindIndexBuffer(c, live_.i.h, 0, VK_INDEX_TYPE_UINT32);
+        }
+        for (const living::Piece& q : living::read().p) if (int(q.model) == f.model && q.cls == cls) vkCmdDrawIndexed(c, q.count, 1, q.first, 0, uint32_t(i)), drawn_ += q.count / 3;
     }
 }
 
@@ -236,6 +291,7 @@ void WorldDraw::destroy() {
         for (Image& i : g.cube) d_->destroyImage(i);
         g.cube.clear();
     }
+    for (Buffer* b : {&live_.v, &live_.i, &live_.m}) d_->destroyBuffer(*b);
     for (Image& i : tex_) d_->destroyImage(i);
     for (Image& i : sky_) d_->destroyImage(i);
     tex_.clear(), done_ = total_ = 0;

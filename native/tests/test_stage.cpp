@@ -1936,6 +1936,7 @@ int main(int argc, char** argv) {
             }
             run(s, 2, t);
             Actor& v = *s.actors[2];
+            if (k & 1) v.e.mind.trait[mind::SHAMEFUL] = 0.9f, v.e.mind.trait[mind::BRAVADO] = 0.1f;       // half of them are of the kind that cannot bear to be looked at
             for (auto& a : s.actors) if (a.get() != &v) a->e.mind.phys[mind::CORTISOL] = 0.5f, a->e.mind.emo[mind::DISTRESS] = 0.4f;
             for (auto& a : s.actors) if (a.get() != &v) joy0 += a->e.mind.emo[mind::JOY], strain0 += a->e.mind.phys[mind::CORTISOL];
             Fx fx;

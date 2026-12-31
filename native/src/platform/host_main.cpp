@@ -716,6 +716,19 @@ struct Player {
                 for (auto& q : G.stage().actors)
                     if (Fx fx; q->place == mind::AT_TABLE) { G.stage().sever(*q, normalize(vec3{0.12f, y < 35 ? -1.f : 1.f, 0.1f}), y < 35 ? -y : y, 1, fx); break; }
             }
+            else if (c == "folk") {                          // folk <who> <how far> <from where, degrees round them; 0: from the front> <height of the eye>
+                size_t i; float d, a, h; s >> i >> d >> a >> h;
+                if (i >= G.home.folk.size()) continue;
+                const Folk& f = G.home.folk[i];
+                printf("folk %zu at %.1f %.1f\n", i, f.w.p.x, f.w.p.z);
+                const float y = f.w.yaw + a * PI / 180;
+                Viewpoint e;
+                e.p = f.w.p + vec3{std::sin(y) * d, h, std::cos(y) * d};
+                const vec3 q = f.w.p + vec3{0, 0.52f * f.tall, 0} - e.p;
+                e.yaw = std::atan2(q.x, -q.z), e.pitch = std::atan2(q.y, std::hypot(q.x, q.z));
+                G.stand(e), wait(0.02f);
+                printf("folk %zu at %.1f %.1f, %.2f m/s, mood %d\n", i, f.w.p.x, -f.w.p.z, f.w.v, f.mood);
+            }
             else if (c == "stand") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch; G.stand(e), wait(0.1f); }      // in the coordinates of the world, radians
             else if (c == "near") { Viewpoint e; s >> e.p.x >> e.p.y >> e.p.z >> e.yaw >> e.pitch, e.p += ORIGIN[G.site_], G.stand(e), wait(0.1f); }      // ... of the stage
             else if (c == "face") s >> x, face(x);
