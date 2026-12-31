@@ -2194,6 +2194,22 @@ int main(int argc, char** argv) {
             CHECK(did[2][2] >= 5 && did[2][0] <= 2, "the shy one does not keep away: %d", did[2][2]);
             CHECK(did[3][0] <= 1 && did[3][3] >= 3, "the cruel one: %d %d", did[3][0], did[3][3]);
         }
+        {   // whoever slips out of sight is lost: one that is after him looks where he saw him last, and gives up
+            int lost = 0, hit = 0;
+            for (uint64_t r = 0; r < 4; r++) {
+                auto q = pair(before, r + 40);
+                look(*q);
+                will::Offer f;
+                f.deed = will::D_FIGHT, f.who = q->b->e.id, f.at = q->s.foot(*q->b), f.reach = 0.034f, f.value = 1;
+                q->a->e.mind.emo[mind::RAGE] = 0.9f, q->a->will.drop(), q->a->will.begin(f), q->a->think = 60;
+                q->s.putAt(*q->b, vec3{0.02f, 0.001f, -0.62f}, 0);                  // behind its back, and far
+                const float was = q->a->e.mind.painTotal() + q->b->e.mind.painTotal();
+                for (int i = 0; i < 24 && !q->s.lostSight_; i++) { Tally t2; q->b->think = 60, run(q->s, 0.5f, t2); }
+                lost += q->s.lostSight_ > 0, hit += q->b->e.mind.painTotal() > was + 0.05f;
+            }
+            printf("  out of sight: %d of 4 lost, %d beaten all the same\n", lost, hit);
+            CHECK(lost >= 3 && hit == 0, "it knows where he is without seeing him: %d %d", lost, hit);
+        }
     }
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     printf("stage: %s, %.0f ms\n", bad ? "FAILED" : "ok", ms);

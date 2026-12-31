@@ -359,6 +359,7 @@ struct Actor {
     bool farewell = false;         // has said what it had to say
     int lastFoe = -1;              // whom it was fighting a moment ago
     float foeT = 0;
+    float vainT = 0;               // how long it has been looking round for one that is not where it was
     int marks = 0;                 // how often it has done something of that kind today: moves to a new place
     float span = 0;                // how long this step is meant to take
     float wayT = 0;                // seconds the way it has found still holds
@@ -1545,7 +1546,7 @@ class Stage {
     static constexpr float SWIFT = 24;        // drying takes hours, and a day of theirs is short
     std::vector<Gust> gusts_;
     float swung_[2] = {-1, -1};
-    int scabs_ = 0;
+    int scabs_ = 0, lostSight_ = 0;
     vec3 airAt(vec3 p) const;
     void weather(float dt, Fx& fx);
     void laws(Actor& a, float dt, Fx& fx);

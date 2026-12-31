@@ -1138,6 +1138,23 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
     }
     vec3 at = now.at;
     if (o) at = boxOf(*o).c, at.y = foot(*o).y;
+    // Out of sight is out of sight (588): whoever is after somebody goes to where he last saw it, looks about there, and gives up when nobody is there.
+    if (o && !o->e.dead && stanceOf(now.deed) == Stance::Hostile && now.deed != D_SHOOT) {
+        const Glimpse* g = a.regards(o->e.id);
+        const float gap = flat(at - f), gone = g ? float(lived_ - g->at) : 99.f;
+        const bool heard = o->speaking > 0 && gap < 0.25f;
+        if (gone > 0.45f && !heard && gap > 0.045f && a.guide.kind == Guide::None && !rooted(a)) {
+            const vec3 last = g && gone < 40 ? onFloor(g->where, f) : now.at;
+            if (flat(last - f) > 0.040f && a.vainT <= 0) { travel(a, last, 0.030f, dt, fx, 0.3f + 0.6f * m.arousal()); if (w.t > 12) a.vainT = 0.01f; return; }
+            a.vainT += dt, a.regard = s + vec3{0.12f * std::sin(1.9f * a.vainT + float(a.e.id)), 0.01f, 0.12f * std::cos(1.9f * a.vainT + float(a.e.id))}, a.regardT = 0.2f;
+            if (a.vainT > 1.4f + 1.6f * m.trait[PATIENT]) {
+                a.vainT = 0, a.foe = -1, came[now.deed][0]++, lostSight_++, o->e.mind.add(RELIEF, o->will.busy && o->will.now.deed == D_HIDE ? 0.25f : 0.f);
+                a.wear = Mien::Curious, a.wearT = 1.5f, w.finish(m, -0.15f);
+            }
+            return;
+        }
+        a.vainT = 0;
+    }
     if (now.deed >= D_QUARREL && feud(a, o, dt, fx)) return;
     if ((now.deed >= D_BALE) && treat(a, o, dt, fx)) return;
     if (now.deed >= D_CHERISH && cherished(a, o, at, dt, fx)) return;
