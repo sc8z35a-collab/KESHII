@@ -384,7 +384,7 @@ struct Actor {
     double shifted = 0;            // when it last moved its weight
     float idle = 1;                // seconds to the next small movement
     int rank = 0;                  // of what it is saying now
-    float cutT = 0;                // seconds before a scream may break off its own words again
+    float cutT = 0, cried = -99;                // seconds before a scream may break off its own words again
     float breath = 0;              // seconds before it says the next thing
     float mute = 0;                // has nothing more to say of its own accord
     // ---- what it has to say to him: speak.cpp
@@ -1188,6 +1188,8 @@ class Stage {
     // Words and wordless sounds. `to`: whom it speaks to, who may answer. Returns the length in seconds.
     float say(Actor& a, Topic t, float force, Fx& fx, int to = -1, int rank = 1);
     float cry(Actor& a, Voice v, float force, Fx& fx);
+    bool mayCry(const Actor& a, Voice v, float force) const;                  // sounds without words are few: at most one in some seconds in one place, unless it is a real blow
+    double cryAt_ = 0;
     float call(Actor& a, int name, Topic rest, float force, Fx& fx, int to = -1);      // begins with somebody's number, which is their name
     void hush(Actor& a, Fx& fx);
     void calm() { truce_ = 0; }

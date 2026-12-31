@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0x662143f4u;
+constexpr uint32_t STATE_KEY = 0xdb0e2ab6u;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -608,8 +608,8 @@ template <class A> void io(A& a, Actor& v) {
     F(Actor, last_) F(Actor, strip_) F(Actor, stirs_) F(Actor, stirAt_) F(Actor, lantern) F(Actor, since) F(Actor, memT) F(Actor, shoot) F(Actor, dying)
     F(Actor, fading) F(Actor, farewell) F(Actor, lastFoe) F(Actor, foeT) F(Actor, vainT) F(Actor, marks) F(Actor, span) F(Actor, wayT) F(Actor, wayTo) F(Actor, wayAt)
     F(Actor, paths) F(Actor, did) F(Actor, sights) F(Actor, been) F(Actor, spoke) F(Actor, mouthed) F(Actor, fought) F(Actor, argued) F(Actor, beat) F(Actor, beatOf)
-    F(Actor, shifted) F(Actor, idle) F(Actor, rank) F(Actor, cutT) F(Actor, breath) F(Actor, mute) F(Actor, addr) F(Actor, wishes) F(Actor, hopeT) F(Actor, sayT)
-    F(Actor, unheard) F(Actor, stole) F(Actor, toldHim) F(Actor, turnT) F(Actor, freed) F(Actor, spooked) F(Actor, step) F(Actor, wise) F(Actor, braced)
+    F(Actor, shifted) F(Actor, idle) F(Actor, rank) F(Actor, cutT) F(Actor, cried) F(Actor, breath) F(Actor, mute) F(Actor, addr) F(Actor, wishes) F(Actor, hopeT)
+    F(Actor, sayT) F(Actor, unheard) F(Actor, stole) F(Actor, toldHim) F(Actor, turnT) F(Actor, freed) F(Actor, spooked) F(Actor, step) F(Actor, wise) F(Actor, braced)
     F(Actor, sly) F(Actor, faked) F(Actor, tellT) F(Actor, heard) F(Actor, pinned) F(Actor, nail) F(Actor, nailed) F(Actor, pinT) F(Actor, gloat) F(Actor, guilt)
     F(Actor, corpseT) F(Actor, wriggle) F(Actor, lodged) F(Actor, lodgedAt) F(Actor, tale) F(Actor, item) F(Actor, lastHaul) F(Actor, load) F(Actor, strawT)
     F(Actor, belly) F(Actor, bladder) F(Actor, gas) F(Actor, gasMax) F(Actor, windT) F(Actor, windP) F(Actor, windAt) F(Actor, windK) F(Actor, clench) F(Actor, unclench)
@@ -968,10 +968,10 @@ template <class A> void io(A& a, Stage& v) {
     F(Stage, rings_) F(Stage, ringBeats_) F(Stage, named_) F(Stage, misread_) F(Stage, mists_) F(Stage, taints_) F(Stage, handGerm_) F(Stage, plagueT_)
     F(Stage, sickest_) F(Stage, caught_) F(Stage, shuns_) F(Stage, avoided_) F(Stage, nursings_) F(Stage, washed_) F(Stage, gazes_) F(Stage, mutual_) F(Stage, happened)
     F(Stage, listeners) F(Stage, chimes) F(Stage, handed) F(Stage, lessons) F(Stage, musings) F(Stage, uttered) F(Stage, dayT_) F(Stage, dayWas_) F(Stage, handSeen_)
-    F(Stage, handAt_) F(Stage, pressed) F(Stage, agreed) F(Stage, kept) F(Stage, broken) F(Stage, woken) F(Stage, focus) F(Stage, menace) F(Stage, menaceR)
-    F(Stage, boltT) F(Stage, boxLid) F(Stage, boxAt) F(Stage, boxR) F(Stage, boxFront) F(Stage, boxUp) F(Stage, boarding) F(Stage, lens) F(Stage, deaths)
-    F(Stage, court) F(Stage, den) F(Stage, slipped) F(Stage, spider) F(Stage, outage) F(Stage, heat_) F(Stage, stoveP) F(Stage, stoveN) F(Stage, stove)
-    F(Stage, spins_) F(Stage, counts) F(Stage, came) F(Stage, impressions_) F(Stage, eyed_) F(Stage, askedAfter_) F(Stage, keptOff_) F(Stage, summoned_)
+    F(Stage, handAt_) F(Stage, pressed) F(Stage, cryAt_) F(Stage, agreed) F(Stage, kept) F(Stage, broken) F(Stage, woken) F(Stage, focus) F(Stage, menace)
+    F(Stage, menaceR) F(Stage, boltT) F(Stage, boxLid) F(Stage, boxAt) F(Stage, boxR) F(Stage, boxFront) F(Stage, boxUp) F(Stage, boarding) F(Stage, lens)
+    F(Stage, deaths) F(Stage, court) F(Stage, den) F(Stage, slipped) F(Stage, spider) F(Stage, outage) F(Stage, heat_) F(Stage, stoveP) F(Stage, stoveN)
+    F(Stage, stove) F(Stage, spins_) F(Stage, counts) F(Stage, came) F(Stage, impressions_) F(Stage, eyed_) F(Stage, askedAfter_) F(Stage, keptOff_) F(Stage, summoned_)
     F(Stage, eatenWhite) F(Stage, eatenBlack) F(Stage, eatenJunk) F(Stage, later_) F(Stage, answers_) F(Stage, lately_) F(Stage, voicesUp_) F(Stage, chatter_)
     F(Stage, quiet_) F(Stage, own_) F(Stage, targets_) F(Stage, brushes_) F(Stage, convos_) F(Stage, threads) F(Stage, replies_) F(Stage, turnT_) F(Stage, away_)
     F(Stage, tideT_) F(Stage, hidden_) F(Stage, leaked_) F(Stage, mixed_) F(Stage, grave_) F(Stage, paid_) F(Stage, decided_) F(Stage, explained_) F(Stage, excused_)
@@ -1189,7 +1189,7 @@ static_assert(sizeof(Bit) == 1304, "Bit has changed: run tools/state/gen.py");
 static_assert(sizeof(Loose) == 216, "Loose has changed: run tools/state/gen.py");
 static_assert(sizeof(EraserGpu) == 1328, "EraserGpu has changed: run tools/state/gen.py");
 static_assert(sizeof(ArmGpu) == 176, "ArmGpu has changed: run tools/state/gen.py");
-static_assert(sizeof(Actor) == 31584, "Actor has changed: run tools/state/gen.py");
+static_assert(sizeof(Actor) == 31592, "Actor has changed: run tools/state/gen.py");
 static_assert(sizeof(Parcel) == 72, "Parcel has changed: run tools/state/gen.py");
 static_assert(sizeof(Tally) == 60, "Tally has changed: run tools/state/gen.py");
 static_assert(sizeof(Carton) == 20, "Carton has changed: run tools/state/gen.py");
@@ -1274,7 +1274,7 @@ static_assert(sizeof(Stage::Thread) == 436, "Stage::Thread has changed: run tool
 static_assert(sizeof(Stage::Repartee) == 44, "Stage::Repartee has changed: run tools/state/gen.py");
 static_assert(sizeof(Stage::Gust) == 36, "Stage::Gust has changed: run tools/state/gen.py");
 static_assert(sizeof(Hand) == 36, "Hand has changed: run tools/state/gen.py");
-static_assert(sizeof(Stage) == 22040, "Stage has changed: run tools/state/gen.py");
+static_assert(sizeof(Stage) == 22048, "Stage has changed: run tools/state/gen.py");
 static_assert(sizeof(Camera) == 52, "Camera has changed: run tools/state/gen.py");
 static_assert(sizeof(TilePool) == 804, "TilePool has changed: run tools/state/gen.py");
 static_assert(sizeof(Touch) == 80, "Touch has changed: run tools/state/gen.py");
@@ -1292,5 +1292,5 @@ static_assert(sizeof(ReelPlan) == 32, "ReelPlan has changed: run tools/state/gen
 static_assert(sizeof(Murmur) == 40, "Murmur has changed: run tools/state/gen.py");
 static_assert(sizeof(Murmurs) == 120, "Murmurs has changed: run tools/state/gen.py");
 static_assert(sizeof(Game::Reel) == 144, "Game::Reel has changed: run tools/state/gen.py");
-static_assert(sizeof(Game) == 82368, "Game has changed: run tools/state/gen.py");
+static_assert(sizeof(Game) == 82392, "Game has changed: run tools/state/gen.py");
 #endif

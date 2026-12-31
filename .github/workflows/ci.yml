@@ -103,6 +103,29 @@ jobs:
           grep -i "soak" soak.log | tail -n 8; grep -q "soak ${{ matrix.seed }}: ok" soak.log || { grep -v "^ \|^$" soak.log | tail -n 12 | cut -c1-300 > fail/soak-${{ matrix.seed }}.txt; }
       - uses: actions/upload-artifact@v4
         with: { name: 'fail-soak-${{ matrix.seed }}', path: fail, retention-days: 30, if-no-files-found: ignore }
+  heard:                                                   # what reaches the ear, with the real recordings (PROMISES 14 to 20), on request
+    needs: build
+    if: contains(github.event.head_commit.message, '[heard]')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: code
+        env: { NOT: "/assets/world/ /data/" }
+        run: eval "$GET"
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: b }
+      - name: listen
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tools/ci/last.sh voice-packs assets; ls -l assets | grep -E 'takes|sounds|cries' | head -40
+          sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 > /dev/null; chmod +x b/*; mkdir -p fail h; export KESHII_ASSETS=$PWD/assets
+          one() { n=$(echo "$*" | tr ' ' '_'); KESHII_DATA=$(mktemp -d) timeout 3000 b/t_heard "$@" > "h/$n.txt" 2>&1; tail -n 6 "h/$n.txt" | grep -E 'FAIL|exceed|bort' | sort | uniq -c | head -5 | sed "s/^/$n: /" >> fail/heard.txt; }
+          export -f one; printf '%s\n' '0 3 5' '0 3 6' '0 3 7' '0 3 8' '1 3 5' '1 3 6' '1 3 7' '1 3 8' '0 3 5 touch' '1 3 5 touch' '0 20 9' '1 20 9' | xargs -P 4 -I{} bash -c 'one {}'
+          b/t_voice > h/voice.txt 2>&1 || grep FAIL h/voice.txt | head -5 >> fail/heard.txt; [ -s fail/heard.txt ] || rm -f fail/heard.txt
+          grep -hE 'sentences a min|min:|recordings' h/*.txt | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=heard::/'; echo; tail -n 2 h/voice.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: fail-heard, path: fail, retention-days: 30, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: heard, path: h, retention-days: 30 }
   pictures:
     needs: build
     if: contains(github.event.head_commit.message, '[pictures]')
@@ -127,7 +150,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: fail-pictures, path: fail, retention-days: 30, if-no-files-found: ignore }
   result:
-    needs: [build, test, apk, pictures, soak]
+    needs: [build, test, apk, pictures, soak, heard]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:

@@ -36,7 +36,7 @@ void Stage::wail(Actor& a, Move m, int arg, Voice v, float force, float words, F
     if (v == Voice::Scream && w.hoarse > 0.62f) v = Voice::Moan, force *= 0.8f;                 // there is nothing left to scream with
     if (force > 0.6f) w.hoarse = sat(w.hoarse + 0.05f * force * (v == Voice::Scream ? 2.f : 1.f));
     (m == Move::Pain ? aches_[size_t(arg)] : dreads_[size_t(arg)])++;
-    if (a.e.mind.why.due(words) && saying(a, m, arg, std::min(force, 1.1f), fx)) { a.rank = force > 0.75f ? 3 : force > 0.4f ? 2 : 1; return; }
+    if ((a.e.mind.why.due(words) || !mayCry(a, v, force)) && saying(a, m, arg, std::min(force, 1.1f), fx)) { a.rank = force > 0.75f ? 3 : force > 0.4f ? 2 : 1; return; }
     if (v == Voice::None) return;
     cry(a, v, force, fx), a.rank = std::max(a.rank, force > 0.75f ? 3 : force > 0.4f ? 2 : 1);
     if (v == Voice::Scream && force > 0.6f) tell(S_SCREAM, foot(a), 0.6f, 0.5f * force, a.e.id, a.e.id);

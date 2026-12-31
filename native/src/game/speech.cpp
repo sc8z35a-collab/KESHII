@@ -169,9 +169,19 @@ bool Stage::mayTalk(Actor& a, Topic t, float force) {
     else a.mute = std::max(a.mute, mine ? 1.2f : 3.f);
     return true;
 }
+// Who only screams has nothing to tell. One place has breath for about seven wordless sounds a minute, somebody by himself for one in twelve seconds;
+// what really tears it, and whatever the hand does to it, comes through all the same. The rest goes into words, or shows in the face.
+bool Stage::mayCry(const Actor& a, Voice v, float force) const {
+    if (v == Voice::Chew || v == Voice::Death || a.e.dead || a.dying > 0) return true;
+    const float since = float(lived_) - a.cried;
+    if (a.held || a.agony.byHand > 0 || a.place == AT_PRESS) return since > 2.5f;
+    if (force > 0.95f && v == Voice::Scream) return since > 6 && cryAt_ < lived_ + 45;
+    return since > 12 && cryAt_ < lived_ + 9;
+}
 float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
     if (v == Voice::None) return 0;
     if (!a.e.dead && !moved(a, heart::cry(v))) { v = heart::voice(a.heart.feel); if (v == Voice::None) return 0; }
+    if (!mayCry(a, v, force)) return 0;
     if (v == Voice::Chew) { fx.play(Snd::Crunch, restToWorld(a, {0, 50, 8}), 0.12f + 0.2f * force, 1.5f); return 0; }
     if (!hasFloor(a, rankOf(v))) return 0;
     if (a.speaking > 0.06f) a.cutT = 5;            // not again so soon
@@ -179,6 +189,7 @@ float Stage::cry(Actor& a, Voice v, float force, Fx& fx) {
     int c = bank && bank->ready() ? bank->pick(audio::CRY, int(v), a.e.look.voiceOf(), nullptr, rng, a.clip) : -1;
     a.said = Topic::Count, a.sound = v;
     overhears(a, v, force);
+    a.cried = float(lived_), cryAt_ = std::max(cryAt_, lived_) + 8.5f;
     if (c >= 0) return cries(a, c, 0.30f + 0.75f * std::min(force, 1.1f), fx);
     // no wordless recording: it finds words after all
     static const std::pair<Voice, Topic> WORDS[] = {{Voice::Plead, Topic::Plead}, {Voice::Beg, Topic::Plead}, {Voice::Shy, Topic::Shy}, {Voice::Mutter, Topic::Mutter}, {Voice::Hum, Topic::Hum}, {Voice::Boast, Topic::Boast}, {Voice::Effort, Topic::Effort}};
