@@ -33,6 +33,6 @@ void main() {
     float du = 0.012 + 0.035 * smoothstep(0.45, 0.8, fbm(w * 5.0));
     c += (pr.sh[0].rgb + F.sunCol * 0.25 * sunSeen(F, P, F.sunDir)) * du;
     float a = sat(1.0 - lum(m.tint) * (1.0 - lum(f)) + du);
-    vec3 e = max(c * exp(-F.haze.a * length(P - F.cam)) * F.exposure, vec3(0));
+    vec3 e = max(c * F.exposure, vec3(0));
     o = vec4(e / (1.0 + max(e.r, max(e.g, e.b))), a);
 }

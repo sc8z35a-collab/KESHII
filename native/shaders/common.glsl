@@ -23,9 +23,11 @@ struct Box { vec3 c; float pad; vec3 ax; float hx; vec3 ay; float hy; vec3 az; f
 // No address is ever read from memory: the driver of the Adreno 825 refuses programs that follow one. Everything a program needs either hangs
 // on an address that is handed over with the draw call or stands in the frame itself.
 #ifdef TABLES
-struct AnatPart { vec4 a, b; float tissue, shape, pad0, pad1; };
-struct AnatCell { float id[16]; };
-struct PropMat { vec4 gloss, base, tex; };       // roughness scale, offset, metal, normal strength; colour, repeats; picture or -1
+// Threes and ones instead of fours: four numbers at once out of a table inside the frame is a way of reading the phone has never been seen to take.
+struct AnatPart { vec3 a; float ra; vec3 b; float rb; float tissue, shape, pad0, pad1; };
+struct AnatId { float id; };
+struct PropMat { vec3 gloss; float bump; vec3 base; float times; float tex, pad0, pad1, pad2; };   // roughness scale, offset, metal; normal strength; colour; repeats; picture or -1
+struct Stain { vec3 at; float page; };
 #endif
 layout(buffer_reference, scalar) readonly buffer FrameRef {
     mat4 vp, ivp, view;
@@ -45,7 +47,7 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     uint sleeveTex, wearTex, miscTex, pad0;
     float age, fear, keySoft, seed;
     vec4 focus;            // x: focus distance, y: aperture, z: vignette, w: grain
-    vec4 haze;             // rgb, density
+    vec4 pad6;
     vec3 sunDir; float sunOn;
     vec3 sunCol; float skyMix;
     vec3 keyCol; float indoors;
@@ -55,16 +57,16 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     vec3 roomHi; float pad4;
     vec3 shove; float beside;        // how far the two glass houses have been pushed
     mat4 sunVP0, sunVP1, sunVP2;
-    uvec4 sunTex;
+    vec3 sunTex; float pad5;       // the numbers of the three maps
     uvec4 skyTex;          // now, next, clouds, clouds that follow
     vec4 skyA, skyB, cloud, cloud2;
 #ifdef TABLES
     // Only the programs that read them know of these tables; all others keep the frame as the phone has always taken it.
     PropMat mat[17];       // what the materials of the props are like (render/renderer.cpp)
 #if TABLES > 1
-    vec4 stain[2048];      // the liquids on the world: a table from places to pages of the film atlas (render/stains.cpp)
+    Stain stain[2048];     // the liquids on the world: a table from places to pages of the film atlas (render/stains.cpp)
     // What lies where inside an eraser: which parts reach into which cell, and the parts (sim/anatomy.h, TableGpu).
-    AnatCell anatCell[336];
+    AnatId anatCell[5376];     // 336 cells of 16
     AnatPart anatPart[240];
 #endif
 #endif
@@ -190,8 +192,14 @@ vec3 worldFromDepth(FrameRef F, vec2 uv, float d) {
 // Written out step by step, without a loop, without choosing a matrix by its number and without gathering texels: the driver of the Adreno 825
 // refuses every program that does one of these (0.6-dev2 to dev4: sky, and hardly anything else).
 const float SUN_MAP = 2048.0;          // as in render/renderer.cpp
+#ifdef VERT
+#define WHOLE(x) uint(int(x))         // each kind of program turns numbers into whole ones in the way it has been seen to do on the phone
+#else
+#define WHOLE(x) uint(x)
+#endif
+float sunAt(uint id, vec2 uv) { return textureLod(sampler2D(T2[nonuniformEXT(id)], SM[2]), uv, 0).r; }
 float sunRow(uint id, vec2 b, float y, float z, vec3 wx) {
-    float a = texP(id, (b + vec2(-0.5, y)) / SUN_MAP).r, c = texP(id, (b + vec2(0.5, y)) / SUN_MAP).r, d = texP(id, (b + vec2(1.5, y)) / SUN_MAP).r;
+    float a = sunAt(id, (b + vec2(-0.5, y)) / SUN_MAP), c = sunAt(id, (b + vec2(0.5, y)) / SUN_MAP), d = sunAt(id, (b + vec2(1.5, y)) / SUN_MAP);
     return (a <= z ? wx.x : 0.0) + (c <= z ? wx.y : 0.0) + (d <= z ? wx.z : 0.0);
 }
 float sunSeen(FrameRef F, vec3 p, vec3 n) {
@@ -205,10 +213,9 @@ float sunSeen(FrameRef F, vec3 p, vec3 n) {
         // the finest map that holds the place, as ones and noughts
         float ka = max(abs(a.x), abs(a.y)) < 0.985 ? 1.0 : 0.0, kb = max(abs(b.x), abs(b.y)) < 0.985 ? 1.0 - ka : 0.0, kc = max(abs(c.x), abs(c.y)) < 0.985 ? 1.0 - ka - kb : 0.0;
         vec3 q = a * ka + b * kb + c * kc;
-        int k = int(ka + 2.0 * kb + 3.0 * kc - 1.0 + (ka + kb + kc < 0.5 ? -0.5 : 0.5));
         seen = 1.0;
-        if (k > -1) {
-            uint id = F.sunTex[k];
+        if (ka + kb + kc > 0.5) {
+            uint id = WHOLE(dot(vec3(ka, kb, kc), F.sunTex) + 0.5);       // never F.sunTex[k]: that one thing was in every program the phone refused
             vec2 t = (q.xy * 0.5 + 0.5) * SUN_MAP, e = floor(t), f = t - e - 0.5;
             vec3 wx = vec3(0.5 * sq(0.5 - f.x), 0.75 - f.x * f.x, 0.5 * sq(0.5 + f.x)), wy = vec3(0.5 * sq(0.5 - f.y), 0.75 - f.y * f.y, 0.5 * sq(0.5 + f.y));
             seen = sunRow(id, e, -0.5, q.z, wx) * wy.x + sunRow(id, e, 0.5, q.z, wx) * wy.y + sunRow(id, e, 1.5, q.z, wx) * wy.z;
@@ -252,11 +259,13 @@ bool pageAt(FrameRef F, vec3 w, vec3 n, float anchor, out vec2 at, out vec3 U, o
     int h = int(float(int(c.x) & 2047) * 421.0 + float(int(c.y) & 2047) * 1033.0 + float(int(z) & 2047) * 1597.0);
     bool found = false;
     [[dont_unroll]] for (int i = 0; i < 12; i++) {
-        vec4 e = F.stain[(h + i) & 2047];
-        if (e.w < 0.0) break;
+        int j = (h + i) & 2047;
+        float page = F.stain[j].page;
+        if (page < 0.0) break;
+        vec3 e = F.stain[j].at;
         if (abs(e.x - c.x) + abs(e.y - c.y) + abs(e.z - z) < 0.5) {
-            float row = floor(e.w / 16.0);
-            at = (vec2(e.w - row * 16.0, row) * 128.0 + 1.0 + (q - c) * 126.0) / vec2(2048.0, 3328.0);
+            float row = floor(page / 16.0);
+            at = (vec2(page - row * 16.0, row) * 128.0 + 1.0 + (q - c) * 126.0) / vec2(2048.0, 3328.0);
             found = true;
             break;
         }

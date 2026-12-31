@@ -28,7 +28,7 @@ struct FrameGpu {
     uint32_t sleeveTex, wearTex, miscTex, pad0;
     float age, fear, keySoft, seed;
     vec4 focus;
-    vec4 haze;
+    vec4 pad6;
     vec3 sunDir; float sunOn;
     vec3 sunCol; float skyMix;
     vec3 keyCol; float indoors;
@@ -38,7 +38,7 @@ struct FrameGpu {
     vec3 roomHi; float pad4;
     vec3 shove; float beside;
     mat4 sunVP[3];
-    uvec4 sunTex;
+    vec3 sunTex; float pad5;
     uvec4 skyTex;
     vec4 skyA, skyB, cloud, cloud2;
     struct { vec4 gloss, base, tex; } mat[17];      // what the materials of the props are like

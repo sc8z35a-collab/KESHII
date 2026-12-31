@@ -10,5 +10,5 @@ layout(location = 0) out vec4 o;
 void main() {
     vec3 c = m.tint;
     if (m.texA != NOTEX) c *= texR(m.texA, uv).rgb;
-    o = vec4(mix(c, vec3(1.0), 1.0 - exp(-F.haze.a * length(P - F.cam))), 1.0);
+    o = vec4(c, 1.0);
 }

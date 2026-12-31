@@ -97,6 +97,5 @@ void main() {
         s.ao *= 1.0 - 0.8 * boxOcc(P, n, b);
     }
     vec3 c = shade(F, s, kF, fF, fC, keyColor(F), mix(0.12, 1.0, shadow));
-    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(P - F.cam)));
-    o = vec4(pack(c, F.exposure), 1.0);
+    o = vec4(lit(c, F.exposure), 1.0);
 }

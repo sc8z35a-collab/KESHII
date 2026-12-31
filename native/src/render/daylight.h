@@ -11,7 +11,7 @@ struct Daylight {
 };
 // Toward the sun; y negative: it is below the horizon. 35 degrees north, balcony to the south (+z).
 vec3 sunAt(float hour, float day);
-// Fills lit, sunDir, sunCol, sky and haze.
+// Fills lit, sunDir, sunCol and sky.
 void shine(const Daylight& d, SceneView& v);
 // How much light comes from the sky at this hour, 1 at noon: for those who live by it.
 float brightness(float hour, float day);

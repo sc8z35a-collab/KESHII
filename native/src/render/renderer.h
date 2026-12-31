@@ -76,7 +76,6 @@ struct SceneView {
     float exposure = 1, age = 0, fear = 0;
     float adapt = 1;                 // how far the eye follows the light of the place: 1 as eyes do, 0 not at all
     float vignette = 0.35f, grain = 0.025f, bloom = 0.05f;
-    vec4 haze;
     vec4 fade;
     vec3 focusPoint;
     // ---- what shines at this hour (render/daylight.cpp)
@@ -164,7 +163,7 @@ class Renderer {
 
     gfx::Device* d_ = nullptr;
     uint32_t w_ = 0, h_ = 0;
-    gfx::Image colorMs_, depthMs_, color_, depth_, preN_, preD_, occ_, faceA_, faceB_, bloom_[6];
+    gfx::Image colorMs_, depthMs_, color_, depth_, preN_, preD_, occ_, near_[2], faceA_, faceB_, bloom_[6];
     gfx::Image bodyFilm_[2], film_[2];     // [0] is sampled, [1] is scratch for the flow step
     Stains stains_;
     WorldDraw world_;
@@ -183,7 +182,7 @@ class Renderer {
     uint64_t stepsKey_ = 0;
     int shown_ = 0;
     VkFormat outFmt_ = VK_FORMAT_UNDEFINED;
-    VkPipeline pPre_{}, pOcc_{}, pWorld_{}, pCut_{}, pMark_{}, pPane_{}, pSky_{}, pSun_{}, pSunCut_{}, pBody_{}, pSleeve_{}, pArm_{}, pFace_{}, pBloomD_{}, pBloomU_{}, pPost_{}, pUi_{};
+    VkPipeline pPre_{}, pOcc_{}, pWorld_{}, pCut_{}, pMark_{}, pPane_{}, pSky_{}, pSun_{}, pSunCut_{}, pBody_{}, pSleeve_{}, pArm_{}, pFace_{}, pBloomD_{}, pNear_{}, pBloomU_{}, pPost_{}, pUi_{};
     VkPipeline pFilm_{}, pSplat_{}, pWipe_{}, pDrop_{}, pPuff_{}, pProp_{}, pGlass_{}, pWound_{};
     std::vector<VkPipeline> all_;
     std::vector<std::function<void()>> todo_;

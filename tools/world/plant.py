@@ -550,7 +550,7 @@ def target(M):
             d.ellipse((x - w, y - w * .7, x + w, y + w * .7), (66, 62, 58))
     p = picture(OUT + '/target.png', 1024, 1024, f)
     m = mat('throw_wall', img=p, scale=1 / .60, ra=.75, res=1024, wear=dict(mold=.9, stain=1.0, grime=.7, dust=.2, rust=0, seed=1, base=0))
-    REG['throw_wall']['shift'] = [.5, .058]
+    REG['throw_wall']['shift'] = [.3934, -.1412]        # the unwrapped wall starts somewhere else than the bench: worked out from its corners
     return m
 
 

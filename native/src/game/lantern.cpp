@@ -153,9 +153,8 @@ void Game::project(SceneView& v) {
     v.cam.pos = at, v.cam.look(std::atan2(f.x, -f.z), std::asin(f.y), roll), v.cam.tanX = tan;
     v.focusPoint = aim;
     // ---- the colour of remembering
-    static const vec4 HAZE[P::TONES] = {{0.34f, 0.26f, 0.15f, 0.10f}, {0.42f, 0.30f, 0.10f, 0.09f}, {0.20f, 0.25f, 0.31f, 0.10f}, {0.38f, 0.22f, 0.21f, 0.09f}, {0.33f, 0.33f, 0.30f, 0.13f}, {0.25f, 0.21f, 0.16f, 0.05f}};      // the colour of it, without a veil: it is seen clearly
-    v.haze = HAZE[reel_.plan.tone];
-    if (m.kind == Moment::Afraid || m.kind == Moment::Sad) v.exposure *= 0.82f, v.haze.w *= 1.1f;
+    static const vec4 HUE[P::TONES] = {{0.34f, 0.26f, 0.15f, 0.10f}, {0.42f, 0.30f, 0.10f, 0.09f}, {0.20f, 0.25f, 0.31f, 0.10f}, {0.38f, 0.22f, 0.21f, 0.09f}, {0.33f, 0.33f, 0.30f, 0.13f}, {0.25f, 0.21f, 0.16f, 0.05f}};      // the colour of it, without a veil: it is seen clearly
+    if (m.kind == Moment::Afraid || m.kind == Moment::Sad) v.exposure *= 0.82f;
     if (m.kind == Moment::Glad) v.exposure *= 1.10f;
     v.vignette = 0.7f, v.grain = reel_.plan.tone == P::Faint ? 0.05f : 0.030f, v.bloom = 0.12f;
     // ---- from one to the next
@@ -167,7 +166,7 @@ void Game::project(SceneView& v) {
     if (cut == P::Dark) hue = {0.02f, 0.015f, 0.01f};
     else if (cut == P::Burn) hue = {2.4f, 0.95f, 0.25f};
     else if (cut == P::Blink) hue = {0.05f, 0.02f, 0.015f}, a = std::max(a, 0.9f * std::max(0.f, 1 - std::fabs(reel_.t - in - 0.25f) * 9));      // lids close once more
-    else if (cut == P::Melt) hue = {HAZE[reel_.plan.tone].x * 2, HAZE[reel_.plan.tone].y * 2, HAZE[reel_.plan.tone].z * 2};
+    else if (cut == P::Melt) hue = {HUE[reel_.plan.tone].x * 2, HUE[reel_.plan.tone].y * 2, HUE[reel_.plan.tone].z * 2};
     if ((first && reel_.plan.door == P::Pulse) || (last && reel_.plan.close == P::Pulse)) v.exposure *= 1 - 0.22f * std::pow(std::max(0.f, std::sin(t * 6.5f)), 6.f);
     v.fade = {hue.x, hue.y, hue.z, a};
 }

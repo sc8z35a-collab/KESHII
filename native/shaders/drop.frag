@@ -58,6 +58,5 @@ void main() {
     vec3 fr = fresnel(nv, vec3(0.032)) * (d.kind < 1.5 ? 1.0 : 0.12);
     c += (envSpec(F, r, 0.06) + keySpecular(F, p, r, 0.10)) * fr;
     if (d.kind > 3.5) c = vec3(7.0, 4.6, 1.9) * (0.35 + 0.65 * nv);               // a spark of light
-    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(p - F.cam)));
-    o = vec4(pack(c, F.exposure), 1.0);
+    o = vec4(lit(c, F.exposure), 1.0);
 }

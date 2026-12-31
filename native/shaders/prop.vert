@@ -1,4 +1,5 @@
 #version 460
+#define VERT
 #include "common.glsl"
 #include "prop.glsl"
 #include "shade.glsl"

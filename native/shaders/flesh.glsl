@@ -1,9 +1,9 @@
 // What a cut lays open: whatever lies there (anatomy.glsl), under a rubber skin. p: rest space mm. Returns colour, w: relief mm; rough out.
 #define AN_ARG FrameRef F,
 #define AN_VAL F,
-#define AN_ID(c, i) int(F.anatCell[c].id[i])
-#define AN_A(i) F.anatPart[i].a
-#define AN_B(i) F.anatPart[i].b
+#define AN_ID(c, i) int(F.anatCell[int(float(c) * 16.0) + (i)].id)
+#define AN_A(i) vec4(F.anatPart[i].a, F.anatPart[i].ra)
+#define AN_B(i) vec4(F.anatPart[i].b, F.anatPart[i].rb)
 #define AN_TISSUE(i) int(F.anatPart[i].tissue)
 #define AN_SHAPE(i) int(F.anatPart[i].shape)
 #include "anatomy.glsl"

@@ -166,6 +166,5 @@ void main() {
     }
     if (inner) shadow *= 0.35;
     vec3 c = shade(F, S, kF, fF, fC, keyColor(F), shadow);
-    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(P - F.cam)));
-    o = vec4(pack(c, F.exposure), 1.0);
+    o = vec4(lit(c, F.exposure), 1.0);
 }

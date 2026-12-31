@@ -90,6 +90,5 @@ void main() {
     if (dot(n, s.v) < 0.0) n = normalize(n - s.v * dot(n, s.v) * 1.05);
     s.n = n;
     vec3 c = shade(F, s, kF, fF, fC, keyColor(F), shadow);
-    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(P - F.cam)));
-    o = vec4(pack(c, F.exposure), a);
+    o = vec4(lit(c, F.exposure), a);
 }

@@ -26,6 +26,5 @@ void main() {
     }
     float s = dot(d, F.sunDir);
     if (F.sunOn > 0.5) c += F.sunCol * (smoothstep(0.99994, 0.99998, s) * 400.0 + pow(max(s, 0.0), 900.0) * 0.8 + pow(max(s, 0.0), 40.0) * 0.05) * (1.0 - 0.8 * F.cloud.w);
-    c = mix(c, F.haze.rgb, exp(-max(d.y, 0.0) * 26.0) * sat(F.haze.a * 900.0));
     o = vec4(pack(c, F.exposure), 1.0);
 }

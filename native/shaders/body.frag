@@ -248,6 +248,5 @@ void main() {
         float q = rest.x * 0.10 + rest.z * 0.13 + F.time * 0.9, w = sin(q * 2.1 + sin(rest.y * 0.11 + F.time * 0.7) * 1.3);
         c += vec3(0.85, 0.52, 0.20) * (0.05 + 0.28 * smoothstep(0.15, 0.95, w) + 0.45 * pow(1.0 - sat(dot(n, v)), 3.0));
     }
-    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(P - F.cam)));
-    o = vec4(pack(c, F.exposure), 1.0);
+    o = vec4(lit(c, F.exposure), 1.0);
 }

@@ -49,7 +49,7 @@ void main() {
 #ifdef PLAIN
     vec3 El = lm.x >= 0.0 ? (exp(texCL(S.lma, lm, 0.0).r * 5.9939615) - 1.0) * S.gain[0].rgb + (exp(texCL(S.lma, lm, 0.0).g * 5.9939615) - 1.0) * S.gain[1].rgb + (exp(texCL(S.lmb, lm, 0.0).r * 5.9939615) - 1.0) * S.gain[2].rgb : max(pr.sh[0].rgb, vec3(0.0));
     vec3 cl = alb * El + (m.group >= 0.0 ? m.emit * S.gain[int(m.group)].w : vec3(0.0));
-    o = vec4(pack(mix(cl, F.haze.rgb, 1.0 - exp(-F.haze.a * dist)), F.exposure), cover);
+    o = vec4(pack(cl, F.exposure), cover);
     return;
 #endif
     vec3 n = ng;
@@ -97,11 +97,12 @@ void main() {
         E *= clamp((1.0 + dot(D, n)) / (1.0 + dot(D, ng)), 0.55, 1.55);
     } else E = max(pr.sh[0].rgb + pr.sh[1].rgb * n.x + pr.sh[2].rgb * n.y + pr.sh[3].rgb * n.z, pr.sh[0].rgb * 0.06);
     vec4 oc = texC(F.occTex, gl_FragCoord.xy * F.res.zw);
-    if (oc.x < 0.995 && F.nRect > 0) {
+    int one = F.nRect > 0 ? 0 : -1;
+    if (oc.x < 0.995 && one > -1) {
         RectLight first;                                  // number by number: nothing is copied whole
-        first.p = F.rect[0].p; first.ux = F.rect[0].ux; first.uy = F.rect[0].uy;
+        first.p = F.rect[one].p; first.ux = F.rect[one].ux; first.uy = F.rect[one].uy;
         // the lamp's share of the light is taken away behind whatever stands there
-        float ks = sat(max(dot(rectF(first, P), ng), 0.0) * lum(F.rect[0].rad) / max(lum(E), 1e-4));
+        float ks = sat(max(dot(rectF(first, P), ng), 0.0) * lum(F.rect[one].rad) / max(lum(E), 1e-4));
         E *= 1.0 - ks * (1.0 - oc.x);
     }
     E *= oc.y;
@@ -148,7 +149,6 @@ void main() {
         if (m.blink.x > 0.0) e *= step(fract((F.time + m.blink.y) / m.blink.x) * m.blink.x, m.blink.z);
         c += e;
     }
-    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * dist));
     o = vec4(pack(c, F.exposure), cover);
 #endif
 }

@@ -21,10 +21,10 @@ layout(location = 9) in vec4 C;
 layout(location = 10) in vec3 LN;
 layout(location = 0) out vec4 o;
 // The frame says what the materials are like (render/renderer.cpp): the driver of the Adreno 825 refuses tables in the program itself.
-#define MP(m) F.mat[m].gloss
-#define BASE(m) F.mat[m].base.rgb
-#define SCALE(m) F.mat[m].base.a
-#define TEX(m) F.mat[m].tex.x
+#define MP(m) vec4(F.mat[m].gloss, F.mat[m].bump)
+#define BASE(m) F.mat[m].base
+#define SCALE(m) F.mat[m].times
+#define TEX(m) F.mat[m].tex
 void main() {
 #ifdef BARE
     vec3 w = C.rgb * A.i[I].tint.rgb * (0.6 + 0.25 * normalize(N).y);
@@ -125,7 +125,6 @@ void main() {
     vec3 c = shade(F, S, kF, fF, fC, keyColor(F), shadow);
     float glow = vec4(uvec4(K >> 16, K >> 16, K, K) & 255u).x / 255.0;
     c = mix(c, C.rgb * q.tint.rgb * q.tint.a * 6.0, m == 15u || glow > 0.0 ? 1.0 : 0.0);
-    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(P - F.cam)));
-    o = vec4(pack(c, F.exposure), 1.0);
+    o = vec4(m == 15u || glow > 0.0 ? pack(c, F.exposure) : lit(c, F.exposure), 1.0);
 #endif
 }

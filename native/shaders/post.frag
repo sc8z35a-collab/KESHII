@@ -1,7 +1,7 @@
 #version 460
 #include "common.glsl"
 #include "shade.glsl"
-layout(push_constant, scalar) uniform PC { FrameRef F; uint src; uint bloom; vec4 fade; vec4 rot; float bloomAmt; };
+layout(push_constant, scalar) uniform PC { FrameRef F; uint src; uint bloom; vec4 fade; vec4 rot; float bloomAmt; uint nearTex; };
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 o;
 vec3 agx(vec3 v) {
@@ -25,7 +25,10 @@ void main() {
     vec3 w = -0.13 * sqrt(sat(min(mn, 1.0 - mx) / max(mx, vec3(1e-3))));
     e = sat((e + (a + b + d + f) * w) / (1.0 + 4.0 * w));
     vec3 h = unpack(min(e, vec3(0.998)));
-    h = mix(h, texC(bloom, uv).rgb, bloomAmt);
+    // what stands close by takes light away, but nothing from what shines by itself, and least where the sun or a lamp hits full
+    float hm = max(h.r, max(h.g, h.b)), nr = mix(texC(nearTex, uv).r, 1.0, 0.35 * smoothstep(0.5, 1.5, hm) + 0.65 * smoothstep(3.0, 6.0, hm));
+    h *= pow(vec3(nr), vec3(0.92, 1.0, 1.06));
+    h += texC(bloom, uv).rgb * bloomAmt;
     h *= mix(1.0, smoothstep(0.42, 0.06, r2), F.focus.z);
     h = mix(h, fade.rgb, fade.a);
     vec3 s = agx(h);

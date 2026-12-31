@@ -23,6 +23,5 @@ void main() {
     vec3 tint = d.kind < 0.5 ? vec3(0.93, 0.95, 0.97) : d.kind < 1.5 ? vec3(0.62, 0.66, 0.22) : d.kind < 2.5 ? vec3(0.62, 0.57, 0.50) : d.kind < 3.5 ? vec3(0.55, 0.55, 0.57) : vec3(0.92, 0.94, 0.97);
     vec3 nrm = normalize(off / d.ra - rd * sqrt(max(1.0 - b * b, 0.0)));
     vec3 c = tint * (keyColor(F) * (0.35 * length(kF) + 0.65 * max(dot(kF, nrm), 0.0)) * 0.8 + shIrradiance(F, nrm) + fC * length(fF) * 0.4);
-    c = mix(c, F.haze.rgb, 1.0 - exp(-F.haze.a * length(P - F.cam)));
     o = vec4(pack(c, F.exposure), clamp(1.0 - exp(-(d.kind > 0.5 && d.kind < 1.5 ? 1.25 : 2.2) * th * d.pad.x), 0.0, 1.0));
 }

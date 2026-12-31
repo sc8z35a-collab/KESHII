@@ -479,7 +479,7 @@ void Renderer::drawSun(VkCommandBuffer c, const SceneView& s, FrameGpu* F, VkDev
         }
         F->sunVP[i] = q.m;
         for (int k = 0; k < 3; k++) F->sunVP[i].at(k, 3) += q.m.at(k, 0) * s.origin.x + q.m.at(k, 1) * s.origin.y + q.m.at(k, 2) * s.origin.z;
-        (&F->sunTex.x)[i] = q.map.id;
+        (&F->sunTex.x)[i] = float(q.map.id);
     }
 }
 
@@ -667,6 +667,9 @@ void Renderer::planPipelines(VkFormat out) {
     PipeDesc b;
     b.color = {HDR};
     add(pBloomD_, "full.vert", "bloom.frag", b);
+    PipeDesc ne;
+    ne.color = {VK_FORMAT_R8_UNORM};
+    add(pNear_, "full.vert", "near.frag", ne);
     b.blend = {Blend::Add};
     add(pBloomU_, "full.vert", "bloom.frag", b);
     PipeDesc o;
@@ -721,7 +724,7 @@ void Renderer::drawProgress(VkImageView target, VkImage image, VkExtent2D ext, c
 void Renderer::resize(uint32_t w, uint32_t h) {
     if (w == w_ && h == h_) return;
     d_->waitIdle();
-    for (Image* i : {&colorMs_, &depthMs_, &color_, &depth_, &preN_, &preD_, &occ_}) d_->destroyImage(*i);
+    for (Image* i : {&colorMs_, &depthMs_, &color_, &depth_, &preN_, &preD_, &occ_, &near_[0], &near_[1]}) d_->destroyImage(*i);
     for (auto& i : bloom_) d_->destroyImage(i);
     w_ = w, h_ = h;
     const VkImageUsageFlags CA = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, DA = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, SA = VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -737,6 +740,7 @@ void Renderer::resize(uint32_t w, uint32_t h) {
     preN_ = d_->image({hw, hh, VK_FORMAT_R8G8B8A8_UNORM, CA | SA});
     preD_ = d_->image({hw, hh, DEP, DA | SA});
     occ_ = d_->image({hw, hh, VK_FORMAT_R8G8B8A8_UNORM, CA | SA});
+    for (Image& i : near_) i = d_->image({hw, hh, VK_FORMAT_R8_UNORM, CA | SA});
     for (int i = 0; i < 6; i++) {
         hw = std::max(1u, w >> (i + 1)), hh = std::max(1u, h >> (i + 1));
         bloom_[i] = d_->image({hw, hh, HDR, CA | SA});
@@ -768,7 +772,6 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     F->sleeveTex = texture("sleeves");
     F->age = s.age, F->fear = s.fear;
     F->focus = {0, 0, s.vignette, s.grain};
-    F->haze = s.haze;
     F->sunDir = s.sunDir, F->sunCol = s.sunCol;
     F->skyMix = s.sky.mix, F->skyA = {s.sky.ga, 0}, F->skyB = {s.sky.gb, 0};
     F->cloud = {s.sky.drift.x, s.sky.drift.y, 0, s.sky.cover}, F->cloud2 = {s.sky.clouds, 0};
@@ -1048,6 +1051,19 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         }
     }
     toRead(c, color_), toRead(c, depth_);
+    for (int i = 0; i < 3; i++) {                          // what stands close around every place: once around, then smoothed across and down
+        Image& to = near_[i & 1];
+        toColor(c, to, false);
+        {
+            auto p = beginPass(c, to.w, to.hgt, {{&to, VK_ATTACHMENT_LOAD_OP_DONT_CARE}});
+            bind(pNear_);
+            struct { VkDeviceAddress f; uint32_t src, depth; int32_t mode, pad; } k{fa, near_[1 - (i & 1)].id, depth_.id, i, 0};
+            pc(&k, sizeof k);
+            vkCmdDraw(c, 3, 1, 0, 0);
+        }
+        toRead(c, to);
+    }
+    d_->timestamp("near");
     d_->timestamp("main");
 
     // ---- bloom
@@ -1089,7 +1105,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         t.view = target;
         auto p = beginPass(c, ext.width, ext.height, {t});
         bind(pPost_);
-        struct { VkDeviceAddress f; uint32_t src, bloom; vec4 fade, rot; float amt, pad; } k{fa, color_.id, bloom_[0].id, s.fade, {rot[0], rot[1], rot[2], rot[3]}, s.bloom, 0};
+        struct { VkDeviceAddress f; uint32_t src, bloom; vec4 fade, rot; float amt; uint32_t near; } k{fa, color_.id, bloom_[0].id, s.fade, {rot[0], rot[1], rot[2], rot[3]}, s.bloom, near_[0].id};
         pc(&k, sizeof k);
         vkCmdDraw(c, 3, 1, 0, 0);
         if (!s.ui.empty()) {
@@ -1112,7 +1128,7 @@ void Renderer::destroy() {
     d_->waitIdle();
     for (auto p : all_) vkDestroyPipeline(d_->dev, p, nullptr);
     all_.clear();
-    for (Image* i : {&colorMs_, &depthMs_, &color_, &depth_, &preN_, &preD_, &occ_, &faceA_, &faceB_, &bodyFilm_[0], &bodyFilm_[1], &film_[0], &film_[1], &sun_[0].map, &sun_[1].map, &sun_[2].map}) d_->destroyImage(*i);
+    for (Image* i : {&colorMs_, &depthMs_, &color_, &depth_, &preN_, &preD_, &occ_, &near_[0], &near_[1], &faceA_, &faceB_, &bodyFilm_[0], &bodyFilm_[1], &film_[0], &film_[1], &sun_[0].map, &sun_[1].map, &sun_[2].map}) d_->destroyImage(*i);
     for (auto& i : bloom_) d_->destroyImage(i);
     world_.destroy();
     for (auto& t : tex_) d_->destroyImage(t.second);

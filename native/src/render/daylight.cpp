@@ -47,6 +47,4 @@ void shine(const Daylight& d, SceneView& v) {
     k.sheet = d.sheet % 9, k.cover = cl < 0.03f ? 0.f : 0.9f * smooth(0.02f, 0.5f, cl) * (1 - 0.6f * night);
     k.clouds = lerp(vec3{1.9f, 1.95f, 2.05f}, lerp(vec3{2.2f, 1.35f, 0.95f}, vec3{0.9f, 0.95f, 1.1f}, shut), dusk) * (level * lerp(1.f, 0.55f, shut));
     k.drift = {0.0016f * d.gust, 0.0007f * d.gust};
-    // ---- the air between here and there
-    v.haze = {sky * 0.95f + v.sunCol * 0.02f, lerp(0.0009f, 0.0045f, shut)};
 }

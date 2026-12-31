@@ -1,4 +1,5 @@
 #version 460
+#define VERT
 #include "common.glsl"
 #include "shade.glsl"
 // Airborne liquid: one stretched billboard per drop or thread segment.

@@ -274,6 +274,43 @@ dev4 extract u S
 dev4 extract v2f S
 dev4 extract v3f S
 dev4 extract v4f S
+dev5 path Inpu v -> Float
+dev5 path Outp v -> Float
+dev5 path Phys S -> Float
+dev5 path Phys S -> Int
+dev5 path Phys S -> Matrix
+dev5 path Phys S -> Vector3
+dev5 path Phys S -> Vector4
+dev5 path Phys S A -> Vector4
+dev5 path Phys S ADYN -> Struct
+dev5 path Phys S ADYN S -> Float
+dev5 path Phys S ADYN S -> Vector3
+dev5 path Phys S ADYN v -> Float
+dev5 path Phys S RDYN -> Struct
+dev5 path Phys S RDYN S -> Float
+dev5 path Phys S RDYN S -> Int
+dev5 path Phys S RDYN S -> Vector3
+dev5 path Phys S RDYN S -> Vector4
+dev5 path Phys S RDYN S A -> Vector4
+dev5 path Phys S RDYN S A v -> Float
+v05 path Phys S RDYN S ADYN -> Int
+dev5 path Phys S RDYN S ADYN -> Vector2
+dev5 path Phys S RDYN S ADYN -> Vector4
+dev5 path Phys S RDYN S ADYN v -> Float
+v05 path Phys S RDYN S v -> Float
+dev5 path Phys S v -> Float
+dev5 path Phys S v -> Int
+dev5 path Push S -> Float
+dev5 path Push S -> Int
+dev5 path Push S -> Pointer
+dev5 path Push S -> Vector2
+dev5 path Push S -> Vector3
+dev5 path Push S -> Vector4
+dev5 path Push S v -> Float
+dev5 path Push S v -> Int
+dev5 path Unif A -> Sampler
+dev5 path Unif R -> Image
+dev5 path Unif RDYN -> Image
 dev4 phi b
 dev4 phi f
 dev4 phi i

@@ -91,7 +91,6 @@ void main() {
             c *= q.tint.rgb;
         }
     }
-    float hz = exp(-F.haze.a * length(P - F.cam));
-    vec3 k = max(c * hz * F.exposure, vec3(0));
+    vec3 k = max(c * F.exposure, vec3(0));
     o = vec4(k / (1.0 + max(k.r, max(k.g, k.b))), sat(a));
 }
