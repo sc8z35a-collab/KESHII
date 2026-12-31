@@ -51,6 +51,7 @@ struct Anim {
     vec3 lastV;                    // for inertia
     float pulse = 0;
     float eyeRed = 0, swell = 0;
+    float flush = 0;               // blood that has run to the head because it hangs lower than the heart
     Mouth mouth;                   // what is really heard from it at this moment; the lips form it
     float voiceLevel = 0;          // the same, how loud
     float talk = 0, stress = 0;    // it is in the middle of a sentence; the syllable that carries the word

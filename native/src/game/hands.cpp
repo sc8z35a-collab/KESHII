@@ -1,4 +1,5 @@
 // What fingers can do: lift, throw, pull, strip, tear, cut, wipe, rub.
+#include "sim/nature.h"
 #include "game/game.h"
 
 #include <cstring>
@@ -579,6 +580,7 @@ void Game::twoHands(float dt, Fx& fx) {
         }
         a->tug = pull > 0.0008f ? 1.f : a->tug;
         if (pull > 0.0008f && held.feelT < 0) held.feelT = 0.30f, s.feel(*a, S_SLEEVE_TUG, sat(0.4f + slip / 20), -1, held.at), fx.haptic(0.18f);
+        if (e.sleeve.wet > 0.3f && slip > 8 * nature::paper(e.sleeve.wet) + 2 && a->e.mind.why.builds(dt * 5 * e.sleeve.wet)) e.sleeve.torn = sat(e.sleeve.torn + 0.06f), e.sleeve.lost = std::min(e.sleeve.lost + 1.f, 16.f), fx.play(Snd::Rip, held.at, 0.35f, 0.8f), fx.haptic(0.12f);      // soaked cardboard comes away in the fingers
         float target = -std::min(slip, 40.f), before = e.sleeve.shift;
         e.sleeve.shift = std::min(e.sleeve.shift, approach(e.sleeve.shift, target, 18, dt));
         if (before - e.sleeve.shift > 0.25f && held.creakT < 0) held.creakT = 0.12f, fx.play(Snd::SleeveSlide, held.at, 0.5f, rng.range(0.9f, 1.2f));
@@ -614,7 +616,7 @@ void Game::twoHands(float dt, Fx& fx) {
     float k = held.force / limit;
     vec3 end = s.worldToRest(*a, cam.pos + cam.right * ((g->p.x / aspect() * 2 - 1) * cam.tanX * depth) + cam.up * ((1 - g->p.y * 2) * cam.tanX / aspect() * depth) + cam.fwd * depth);
     a->neckY = clampf(end.y < 35 ? 20.f : 41.f, 14, 46);
-    a->stretch = 0.055f * std::min(held.force / 30, 2.2f) + 0.05f * sat(k), a->neck = 0.55f * smooth(0.55f, 1, k);
+    a->stretch = 0.055f * std::min(held.force / 30, 2.2f) / nature::stiffens(10 + 45 * e.mind.phys[WARMTH]) + 0.05f * sat(k), a->neck = 0.55f * smooth(0.55f, 1, k);
     if (held.force > 3 && held.feelT < 0) held.feelT = 0.34f, s.feel(*a, S_STRETCH, sat(0.25f + 0.75f * k), -1, held.at, P_BELLY);
     if (held.force > 6 && held.creakT < 0) held.creakT = lerp(0.35f, 0.12f, sat(k)), fx.play(Snd::Creak, held.at, 0.15f + 0.4f * sat(k), 0.8f + 0.6f * sat(k));
     fx.haptic(0.10f + 0.35f * sat(k));

@@ -1,6 +1,7 @@
 // How they get about. There are no legs, but either lower corner holds a strong muscle: on these two they walk, one corner
 // carrying while the other swings past it, and with the whole body behind it they leap. Nor is a fall the end: on the
 // arms, on the corners alone or with both together they work themselves up again.
+#include "sim/nature.h"
 #include "game/rules.h"
 #include "game/stage.h"
 
@@ -78,7 +79,8 @@ float Stage::vim(const Actor& a) const {
     const Eraser& e = a.e;
     const Mind& m = e.mind;
     return (1 - 0.6f * m.stiff()) * (0.3f + 0.7f * e.blood) * (1 - 0.35f * m.phys[FATIGUE]) * (0.7f + 0.5f * m.trait[VIGOUR]) * smooth(0.15f, 0.55f, m.phys[AWAKE]) * (1 + 0.25f * m.phys[ADRENALINE] + 0.25f * m.high)
-         * (0.35f + 0.65f * sat(1.4f * e.organs.air)) * (0.55f + 0.45f * std::max(e.organs.leg(0), e.organs.leg(1))) * (0.7f + 0.3f * e.organs.works(anat::O_PANCREAS));
+         * (0.35f + 0.65f * sat(1.4f * e.organs.air)) * (0.55f + 0.45f * std::max(e.organs.leg(0), e.organs.leg(1))) * (0.7f + 0.3f * e.organs.works(anat::O_PANCREAS))
+         / (1 + 0.45f * (nature::stiffens(10 + 45 * m.phys[WARMTH]) - 1));                          // cold vinyl is stiff: every bend costs more
 }
 bool Stage::able(const Actor& a) const {
     const Mind& m = a.e.mind;

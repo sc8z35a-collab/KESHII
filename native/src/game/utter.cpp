@@ -1,6 +1,7 @@
 // From what one of them wants to say to the recordings of it, and how it sounds from where it stands.
 #include <cmath>
 
+#include "sim/nature.h"
 #include "game/stage.h"
 
 using namespace mind;
@@ -44,6 +45,21 @@ audio::Spot Stage::mouthOf(const Actor& a, vec3 ear) const {
     // fingers round its chest: they take some of it away, and all but the loudest when they press
     if (a.held) w.hand = 0.12f + 0.55f * sat(-10 * a.stretch);
     w.water = a.under, w.jolt = a.jolt;
+    // something solid in between: the way round it is longer, and only the deep part of a voice takes it
+    const float far = length(to);
+    auto free = [&](vec3 p, vec3 q) {
+        const float l = length(q - p);
+        return l < 0.02f || phys.cast(p, (q - p) / l, l, [&](int i) { return phys.statics[size_t(i)].id != ST_GLASS; }) < 0;
+    };
+    if (!a.held && a.place != AT_BOX && far > 0.05f && !free(w.at, ear)) {
+        const vec3 mid = lerp(w.at, ear, std::min(0.10f / far, 0.5f)), side = normalize(cross(to, vec3{0, 1, 0}) + vec3{1e-5f, 0, 0});
+        w.shade = 0.30f;
+        for (float h : {0.03f, 0.08f, 0.18f}) for (vec3 d : {vec3{0, 1, 0}, side, side * -1.f}) {
+            const vec3 m = mid + d * h;
+            if (const float more = length(m - w.at) + length(ear - m) - far; more < w.shade && free(w.at, m) && free(m, ear)) w.shade = more;
+        }
+        w.shade = std::max(w.shade, 0.0005f);
+    }
     return w;
 }
 // The same words in the same breath: also when the game was put away in the middle of them.

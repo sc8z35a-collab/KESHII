@@ -1536,6 +1536,15 @@ class Stage {
     // ---- comfort.cpp
     void sweets(Actor& a, std::vector<will::Offer>& out);
     void warmth(Actor& a, float dt);
+    // ---- laws.cpp: the air that moves, and what water, cold and their own weight do to them
+    struct Gust { vec3 p, n; float r = 0, v = 0; int of = 0; };
+    static constexpr float SWIFT = 24;        // drying takes hours, and a day of theirs is short
+    std::vector<Gust> gusts_;
+    float swung_[2] = {-1, -1};
+    int scabs_ = 0;
+    vec3 airAt(vec3 p) const;
+    void weather(float dt, Fx& fx);
+    void laws(Actor& a, float dt, Fx& fx);
     // game/feud.cpp
     float heat(const Actor& a, const Actor& o) const;        // how far a quarrel between them has got, 0..1
     void warm(Actor& a, Actor& o, float by);

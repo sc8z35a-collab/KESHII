@@ -15,7 +15,7 @@ files() {
     find . -type f \( -name 'sounds*.pack' -o -name 'words.dic' -o -name 'takes*.pack' \) -printf '%s %P\n' | LC_ALL=C sort -k2 | split_ voice
 }
 if [ "${1:-}" = names ]; then files | cut -f1 | uniq; exit; fi
-NAME=$1 VERSION=$2 APK=$3
+NAME=$1 VERSION=$2 APK=$(realpath -m "$3")
 SDK=${ANDROID_HOME:-/opt/android-sdk}
 BT=$SDK/build-tools/37.0.0
 . "$ROOT/android/signer.sh"

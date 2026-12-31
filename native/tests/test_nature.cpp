@@ -91,6 +91,16 @@ int main(int argc, char**) {
         holds("the wind takes it along", w.p.x > 0.3f);
     }
     is("a fan of 30 cm at 3 m", jet(6, 0.3f, 3), 3.72f, 0.05f);
+    // ---- waves, bubbles, paper, cold, edges
+    is("the slowest ripple on water", ripple(of(WATER), 0.0171f), 0.232f, 0.02f);
+    is("a wave of 1 m", ripple(of(WATER), 1), 1.25f, 0.02f);
+    is("inside a soap bubble of 1 mm", bubble(of(SOAP), 0.001f), 4 * of(SOAP).tension / 0.001f, 0.001f);
+    is("a hand's breadth of blood", column(of(BLOOD), 0.024f), 249, 0.02f);
+    holds("soaked paper keeps a tenth of its strength", paper(1) < 0.12f && paper(0) > 0.99f);
+    is("soft vinyl at freezing point", stiffens(0), 2.3f, 0.15f);
+    holds("round an edge the deep sounds come, the high ones do not", shaded(0.05f, 100) > 2.5f * shaded(0.05f, 5000));
+    is("a clap across the yard, 34 m", late(34.3f), 0.1f, 0.01f);
+    is("over a candle of 80 W, 0.3 m up", plume(80, 0.3f), 1.2f, 0.25f);
     printf("%d laws looked at, %d wrong\n", looked, fails);
     return fails != 0;
 }

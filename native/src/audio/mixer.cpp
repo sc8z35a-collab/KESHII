@@ -1,4 +1,5 @@
 #include "audio/mixer.h"
+#include "sim/nature.h"
 
 #include <chrono>
 #include <cmath>
@@ -213,6 +214,8 @@ void Mixer::render(float* out, int frames) {
         if (!p.pcm) continue;
         src_[best] = {};
         src_[best].p = std::move(p), src_[best].on = true;
+        const float far = length(src_[best].p.r.at - vec3{ear_[0].load(std::memory_order_relaxed), ear_[1].load(std::memory_order_relaxed), ear_[2].load(std::memory_order_relaxed)});
+        src_[best].late = int(std::min(nature::late(far), 1.5f) * RATE);            // it has to get here first
         if (const Play& q = src_[best].p; q.r.from > 0) src_[best].at = std::min(double(q.r.from) * q.pcm->rate, double(std::max(q.pcm->frames() - 2, 0)));
     }
     tail_.store(t, std::memory_order_release);
@@ -283,6 +286,7 @@ void Mixer::render(float* out, int frames) {
             if (s.p.r.wall > 1.5f) hollow = 0.75f, tone = 330, rings = 7;                                    // a carton hums along with whoever sits in it
             else if (hand > 0.3f) hollow = 0.55f * hand, tone = 560, rings = 3;
             if (water > 0.3f) hollow = 0.7f * water, tone = 260, rings = 4;
+            if (w.shade > 0) { const float low = nature::shaded(w.shade, 500) * 1.7f; gl *= std::min(low, 1.f), gr *= std::min(low, 1.f); }        // only what is deep gets round it
             gl *= (1 - 0.35f * w.away) * (1 - 0.45f * hand) * (1 - 0.7f * water), gr *= (1 - 0.35f * w.away) * (1 - 0.45f * hand) * (1 - 0.7f * water);
             // whoever comes nearer sounds higher, whoever falls away lower; a blow drives the air out of it, and the voice jumps with it
             const float off = dist > 0.03f ? dot(w.v, d) / dist : 0, jolt = clampf(w.jolt, -4, 6);
@@ -292,7 +296,7 @@ void Mixer::render(float* out, int frames) {
         if (s.fresh) s.l = gl, s.r = gr, s.fresh = false;
         float dl = (gl - s.l) / float(frames), dr = (gr - s.r) / float(frames);
         float top = s.p.r.wall > 1.5f ? 1300.f : s.p.r.wall > 0.5f ? 3400.f : lerp(17000.f, 5200.f, sat(dist / 2.5f));
-        if (s.p.voice) top = std::min(top, lerp(17000.f, 4200.f, sat(w.away))) * (1 - 0.86f * sat(w.hand)), top = lerp(top, std::min(top, 480.f), sat(w.water));
+        if (s.p.voice) top = std::min(top, lerp(17000.f, 4200.f, sat(w.away))), top = (w.shade > 0 ? std::min(top, clampf(1.1f / std::sqrt(w.shade) * 60, 500.f, 5000.f)) : top) * (1 - 0.86f * sat(w.hand)), top = lerp(top, std::min(top, 480.f), sat(w.water));
         if (s.top <= 0) s.top = top, s.bend = bend, s.press = press;
         s.top += (top - s.top) * std::min(1.f, float(frames) * dt * 14);
         // two gentle slopes one after the other, and a hollow that answers at its own pitch
@@ -303,6 +307,7 @@ void Mixer::render(float* out, int frames) {
         double dx = dx0;
         int n = p.frames(), c = p.channels;
         for (int j = 0; j < frames; j++) {
+            if (s.late > 0) { s.late--, s.l += dl, s.r += dr; continue; }
             int q = int(s.at);
             if (q + 1 >= n || s.fade <= 0) { s.on = false; break; }
             float f = float(s.at - q);

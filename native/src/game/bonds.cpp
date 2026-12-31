@@ -1,5 +1,6 @@
 // Friends and enemies: what they do for each other and to each other, how one of them dies, and what becomes of the one
 // who is left behind.
+#include "sim/nature.h"
 #include "game/stage.h"
 
 using namespace mind;
@@ -261,7 +262,7 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
                 if (flat(foot(*o) - f) > 0.066f) { w.step = 0, w.t = 0; if (a.e.mind.why.due(0.4f)) end(-0.3f); break; }
                 look(hem), act(a, Act::Grip, hem, 1.4f, 0.25f), lean(-0.12f + 0.10f * std::sin(w.t * 10), 0.06f * std::sin(w.t * 7));
                 o->tug = std::max(o->tug, 0.5f + 0.4f * sat(w.t / a.span));
-                o->e.sleeve.shift = std::max(-24.f, o->e.sleeve.shift - dt * 7 * might(a)), o->e.sleeve.crumple = sat(o->e.sleeve.crumple + 0.3f * dt);
+                o->e.sleeve.shift = std::max(-24.f, o->e.sleeve.shift - dt * 7 * might(a) / (0.4f + 0.6f * nature::paper(o->e.sleeve.wet))), o->e.sleeve.crumple = sat(o->e.sleeve.crumple + 0.3f * dt);
                 if (a.e.mind.why.builds(dt * 5)) { Body &x = phys.bodies[size_t(o->body)], &y = phys.bodies[size_t(a.body)]; x.wake(), y.wake(), x.v += d * a.e.mind.why.range(0.02f, 0.07f), y.v -= d * a.e.mind.why.range(0, 0.04f), x.w += vec3{0, a.e.mind.why.range(-1.6f, 1.6f), 0}; }
                 if (a.e.mind.why.builds(dt * 1.6f)) fx.play(Snd::Cloth, hem, 0.28f, rng.range(1.1f, 1.4f));
                 if (o->speaking <= 0 && a.e.mind.why.builds(dt * 1.2f)) talk(*o, Topic::StripBack, 0.7f, fx, -1);

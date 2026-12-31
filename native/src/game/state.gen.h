@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0x9feb4e19u;
+constexpr uint32_t STATE_KEY = 0xa8fb2939u;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -188,6 +188,7 @@ template <class A> void io(A& a, Line& v);
 template <class A> void io(A& a, Convo& v);
 template <class A> void io(A& a, Stage::Thread& v);
 template <class A> void io(A& a, Stage::Repartee& v);
+template <class A> void io(A& a, Stage::Gust& v);
 template <class A> void io(A& a, Hand& v);
 template <class A> void io(A& a, Stage& v);
 template <class A> void io(A& a, Camera& v);
@@ -355,9 +356,9 @@ template <class A> void io(A& a, Anim& v) {
     F(Anim, pairI) F(Anim, lead) F(Anim, pairT) F(Anim, act) F(Anim, actT) F(Anim, dwell) F(Anim, tempo) F(Anim, reach) F(Anim, spell) F(Anim, pause) F(Anim, gore)
     F(Anim, crouch) F(Anim, floorY) F(Anim, tall) F(Anim, tallV) F(Anim, leadNow_) F(Anim, dizzy) F(Anim, gaze) F(Anim, gazeTo) F(Anim, gazeHold) F(Anim, blink)
     F(Anim, blinkWait) F(Anim, breath) F(Anim, beat) F(Anim, t) F(Anim, sway) F(Anim, swayV) F(Anim, lastV) F(Anim, pulse) F(Anim, eyeRed) F(Anim, swell)
-    F(Anim, mouth) F(Anim, voiceLevel) F(Anim, talk) F(Anim, stress) F(Anim, lipsNow) F(Anim, voiceWait) F(Anim, say) F(Anim, about) F(Anim, sayForce) F(Anim, words)
-    F(Anim, reel) F(Anim, poker) F(Anim, chew) F(Anim, lick) F(Anim, shown) F(Anim, wristP) F(Anim, wristV) F(Anim, wristOn) F(Anim, wiggle) F(Anim, glance)
-    F(Anim, rng) F(Anim, swivel) F(Anim, tuck) F(Anim, tuckTo)
+    F(Anim, flush) F(Anim, mouth) F(Anim, voiceLevel) F(Anim, talk) F(Anim, stress) F(Anim, lipsNow) F(Anim, voiceWait) F(Anim, say) F(Anim, about) F(Anim, sayForce)
+    F(Anim, words) F(Anim, reel) F(Anim, poker) F(Anim, chew) F(Anim, lick) F(Anim, shown) F(Anim, wristP) F(Anim, wristV) F(Anim, wristOn) F(Anim, wiggle)
+    F(Anim, glance) F(Anim, rng) F(Anim, swivel) F(Anim, tuck) F(Anim, tuckTo)
 }
 template <class A> void io(A& a, Glimpse& v) {
     F(Glimpse, who) F(Glimpse, at) F(Glimpse, eyed) F(Glimpse, asked) F(Glimpse, kept) F(Glimpse, called) F(Glimpse, sure) F(Glimpse, where) F(Glimpse, wound)
@@ -925,6 +926,9 @@ template <class A> void io(A& a, Stage::Thread& v) {
 template <class A> void io(A& a, Stage::Repartee& v) {
     F(Stage::Repartee, t) F(Stage::Repartee, who) F(Stage::Repartee, to) F(Stage::Repartee, l) F(Stage::Repartee, tries) F(Stage::Repartee, alone)
 }
+template <class A> void io(A& a, Stage::Gust& v) {
+    F(Stage::Gust, p) F(Stage::Gust, n) F(Stage::Gust, r) F(Stage::Gust, v) F(Stage::Gust, of)
+}
 template <class A> void io(A& a, Hand& v) {
     F(Hand, there) F(Hand, p) F(Hand, v) F(Hand, holding) F(Hand, tool)
 }
@@ -976,8 +980,9 @@ template <class A> void io(A& a, Stage& v) {
     F(Stage, minded_too_) F(Stage, readRight_) F(Stage, readWrong_) F(Stage, astonished_) F(Stage, wonders_) F(Stage, tides_) F(Stage, grasped_) F(Stage, doubted_)
     F(Stage, passed_) F(Stage, farthest_) F(Stage, echoed_) F(Stage, joint_) F(Stage, instead_) F(Stage, unsaid_) F(Stage, shelved_) F(Stage, resumed_)
     F(Stage, parts_) F(Stage, peaces_) F(Stage, bridged_) F(Stage, composed_) F(Stage, swayed_) F(Stage, kinds_) F(Stage, peace_) F(Stage, told_) F(Stage, heard_)
-    F(Stage, lived_) F(Stage, truce_) F(Stage, podWas_) F(Stage, podV_) F(Stage, shakeWas_) F(Stage, shakeWas2_) F(Stage, podWasQ_) F(Stage, podJam_) F(Stage, doorStatic_)
-    F(Stage, roofStatic_) F(Stage, threat_) F(Stage, din_) F(Stage, harm_) F(Stage, culprit_) F(Stage, hand_) F(Stage, nextFly_)
+    F(Stage, lived_) F(Stage, truce_) F(Stage, gusts_) F(Stage, swung_) F(Stage, scabs_) F(Stage, podWas_) F(Stage, podV_) F(Stage, shakeWas_) F(Stage, shakeWas2_)
+    F(Stage, podWasQ_) F(Stage, podJam_) F(Stage, doorStatic_) F(Stage, roofStatic_) F(Stage, threat_) F(Stage, din_) F(Stage, harm_) F(Stage, culprit_)
+    F(Stage, hand_) F(Stage, nextFly_)
 }
 template <class A> void io(A& a, Camera& v) {
     F(Camera, pos) F(Camera, right) F(Camera, up) F(Camera, fwd) F(Camera, tanX)
@@ -1266,8 +1271,9 @@ static_assert(sizeof(Line) == 24, "Line has changed: run tools/state/gen.py");
 static_assert(sizeof(Convo) == 432, "Convo has changed: run tools/state/gen.py");
 static_assert(sizeof(Stage::Thread) == 436, "Stage::Thread has changed: run tools/state/gen.py");
 static_assert(sizeof(Stage::Repartee) == 44, "Stage::Repartee has changed: run tools/state/gen.py");
+static_assert(sizeof(Stage::Gust) == 36, "Stage::Gust has changed: run tools/state/gen.py");
 static_assert(sizeof(Hand) == 36, "Hand has changed: run tools/state/gen.py");
-static_assert(sizeof(Stage) == 21944, "Stage has changed: run tools/state/gen.py");
+static_assert(sizeof(Stage) == 21976, "Stage has changed: run tools/state/gen.py");
 static_assert(sizeof(Camera) == 52, "Camera has changed: run tools/state/gen.py");
 static_assert(sizeof(TilePool) == 804, "TilePool has changed: run tools/state/gen.py");
 static_assert(sizeof(Touch) == 80, "Touch has changed: run tools/state/gen.py");
@@ -1285,5 +1291,5 @@ static_assert(sizeof(ReelPlan) == 32, "ReelPlan has changed: run tools/state/gen
 static_assert(sizeof(Murmur) == 40, "Murmur has changed: run tools/state/gen.py");
 static_assert(sizeof(Murmurs) == 120, "Murmurs has changed: run tools/state/gen.py");
 static_assert(sizeof(Game::Reel) == 144, "Game::Reel has changed: run tools/state/gen.py");
-static_assert(sizeof(Game) == 81888, "Game has changed: run tools/state/gen.py");
+static_assert(sizeof(Game) == 81984, "Game has changed: run tools/state/gen.py");
 #endif

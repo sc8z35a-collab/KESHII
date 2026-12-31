@@ -69,6 +69,7 @@ void Stage::doused(Actor& a, const Fluids::Landing& l, Fx& fx) {
     const bool foul = e.dirt + e.mould + e.rot > 0.12f || e.sleeve.dirt > 0.2f;
     e.dirt = std::max(0.f, e.dirt - 0.0035f), e.mould = std::max(e.mould < 0.35f ? 0.f : 0.30f, e.mould - 0.0006f), e.health.wash(0.010f);
     for (float& x : e.sleeve.germs) x *= 0.995f;
+    if (!e.naked()) e.sleeve.wet = sat(e.sleeve.wet + g / 0.0011f);       // the cardboard drinks it
     if (e.dead) return;
     m.phys[WARMTH] = std::max(0.f, m.phys[WARMTH] - 0.0012f);
     a.dousedT -= 1;

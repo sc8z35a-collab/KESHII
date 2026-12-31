@@ -22,6 +22,7 @@ struct Spot {
     vec3 at, v;                    // m, m/s
     float wall = 0, hand = 0, water = 0;      // behind what (as SoundReq::wall), how much of the mouth fingers cover, how much of it is under water
     float away = 0;                // 0 speaks towards the ear .. 1 turns its back
+    float shade = 0;               // how much longer the way round what stands in between is, m
     float jolt = 0;                // how hard its body is thrown about, g: the breath is pushed out of it and catches
 };
 struct Scene {
@@ -53,6 +54,7 @@ class Mixer {
         float l = 0, r = 0, lp = 0, lq = 0, hp = 0, hpIn = 0, fade = 1, fadeV = 0;
         float ra = 0, rb = 0, top = 0, bend = 1, press = 0, gulp = 0;       // the hollow it sounds in, how bright, how high, how hard pushed
         Spot spot;
+        int late = 0;                                                          // samples until the sound has come all the way
         bool on = false, fresh = true;
     };
     struct Said { std::atomic<int> who{-1}; std::atomic<float> level{0}, beat{0}; std::atomic<uint8_t> lips{0}; };

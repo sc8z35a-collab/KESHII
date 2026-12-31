@@ -147,6 +147,7 @@ float touching(const Matter& a, float ta, const Matter& b, float tb) {
 }
 // d/dt = 3.1e98 exp(-6.28e5 / RT): forty-four degrees for hours, seventy for a second.
 float burn(float c, float dt) { return c < 43 ? 0 : dt * std::exp(std::min(226.78f - 6.28e5f / (GAS * (std::min(c, 95.f) + 273.15f)), 40.f)); }
+float stiffens(float c) { return std::exp(0.036f * std::max(23 - c, 0.f)); }
 float softens(float c) { return lerp(1.f, 0.05f, smooth(35, 95, c)); }
 
 float density(const Air& a) { return PRESSURE * a.molar * 1e-3f / (GAS * (a.celsius + 273.15f)); }
@@ -162,6 +163,10 @@ void drifts(Cloud& c, const Air& a, vec3 wind, float dt) {
     const vec3 v = rel * k + vec3{0, lift(a, c.share) * dt / 1.5f, 0};                  // it moves half its own mass of air aside
     c.p += (wind + (rel + v) * 0.5f) * dt, c.v = wind + v, c.r = r, c.share *= k;
 }
+float plume(float watts, float z) { return 1.03f * std::cbrt(std::max(watts, 0.f) * 1e-3f / std::max(z, 0.004f)) * 1.87f; }
 float jet(float speed, float width, float way) { return way < 6.2f * width ? speed : speed * 6.2f * width / way; }
+float ripple(const Flow& f, float length) { const float k = 2 * PI_ / std::max(length, 1e-4f); return std::sqrt(G / k + f.tension * k / f.density); }
+float paper(float wet) { return lerp(1.f, 0.06f, 1 - std::exp(-3.2f * std::max(wet, 0.f))); }        // the water takes the place of the bonds between its fibres
+float shaded(float over, float hertz) { return over <= 0 ? 1 : 1 / std::sqrt(3 + 20 * 2 * over * hertz / SOUND); }
 float faint(float d) { return 0.1f / std::max(d, 0.1f) * std::exp(-0.0016f * d); }
 }  // namespace nature

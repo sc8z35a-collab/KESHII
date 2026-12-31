@@ -1,3 +1,4 @@
+#include "sim/nature.h"
 #include "game/place.h"
 
 using namespace mind;
@@ -931,13 +932,14 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
     const float jets = springs.empty() || was ? 0.f : 0.55f * smooth(0.10f, 0.45f, all);
     a.flow[0] += lost * jets, a.flow[1] += lost * (1 - jets) * 0.6f, a.flow[2] += lost * (1 - jets) * 0.4f;
     for (float& f : a.flow) if (f > 0.06f) e.drain(f - 0.06f), f = 0.06f;         // what nobody gets to see is lost all the same
+    const float heartAt = restToWorld(a, {0, 36, 0}).y;                  // what lies lower is under more pressure
     auto which = [&]() -> const Spring& { float x = a.e.mind.why.range(0, 1) * sum; for (const Spring& s : springs) if ((x -= s.q) <= 0) return s; return springs.back(); };
     if (!springs.empty()) {
         // Arterial: driven out with every beat, a thin line that bends as it falls and draws its path where it lands
         while (a.flow[0] > 0 && beat > 0.25f) {
             const Spring& s = which();
             const uint32_t sd = uint32_t(e.id * 31 + s.key * 7);
-            const float r = a.e.mind.why.range(0.00022f, 0.00050f), sp = nature::outflow(1300 * (0.25f + 0.75f * beat) * force - 2 * nature::of(nature::BLOOD).tension / r, nature::of(nature::BLOOD)) + 0.06f;      // the pressure of its heart, less what the skin of the jet holds back
+            const float r = a.e.mind.why.range(0.00022f, 0.00050f), sp = nature::outflow(1300 * (0.25f + 0.75f * beat) * force + nature::column(nature::of(nature::BLOOD), heartAt - s.at.y) * force - 2 * nature::of(nature::BLOOD).tension / r, nature::of(nature::BLOOD)) + 0.06f;      // the pressure of its heart, less what the skin of the jet holds back
             const vec3 dir = normalize(s.out + vec3{0.30f * noise1(time * 1.1f, sd), 0.28f + 0.20f * noise1(time * 0.9f, sd + 5), 0.30f * noise1(time * 1.0f, sd + 9)});
             int link = -1;
             for (size_t k = fluids.drops.size(); k-- > 0 && k + 12 > fluids.drops.size();) if (fluids.drops[k].owner == e.id && fluids.drops[k].age < 0.03f && fluids.drops[k].stream == int(sd)) { link = int(k); break; }
@@ -1258,7 +1260,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(i
 
     targets_.clear();
     for (auto& a : actors) targets_.push_back({a->e.id, a->tile, boxOf(*a), a->e.lo, &a->e});
-    underfoot(), fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), drying(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx), yearning(dt, fx);
+    underfoot(), weather(dt, fx), fluids.world = &phys, fluids.advance(dt, targets_), fluids.run(dt), drying(dt), airs(dt, fx), contagion(dt, fx), ringing(dt, fx), crewing(dt, fx), muster(dt, fx), turfAnswers(dt, fx), outlaws(dt, fx), joined(dt, fx), yearning(dt, fx);
     for (const Fluids::Landing& l : fluids.landed) {
         if (l.target < 0 && din_ < 1.5f && why.due(0.06f)) din_ += 0.7f, fx.play(Snd::Drip, l.p, 0.07f, rng.range(0.85f, 1.25f));
         if (l.owner == Fluids::JET && l.target >= 0) if (Actor* a = find(l.target)) doused(*a, l, fx);
@@ -1295,7 +1297,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(i
         e.innards(dt);
         if (e.struck) opened(a);
         if (e.organs.works(anat::O_BALANCE) < 0.9f) a.a.dizzy = std::max(a.a.dizzy, 0.9f * (1 - e.organs.works(anat::O_BALANCE)));
-        cosy(a, dt, fx), society(a, dt, fx);
+        cosy(a, dt, fx), society(a, dt, fx), laws(a, dt, fx);
         if (a.body < 0) continue;
         gait(a, dt, fx);
         a.struckT = std::max(0.f, a.struckT - dt);

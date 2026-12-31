@@ -61,6 +61,10 @@ inline float beadOf(float r) { return 1.89f * r; }                              
 float breaksAfter(const Flow& f, float thick, float r);                           // s, until it has done so
 float puddle(const Flow& f, float angle);                                         // how deep a pool stands that may spread as it likes, m
 inline float capillary(const Flow& f) { return std::sqrt(f.tension / (f.density * G)); }
+inline float column(const Flow& f, float h) { return f.density * G * h; }                      // Pa that so high a column of it weighs
+inline float bubble(const Flow& f, float r) { return 4 * f.tension / r; }                      // Pa inside a bubble: it has two skins (Young, Laplace)
+float ripple(const Flow& f, float length);                                        // m/s of a wave of that length on deep water: weight and skin together
+float paper(float wet);                                                           // share of its strength that soaked paper has left
 float runs(const Flow& f, float thick, float film, float slope);                  // m/s of a film that deep down a slope (Nusselt)
 float hangs(const Flow& f, float r);                                              // m^3 of the drop that lets go of a rim of that radius (Tate)
 float soaks(const Flow& f, float thick, float pores, float angle, float t);       // how far it has crept in after t (Washburn), m
@@ -72,6 +76,7 @@ float exchange(float celsius, float around, float size, float wind, float shines
 float cools(float t, float around, float dt, float mass, float heat, float area, float h);       // its temperature after dt
 float touching(const Matter& a, float ta, const Matter& b, float tb);             // the temperature where two things meet: what is felt
 float burn(float celsius, float dt);                                              // what heat does to living matter (Henriques): 0.53 red, 1 blisters, 10 through and through
+float stiffens(float celsius);                                                    // the same stuff in the cold: how many times as stiff as at 23 degrees
 float softens(float celsius);                                                     // PVC with plasticizer: share of its stiffness that is left
 // ---- gases
 struct Air { float molar, celsius; };                                              // g/mol, and how warm it is
@@ -80,8 +85,11 @@ float density(const Air& a);
 float lift(const Air& a, float share, float around = 20);                         // m/s^2 upwards of a cloud of which that share is still the gas
 struct Cloud { vec3 p, v; float r = 0.004f, share = 1; };                          // a puff: it draws in the air around it, and is slowed down, cooled and thinned by that
 void drifts(Cloud& c, const Air& a, vec3 wind, float dt);
+float plume(float watts, float z);                                                // m/s upwards in the middle of the warm air over a heater (Rouse, Yih and Humphreys)
 float jet(float speed, float width, float way);                                   // what is left of a stream of air on its axis after so far
 // ---- sound
 constexpr float SOUND = 343.2f;
+inline float late(float dist) { return dist / SOUND; }                                       // s until it is heard
+float shaded(float over, float hertz);                                            // what gets round an edge; over: metres of detour (Maekawa)
 float faint(float dist);                                                          // loudness at a distance, 1 at ten centimetres
 }  // namespace nature
