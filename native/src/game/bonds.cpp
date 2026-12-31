@@ -71,8 +71,8 @@ void Stage::comrade(Actor& a, Actor* o, vec3 at, float dt, Fx& fx) {
             }
             if (w.step == 1) {                               // has asked, and waits for the answer
                 look(face(*o)), o->regard = face(a), o->regardT = 0.3f;
-                if (w.t < a.span) break;
-                if (flat(foot(*o) - f) > 0.10f || !fancies(*o, D_ADVENTURE, e.id)) {      // it is not in the mood for that, and nobody drags it along
+                if (w.t < a.span || (o->talking >= 0 && w.t < a.span + 8)) break;                  // and does not interrupt
+                if (o->talking >= 0 || flat(foot(*o) - f) > 0.10f || !fancies(*o, D_ADVENTURE, e.id)) {      // it is not in the mood for that, and nobody drags it along
                     if (o->e.hands()) act(*o, Act::PalmsOut, face(a), 1, 1.2f);
                     a.refusedBy = o->e.id, a.refusedT = std::max(a.refusedT, 20.f), end(-0.1f);
                     break;

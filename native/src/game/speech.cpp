@@ -193,7 +193,7 @@ void Stage::expect(Actor& a, int to, Topic t, int clip, float after, float force
     answers_.push_back({after + a.e.mind.why.pause(0.10f, 0.45f), to, a.e.id, t, clampf(force, 0.15f, 0.8f), 0, odd});
 }
 float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to, int rank) {
-    if (t == Topic::Count || !hasFloor(a, rank) || !truth(a, t, to) || !moved(a, heart::words(t))) return 0;
+    if (t == Topic::Count || !hasFloor(a, rank) || !truth(a, t, to) || !moved(a, heart::words(t)) || !mouth(a, to, force, rank)) return 0;
     const int c = fresh(a, audio::SPOKEN, int(t), to);
     if (c < 0 && bank && bank->ready()) {                       // nothing it could honestly say about that, or it has said all of it already
         for (int i : bank->all(audio::SPOKEN, int(t))) if (force > 0.45f && (*bank)[i].family != 1 - (a.e.look.throat & 1) && worn(a, bank->text(i)) > 0.25f) return cry(a, heart::voice(a.heart.feel), force * 0.8f, fx);      // so there is only the sound
@@ -214,7 +214,7 @@ std::string Stage::calls(const Actor& a, int name) const {
     return all.empty() ? std::string() : words(all.front());
 }
 float Stage::call(Actor& a, int name, Topic rest, float force, Fx& fx, int to) {
-    if (!hasFloor(a, 1) || !truth(a, rest, name) || !moved(a, heart::words(rest))) return 0;
+    if (!hasFloor(a, 1) || !truth(a, rest, name) || !moved(a, heart::words(rest)) || !mouth(a, to, force, 1)) return 0;
     a.rank = 1;
     const std::string n = calls(a, name);
     if (n.empty()) return say(a, rest, force, fx, to);
@@ -233,7 +233,7 @@ void Stage::hush(Actor& a, Fx& fx) {
 }
 // Word and deed: a sentence that no longer belongs here is not finished.
 void Stage::speech(Actor& a, float dt, Fx& fx) {
-    a.mute = std::max(0.f, a.mute - dt), a.refusedT = std::max(0.f, a.refusedT - dt), a.breath = std::max(0.f, a.breath - dt), a.cutT = std::max(0.f, a.cutT - dt);
+    a.mute = std::max(0.f, a.mute - dt), a.refusedT = std::max(0.f, a.refusedT - dt), a.excused &= a.refusedT > 0, a.breath = std::max(0.f, a.breath - dt), a.cutT = std::max(0.f, a.cutT - dt);
     if (a.addr >= 0 && a.speaking <= 0.02f) a.addr = -1;
     if (a.speaking <= 0.15f || a.e.dead) { a.turnT = 0; return; }
     if (a.said == Topic::Count && a.sound == Voice::None) return;  // part of a conversation, which looks after itself

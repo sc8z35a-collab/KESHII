@@ -547,6 +547,16 @@ bool Stage::fancies(Actor& a, Deed d, int with) {
     a.will.wants.look(a.e.mind, a.will.bent), station(a, a.will.wants);
     return a.will.pull(a.e.mind, o) > 0.18f + 0.10f * a.e.mind.trait[STUBBORN];
 }
+// Is the other one there for that at all? (Not in the hand, not out of sight, and with the dead there is little left to do.)
+bool Stage::toBeHad(Deed d, const Actor* o) {
+    if (d == D_FEND || d == D_RAID || d == D_SAVE) return true;                // they go by the place
+    if (!o || o->hidden || (o->held && d != D_DEFEND)) return false;
+    if (!o->e.dead) return true;
+    switch (d) {
+        case D_BODY: case D_KEEP: case D_DEFEND: case D_MOURN: case D_SKIN: case D_CHECK: case D_HAUL: case D_LOOT: case D_STRIPROB: case D_HUG: return true;
+        default: return false;
+    }
+}
 bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float reach, float value, int who, int thg, float odds, float risk) {
     if (a.e.organs.works(anat::O_THOUGHT) < 0.3f) switch (d) {       // without that part of the brain nothing is planned any more
         case D_REST: case D_LOOK: case D_GO: case D_WANDER: case D_FLEE: case D_EAT: case D_SLEEP: case D_SOB: case D_PANT: case D_PEE: case D_HUM: break;
@@ -566,6 +576,7 @@ bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float re
         // whoever has never met it has a look at it first
         if (const Glimpse* g = a.regards(who); o.strange > 0.6f && (!g || g->sure < 0.30f) && d != D_FLEE && d != D_FIGHT && d != D_RETREAT) return false;
         const Actor* k = find(who);
+        if (!toBeHad(d, k)) return false;
         // one does not walk into a conversation with one's fists
         if (k && stanceOf(d) == Stance::Hostile && o.like > -0.6f && k->talking >= 0) return false;
         // they have shaken hands on it, or belong together
@@ -614,7 +625,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
             if (int r = tp.room(p); r && cage.owner[r - 1] != e.id) p.x *= 0.45f;
         } else p = spot(a, 0.04f, 0.22f);
         offer(D_WANDER, p, 0.03f, lure);
-        offer(D_HIDE, refuge(a, eye), 0.03f, e.naked() ? 1.f : 0.25f);
+        offer(D_HIDE, a.bare.hide > 0 && e.naked() ? lonely(a) : refuge(a, eye), 0.03f, e.naked() ? 1.f : 0.25f);
         offer(D_PLOT, f, 1, 0);
     }
     serverOffers(a, out);
@@ -649,7 +660,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         if (!near) {
             // a grudge is worth a long way, a friend sometimes too
             if (!line && d < 1.2f && hate > 0.45f && hands) offer(D_FIGHT, c, 0.034f, 0.1f, o.e.id, -1, chance(a, o), 0.5f);
-            if (!line && d < 1.2f && known >= 0.12f && (like > 0.35f || (like > -0.2f && urgeToTell(a, o) > 0.45f))) offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);
+            if (!line && d < 1.2f && known >= 0.12f && (like > 0.35f || (like > -0.2f && urgeToTell(a, o) > 0.45f)) && mayTalkTo(a, o, -1)) offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);
             continue;
         }
         float odds = chance(a, o);
@@ -674,7 +685,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
             if (which >= 0) offer(D_TRAP, line ? f : c, line ? 1.f : 0.044f, sat(best), o.e.id, 200 + which, sat(odds + 0.22f), 0.30f);
         }
         bool calm = !o.will.busy || (o.will.now.deed != D_SLEEP && o.will.now.deed != D_FIGHT && o.will.now.deed != D_FLEE);
-        if (o.speaking <= 0 && a.speaking <= 0 && calm && !(a.refusedBy == o.e.id && a.refusedT > 0) && !absorbed(o) && o.will.nap <= 0 && o.talking < 0) {
+        if (calm && mayTalkTo(a, o, -1)) {
             if (known < 0.12f) offer(D_GREET, c, 0.10f, 0.5f - 3.5f * std::max(g->plight() - 0.25f, 0.f), o.e.id);          // "good day" to somebody in tears?
             if (known >= 0.12f) offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);          // one does not chat with somebody one has not even said hello to
             if (std::fabs(a.tale.charge) > 0.15f && a.tale.about >= 0 && a.tale.about != o.e.id && a.tale.hops < 6) offer(D_RUMOUR, c, 0.075f, sat(std::fabs(a.tale.charge)), o.e.id);
@@ -1118,7 +1129,7 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
         w.finish(m, 1);
         return;
     }
-    if (now.who >= 0 && now.deed != D_FEND && now.deed != D_RAID && now.deed != D_SAVE && (!o || (o->held && now.deed != D_DEFEND) || o->hidden || (o->e.dead && now.deed != D_BODY && now.deed != D_KEEP && now.deed != D_DEFEND && now.deed != D_MOURN && now.deed != D_SKIN && now.deed != D_CHECK && now.deed != D_HAUL && now.deed != D_LOOT && now.deed != D_STRIPROB && now.deed != D_HUG))) {
+    if (now.who >= 0 && !toBeHad(now.deed, o)) {
         if (o && o->e.dead && (now.deed == D_FIGHT || now.deed == D_STAB || now.deed == D_BULLY)) feel(a, S_WON_FIGHT, 0.7f, o->e.id);
         a.foe = -1, w.finish(m, o && o->e.dead ? 0.4f : -0.05f);
         return;
@@ -1205,7 +1216,11 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 act(a, Act::Push, foot(*o) + vec3{0, 0.05f, 0}, 1.3f, 0.6f);
                 if (a.e.mind.why.due(0.4f)) talk(a, now.value > 0.5f ? Topic::Mine : Topic::Insult, 0.45f, fx, o->e.id);
                 next();
-            } else if (w.t > 0.9f) end(o->lying ? 0.6f : 0.2f);
+            } else {                                                 // it stays where it is and waits to see whether that was enough
+                a.regard = restToWorld(*o, {0, 55, 8}), a.regardT = 0.3f;
+                if (a.order.left <= 0 && e.hands()) act(a, fitting(a, {Act::HandsHips, Act::Crossed, Act::Fists, Act::Dust}), a.regard, 1, 1.4f);
+                if (w.t > 1.3f + 1.2f * m.trait[PRIDE]) end(o->lying ? 0.6f : 0.2f);
+            }
             break;
         case D_FIGHT: case D_BULLY: case D_STAB: {
             bool knife = now.deed == D_STAB && a.item >= 0;
@@ -1553,7 +1568,14 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             Fly* fly = nullptr;
             for (Fly& k : flies)
                 if (k.state != Fly::Dead && k.state != Fly::Feign && (!fly || len2(k.p - head) < len2(fly->p - head))) fly = &k;
-            if (!fly || length(fly->p - head) > 0.080f || w.t > 4) { end(0); break; }
+            if (!fly || w.t > 4) { end(0); break; }
+            if (length(fly->p - head) > 0.080f) {                       // off it goes; it looks after it for a while
+                if (w.step == 0) next(), a.span = a.e.mind.why.pause(1.0f, 2.2f);
+                a.regard = fly->p, a.regardT = 0.3f;
+                if (w.t > a.span) end(0.1f);
+                break;
+            }
+            w.step = 0;
             act(a, Act::Swat, fly->p, 1.2f, 0.25f);
             a.peckT -= dt;
             if (a.peckT > 0) break;
@@ -1906,7 +1928,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if (a.will.busy && a.will.now.deed != D_CHAT && a.will.now.deed != D_GREET && a.will.now.deed != D_RUMOUR && !sill) {
             const Offer was = a.will.now;
             a.will.drop(), a.foe = -1;
-            if (was.meant && stanceOf(was.deed) != Stance::Hostile && was.deed != D_CHAT) a.will.first(was);
+            if ((was.meant || (Will::lasting(was.deed) && !Will::idle(was.deed))) && stanceOf(was.deed) != Stance::Hostile && was.deed != D_CHAT) a.will.first(was);      // and goes on with it afterwards
         } else if (sill) pursue(a, dt, fx);
         return;
     }
@@ -1918,13 +1940,27 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if (!a.will.busy) for (int i = 0; i < a.will.chained; i++) if (urgent(a.will.chain[size_t(i)].deed)) { const Offer o = a.will.chain[size_t(i)]; std::rotate(a.will.chain.begin(), a.will.chain.begin() + i, a.will.chain.begin() + i + 1), a.will.chain[0] = o; break; }
         if (!a.will.busy && a.will.chained > 0 && !urgent(a.will.chain[0].deed)) { a.will.chainT = std::max(a.will.chainT, 20.f), a.regardT = std::max(a.regardT, 0.2f); return; }
     }
+    // another one has hold of it: it cannot begin anything of its own just now
+    if (a.will.bound > 0 && !a.will.busy && !peril && m.emo[PANIC] < 0.5f) { a.think = std::max(a.think, 0.1f); return; }
     // one thing leads to the next
     while (!a.will.busy && a.will.chained > 0 && a.will.chain[0].who >= 0 && (a.will.chain[0].deed == D_FIGHT || a.will.chain[0].deed == D_BULLY || a.will.chain[0].deed == D_STAB)) {
         const Actor* k = find(a.will.chain[0].who);                 // what it meant to do a while ago: does it still want to?
         if (k && strikes(a, *k)) break;
         a.will.pop();
     }
-    while (!a.will.busy && a.will.chained > 0 && (!consent(a, a.will.chain[0].deed, a.will.chain[0].who) || a.will.pull(m, a.will.chain[0]) < (Will::idle(a.will.chain[0].deed) ? 0.03f : -0.30f))) a.will.pop();      // what it was going to pass the time with, and it no longer feels like it
+    // does it feel like it now, not when it thought of it? Its word and what cannot wait it keeps in any case, or nearly; the rest is for another time
+    if (!a.will.busy && a.will.chained > 0) {
+        if (!a.will.made) character(a);
+        a.will.wants.look(m, a.will.bent), station(a, a.will.wants);
+    }
+    while (!a.will.busy && a.will.chained > 0) {
+        Offer& o = a.will.chain[0];
+        weigh(a, o);
+        const float least = Will::idle(o.deed) ? 0.03f : o.word > 0.25f || urgent(o.deed) || a.perilT > 0 || lifeSaving(o.deed) ? -0.30f : -0.02f;
+        if (consent(a, o.deed, o.who) && a.will.pull(m, o) >= least) break;
+        if (o.meant) a.will.put(o, now());
+        a.will.pop();
+    }
     if (!a.will.busy && a.will.chained > 0) {
         a.will.begin(a.will.pop()), a.will.pull(m, a.will.now, &a.will.now.why, &a.will.now.gain);
         if (a.will.since <= 0) a.will.span = a.e.mind.why.pause(nature(a.will.now.deed).lo, nature(a.will.now.deed).hi);
@@ -1968,11 +2004,10 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
             offers(a, menu_), seekOffers(a, menu_);
             if (a.oath.left > 0) minds(a, menu_);
             if (peril) std::erase_if(menu_, [&](const Offer& o) { return !urgent(o.deed); });
-            afterOf_ = -1, thinks(a, menu_, units);
+            thinks(a, menu_, units);
             if (a.will.decide(m, menu_, gap)) {
                 if (a.will.since <= 0) counts[a.will.now.deed]++;
                 a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
-                if (afterOf_ == e.id && a.will.chained == 0 && after_.deed != a.will.now.deed && !Will::idle(a.will.now.deed)) a.will.then(after_);
             }
         }
     }

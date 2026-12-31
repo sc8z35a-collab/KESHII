@@ -149,13 +149,20 @@ struct Convo {
     // ---- what they are on: its subject, so that one thing leads to the next; and the piece of news that is between them
     int themeWho = -1, themeSpot = -1, known = 0;          // known: 1 he knew it 2 he knows it otherwise
     char themeTone = 'n';
+    int matter = 0, spoken = -1, since = 0;                // what that was about (Stage::matter); the third one who was named last, and how many lines ago
+    // ---- what they owe each other, see duty.cpp
+    Line query;                    // the question that is open, and who asked it
+    int asker = -1, due = 0, thanked = 0;                  // due: a bit for whoever still has to give his name
+    Line reply;                    // the question that is being answered in this turn; answering: how many of its lines the answer takes
+    int answering = 0;
+    bool ready = false;            // its lines are in order
     uint32_t quizzed = 0;          // what has been asked or answered about that piece of news
     life::Tiding tiding;
     void put(const Line& l) { if (n < 4) line[n++] = l; }
     int side(int id) const { return who[1] == id; }
     template <class A> void io(A& a) {
         a(who[0])(who[1])(turn)(line[0])(line[1])(line[2])(line[3])(n)(at)(open)(turns)(budget)(done)(aim)(last)(plan)(person)(thing)(price)(crime)(news)(seek)(spot)(named)(view)(lied)(told)(going)(urged)(agreed)(struck)(sour)(rob)(blamed);
-        a(telling)(noted)(teller)(facts)(asked)(carry)(themeWho)(themeSpot)(known)(themeTone)(quizzed)(tiding);
+        a(telling)(noted)(teller)(facts)(asked)(carry)(themeWho)(themeSpot)(known)(themeTone)(quizzed)(tiding)(matter)(spoken)(since)(query)(asker)(due)(thanked)(reply)(answering);
     }
 };
 
@@ -292,6 +299,7 @@ struct Actor {
     struct Was { bool on = false, ill = false, hungry = false, dozes = false, board = false, shut = false, hidden = false; int met = 0; float stared = 0; } was;      // a second ago
     int refusedBy = -1;            // who has just told it that he does not want to talk
     float refusedT = 0;            // s it lets him be
+    bool excused = false;          // no: it has told him itself that it has to go, and goes
     std::array<uint16_t, 10> gossip{};               // what it has told or been told
     int gossipAt = 0;
     uint32_t settled = 0;          // wrongs it has already brought up
@@ -443,7 +451,7 @@ struct Actor {
     // How it bears pain and fear at the moment, see agony.cpp
     struct Agony { int by = -3; float byHand = 0, thrash = 0; int pleas = 0; Topic said = Topic::Count; Act acts[3] = {Act::Count, Act::Count, Act::Count}; float hit = 0, wait = 0, level = 0, after = 0, hoarse = 0, strain = 0, choke = 0, air = 1, force = 0, fear = 0, dreadT = 0, last = 0; int kind = 0, step = 0, stage = 0, peak = 0; mind::Part part = mind::P_CHEST; bool froze = false; } agony;
     // Without its sleeve, see shame.cpp: who did it, how long it wails and hides, how deep it goes; and what it makes of others who are in that state
-    struct Bare { int by = -2, n = 0, used = 0, by2 = -1, of = -1; float deep = 0, fit = 0, hide = 0, word = 0, gest = 0, wait = 0, found = 0, look = 0, tell = 0; double jeerAt = -1e3, again = -1e3; bool hates = false, swore = false; } bare;
+    struct Bare { int by = -2, n = 0, used = 0, by2 = -1, of = -1; float deep = 0, fit = 0, hide = 0, word = 0, gest = 0, found = 0, look = 0, tell = 0; double jeerAt = -1e3, again = -1e3; bool away = false, hates = false, swore = false; } bare;
     Oath oath;                     // what it has sworn to the human
     // ---- its life beyond the moment, see life.h
     life::Squalor squalor;         // how dirty it is where it stands, and why
@@ -741,6 +749,7 @@ class Stage {
     void dreamAims(Actor& a) const;
     uint32_t grasps(const Actor& a, const will::Yearning& w) const;
     void kindle(Actor& a, const mind::Trace& t);
+    void greatens(Actor& a, will::Yearning& x);
     void conceive(Actor& a, will::Dream d, int who, int thing, float force, const mind::Trace* why);
     void reckon(Actor& a, const will::Yearning& w, std::vector<float>& cost);
     void devises(Actor& a, will::Yearning& w);
@@ -1027,6 +1036,15 @@ class Stage {
     Mien anyOf(const Actor& a, std::initializer_list<Mien> l) const;
     Line answer(Actor& me, Actor& you, Topic t, int odd);     // what one says to that, having understood it
     Line instead(const Actor& a, Move was = Move::Count) const;
+    // what the two of them owe each other: duty.cpp
+    static bool asks(const Line& l);
+    static bool answers(const Line& q, const Line& l);
+    static int matter(const Line& l);
+    static char toneOf(const Line& l);
+    Line owed(Actor& me, const Actor& you, const Line& q);
+    void settle(Convo& c, Actor& me, Actor& you);
+    bool mouth(Actor& a, int to, float force, int rank);
+    int voicing_ = -1, minded_ = 0, gagged_ = 0;     // whose turn is being spoken; questions that would have been passed over; words that did not belong there
     bool takeUp(Actor& me, Actor& you, Line l, Fx& fx);
     void expect(Actor& a, int to, Topic t, int clip, float after, float force);        // whoever is spoken to answers when that is out
     int taken_ = 0, spokenTo_ = 0;                            // remarks that became a conversation; remarks made to somebody
@@ -1403,6 +1421,8 @@ class Stage {
     std::set<uint64_t> kinds_;                // how many different things have been said so far
   private:
     float peace_ = 0;                         // seconds before anybody starts another conversation
+    bool mayTalkTo(const Actor& a, const Actor& o, int aim) const;
+    int unfit(const Actor& k, int with) const;
     bool converse(Actor& a, Actor& o, int aim, Fx& fx);
     void part(Convo& c, float outcome);
     void dialogue(float dt, Fx& fx);
@@ -1428,8 +1448,7 @@ class Stage {
     float share(Actor& a, float& units);
     void thinks(Actor& a, std::vector<will::Offer>& menu, float units);
     static bool lifeSaving(will::Deed d);
-    will::Offer after_;                                       // what it could go on with
-    int afterOf_ = -1;
+    static bool toBeHad(will::Deed d, const Actor* o);
     bool propose(Actor& a, std::vector<will::Offer>& out, will::Deed d, vec3 at, float reach, float value, int who = -1, int thg = -1, float odds = 1, float risk = 0);
     void pursue(Actor& a, float dt, Fx& fx);
     float pay(Actor& from, Actor& to, float black);           // crumbs change hands

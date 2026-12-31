@@ -42,7 +42,7 @@ void Stage::stripped(Actor& a, int by) {
     m.shamed = std::min(40.f, m.shamed + (by == -2 ? 1.f : 2 + 8 * s));
     if (by == -2) return;
     m.add(SADNESS, 0.55f * s), m.add(PANIC, 0.20f * s), m.emo[JOY] = 0, m.emo[SWAGGER] *= 0.2f;
-    a.bare.fit = (12 + 20 * s) * a.e.mind.why.range(0.85f, 1.25f), a.bare.word = 0.12f, a.bare.gest = 0, a.bare.wait = a.e.mind.why.pause(3.5f, 9);      // first it only cries
+    a.bare.fit = (12 + 20 * s) * a.e.mind.why.range(0.85f, 1.25f), a.bare.word = 0.12f, a.bare.gest = 0;      // first it only cries
     if (!line() && 0.20f + 0.45f * T(SHAMEFUL) + 0.25f * T(COWARD) + 0.15f * T(TOUCHY) - 0.25f * T(SOCIAL) - 0.30f * T(BRAVADO) > 0.38f) a.bare.hide = a.e.mind.why.range(50, 200) * s;
     // some would forgive him anything but this
     if (by == -1 && 0.30f * T(GRUDGE) + 0.30f * T(PRIDE) + 0.30f * T(SHAMEFUL) + 0.20f * T(TEMPER) - 0.30f * T(TRUSTING) - 0.20f * std::max(m.trust, 0.f) + a.e.mind.why.range(-0.10f, 0.22f) > 0.74f) {
@@ -170,16 +170,18 @@ void Stage::shame(Actor& a, float dt, Fx& fx) {
             b.word = a.e.mind.why.range(0.4f, 1.5f), a.a.voiceWait = std::max(a.a.voiceWait, 2.f);
         }
     }
-    if (b.hide <= 0 || a.held || !spare(a) || line()) return;
-    // away from all these eyes
+    if (b.hide <= 0) return;
+    // away from all these eyes: how much it wants that, station() knows; where to, offers()
     b.hide -= b.fit > 0 ? 0.f : dt;
+    if (a.held || line()) return;
     const bool there = a.will.busy && a.will.now.deed == D_HIDE;
-    if (!there && (b.wait -= dt) <= 0) b.wait = a.e.mind.why.pause(5, 9), hid_++, a.will.chained = 0, a.will.drop(), queue(a, D_HIDE, -1, -1, true, lonely(a), 0.03f), a.think = 0;
+    if (there && !b.away) hid_++;
+    b.away = there;
     if (there && a.will.step > 0 && b.fit <= 0) {
         m.emo[SHAME] = std::max(m.emo[SHAME], 0.35f * b.deep);
         for (auto& k : actors) if (k.get() != &a && !k->e.dead && !k->hidden && (b.found -= dt * 0.2f) <= 0 && length(shoulder(*k) - shoulder(a)) < 0.10f && seen(*k, shoulder(a))) {       // found after all
             b.found = k->e.mind.why.range(4, 9), talk(a, Topic::StripHide, 0.5f, fx, k->e.id), a.regard = foot(a), a.regardT = 2;
-            if (k->e.mind.why.due(0.4f)) a.will.drop(), queue(a, D_HIDE, -1, -1, true, lonely(a), 0.03f), a.think = 0;
+            if (k->e.mind.why.due(0.4f)) a.will.drop(), a.think = 0;                       // somewhere else, then
             break;
         }
     }

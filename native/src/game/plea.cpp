@@ -64,7 +64,7 @@ void Stage::swear(Actor& a) {
     const bool again = o.left > 0;
     o.what |= what, o.left = a.e.mind.why.pause(300, 900);
     // fear keeps many a promise that honesty would not
-    if (!again) o.firm = sat(0.56f + 0.50f * T(DUTIFUL) + 0.30f * T(COWARD) + 0.25f * m.belief[B_HAND_CRUEL] + 0.15f * T(TRUSTING) + 0.10f * T(LOYAL) - 0.45f * T(DECEIT) - 0.30f * T(STUBBORN) - 0.20f * T(GRUDGE) - 0.20f * T(BRAVADO) + a.e.mind.why.range(-0.15f, 0.15f));
+    if (!again) o.firm = sat(0.52f + 0.22f * std::max(m.emo[FEAR], m.emo[PANIC]) + 0.50f * T(DUTIFUL) + 0.30f * T(COWARD) + 0.25f * m.belief[B_HAND_CRUEL] + 0.15f * T(TRUSTING) + 0.10f * T(LOYAL) - 0.45f * T(DECEIT) - 0.30f * T(STUBBORN) - 0.20f * T(GRUDGE) - 0.20f * T(BRAVADO) + a.e.mind.why.range(-0.15f, 0.15f));
     else o.firm = sat(o.firm + 0.08f);
     sworn_++;
 }

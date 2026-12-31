@@ -173,6 +173,9 @@ class Will {
     static bool idle(Deed d);                 // passes the time, no more
     static bool urgent(Deed d);               // cannot wait until something else is finished
     void interrupt();
+    // Another one has hold of it just now (a quarrel, a grip, a warning it is giving): nothing of its own is begun as long as that lasts, and nothing forgotten.
+    float bound = 0;
+    void hold(float sec);
     float waits = 0;                              // it is still being kept from it: what is waiting is not forgotten
     void tick(float dt);
     void night();

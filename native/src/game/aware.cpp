@@ -212,9 +212,8 @@ void Stage::yearning(float dt, Fx& fx) {
             // what it had meant to do next waits until they have seen enough of each other; only what is urgent takes it away
             if (a.will.busy) {
                 if (a.perilT > 0 || will::stanceOf(a.will.now.deed) == will::Stance::Scared || will::stanceOf(a.will.now.deed) == will::Stance::Hostile) { a.paneT = 0; continue; }
-                a.will.interrupt();
             }
-            a.will.waits = std::max(a.will.waits, 0.3f);
+            a.will.hold(0.3f);
             a.paneT -= dt, a.think = std::max(a.think, 0.3f);
             const bool both = o->paneT > 0 && std::fabs(foot(*o).x - gate(1 - h, 0, 0).x) < 0.016f;
             const vec3 pane = vec3{0.5f * (f.x + foot(*o).x), shoulder(a).y + 0.004f, f.z};

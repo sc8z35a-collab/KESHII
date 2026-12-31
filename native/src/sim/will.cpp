@@ -331,7 +331,12 @@ void Will::interrupt() {
     if (chained > 0) waits = 1;
     drop();
 }
+void Will::hold(float sec) {
+    if (busy) interrupt();
+    bound = std::max(bound, sec), waits = std::max(waits, sec);
+}
 void Will::tick(float dt) {
+    bound = std::max(0.f, bound - dt);
     calm = std::max(0.f, calm - dt);
     if (busy) since += dt, gap = 0; else gap += dt;
     waits = std::max(0.f, waits - dt);
@@ -352,7 +357,7 @@ void Will::put(const Offer& o, uint32_t now) {
 void Will::night() {
     made = false;
     for (int i = 0; i < chained; i++) if (chain[size_t(i)].meant) put(chain[size_t(i)], 0);
-    drop(), chained = 0;
+    drop(), chained = 0, bound = 0;
     for (float& x : tired) x *= 0.2f;
     for (float& x : often) x *= 0.4f;
     for (Lesson& l : skill.all) l.win *= 0.985f;                    // it fades, a little

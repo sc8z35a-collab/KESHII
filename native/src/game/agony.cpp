@@ -133,12 +133,12 @@ void Stage::agony(Actor& a, float dt, Fx& fx) {
     }
     if (w.stage > want && w.fear < (w.stage == 3 ? 0.40f : w.stage == 2 ? 0.24f : 0.10f)) {
         w.stage = want;
-        if (w.peak >= 2 && w.fear < 0.24f) {                       // over: now the knees give
-            w.peak = 0, w.froze = false, w.dreadT = 3, ebbed_++;
-            if (a.speaking <= 0) wail(a, Move::Dread, D_R::After, T(TEARFUL) > 0.5f ? Voice::Sob : Voice::Sigh, 0.32f, 0.75f, fx);
-            a.wear = a.e.mind.why.due(0.5f) ? Mien::Winded : Mien::Shivering, a.wearT = 3, m.add(RELIEF, 0.15f);
-            if (a.e.hands() && a.order.left <= 0.3f) act(a, fitting(a, {Act::HandsKnees, Act::HandOnChest, Act::WipeBrow, Act::HugSelf}), shoulder(a), 1.0f, 2.6f), a.order.lean = {0.22f, 0, 0};
-        }
+    }
+    if (w.peak >= 2 && w.stage < 2 && want < 2 && w.fear < 0.24f) {     // over, however quickly it went: now the knees give
+        w.peak = 0, w.froze = false, w.dreadT = 3, ebbed_++;
+        if (a.speaking <= 0) wail(a, Move::Dread, D_R::After, T(TEARFUL) > 0.5f ? Voice::Sob : Voice::Sigh, 0.32f, 0.75f, fx);
+        a.wear = a.e.mind.why.due(0.5f) ? Mien::Winded : Mien::Shivering, a.wearT = 3, m.add(RELIEF, 0.15f);
+        if (a.e.hands() && a.order.left <= 0.3f) act(a, fitting(a, {Act::HandsKnees, Act::HandOnChest, Act::WipeBrow, Act::HugSelf}), shoulder(a), 1.0f, 2.6f), a.order.lean = {0.22f, 0, 0};
     }
 }
 // The hands fly to the place, beat, claw, tear, reach for help: everybody has its own few ways, and it never stays with one.

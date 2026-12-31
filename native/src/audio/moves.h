@@ -18,9 +18,9 @@ enum class Move : uint8_t {
     Count
 };
 namespace says {
-inline constexpr uint16_t BASE[] = {0, 5, 10, 11, 12, 20, 21, 39, 57, 75, 78, 82, 147, 167, 267, 268, 271, 278, 322, 325, 327, 328, 349, 367, 385, 403, 421, 439, 440, 452, 453, 463, 473, 483, 493, 503, 504, 505, 520, 535, 550, 559, 568, 577, 586, 595, 596, 597, 601, 605, 606, 607, 621, 663, 664, 665, 674, 683, 684, 691, 698, 703, 704, 708, 709, 714, 719, 723, 1747, 1769, 1770, 1778, 1779, 1791, 1803, 1804, 1807, 1849, 1867, 1885, 1895, 1905, 1929, 1938, 1949, 1963, 1969, 1974, 1986, 1993, 2001, 2009, 2014, 2042, 2052, 2059, 2067, 2075, 2130, 2146, 2168, 2174, 2216, 2335, 2454, 2573, 2620, 2645, 2678, 2686, 2696, 2714, 2726, 2739, 2754, 2773, 2789, 2807, 2834, 2855, 2869, 2886, 2911, 2927, 2949, 2969, 2979, 3007, 3022, 3052, 3065, 3082};
-inline constexpr uint16_t ARGS[] = {5, 5, 1, 1, 8, 1, 18, 18, 18, 3, 4, 65, 20, 100, 1, 3, 7, 44, 3, 2, 1, 21, 18, 18, 18, 18, 18, 1, 12, 1, 10, 10, 10, 10, 10, 1, 1, 15, 15, 15, 9, 9, 9, 9, 9, 1, 1, 4, 4, 1, 1, 14, 42, 1, 1, 9, 9, 1, 7, 7, 5, 1, 4, 1, 5, 5, 4, 1024, 22, 1, 8, 1, 12, 12, 1, 3, 42, 18, 18, 10, 10, 24, 9, 11, 14, 6, 5, 12, 7, 8, 8, 5, 28, 10, 7, 8, 8, 55, 16, 22, 6, 42, 119, 119, 119, 47, 25, 33, 8, 10, 18, 12, 13, 15, 19, 16, 18, 27, 21, 14, 17, 25, 16, 22, 20, 10, 28, 15, 30, 13, 17, 10};
-inline constexpr int MEANINGS = 3092, TALES = 128;
+inline constexpr uint16_t BASE[] = {0, 5, 10, 11, 12, 20, 21, 39, 57, 75, 78, 82, 147, 167, 267, 268, 271, 278, 322, 325, 327, 328, 349, 367, 385, 403, 421, 439, 440, 452, 456, 466, 476, 486, 496, 506, 507, 508, 523, 538, 553, 562, 571, 580, 589, 598, 599, 600, 604, 608, 609, 610, 624, 666, 667, 668, 677, 686, 687, 694, 701, 708, 709, 713, 714, 719, 724, 733, 1757, 1779, 1780, 1788, 1789, 1801, 1813, 1814, 1817, 1859, 1877, 1895, 1905, 1915, 1939, 1948, 1959, 1973, 1979, 1984, 1996, 2003, 2011, 2019, 2024, 2052, 2062, 2069, 2077, 2085, 2140, 2156, 2178, 2184, 2226, 2345, 2464, 2583, 2630, 2655, 2688, 2696, 2706, 2724, 2736, 2749, 2764, 2783, 2799, 2817, 2844, 2865, 2879, 2896, 2921, 2937, 2959, 2979, 2989, 3017, 3032, 3062, 3075, 3092};
+inline constexpr uint16_t ARGS[] = {5, 5, 1, 1, 8, 1, 18, 18, 18, 3, 4, 65, 20, 100, 1, 3, 7, 44, 3, 2, 1, 21, 18, 18, 18, 18, 18, 1, 12, 4, 10, 10, 10, 10, 10, 1, 1, 15, 15, 15, 9, 9, 9, 9, 9, 1, 1, 4, 4, 1, 1, 14, 42, 1, 1, 9, 9, 1, 7, 7, 7, 1, 4, 1, 5, 5, 9, 1024, 22, 1, 8, 1, 12, 12, 1, 3, 42, 18, 18, 10, 10, 24, 9, 11, 14, 6, 5, 12, 7, 8, 8, 5, 28, 10, 7, 8, 8, 55, 16, 22, 6, 42, 119, 119, 119, 47, 25, 33, 8, 10, 18, 12, 13, 15, 19, 16, 18, 27, 21, 14, 17, 25, 16, 22, 20, 10, 28, 15, 30, 13, 17, 10};
+inline constexpr int MEANINGS = 3102, TALES = 128;
 inline constexpr uint8_t TALE_LINES[] = {5, 5, 5, 5, 5, 6, 5, 6, 6, 5, 6, 5, 6, 5, 6, 6, 5, 5, 5, 6, 5, 5, 5, 6, 6, 6, 6, 5, 5, 5, 5, 5, 6, 5, 5, 5, 4, 4, 5, 6, 5, 6, 6, 6, 5, 5, 4, 6, 5, 5, 5, 5, 5, 5, 5, 6, 5, 6, 4, 5, 6, 5, 4, 5, 5, 6, 4, 6, 5, 5, 5, 5, 6, 5, 5, 5, 6, 6, 5, 6, 5, 6, 6, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 5, 6, 6, 6, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 6, 6, 6, 7};
 inline constexpr uint8_t TALE_SETTING[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 4, 8, 8, 8, 8, 8, 8, 16, 16, 16, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 inline constexpr const char* NAMES[] = {"Hail", "HailBack", "AskName", "MyName", "AskState", "AndYou", "State", "Care", "Scorn", "AskPast", "When", "Past", "News", "React", "AskSource", "Source", "AskWhere", "Where", "DontKnow", "WontTell", "AskGo", "Going", "Propose", "Urge", "Agree", "Counter", "Doing", "AskDoing", "Decline", "LetItBe", "AskItem", "Give", "Deny", "Trade", "Lack", "Deal", "NoDeal", "Warn", "Heed", "Scoff", "Accuse", "Admit", "DenyIt", "Blame", "Excuse", "Forgive", "NoForgive", "Promise", "Remind", "PaidBack", "NotYet", "AskView", "View", "Same", "Differ", "Tease", "Retort", "LaughOff", "Praise", "Flattered", "Thanks", "Welcome", "Bye", "ByeBack", "BreakOff", "NoTalk", "Aizuchi", "Tale", "PastAt", "AskFelt", "PastFelt", "AskThen", "PastEnd", "Lesson", "Taught", "SameHere", "Theirs", "Box", "BoxBack", "Order", "Ack", "Rally", "Turf", "Ill", "Wind", "Free", "Rag", "Pain", "Dread", "ReelOpen", "ReelAt", "ReelWhen", "Reel", "ReelThink", "ReelTurn", "ReelEnd", "HuCall", "HuWhy", "HuWish", "Link", "Who", "At", "Tide", "Told", "Echo", "So", "Grasp", "Intro", "IntroAsk", "IntroBack", "Swap", "Secret", "SecretBack", "Invite", "InviteBack", "Mourn", "MournBack", "Odd", "OddBack", "Quar", "QuarBack", "Lead", "Follow", "Alarm", "Stand", "Prey", "OfHuman", "OfHumanBack", "Army", "ArmyBack", "Save", "SaveBack"};
@@ -49,6 +49,7 @@ namespace Agree = Propose;
 namespace Counter = Propose;
 namespace Doing = Propose;
 namespace Decline { enum : int { Tired, Scared, Hurts, Busy, Dislike, Dull, Distrust, Hopeless, Forbidden, Sad, Wrong, Alone }; }
+namespace LetItBe { enum : int { Any, Leave, Later, Wait }; }
 namespace AskItem { enum : int { White, Black, Ball, Block, Needle, Blade, Rag, Putty, Lead, Place }; }
 namespace Give = AskItem;
 namespace Deny = AskItem;
@@ -70,11 +71,11 @@ namespace Tease { enum : int { Naked, Armless, Short, Dark, Rag, Feeble, Crybaby
 namespace Retort = Tease;
 namespace Praise { enum : int { Strong, Kind, Clean, Brave, Cloth, Smart, Quick }; }
 namespace Flattered = Praise;
-namespace Thanks { enum : int { Info, Item, Care, Rescue, Company }; }
+namespace Thanks { enum : int { Info, Item, Care, Rescue, Company, Kind, Word }; }
 namespace Bye { enum : int { Mate, Friend, Cold, Sad }; }
 namespace BreakOff { enum : int { Hand, Hurt, Fight, Panic, Need }; }
 namespace NoTalk { enum : int { Angry, Sad, Scared, Busy, Hate }; }
-namespace Aizuchi { enum : int { Listen, Wow, Sorrow, Yes }; }
+namespace Aizuchi { enum : int { Listen, Wow, Sorrow, Yes, More, Nice, Name, Good, Go }; }
 namespace PastAt { enum : int { Here, There, Up, Down, Ladder, Room, Door, Corner, Feeder, Glass, Turf, Drain, Lift, Press, Wall, Hole, Belt, Table, Box, Desk, Blood, Dead }; }
 namespace PastFelt { enum : int { Scared, Hurt, Angry, Sad, Happy, Ashamed, Numb, Warm }; }
 namespace PastEnd { enum : int { Healed, Scar, Lost, Forgave, Grudge, Avenged, Ran, Saved, Alone, Learnt, Proud, Ongoing }; }

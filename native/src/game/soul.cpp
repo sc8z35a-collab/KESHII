@@ -34,7 +34,12 @@ void Stage::heartbeat(Actor& a, float dt) {
     auto at = [&](Feel f) -> float& { return s[size_t(f)]; };
     float rue = 0;
     int whose = -1;
-    for (const Relation& r : m.relations) if (r.harm > 0.05f && !r.sorry && r.rue > rue) rue = r.rue, whose = r.id;
+    float cross = 0;
+    int foe = -1;
+    for (const Relation& r : m.relations) {
+        if (r.harm > 0.05f && !r.sorry && r.rue > rue) rue = r.rue, whose = r.id;
+        if (r.ire > cross) cross = r.ire, foe = r.id;
+    }
     const float joy = std::max({E(JOY), 0.8f * E(RELIEF), 0.6f * m.high});
     at(Feel::Calm) = 0.24f;
     at(Feel::Glad) = joy;
@@ -73,7 +78,16 @@ void Stage::heartbeat(Actor& a, float dt) {
     const float gap = s[size_t(top)] - now;
     if (Feel(top) != h.feel && gap > 0.10f && (h.held > 1.2f || gap > 0.32f)) h.feel = Feel(top), h.held = 0;
     h.power = sat(s[size_t(h.feel)]);
-    h.about = h.feel == Feel::Worried ? h.whom : h.feel == Feel::Sorry ? whose : h.feel == Feel::Spite && h.prey >= 0 ? h.prey : a.talking >= 0 ? a.talking : a.will.busy ? a.will.now.who : -1;
+    // about whom: the one it is angry with or afraid of, not simply whoever it has to do with
+    const int beside = a.talking >= 0 ? a.talking : a.will.busy ? a.will.now.who : -1;
+    switch (h.feel) {
+        case Feel::Worried: h.about = h.whom; break;
+        case Feel::Sorry: h.about = whose; break;
+        case Feel::Spite: h.about = h.prey >= 0 ? h.prey : beside; break;
+        case Feel::Angry: h.about = cross > 0.25f * std::max(m.emo[ANGER], m.emo[RAGE]) ? foe : -1; break;
+        case Feel::Afraid: { const Relation* r = beside >= 0 ? m.knows(beside) : nullptr; h.about = r && r->fear > 0.2f ? beside : -1; break; }
+        default: h.about = beside;
+    }
 }
 
 // Can it say or show something that comes out of these feelings? Only while there really is one of them in it, and strongly enough beside
@@ -133,7 +147,7 @@ float Stage::qualms(const Actor& a, Deed d, int who) const {
             if (r->harm > 0.12f && r->tHarm < 25 + 60 * r->harm && !(r->sorry && r->rue > 0.45f && r->tHarm > 8) && !(last && soft > 0.45f && r->rue > 0.3f)) return 1.2f;
             // and who hurt me, when that is forgiven, or he dies
             if (r->hurt > 0.18f && !r->eased && r->tHurt < 150 && !(last && soft > 0.6f)) return 0.7f + 0.5f * m.trait[GRUDGE];
-            return last ? 0.f : 0.85f * against;
+            return last ? 0.f : 1.25f * against * (bad ? 1 - 0.5f * soft : 1.f);      // a good heart helps all the same when it is bad
         case Sort::Harm: {
             float q = 0;
             if (r->bond > 0.35f && r->tHurt > 15) q = std::max(q, 1.6f * r->bond);
@@ -141,6 +155,7 @@ float Stage::qualms(const Actor& a, Deed d, int who) const {
             if (r->tHelp < 45 && r->tHurt > r->tHelp) q = std::max(q, 1.0f);                                  // I have just been looking after it
             if (r->tHelped < 90 && r->tHurt > r->tHelped) q = std::max(q, 1.0f - 0.8f * m.scum());            // it has just looked after me
             if (bad && !(callous(a) || r->like < -0.6f || a.vow == who || r->tHurt < 20 || (d == D_SKIN && famished(a) > 1.1f))) q = std::max(q, 1.1f);      // one does not hit somebody who is down
+            if (a.heart.about == who && heart::one(a.heart.feel) & heart::of(Feel::Sorry, Feel::Tender, Feel::Worried)) q = std::max(q, 0.6f + 0.5f * sat(a.heart.power));      // it is this very one its heart goes out to
             return q * hard;
         }
         case Sort::Take:
@@ -152,7 +167,10 @@ float Stage::qualms(const Actor& a, Deed d, int who) const {
     }
 }
 // Would it have anything to do with that at all?
-bool Stage::consent(const Actor& a, Deed d, int who) const { return qualms(a, d, who) < 0.65f; }
+bool Stage::consent(const Actor& a, Deed d, int who) const {
+    if (d == D_RECLAIM && !a.dear.gone) return false;               // it has it back
+    return qualms(a, d, who) < 0.65f;
+}
 
 // What was done to it, and by whom, is written down on both sides.
 void Stage::ledger(Actor& a, mind::Stim s, float x, int source) {

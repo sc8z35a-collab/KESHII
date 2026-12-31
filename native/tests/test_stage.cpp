@@ -817,7 +817,7 @@ int main(int argc, char** argv) {
             froze += s.froze_, broke += s.broke_, ebbed += s.ebbed_;
             for (int i = 0; i < 8; i++) seen[i] += s.dreads_[i];
         }
-        printf("fear: uneasy %d, frozen %d, rising %d, broke out %d, begged %d, after it %d, laughed %d; %d steps one after the other\n", seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], order);
+        printf("fear: uneasy %d, frozen %d, rising %d, broke out %d, begged %d, after it %d, laughed %d; %d over it; %d steps one after the other\n", seen[0], seen[1], seen[2], seen[3], seen[4], seen[5], seen[6], ebbed, order);
         CHECK(seen[0] >= 12 && seen[2] >= 12 && broke >= 8 && froze >= 2 && ebbed >= 12 && order >= 40, "fear has no steps");
     }
     if (on(26)) {  // what goes on around it is understood and answered, each thing in its own way; and rubber has room to move
@@ -891,7 +891,7 @@ int main(int argc, char** argv) {
             for (int i = 1; i < 3; i++) k[size_t(i)]->e.mind.trust = 0.5f, k[size_t(i)]->e.mind.trait = k[1]->e.mind.trait, k[size_t(i)]->e.mind.habit = k[1]->e.mind.habit, k[size_t(i)]->e.mind.belief = k[1]->e.mind.belief;
             k[1]->e.mind.hand.tie = Tie::Stranger, k[2]->e.mind.hand.tie = Tie::Family;
             for (int i = 1; i < 3; i++) k[size_t(i)]->thrown = 1, s.feel(*k[size_t(i)], S_THROWN, 0.8f, -1);
-            run(s, 0.1f, t);
+            run(s, 1.2f, t);                                       // it takes a moment to sink in, for some longer than for others
             CHECK(k[2]->e.mind.trust > k[1]->e.mind.trust + 0.005f, "family forgives no more than a stranger: %.3f %.3f", k[2]->e.mind.trust, k[1]->e.mind.trust);
             (void)at;
         }

@@ -556,19 +556,21 @@ void Stage::agreeOn(Convo& c, Actor& me, Actor& you, const Tiding& t) {
 // Between two subjects there is a word that says how they hang together.
 int Stage::bridge(const Convo& c, const Actor& me, const Actor& you, const Line& l, int aim, int who, float w) const {
     if (l.link >= 0 || !c.turns || c.last < 0 || c.last == aim || l.topic != Topic::Count) return l.link;
-    const says::Word* k = word(l.move, l.arg);
-    const char tone = k ? k->tone : 'n';
+    const char tone = toneOf(l);
+    const bool bad = dire(tone), was = dire(c.themeTone), ask = asks(l);
+    const int him = who >= 0 ? who : l.whom, of = matter(l);
     int out;
-    if (stale(me, you.e.id, int(l.move), l.arg) > 0.35f) out = L_::Again;
+    if (!ask && stale(me, you.e.id, int(l.move), l.arg) > 0.35f) out = L_::Again;
     else if (tone == 'k') out = L_::Secret;
     else if (aim == AIM_ACCUSE || aim == AIM_REMIND) out = me.e.mind.trait[TEMPER] > 0.55f ? L_::Listen : L_::Hard;
-    else if (who >= 0 && who == c.themeWho) out = L_::SamePerson;
-    else if (l.spot >= 0 && l.spot == c.themeSpot) out = L_::SamePlace;
+    else if (him >= 0 && him == c.spoken && c.since <= 1) out = L_::SamePerson;          // he has just been named
+    else if (l.spot >= 0 && l.spot == c.themeSpot && c.since <= 2) out = L_::SamePlace;
     else if ((tone == 'f' || tone == 's') && w > 0.95f) out = L_::Urgent;
-    else if (c.themeTone == 's' && (tone == 'h' || tone == 'q' || tone == 'n')) out = L_::Lighter;
-    else if (tone == 'h' && w > 0.8f) out = L_::Glad;
-    else if (l.move == Move::Told || l.move == Move::News) out = L_::Rumour;
-    else if (sphere(aim) && sphere(aim) == sphere(c.last)) out = L_::Speaking;
+    else if (of && of == c.matter) out = L_::Speaking;                                    // the one thing reminds it of the other
+    else if (him >= 0 && him == c.spoken && c.since <= 6) out = L_::Back;
+    else if (was && tone == 'h') out = L_::Lighter;
+    else if (tone == 'h' && w > 0.8f && !ask) out = L_::Glad;
+    else if (l.move == Move::Told || (l.move == Move::News && !bad)) out = L_::Rumour;
     else out = L_::ByTheWay;
     return sayable(me, {Move::Link, out}) ? out : -1;
 }
@@ -598,12 +600,16 @@ bool Stage::resume(Actor& a, Actor& b, Convo& out) {
         Line& l = c.line[c.at];
         Actor& s = c.who[c.turn] == a.e.id ? a : b;
         if (l.topic == Topic::Count && !moved(s, heart::words(l.move, l.arg))) return false;       // it is in another mood by now
-        // a nod or a good-bye is nothing to come back to; an answer that was still owed is given as one
-        switch (l.topic == Topic::Count ? l.move : Move::Count) {
-            case Move::Aizuchi: case Move::BreakOff: case Move::Bye: case Move::ByeBack: case Move::Hail: case Move::HailBack: case Move::LetItBe: case Move::Thanks: case Move::NoTalk: case Move::Agree: case Move::Decline: case Move::LaughOff: case Move::Count: return false;
-            case Move::MyName: case Move::State: case Move::When: case Move::Where: case Move::Source: case Move::View: case Move::OfHumanBack: case Move::Grasp: case Move::Going: l.link = int8_t(L_::Asked); break;
-            default: l.link = int8_t(ago > 400 ? L_::Where : L_::Resume);
+        // only what stands by itself can be taken up again: a question, something to tell, or the answer that was still owed
+        c.ready = false, c.answering = 0;
+        if (l.topic != Topic::Count) return false;
+        if (l.move == Move::Tale ? l.arg % 8 == 0 : asks(l)) l.link = l.move == Move::Accuse || l.move == Move::AndYou || l.move == Move::Urge || l.move == Move::Counter || l.move == Move::Grasp ? int8_t(-1) : int8_t(ago > 400 ? L_::Where : L_::Resume);
+        else switch (l.move) {
+            case Move::Tide: case Move::Told: case Move::News: case Move::Past: case Move::Theirs: case Move::Warn: case Move::OfHuman: case Move::Mourn: case Move::Secret: case Move::Invite: l.link = int8_t(ago > 400 ? L_::Where : L_::Resume); break;
+            case Move::MyName: case Move::State: case Move::Where: case Move::Source: case Move::View: case Move::Going: case Move::Intro: if (!answers(c.reply, l) || c.reply.move == Move::Count) return false; l.link = int8_t(L_::Asked); break;
+            default: return false;
         }
+        if (l.link < 0) return false;
         out = c, resumed_++;
         return true;
     }
@@ -901,7 +907,7 @@ bool Stage::pronounce(Actor& a, const Line& l, float gain, Fx& fx, const Actor* 
 }
 // Said to somebody outside a conversation: on the way, in danger, in a fight. He answers, if there is an answer; so orders are obeyed or not.
 bool Stage::speaks(Actor& a, Line l, int to, float force, Fx& fx) {
-    if (a.e.dead || !hasFloor(a, force > 0.75f ? 2 : 1) || !moved(a, heart::words(l.move, l.arg))) return false;
+    if (a.e.dead || !hasFloor(a, force > 0.75f ? 2 : 1) || !moved(a, heart::words(l.move, l.arg)) || !mouth(a, to, force, 1)) return false;
     a.said = Topic::Count, a.sound = Voice::None, a.rank = force > 0.75f ? 2 : 1, a.breath = 0;
     if (!pronounce(a, l, 0.40f + 0.65f * force, fx, to >= 0 ? find(to) : nullptr)) return false;
     remembers(a, to, l);

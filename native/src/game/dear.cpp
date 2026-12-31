@@ -42,6 +42,7 @@ void Stage::regained(Actor& a, int what, Fx& fx) {
     if (d.thief >= 0) { Relation& r = m.relation(d.thief); r.like = clampf(r.like + 0.15f * love, -1, 1); }
     if (!d.gone) d.thief = -2;
     a.wear = Mien::Relieved, a.wearT = 4;
+    if (a.speaking > 0.05f && (a.said == Topic::DearTaken || a.said == Topic::DearLost)) hush(a, fx);           // it was still crying for it
     talk(a, Topic::DearBack, 0.6f, fx);
     if (what == 2) queue(a, D_CHERISH, -1, d.toy, true, {}, 0.035f);
 }

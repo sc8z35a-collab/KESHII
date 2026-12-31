@@ -25,10 +25,10 @@ const Nature& nature(Deed d) {
     static constexpr Nature N[] = {
         /* rest      */ {0, {G{Want::Rest, 0.95f, 0.05f}, G{Want::Quiet, 0.15f, 0}}, bars({}), 8, 45},
         /* look      */ {0.25f, {G{Want::Fun, 0.15f, 0.9f}, G{Want::Know, 0.15f, 0.7f}, G{Want::Quiet, 0.1f, 0.1f}}, bars({{Bar::Gloom, 0.2f}, {Bar::Ache, 0.3f}}), 3, 10},
-        /* wander    */ {0.2f, {G{Want::Fun, 0.35f, 0.85f}, G{Want::Know, 0.25f, 0.55f}, G{Want::Quiet, 0.05f, 0.95f}}, bars({{Bar::Gloom, 0.6f}, {Bar::Sloth, 0.45f}, {Bar::Heat, 0.15f}, {Bar::Ache, 0.5f}}), 6, 22},
+        /* wander    */ {0.2f, {G{Want::Fun, 0.35f, 0.85f}, G{Want::Know, 0.25f, 0.55f}, G{Want::Quiet, 0.05f, 0.95f}}, bars({{Bar::Gloom, 0.6f}, {Bar::Sloth, 0.45f}, {Bar::Fright, 0.45f}, {Bar::Heat, 0.15f}, {Bar::Ache, 0.5f}}), 6, 22},
         /* greet     */ {0.2f, {G{Want::Company, 0.3f, 0.45f}, G{Want::Know, 0.1f, 0.75f}, G{Want::Close, 0.35f, 0.1f}}, bars({{Bar::Hate, 0.4f}, {Bar::Fright, 0.5f}, {Bar::Heat, 0.6f}, {Bar::Gloom, 0.4f}, {Bar::Ache, 0.6f}}), 2, 8},
         /* chat      */ {0.2f, {G{Want::Fun, 0.45f, 1.2f}, G{Want::Close, 0.5f, 0.1f}, G{Want::Tell, 0.35f, 0.4f}, G{Want::Company, 0.25f, 0.15f}}, bars({{Bar::Hate, 0.4f}, {Bar::Fright, 0.7f}, {Bar::Heat, 0.75f}, {Bar::Ache, 0.6f}}), 3, 12},
-        /* rumour    */ {0.2f, {G{Want::Tell, 0.55f, 0.25f}, G{Want::Standing, 0, 0.5f}, G{Want::Company, 0, 0.35f}}, bars({{Bar::Hate, 0.35f}, {Bar::Fright, 0.5f}, {Bar::Heat, 0.45f}, {Bar::Gloom, 0.3f}, {Bar::Ache, 0.6f}}), 3, 12},
+        /* rumour    */ {0.2f, {G{Want::Tell, 0.55f, 0.25f}, G{Want::Standing, 0, 0.5f}, G{Want::Company, 0, 0.35f}}, bars({{Bar::Hate, 0.35f}, {Bar::Fright, 0.5f}, {Bar::Heat, 0.45f}, {Bar::Gloom, 0.7f}, {Bar::Ache, 0.6f}}), 3, 12},
         /* insult    */ {0.05f, {G{Want::Even, 1.1f, 0}}, bars({{Bar::Manners, 0.25f}, {Bar::Awe, 0.5f}, {Bar::Fond, 0.3f}, {Bar::Gloom, 0.55f}, {Bar::Ache, 0.6f}}), 2, 5},
         /* mock      */ {0, {G{Want::Power, 0.2f, 0.55f}, G{Want::Fun, 0.15f, 0.4f}, G{Want::Even, 0.25f, 0.1f}, G{Want::Standing, 0, 0.2f}}, bars({{Bar::Awe, 0.6f}, {Bar::Fond, 0.55f}, {Bar::Manners, 0.2f}, {Bar::Scruple, 0.25f}, {Bar::Pity, 0.3f}, {Bar::Gloom, 0.3f}, {Bar::Ache, 1.2f}}), 3, 8},
         /* shove     */ {-0.1f, {G{Want::Even, 0.65f, 0.2f}, G{Want::Place, 0, 0.5f}}, bars({{Bar::Awe, 0.65f}, {Bar::Fond, 0.4f}, {Bar::Manners, 0.1f}, {Bar::Ache, 0.5f}}), 1.5, 4},
@@ -40,7 +40,7 @@ const Nature& nature(Deed d) {
         /* hide      */ {-0.05f, {G{Want::Safe, 0.4f, 0.1f}, G{Want::Cover, 0.25f, 0.55f}, G{Want::Quiet, 0.35f, 0}}, bars({{Bar::Heat, 0.35f}}), 8, 40},
         /* help      */ {0.4f, {G{Want::Well, 0.95f, 0.95f}, G{Want::Close, 0, 0.15f}}, bars({{Bar::Hate, 0.25f}, {Bar::Sloth, 0.1f}, {Bar::Ache, 0.3f}}), 4, 12},
         /* comfort   */ {0.2f, {G{Want::Well, 0.85f, 0.25f}, G{Want::Close, 0, 0.15f}}, bars({{Bar::Hate, 0.35f}, {Bar::Heat, 0.5f}, {Bar::Ache, 0.5f}}), 10, 30},
-        /* share     */ {0, {G{Want::Well, 0.4f, 0.35f}, G{Want::Close, 0.25f, 0.3f}}, bars({{Bar::Hate, 0.4f}, {Bar::Heat, 0.35f}, {Bar::Ache, 0.5f}}), 4, 8},
+        /* share     */ {0, {G{Want::Well, 0.4f, 0.35f}, G{Want::Close, 0.25f, 0.3f}}, bars({{Bar::Hate, 0.4f}, {Bar::Heat, 0.35f}, {Bar::Ache, 0.8f}}), 4, 8},
         /* eat       */ {0.1f, {G{Want::Fed, 0.75f, 0.35f}, G{Want::Own, 0.3f, 0.35f}}, bars({{Bar::Fright, 0.5f}, {Bar::Gloom, 0.35f}}), 5, 20},
         /* seek      */ {0.2f, {G{Want::Fed, 0.5f, 0.2f}}, bars({{Bar::Gloom, 0.4f}}), 4, 14},
         /* hoard     */ {-0.4f, {G{Want::Own, 0.85f, 0}, G{Want::Standing, 0.45f, 0}, G{Want::Power, 0.2f, 0}}, bars({{Bar::Sloth, 0.5f}, {Bar::Ache, 0.5f}}), 10, 45},
@@ -92,7 +92,7 @@ const Nature& nature(Deed d) {
         /* retreat   */ {-0.2f, {G{Want::Safe, 0.6f, 0.35f}, G{Want::Make, 0.5f, 0.6f}}, bars({{Bar::Heat, 0.3f}}), 3, 12},
         /* watch     */ {0.2f, {G{Want::Know, 0.75f, 0.35f}, G{Want::Fun, 0.2f, 0.95f}, G{Want::Power, 0.25f, 0}}, bars({{Bar::Fright, 0.3f}, {Bar::Gloom, 0.5f}, {Bar::Ache, 0.3f}}), 8, 30},
         /* sorry     */ {0.2f, {G{Want::Peace, 0.7f, 1.25f}}, bars({{Bar::Heat, 0.35f}}), 4, 10},
-        /* stake     */ {-0.1f, {G{Want::Place, 1, 0}, G{Want::Own, 0.35f, 0}, G{Want::Standing, 0.1f, 0}}, bars({{Bar::Gloom, 0.4f}, {Bar::Fright, 0.45f}}), 7, 20},
+        /* stake     */ {-0.1f, {G{Want::Place, 1, 0}, G{Want::Own, 0.35f, 0}, G{Want::Standing, 0.1f, 0}}, bars({{Bar::Gloom, 0.4f}, {Bar::Fright, 0.45f}, {Bar::Ache, 0.8f}}), 7, 20},
         /* stash     */ {0.2f, {G{Want::Own, 0.2f, 0.95f}}, bars({{Bar::Fright, 0.45f}, {Bar::Ache, 0.5f}}), 5, 12},
         /* burgle    */ {0.05f, {G{Want::Own, 0.3f, 0.75f}, G{Want::Fed, 0.2f, 0}, G{Want::Even, 0.2f, 0}}, bars({{Bar::Scruple, 0.25f}, {Bar::Pity, 0.5f}, {Bar::Fond, 0.6f}, {Bar::Awe, 0.45f}, {Bar::Ache, 0.5f}}), 5, 15},
         /* striprob  */ {0.1f, {G{Want::Cover, 0.15f, 0.6f}, G{Want::Own, 0.15f, 0.55f}, G{Want::Power, 0.3f, 0.1f}}, bars({{Bar::Scruple, 0.2f}, {Bar::Pity, 0.8f}, {Bar::Fond, 0.7f}, {Bar::Awe, 0.45f}, {Bar::Ache, 0.5f}}), 4, 12},
@@ -103,16 +103,16 @@ const Nature& nature(Deed d) {
         /* appeal    */ {0.2f, {G{Want::Box, 1, 0.55f}, G{Want::Human, 0, 0.35f}}, bars({{Bar::Gloom, 0.5f}, {Bar::Fright, 0.5f}}), 4, 12},
         /* board     */ {0.05f, {G{Want::Box, 0.8f, 0.4f}}, bars({{Bar::Gloom, 0.55f}}), 3, 14},
         /* hug       */ {0.1f, {G{Want::Close, 0.95f, 0.3f}, G{Want::Company, 0.15f, 0.6f}}, bars({{Bar::Hate, 0.35f}, {Bar::Heat, 0.45f}, {Bar::Ache, 0.7f}}), 4, 12},
-        /* adventure */ {0.15f, {G{Want::Close, 0.6f, 0.1f}, G{Want::Know, 0.5f, 0.6f}, G{Want::Fun, 0.3f, 0.9f}}, bars({{Bar::Fright, 0.45f}, {Bar::Gloom, 0.7f}, {Bar::Ache, 0.8f}}), 25, 120},
+        /* adventure */ {0.15f, {G{Want::Close, 0.6f, 0.1f}, G{Want::Know, 0.5f, 0.6f}, G{Want::Fun, 0.3f, 0.9f}}, bars({{Bar::Fright, 0.45f}, {Bar::Gloom, 0.7f}, {Bar::Ache, 1.2f}}), 25, 120},
         /* attend    */ {0.2f, {G{Want::Well, 0.3f, 0.4f}, G{Want::Close, 0.4f, 0.2f}, G{Want::Word, 0.3f, 0.7f}}, bars({{Bar::Heat, 0.3f}, {Bar::Ache, 0.5f}}), 12, 60},
         /* check     */ {0.2f, {G{Want::Close, 0.5f, 1}, G{Want::Mourn, 0.5f, 0.8f}, G{Want::Well, 0.4f, 0.4f}}, bars({}), 4, 12},
         /* haul      */ {-0.1f, {G{Want::Mourn, 0.4f, 0.4f}, G{Want::Word, 0.2f, 0.8f}, G{Want::Close, 0.2f, 0.1f}}, bars({{Bar::Ache, 0.3f}}), 8, 45},
         /* vow       */ {0.1f, {G{Want::Even, 0.9f, 0.6f}, G{Want::Wrath, 0.4f, 0}}, bars({{Bar::Gloom, 0.3f}}), 4, 10},
-        /* console   */ {0.3f, {G{Want::Well, 0.85f, 0.3f}, G{Want::Close, 0.25f, 0.45f}}, bars({{Bar::Hate, 0.45f}, {Bar::Heat, 0.45f}, {Bar::Fright, 0.45f}, {Bar::Ache, 0.6f}}), 10, 30},
+        /* console   */ {0.3f, {G{Want::Well, 0.85f, 0.3f}, G{Want::Close, 0.25f, 0.45f}}, bars({{Bar::Hate, 0.45f}, {Bar::Heat, 0.45f}, {Bar::Fright, 0.45f}, {Bar::Ache, 0.95f}}), 10, 30},
         /* putty     */ {0.2f, {G{Want::Whole, 0.4f, 0.9f}, G{Want::Well, 0.5f, 0.6f}, G{Want::Close, 0.3f, 0.5f}}, bars({{Bar::Gloom, 0.4f}, {Bar::Hate, 0.3f}}), 7, 20},
         /* shoot     */ {0, {G{Want::Even, 0.85f, 0.6f}, G{Want::Power, 0.3f, 0.2f}, G{Want::Safe, 0.1f, 0.3f}}, bars({{Bar::Pity, 0.6f}, {Bar::Fond, 1}}), 2, 6},
         /* craft     */ {0.2f, {G{Want::Make, 0.35f, 0.75f}}, bars({{Bar::Gloom, 0.6f}, {Bar::Heat, 0.3f}, {Bar::Ache, 0.8f}}), 10, 40},
-        /* invent    */ {-0.1f, {G{Want::Make, 0.95f, 0.4f}, G{Want::Know, 0, 0.35f}}, bars({{Bar::Fright, 0.65f}, {Bar::Gloom, 0.6f}, {Bar::Sloth, 0.45f}, {Bar::Heat, 0.65f}, {Bar::Ache, 0.8f}}), 16, 60},
+        /* invent    */ {-0.1f, {G{Want::Make, 0.95f, 0.4f}, G{Want::Know, 0, 0.35f}}, bars({{Bar::Fright, 0.65f}, {Bar::Gloom, 0.6f}, {Bar::Sloth, 0.45f}, {Bar::Heat, 0.8f}, {Bar::Ache, 0.8f}}), 16, 60},
         /* asklead   */ {0.15f, {G{Want::Human, 0.3f, 0.3f}, G{Want::Own, 0.3f, 0.4f}, G{Want::Standing, 0.1f, 0.25f}}, bars({{Bar::Fright, 0.6f}}), 4, 10},
         /* teach     */ {0, {G{Want::Close, 0.75f, 0.15f}, G{Want::Standing, 0, 0.55f}, G{Want::Well, 0.15f, 0.1f}}, bars({{Bar::Heat, 0.4f}, {Bar::Ache, 0.7f}}), 10, 30},
         /* warn      */ {0.2f, {G{Want::Tell, 0.8f, 0.7f}, G{Want::Well, 0.55f, 0.1f}}, bars({{Bar::Gloom, 0.7f}, {Bar::Ache, 0.3f}}), 3, 9},
@@ -207,6 +207,7 @@ void Wants::look(const Mind& m, const std::array<float, WANTS>& bent) {
     for (size_t i = 0; i < much.size(); i++) much[i] *= bent[i];
     // about somebody: filled in when it is known about whom
     for (Want c : {Want::Close, Want::Well, Want::Even, Want::Peace, Want::Power}) much[size_t(c)] = bent[size_t(c)];
+    much[size_t(Want::Power)] *= 1 - 0.75f * smooth(0.22f, 0.72f, std::max({E(SHAME), fear, low}));      // who is ashamed, afraid or in mourning does not play the master
 }
 
 float Wants::of(Want c, const Mind& m, const Offer& o) const {

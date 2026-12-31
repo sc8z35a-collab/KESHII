@@ -105,7 +105,14 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
             return;
         }
     }
-    if (a.warnT > 0) return;
+    if (a.warnT > 0) {
+        // it has told him, and waits to see whether he goes
+        const Actor* k = a.warnStep > 0 && a.warnWho >= 0 ? find(a.warnWho) : nullptr;
+        const Stance as = stanceOf(a.will.now.deed);
+        const bool other = a.will.busy && (engaging(a.will.now.deed) || as == Stance::Hostile || as == Stance::Scared || as == Stance::Hurt || as == Stance::Sad || a.will.now.deed == D_NEST || a.will.now.deed == D_EAT || a.will.now.deed == D_FEAST || a.will.now.deed == D_DRESS || a.will.now.deed == D_LICKWOUND);
+        if (k && !other && !a.held && a.talking < 0 && m.ordeal.tier() < 2 && !k->e.dead && !k->hidden && owns(a, foot(*k), RIM) && seen(a, shoulder(*k))) a.will.hold(0.3f), a.regard = eyesOf(*k), a.regardT = std::max(a.regardT, 0.3f);
+        return;
+    }
     // ---- somebody stands on it
     Actor* o = nullptr;
     float dn = RIM;
@@ -128,18 +135,20 @@ void Stage::ground(Actor& a, float dt, Fx& fx) {
     // from its straw, or over its meal, it tells the other one so without getting up; only for the last step does it leave that
     const bool sits = a.warnStep < 2 && (a.will.now.deed == D_NEST || a.will.now.deed == D_EAT || a.will.now.deed == D_FEAST || a.will.now.deed == D_DRESS || a.will.now.deed == D_LICKWOUND);
     if (a.will.busy && engaging(a.will.now.deed)) return;
-    if (a.will.busy && a.will.now.deed != D_PATROL && !sits) a.will.drop();
+    if (a.will.busy && a.will.now.deed != D_PATROL && !sits) a.will.interrupt();                           // what it was at waits
     a.think = 2;
     const float nerve = 0.5f + 0.5f * (might(a) - might(*o)) + 0.3f * T(BRAVADO) + 0.25f * T(TEMPER) - 0.45f * T(COWARD);
     switch (a.warnStep) {
         case 0:
             saying(a, Move::Turf, T_::Mine, 0.5f, fx, o->e.id), act(a, a.e.mind.why.due(0.4f) ? Act::Point : a.e.mind.why.due(0.5f) ? Act::HandsHips : Act::PalmsOut, a.e.mind.why.due(0.4f) ? home : eyes, 1.2f, 1.8f), a.order.lean = {0.08f, 0, 0}, a.wear = Mien::Annoyed, a.wearT = 2;
+            if (spare(*o)) o->will.hold(1.7f);                     // he stops, and turns round
             feel(*o, S_TRESPASS, 0.4f, a.e.id, s), a.warnStep = 1, a.warnT = a.e.mind.why.pause(3.2f, 4.6f);
             turfDue_.push_back({1.6f, o->e.id, a.e.id, -1});
             break;
         case 1:
             if (nerve < 0.30f) { a.warnStep = 0, a.warnT = 12, act(a, Act::WringHands, eyes, 1, 2), a.wear = Mien::Uneasy, a.wearT = 3, r.like -= 0.1f, r.fear = sat(r.fear + 0.1f); if (q.trait[DOMINANT] + q.trait[SELFISH] > 1.1f) ousted(a, o, fx); break; }
             saying(a, Move::Turf, T_::BackOff, 0.7f, fx, o->e.id), act(a, a.e.mind.why.due(0.5f) ? Act::CountFingers : Act::ShakeFist, eyes, 1.35f, 2), a.order.lean = {0.16f, 0, 0}, a.wear = Mien::Glare, a.wearT = 2.5f;
+            if (spare(*o)) o->will.hold(1.5f);
             feel(*o, S_TRESPASS, 0.8f, a.e.id, s), a.warnStep = 2, a.warnT = a.e.mind.why.pause(2.6f, 3.6f), r.like -= 0.06f;
             turfDue_.push_back({1.4f, o->e.id, a.e.id, -2});
             break;

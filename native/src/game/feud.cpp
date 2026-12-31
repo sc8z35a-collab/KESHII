@@ -85,7 +85,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
         Actor &x = w.step % 2 ? a : *o, &y = w.step % 2 ? *o : a;
         stare(a, *o), stare(*o, a);
         o->think = std::max(o->think, 0.4f), a.think = std::max(a.think, 0.4f);
-        if (o->will.busy && o->will.now.deed != D_QUARREL && o->will.now.deed != D_FLEE) o->will.drop();
+        if (!(o->will.busy && (o->will.now.deed == D_QUARREL || o->will.now.deed == D_FLEE))) o->will.hold(0.3f);      // it has to answer
         faces(*o, foot(a), dt, fx), faces(a, foot(*o), dt, fx);
         if (a.span < 0) {
             Mind& k = x.e.mind;
@@ -174,7 +174,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
     if (length(chest - s) > 0.075f) { w.step = 0, w.t = 0; if (a.e.mind.why.due(0.4f)) end(0.1f); return true; }
     // down with it, and down it stays
     o->think = std::max(o->think, 0.5f), stare(a, *o);
-    if (o->will.busy) o->will.drop();
+    o->will.hold(0.3f);
     if (!o->lying) { if (a.e.mind.why.builds(dt * 5)) knock(*o, normalize(chest - s + vec3{0, 0.004f, 0}) * 0.0055f, restToWorld(*o, {0, 52, 0}), 0.9f), fx.play(Snd::Thud, chest, 0.4f, 1); }
     else o->gait.daze = std::max(o->gait.daze, 0.35f), o->grabT[(a.e.id + w.step) & 1] = 0.3f;
     const float pullT = sat(w.t / std::max(a.span, 0.1f)), jerk = pullT > 0.55f ? std::sin(w.t * 34) : 0;

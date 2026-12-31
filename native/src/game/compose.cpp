@@ -245,7 +245,7 @@ W Stage::compose(Actor& a, const Actor* to, const Convo* c, const Line& l, int w
             return open + head + phrase::close(s, Turn::TELL, w, dice) + (how == 0 ? LIKE : HATE)[way];
         }
         case Move::Thanks: {
-            if (!to) return {};
+            if (!to || (l.arg != says::Thanks::Care && l.arg != says::Thanks::Rescue)) return {};      // the others answer to something that has just been said
             const Trace* t = evidence(a, to->e.id, true, 6);
             const Act_* x = t ? actOf(t->what) : nullptr;
             if (!x || (t->whom >= 0 && t->whom != a.e.id)) return {};

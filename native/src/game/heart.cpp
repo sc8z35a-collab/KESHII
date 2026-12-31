@@ -147,7 +147,8 @@ Mask deed(Deed d) {
         case D_ASK: return ANY & ~(BAD | of(F::Numb));
         case D_CALL: return ANY & ~of(F::Spite, F::Playful, F::Numb, F::Glad);
         case D_EYE: return ANY & ~of(F::Numb);
-        case D_SHARE: case D_HUG: case D_CONSOLE: case D_ATTEND: case D_TEACH: return ANY & ~(BAD | of(F::Afraid, F::Numb, F::Pain));
+        case D_HUG: return ANY & ~(BAD | of(F::Numb));                                         // in fear and in pain one clings to somebody
+        case D_SHARE: case D_CONSOLE: case D_ATTEND: case D_TEACH: return ANY & ~(BAD | of(F::Afraid, F::Numb, F::Pain));
         case D_PLAY: case D_HUM: case D_STRUT: case D_FEAST: case D_APPEAL: case D_CRAFT: case D_INVENT: case D_WEB: case D_MAKE: return EASY;
         case D_STROLL: return ANY & ~of(F::Worried, F::Afraid, F::Pain);                       // in grief one walks up and down, too
         case D_EXPLORE: case D_ADVENTURE: case D_WANDER: case D_PATROL: case D_BALE: case D_NEST: case D_STASH: case D_CLAIM: case D_STAKE: case D_SCRUB: case D_HOARD: return ANY & ~(of(F::Worried, F::Afraid, F::Pain) | of(F::Grief));

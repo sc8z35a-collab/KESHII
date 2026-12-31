@@ -3,7 +3,7 @@
 // So many thoughts a second there are, and not one of them is wasted: whoever sleeps, is out cold or lies in a hand has nothing to
 // decide, and what it leaves goes to those who have. Whoever bleeds, is hunted, is spoken to, leads others or is being looked at gets
 // more. A thought is one look at what can be done now; whatever is left of its share goes into thinking the best of that through: is
-// there a way at all and how long, is somebody else nearer, who is standing there, what did it lead to, and what comes after it.
+// there a way at all and how long, is somebody else nearer, who is standing there, what did it lead to. What comes after it is the business of its plans (dreams.cpp).
 #include "game/game.h"
 #include "game/rules.h"
 
@@ -83,20 +83,6 @@ void Stage::thinks(Actor& a, std::vector<Offer>& menu, float units) {
         o.risk = sat(o.risk + 0.32f * std::min(foes, 1.6f) * (1.15f - 0.5f * m.trait[BRAVADO]) - 0.12f * std::min(friends, 1.5f));
         // ---- first things first
         if (a.e.bleeding() > 0.25f && !lifeSaving(o.deed) && !Will::idle(o.deed)) o.value *= 0.55f;
-    }
-    // ---- and then? What it could go on with from there, if it has nothing in mind yet
-    if (left >= 6 && !a.will.busy && a.will.chained == 0 && a.perilT <= 0 && top.size() > 2) {
-        left -= 4;
-        const Offer& first = menu[size_t(top[0].second)];
-        int best = -1;
-        float bv = 0.24f;
-        for (size_t j = 1; j < std::min<size_t>(top.size(), 14); j++) {
-            Offer o = menu[size_t(top[j].second)];
-            if (o.deed == first.deed || Will::idle(o.deed) || stanceOf(o.deed) == Stance::Hostile || stanceOf(o.deed) == Stance::Scared || o.who >= 0 || o.deed == D_FEND) continue;
-            o.far = std::max(0.f, flat(o.at - first.at) - o.reach);
-            if (const float s = a.will.pull(m, o); s > bv) bv = s, best = top[j].second;
-        }
-        if (best >= 0 && !Will::idle(first.deed)) after_ = menu[size_t(best)], afterOf_ = a.e.id;
     }
     const float used = all - std::max(left, 0.f) - std::max(0.f, units - 60.f);
     h.pool = std::max(0.f, h.pool - used), h.spent += used, h.looks++, h.through += through;

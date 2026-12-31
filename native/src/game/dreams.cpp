@@ -13,7 +13,7 @@ using namespace mind;
 using namespace will;
 
 namespace {
-constexpr float DEEP = 0.62f;      // Mark::Dreams from here on: one that can carry a big wish
+constexpr float DEEP = 0.55f;      // Mark::Dreams from here on: one that can carry a big wish
 struct Seed { Dream what = Dream::None; float force = 0; };
 float drawn(const Mind& m, Dream d) {                    // how much of this kind of wish is in its nature, 0..1
     auto T = [&](Trait t) { return m.trait[t]; };
@@ -210,7 +210,7 @@ void Stage::conceive(Actor& a, Dream d, int who, int thing, float force, const T
         x.power = sat(x.power + 0.55f * mine * (1 - x.power));
         if (why && why->weight * std::abs(why->valence) > x.why.weight * std::abs(x.why.valence)) x.why = *why;
         // one that has grown strong enough in somebody who dreams stays with it for good
-        if (!x.big && x.power > 0.72f && w.has(Mark::Dreams) > DEEP && x.why.weight > 120) { bool other = false; for (const Yearning& y : w.wishes) other |= y.alive() && y.big; if (!other) x.big = true, dreams_.big++; }
+        greatens(a, x);
         return;
     }
     // most of what happens leaves nothing behind that one would live for; in some hardly anything does
@@ -230,6 +230,13 @@ void Stage::conceive(Actor& a, Dream d, int who, int thing, float force, const T
     slot->what = d, slot->who = who, slot->thing = thing, slot->power = sat(mine), slot->born = slot->last = m.now();
     if (why) slot->why = *why, slot->place = why->place;
     dreams_.born++, dreams_.of[size_t(d)]++;
+    greatens(a, *slot);
+}
+// One that is strong enough, out of something that weighs enough, in somebody who dreams, stays with it for good: one at most.
+void Stage::greatens(Actor& a, Yearning& x) {
+    if (x.big || x.power < 0.62f || a.will.has(Mark::Dreams) < DEEP || x.why.weight < 100) return;
+    for (const Yearning& y : a.will.wishes) if (y.alive() && y.big) return;
+    x.big = true, dreams_.big++;
 }
 
 // ------------------------------------------------------------------------------------------------ what it means to do about it

@@ -159,6 +159,12 @@ void Stage::station(const Actor& a, will::Wants& w) const {
     add(Want::Standing, 0.24f * g(Goal::Role)), add(Want::Know, 0.26f * g(Goal::Travel)), add(Want::Fun, 0.10f * g(Goal::Travel));
     add(Want::Whole, 0.20f * std::max(g(Goal::Health), g(Goal::Survive))), add(Want::Clean, 0.18f * g(Goal::Health)), add(Want::Fed, 0.18f * std::max(g(Goal::Health), 0.8f * g(Goal::Survive)));
     if (m.trust > -0.2f) add(Want::Human, 0.28f * std::max(g(Goal::Human), g(Goal::Lifted)));
+    // robbed of its sleeve before everybody's eyes: first it cries, and hits nobody; then it wants to be seen by nobody
+    if (a.e.naked() && a.bare.deep > 0) {
+        auto least = [&](Want k, float x) { w.much[size_t(k)] = std::max(w.much[size_t(k)], x); };
+        if (a.bare.fit > 0) least(Want::Weep, 0.85f * a.bare.deep), w.much[size_t(Want::Power)] *= 0.25f, w.ease = std::min(w.ease, 1 - 0.7f * a.bare.deep);
+        if (a.bare.hide > 0) least(Want::Cover, (a.bare.fit > 0 ? 0.6f : 1.1f) * a.bare.deep), least(Want::Quiet, 0.9f * a.bare.deep), w.much[size_t(Want::Company)] *= 0.3f;
+    }
     // what it feels just now stands before all that: with a heart full of pain, fear, grief, rage or shame there is little left for what is merely pleasant or useful
     using heart::Feel;
     const bool heavy = heart::one(a.heart.feel) & heart::of(Feel::Pain, Feel::Afraid, Feel::Grief, Feel::Angry, Feel::Ashamed);

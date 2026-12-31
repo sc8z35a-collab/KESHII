@@ -231,6 +231,7 @@ bool Stage::saying(Actor& a, Move k, int arg, float force, Fx& fx, int to) {
         if (std::none_of(replies_.begin(), replies_.end(), [&](const Repartee& r) { return r.who == a.e.id; })) replies_.push_back({0.5f, a.e.id, to, {k, arg}, 3, force});
         return false;
     }
+    if (!mouth(a, to, force, 1)) return false;
     a.said = Topic::Count, a.sound = Voice::None, a.rank = force > 0.6f ? 2 : 1, a.breath = 0;
     if (!pronounce(a, {k, arg}, 0.40f + 0.65f * force, fx, to >= 0 ? find(to) : nullptr)) return false;
     uttered[size_t(k)]++;
