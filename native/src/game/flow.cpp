@@ -929,6 +929,7 @@ void Game::paint(SceneView& v, Stage& s) {
     cam.pos = cam.pos - d;
     s.draw(v);
     if (s.site == FACTORY) drawFactory(v); else if (s.site == PIT) drawPit(v); else drawHome(v);
+    if (const vec4 r = s.fluids.ring; r.w < v.ring.w) v.ring = {r.x + d.x, r.y + d.y, r.z + d.z, r.w};
     drawPod(v), drawSwarm(v, s);
     cam = was;
     if (len2(d) == 0) return;
@@ -944,7 +945,7 @@ void Game::paint(SceneView& v, Stage& s) {
 void Game::compose(SceneView& v, float dt, Fx& fx) {
     Stage& s = stage();
     v.cam = cam, v.origin = ORIGIN[s.site], v.time = phaseT_ + shiftT_, v.dt = dt, v.fear = dread_, v.focusPoint = cam.pos + cam.fwd * focus_;
-    v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.splats.clear(), v.lays.clear(), v.strands.clear(), v.puffs.clear(), v.glows.clear(), v.clearTiles.clear(), v.tileFlow.clear(), v.parts.clear(), v.ui.clear();
+    v.erasers.clear(), v.arms.clear(), v.extraBoxes.clear(), v.props.clear(), v.splats.clear(), v.lays.clear(), v.strands.clear(), v.puffs.clear(), v.glows.clear(), v.ring.w = 9, v.clearTiles.clear(), v.tileFlow.clear(), v.parts.clear(), v.ui.clear();
     v.filmDt = paused ? 0 : dt, v.filmOnly = false, v.exposure = 1, v.dryRate = 1, v.age = factory.age, v.unstained = false, v.shove = {}, v.beside = 0;
     v.vignette = 0.30f, v.grain = 0.018f, v.bloom = 0.05f;
     atmosphere(v);

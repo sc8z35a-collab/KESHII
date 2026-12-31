@@ -62,7 +62,7 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     uint sleeveTex, wearTex, miscTex, pad0;
     float age, fear, keySoft, seed;
     vec4 focus;            // x: focus distance, y: aperture, z: vignette, w: grain
-    vec4 pad6;
+    vec4 ring;             // where a drop has just fallen into standing water, and how many seconds ago
     vec3 sunDir; float sunOn;
     vec3 sunCol; float skyMix;
     vec3 keyCol; float indoors;

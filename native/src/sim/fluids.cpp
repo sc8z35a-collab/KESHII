@@ -183,6 +183,7 @@ void Fluids::spray(vec3 p, vec3 dir, float speed, float spread, int n, float r, 
 
 static constexpr float TINT = 0.03f;       // how much of what the jet loosens is still in the water that stays on the ground
 void Fluids::advance(float dt, const std::vector<Target>& targets) {
+    ring.w = std::min(ring.w + dt, 9.f);
     now_ = &targets;
     for (size_t i = 0; i < traces_.size();) if ((traces_[i].t += dt) > 0.16f) traces_[i] = traces_.back(), traces_.pop_back(); else i++;
     for (size_t i = 0; i < pools_.size();) if ((pools_[i].t += dt) > 40) pools_[i] = pools_.back(), pools_.pop_back(); else i++;
@@ -286,6 +287,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
             if (d.owner == -9 || (d.kind == 0 && wet != spots.end() && wet->second.wet > 0.35f)) pourOn(hitSolid, q, hitN, vol * 0.001f, d.kind == 0 ? 0.f : 1.f);
             else laid_ += vol, paint(hitSolid, q, hitN, slide, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, d.kind == 0 ? vec4{thick, 0, 0, 0} : vec4{0, thick, 0, 0}, asp < 0.72f ? asp * 0.85f : asp);
             bursts(i, hit.crown, q, hitN);
+            if (hitN.y > 0.9f && d.r > 0.0007f) ring = {q.x, q.y, q.z, 0};
             drops[i] = drops.back(), drops.pop_back();
             continue;
         }
@@ -337,6 +339,7 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
                     if (s.n.y > 0.7f && (d.owner == -9 || (d.kind == 0 && s.wetAt(uv) > 0.35f))) pour(hitPatch, uv, vol * 0.001f, d.kind == 0 ? 0.f : 1.f);
                     else laid_ += 3.1416f * spread * spread * 0.55f * (am.x + am.y), stain(hitPatch, uv, spread * 0.001f / std::sqrt(asp), asp < 0.72f ? 9 : 0, am, rot, asp < 0.72f ? asp * 0.85f : asp);
                     bursts(i, hit.crown, q, hitN);
+            if (hitN.y > 0.9f && d.r > 0.0007f) ring = {q.x, q.y, q.z, 0};
                 } else {
                     const Target& g = targets[size_t(hitTarget)];
                     vec3 l{dot(q - g.box.c, g.box.r.c[0]), dot(q - g.box.c, g.box.r.c[1]), dot(q - g.box.c, g.box.r.c[2])};

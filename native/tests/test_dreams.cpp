@@ -325,6 +325,33 @@ static void morning() {
     CHECK(back > base, "what it still had to do: %d, without %d", back, base);
 }
 
+// How much they think, and what comes of it (REQUIREMENTS 563, 564): the same houses with a quarter of the thoughts, with the usual ones, and with four times as many.
+static void amount(float power, int from, int to) {
+    Stage::Dreams all;
+    long looks = 0, through = 0, deep = 0, tried = 0, came = 0, traps = 0, caught = 0;
+    double ms = 0;
+    int alive = 0, had = 0;
+    float well = 0, blood = 0, lack = 0, hurt = 0;
+    int looked = 0;
+    for (int seed = from; seed < to; seed++) {
+        Group g(uint64_t(seed) + 21, seed % 2 ? PIT : HOME, 8);
+        Stage& s = g.s;
+        Heads& h = s.ownHeads;
+        h.power = power, h.reach = power;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int day = 0; day < 2; day++) { for (int t = 0; t < 24; t++) { g.run(10); for (auto& a : s.actors) if (!a->e.dead) { looked++; for (float x : a->e.mind.need) lack += x; hurt += a->e.mind.painTotal(); } } s.night(1, 1); }
+        ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        const Stage::Dreams& d = s.dreams_;
+        all.born += d.born, all.plans += d.plans, all.blank += d.blank, all.taken += d.taken, all.changed += d.changed, all.given += d.given, all.done += d.done;
+        looks += h.looks, through += h.through, deep += h.deep;
+        for (int k = 0; k < DEED_COUNT; k++) tried += s.came[k][0] + s.came[k][1], came += s.came[k][1];
+        traps += s.counts[D_TRAP] + s.counts[D_STAB] + s.counts[D_SWINDLE], caught += s.came[D_TRAP][1] + s.came[D_STAB][1] + s.came[D_SWINDLE][1];
+        for (auto& a : s.actors) { had++; if (a->e.dead) continue; alive++, well += a->e.mind.stress, blood += a->e.blood; }
+    }
+    printf("  power %.2f: thoughts %ld, looks %ld, plans %ld | wishes come true %d of %d (%.1f %%), steps %d, way changed %.1f %% of plans, given up %d | deeds that came off %.1f %% of %ld | traps that caught %ld of %ld | alive %d of %d, stress %.2f, blood %.2f | need %.3f, pain %.3f | %.2f ms a frame\n",
+           double(power), through, looks, deep, all.done, all.born, 100.0 * all.done / std::max(all.born, 1), all.taken, 100.0 * all.changed / std::max(all.plans, 1), all.given, 100.0 * double(came) / double(std::max(tried, 1l)), tried, caught, traps, alive, had, double(well) / std::max(alive, 1), double(blood) / std::max(alive, 1), double(lack) / std::max(looked, 1), double(hurt) / std::max(looked, 1), ms / ((to - from) * 2 * 240 * 60));
+}
+
 int main(int argc, char** argv) {
     openAssets();
     const int part = argc > 1 ? atoi(argv[1]) : 0;
@@ -334,6 +361,7 @@ int main(int argc, char** argv) {
     if (part == 3) five();
     if (part == 4) crowd();
     if (part == 5) morning();
+    if (part == 6) amount(argc > 2 ? float(atof(argv[2])) : 1, argc > 3 ? atoi(argv[3]) : 0, argc > 4 ? atoi(argv[4]) : 2);
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

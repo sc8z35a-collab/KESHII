@@ -599,6 +599,17 @@ struct Player {
     }
     // Inspects, sorts and packs one box the way a player would.
     bool box() {
+        for (int again = 0; again < 4 && G.packed() < 10; again++) fill();      // some of them get up and walk off: then others are fetched
+        if (G.packed() < 10) return false;
+        int before = G.tally.boxes;
+        vec2 a, b;
+        G.project(STAND_AT + STAND * vec3{0, 0.03f, -0.09f}, a);
+        put(0, 0, a), wait(0.05f), slide(0, a + vec2{0, 0.42f}, 0.5f), put(0, 2, fingers[0]), wait(0.4f);
+        G.project(STAND_AT + STAND * vec3{-0.08f, 0.03f, 0}, a), G.project(STAND_AT + STAND * vec3{0.08f, 0.03f, 0}, b);
+        put(0, 0, a), wait(0.05f), slide(0, a + vec2{0.55f, 0}, 0.6f), put(0, 2, fingers[0]), wait(1.6f);
+        return G.tally.boxes == before + 1;
+    }
+    void fill() {
         for (int guard = 0; guard < 60 && G.trayCount() < 15 && G.trayCount() + G.packed() < 10 + G.packed(); guard++) {
             if (G.view() != View::Bench) tap(G.buttonPos(B_BELOW)), wait(1.2f);
             face("belt");
@@ -610,14 +621,6 @@ struct Player {
         face("carton");
         for (int guard = 0; guard < 30 && G.packed() < 10 && G.trayCount() > 0; guard++) carry(at("best"), at("carton"));
         logf("packed %d of %d", G.packed(), tray);
-        if (G.packed() < 10) return false;
-        int before = G.tally.boxes;
-        vec2 a, b;
-        G.project(STAND_AT + STAND * vec3{0, 0.03f, -0.09f}, a);
-        put(0, 0, a), wait(0.05f), slide(0, a + vec2{0, 0.42f}, 0.5f), put(0, 2, fingers[0]), wait(0.4f);
-        G.project(STAND_AT + STAND * vec3{-0.08f, 0.03f, 0}, a), G.project(STAND_AT + STAND * vec3{0.08f, 0.03f, 0}, b);
-        put(0, 0, a), wait(0.05f), slide(0, a + vec2{0.55f, 0}, 0.6f), put(0, 2, fingers[0]), wait(1.6f);
-        return G.tally.boxes == before + 1;
     }
     void run(std::istream& in, const std::string& dir) {
         std::string line;
@@ -890,6 +893,7 @@ static bool play(gfx::Device& dev, Renderer& R, const char* script, const char* 
 
 int main(int argc, char** argv) {
     if (const char* a = getenv("KESHII_ASSETS")) assetDir = a;
+    if (const char* a = getenv("KESHII_STEP")) Renderer::least = atoi(a);
     g_dataDir = getenv("KESHII_DATA") ? getenv("KESHII_DATA") : ".";
     g_readAsset = [](const char* n, Bytes& o) { return readFile(assetDir + "/" + n, o); };
     g_mapAsset = [](const char* n, size_t& size) -> const uint8_t* {

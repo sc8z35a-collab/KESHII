@@ -148,6 +148,7 @@ class Fluids {
     static constexpr size_t RILLS = 260, STREAKS = 480;
     std::vector<Rill> rills;
     std::vector<Streak> streaks;
+    vec4 ring{0, 0, 0, 9};         // where the last drop fell on something level, and how long ago
     const phys::World* world = nullptr;
     std::function<vec3(vec3)> wind;                          // how the air moves there, m/s; none: it stands still
     vec3 windAt(vec3 p) const { return wind ? wind(p) : vec3{}; }

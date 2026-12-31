@@ -91,6 +91,36 @@ void Stage::thinks(Actor& a, std::vector<Offer>& menu, float units) {
         for (const life::Beast& b : hunters) if (b.life > 0 && b.state != life::Beast::Brood && b.state != life::Beast::Rest && o.deed != D_FEND && flat(b.p - o.at) < 0.28f && seen(a, b.p)) foes += 1;
         if (menaced(a) && length(hand_.p - o.at) < 0.12f && o.deed != D_SEEKHAND) foes += 0.6f;
         o.risk = sat(o.risk + 0.32f * std::min(foes, 1.6f) * (1.15f - 0.5f * m.trait[BRAVADO]) - 0.12f * std::min(friends, 1.5f));
+        // ---- what lies on the way there: those it had better not meet, and holes
+        if (L > 0.08f && left >= 2) {
+            left -= 2;
+            const vec3 go = (o.at - f) * (1 / L);
+            auto beside = [&](vec3 q, float wide) { const float u = clampf(dot(q - f, go), 0.03f, L - 0.03f); return std::fabs(q.y - f.y) < 0.05f && flat(q - (f + go * u)) < wide; };
+            float met = 0;
+            for (auto& k : actors) {
+                if (k.get() == &a || k->e.dead || k->hidden || k->e.id == o.who || !beside(foot(*k), 0.07f) || !seen(a, shoulder(*k))) continue;
+                const Relation* r = m.knows(k->e.id);
+                const Thing* t = k->item >= 0 ? thing(k->item) : nullptr;
+                const bool armed = t && (t->sharp() || t->kind == Thing::Gun);
+                if (r && (r->fear > 0.25f || r->like < -0.3f)) met += (armed ? 1.6f : 0.8f) * std::min(might(*k) / own, 1.6f); else if (armed && (!r || r->like < 0.2f)) met += 0.35f;
+            }
+            Pitfall pit[12];
+            if (o.deed != D_ESCAPE && o.deed != D_BOLT) for (int k = 0, n = pitfalls(o.at, pit); k < n; k++) if (beside(pit[k].at, pit[k].r + 0.02f)) met += 0.25f;
+            o.risk = sat(o.risk + 0.28f * std::min(met, 1.8f) * (1.15f - 0.6f * m.trait[BRAVADO]));
+        }
+        // ---- and what then? Of two things alike it takes the one from which the next is not far: errands lie on one way
+        if (through <= 8 && left >= 3 && !Will::idle(o.deed)) {
+            left -= 3;
+            float then = 0;
+            int looked = 0;
+            for (auto& [s2, j] : top) {
+                const Offer& q = menu[size_t(j)];
+                if (j == i || (q.deed == o.deed && q.who == o.who) || Will::idle(q.deed)) continue;
+                if (++looked > 10) break;
+                then = std::max(then, s2 * (1 - sat(flat(q.at - o.at) / 0.22f)));
+            }
+            o.value = std::min(o.value * (1 + 0.35f * sat(then / std::max(s, 0.05f))), 1.4f);
+        }
         // ---- first things first
         if (a.e.bleeding() > 0.25f && !lifeSaving(o.deed) && !Will::idle(o.deed)) o.value *= 0.55f;
         // ---- and what will come of it? Only the first few are worth that much thought

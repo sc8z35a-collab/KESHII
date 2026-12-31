@@ -70,7 +70,7 @@ VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
     const bool known = steps_.count(name) > 0;
     int& step = steps_[name];
     VkPipeline r = VK_NULL_HANDLE;
-    for (step = std::max(step, std::min(steps_["pictures"], 1)); step < LAST_STEP; step++) {
+    for (step = std::max({step, least, std::min(steps_["pictures"], 1)}); step < LAST_STEP; step++) {
         if (!known || step) writeSteps(name);
         auto code = [&](const char* n) { return shaderCode(((step == 4 ? "bare/" : step == 3 ? "plain/" : step ? "lite/" : "") + std::string(n)).c_str()); };
         auto v = code(vs);
@@ -797,7 +797,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     F->detailTex = texture("detail"), F->wearTex = texture("wear");
     F->sleeveTex = texture("sleeves");
     F->age = s.age, F->fear = s.fear;
-    F->focus = {0, 0, s.vignette, s.grain};
+    F->focus = {0, 0, s.vignette, s.grain}, F->ring = s.ring;
     F->sunDir = s.sunDir, F->sunCol = s.sunCol;
     F->skyMix = s.sky.mix, F->skyA = {s.sky.ga, 0}, F->skyB = {s.sky.gb, 0};
     F->cloud = {s.sky.drift.x, s.sky.drift.y, 0, s.sky.cover}, F->cloud2 = {s.sky.clouds, 0};

@@ -92,6 +92,7 @@ struct SceneView {
     std::vector<BoxGpu> extraBoxes;
     vec4 lamp{0, 0, 0, 0};           // the inspector's own light: position, strength
     struct Glow { vec3 p, col; float r = 0.02f; };
+    vec4 ring{0, 0, 0, 9};           // where a drop has just fallen, and how long ago
     std::vector<Glow> glows;         // small lights that are part of the scene: heater, candle, screen
     vec3 shove;                      // how far the glass house has been pushed about, with the stains on its floors
     float beside = 0;                // where the second house stands; 0: there is none
@@ -143,6 +144,7 @@ class Renderer {
     float exposureNow() const { return exp_; }
     // Pictures have been shown without trouble, or the player left: the present programs can be trusted.
     void settle();
+    static inline int least = 0;               // for looking at the simpler versions: none better than this one
     std::vector<int> lowered() const;
     // Translates one more program for this graphics chip; true when none is left. The first start takes a few seconds.
     bool prepare(VkFormat out);

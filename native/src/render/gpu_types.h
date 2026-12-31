@@ -28,7 +28,7 @@ struct FrameGpu {
     uint32_t sleeveTex, wearTex, miscTex, pad0;
     float age, fear, keySoft, seed;
     vec4 focus;
-    vec4 pad6;
+    vec4 ring;
     vec3 sunDir; float sunOn;
     vec3 sunCol; float skyMix;
     vec3 keyCol; float indoors;

@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0x5bcb550bu;
+constexpr uint32_t STATE_KEY = 0x94e93a67u;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -754,8 +754,8 @@ template <class A> void io(A& a, Fluids::Trace& v) {
 }
 template <class A> void io(A& a, Fluids& v) {
     F(Fluids, drops) F(Fluids, puffs) F(Fluids, patches) F(Fluids, splats) F(Fluids, lays) F(Fluids, origin) F(Fluids, stand) F(Fluids, pull) F(Fluids, landed)
-    F(Fluids, rng) F(Fluids, drawn_) F(Fluids, spots) F(Fluids, scoured_) F(Fluids, rills) F(Fluids, streaks) F(Fluids, laid_) F(Fluids, shed_) F(Fluids, pools_)
-    F(Fluids, traces_)
+    F(Fluids, rng) F(Fluids, drawn_) F(Fluids, spots) F(Fluids, scoured_) F(Fluids, rills) F(Fluids, streaks) F(Fluids, ring) F(Fluids, laid_) F(Fluids, shed_)
+    F(Fluids, pools_) F(Fluids, traces_)
 }
 template <class A> void io(A& a, Misdeed& v) {
     F(Misdeed, kind) F(Misdeed, weight) F(Misdeed, at)
@@ -1224,7 +1224,7 @@ static_assert(sizeof(Fluids::Rill) == 132, "Fluids::Rill has changed: run tools/
 static_assert(sizeof(Fluids::Streak) == 56, "Fluids::Streak has changed: run tools/state/gen.py");
 static_assert(sizeof(Fluids::Pool) == 36, "Fluids::Pool has changed: run tools/state/gen.py");
 static_assert(sizeof(Fluids::Trace) == 20, "Fluids::Trace has changed: run tools/state/gen.py");
-static_assert(sizeof(Fluids) == 576, "Fluids has changed: run tools/state/gen.py");
+static_assert(sizeof(Fluids) == 592, "Fluids has changed: run tools/state/gen.py");
 static_assert(sizeof(Misdeed) == 20, "Misdeed has changed: run tools/state/gen.py");
 static_assert(sizeof(Happening) == 24, "Happening has changed: run tools/state/gen.py");
 static_assert(sizeof(Stage::Whiff) == 32, "Stage::Whiff has changed: run tools/state/gen.py");
@@ -1274,7 +1274,7 @@ static_assert(sizeof(Stage::Thread) == 436, "Stage::Thread has changed: run tool
 static_assert(sizeof(Stage::Repartee) == 44, "Stage::Repartee has changed: run tools/state/gen.py");
 static_assert(sizeof(Stage::Gust) == 36, "Stage::Gust has changed: run tools/state/gen.py");
 static_assert(sizeof(Hand) == 36, "Hand has changed: run tools/state/gen.py");
-static_assert(sizeof(Stage) == 22024, "Stage has changed: run tools/state/gen.py");
+static_assert(sizeof(Stage) == 22040, "Stage has changed: run tools/state/gen.py");
 static_assert(sizeof(Camera) == 52, "Camera has changed: run tools/state/gen.py");
 static_assert(sizeof(TilePool) == 804, "TilePool has changed: run tools/state/gen.py");
 static_assert(sizeof(Touch) == 80, "Touch has changed: run tools/state/gen.py");
@@ -1292,5 +1292,5 @@ static_assert(sizeof(ReelPlan) == 32, "ReelPlan has changed: run tools/state/gen
 static_assert(sizeof(Murmur) == 40, "Murmur has changed: run tools/state/gen.py");
 static_assert(sizeof(Murmurs) == 120, "Murmurs has changed: run tools/state/gen.py");
 static_assert(sizeof(Game::Reel) == 144, "Game::Reel has changed: run tools/state/gen.py");
-static_assert(sizeof(Game) == 82272, "Game has changed: run tools/state/gen.py");
+static_assert(sizeof(Game) == 82320, "Game has changed: run tools/state/gen.py");
 #endif

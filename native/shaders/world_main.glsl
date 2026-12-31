@@ -76,6 +76,11 @@ void main() {
     vec3 w = P + S.shift;
     vec3 slope;
     vec4 film = stainAt(F, w, ng, 0.0, slope);
+    if (film.g > 0.12 && F.ring.w < 1.4) {                                          // rings run out from where the last drop fell in: waves of 8 mm, 0.23 m/s
+        vec3 off = P - F.ring.xyz;
+        float far = length(off), front = far - 0.23 * F.ring.w;
+        slope += off * (1.0 / max(far, 1e-4)) * (0.40 * cos(front * 785.0) * exp(-front * front * 8200.0) * exp(-F.ring.w * 2.4) * sat((film.g - 0.12) * 3.0) * smoothstep(0.0, 0.004, far));
+    }
     // ---- what the years have done
     float old = sat(m.base + S.age + film.a * 0.9);
     if (m.rust + m.grime + m.dust + m.mold + m.stain > 0.0 || film.a > 0.01) {
