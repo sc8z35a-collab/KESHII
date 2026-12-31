@@ -757,7 +757,7 @@ void Stage::drawWild(vec3 cam, float now, const std::function<void(int, const ma
                     for (int l = 0; l < legs; l++) {
                         const float z = .17f - .12f * float(l), swing = still ? 0 : .10f * std::sin(ph * 2 + float(l) * PI + (x > 0 ? 0.f : PI)), out = k.form == EIGHT ? .62f : .40f, slant = (float(l) - .5f * float(legs - 1)) * -.22f;
                         const vec3 knee{x * out * .55f, y + .16f, z + slant * .5f + swing * .5f};
-                        limb({x * .08f, y, z}, knee, .018f, k.form == EIGHT ? A : B), limb(knee, {x * out, .01f, z + slant + swing}, .013f, k.form == EIGHT ? A : B);
+                        limb({x * .08f, y, z}, knee, modelled ? .012f : .018f, k.form == EIGHT ? A : B), limb(knee, {x * out, .01f, z + slant + swing}, modelled ? .007f : .013f, k.form == EIGHT ? A : B);
                     }
                     if (k.form == BUG) limb({x * .04f, y + .08f, .42f}, {x * .16f, y + .20f, .66f + .03f * std::sin(now * 5 + x)}, .008f, dark_);
                     if (k.sky > 0 && b.high > 0.03f) part({x * .30f, y + .20f + .10f * std::sin(now * 160 + x), -.06f}, {.27f, .010f, .10f}, {.75f, .78f, .80f, 1}, axisAngle({0, 1, 0}, x * .35f));

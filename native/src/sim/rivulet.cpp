@@ -437,8 +437,9 @@ void Fluids::beads(std::vector<Strand>& out) const {
         const float look = q.water > 0.5f ? (q.amber ? 1.25f : 1.f) : 0.f;
         const vec3 tang = DOWN - n * dot(DOWN, n), down = length(tang) > 0.05f ? normalize(tang) : vec3{};
         if (q.rim) {
-            const float s = sat(q.V / (hang(EDGE, q.water) * 1e9f)), r = q.radius() * (q.water > 0.5f ? lerp(0.75f, 0.92f, s) : lerp(0.60f, 0.72f, s)), l = r * lerp(0.1f, 2.0f, s * s);
-            out.push_back({p + DOWN * l - n * (r * 0.55f * (1 - s)), r, p - n * (r * 0.5f), r * lerp(0.9f, 0.34f, s), look, q.seed});
+            // never a ball: what hangs there is drawn out into a thin thread, longer the more of it there is, thickest at its lower end
+            const float s = sat(q.V / (hang(EDGE, q.water) * 1e9f)), r = std::min(q.radius(), 0.00045f) * lerp(0.6f, 1.f, s), l = 0.0008f + 0.0062f * s * s;
+            out.push_back({p + DOWN * l - n * (r * 0.55f * (1 - s)), r, p - n * (r * 0.5f), r * 0.45f, look, q.seed});
             continue;
         }
         const Wetting& w = wetting(q);

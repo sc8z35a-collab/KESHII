@@ -141,7 +141,7 @@ void main() {
         c *= exp(-vec3(0.02, 0.10, 0.55) * film.g);                                    // faintly yellow where it stands deep
         float wet = sat(film.r * 26.0) + sat(film.g * 12.0);
         if (wet > 0.01) {
-            vec3 wn = normalize(ng - slope * 0.9 + (n - ng) * 0.25 * sat(1.0 - (film.r + film.g) * 6.0));
+            vec3 wn = normalize(ng - slope * 0.45 + (n - ng) * 0.25 * sat(1.0 - (film.r + film.g) * 6.0));
             float wv = max(dot(wn, v), 0.02);
             q = pr.boxed != 0u ? q + (reflect(-v, wn) - r) * length(q) : reflect(-v, wn);
             c += (MIRROR(0.02) * oc.y + sunSpecular(F, wn, v, 0.10, lum(F.sunCol)) * sv) * fresnel(wv, vec3(0.03)) * sat(wet);

@@ -251,7 +251,7 @@ def bird(name):
     arm = Body().cone((0, 0, .08), (.26, .045, .155), .022, .015, K['wing']).cone((.26, .045, .155), (.55, .045, .09), .015, .006, K['wing'], .01).skin(40); spread.append((arm[0], arm[1], np.tile(K['wing'], (len(arm[0]), 1)), arm[3], arm[4]))
     out['fold'], out['wing'] = join(*fold), join(*spread)
     t = 1.6 if name in ('kite', 'crow', 'owl') else 1
-    ft = Body().cone((0, .11, -.004), (0, .008, 0), .0075 * t, .0065 * t, K['foot'], .004)
+    ft = Body().cone((0, .140, -.004), (0, .008, 0), .0075 * t, .0065 * t, K['foot'], .004)
     for x in (-.55, 0, .55): ft.cone((0, .008, 0), (.055 * math.sin(x), .006, .055 * math.cos(x)), .0060 * t, .0042 * t, K['foot'], .004).cone((.055 * math.sin(x), .006, .055 * math.cos(x)), (.068 * math.sin(x), .001, .068 * math.cos(x)), .0040 * t, .0008, HORN, .002)
     ft.cone((0, .008, 0), (0, .005, -.034), .0055 * t, .003, K['foot'], .004); out['foot'] = ft.skin(30)
     return out

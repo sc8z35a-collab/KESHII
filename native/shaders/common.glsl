@@ -16,6 +16,10 @@ vec4 texR(uint id, vec2 uv) { return texture(sampler2D(T2[nonuniformEXT(id)], SM
 vec4 texCL(uint id, vec2 uv, float l) { return textureLod(sampler2D(T2[nonuniformEXT(id)], SM[0]), uv, l); }
 // Smooth between the texels, with no corners in the outline of what lies there (cubic B-spline out of four samples), and how it rises, per texel.
 vec4 texSoft(uint id, vec2 uv, vec2 size, out vec4 dx, out vec4 dy) {
+#ifdef PLAIN
+    dx = vec4(0.0), dy = vec4(0.0);
+    return texCL(id, uv, 0.0);
+#else
     vec2 p = uv * size - 0.5, f = fract(p), i = p - f + 0.5, g = 1.0 - f;
     vec2 w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
     vec2 a = w0 + w1, b = w2 + w3, lo = (i - 1.0 + w1 / a) / size, hi = (i + 1.0 + w3 / b) / size, d = (hi - lo) * size;
@@ -23,6 +27,7 @@ vec4 texSoft(uint id, vec2 uv, vec2 size, out vec4 dx, out vec4 dy) {
     dx = ((c10 - c00) * a.y + (c11 - c01) * b.y) * (1.0 / d.x);        // written out: the phone has never been seen to take the short forms with four numbers
     dy = ((c01 - c00) * a.x + (c11 - c10) * b.x) * (1.0 / d.y);
     return (c00 * a.x + c10 * b.x) * a.y + (c01 * a.x + c11 * b.x) * b.y;
+#endif
 }
 vec4 texP(uint id, vec2 uv) { return textureLod(sampler2D(T2[nonuniformEXT(id)], SM[2]), uv, 0); }
 vec4 fetch(uint id, ivec2 p) { return texelFetch(sampler2D(T2[nonuniformEXT(id)], SM[2]), p, 0); }

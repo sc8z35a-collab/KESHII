@@ -32,6 +32,12 @@ static Loaded& get(Sector s) {
     l.p.lo = vec3{1e9f, 1e9f, 1e9f}, l.p.hi = l.p.lo * -1.f;
     for (const Chunk& c : l.p.chunks) l.p.lo = vmin(l.p.lo, c.lo), l.p.hi = vmax(l.p.hi, c.hi);
     l.p.sh.resize(l.p.probes.size());
+    if (s == TOWN) {                                       // the small things out there that the builder gave no walls (tools/world/solid_check.py)
+        const Bytes more = readAsset("town.hard");
+        const size_t n = more.size() / sizeof(Solid), was = l.p.solids.size();
+        l.p.solids.resize(was + n);
+        if (n) memcpy(static_cast<void*>(l.p.solids.data() + was), more.data(), n * sizeof(Solid));
+    }
     Bytes t = readAsset((std::string(NAMES[s]) + ".light").c_str());
     std::istringstream in(std::string(t.begin(), t.end()));
     std::string line, k, g;
