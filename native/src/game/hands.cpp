@@ -175,6 +175,10 @@ int Game::partAt(vec3 o, vec3 d, float before, int& index) const {
         if (t > 0 && !crushed_ && (before > 1e8f || before > t + 0.2f)) return P_RAM;
         return P_NONE;
     }
+    if (atHome()) for (int i = 0; i < 2; i++) {           // a finger on a tap, or right beside it
+        const phys::Box b = i ? phys::Box{{1.52f, -0.150f, -5.35f}, {}, {0.14f, 0.045f, 0.09f}} : phys::Box{{0.655f, 0.140f, -2.45f}, {}, {0.05f, 0.145f, 0.11f}};
+        if ((t = phys::rayBox(o, d, b)) > 0 && t < 1.7f && t < before) { index = i; return P_TAP; }
+    }
     if (site_ != FACTORY) return P_NONE;
     if (packed() >= BOX_SIZE && carton.arrive >= 1 && !carton.sealed) {
         phys::Box b{STAND_AT + STAND * vec3{0, 0.02f, -0.02f}, STAND, {0.098f, 0.03f, 0.115f}};
@@ -214,6 +218,12 @@ void Game::partMove(Touch& t, vec2 d, float dt, Fx& fx) {
             } else if (d.y < -0.02f && carton.tape <= 0) carton.shut = false, carton.lid = 0.5f, t.part = P_LID;
             break;
         }
+        case P_TAP:
+            if (t.t < dt * 1.5f && t.target >= 0 && t.target < 2) {
+                bool& on = tapOn_[t.target];
+                on = !on, tapT_ = 0, fx.play(Snd::Click, t.hit, 0.35f, on ? 1.0f : 0.8f), fx.haptic(0.3f, 1);
+            }
+            break;
         case P_RAM: ramPull_ = !crushed_; if (dt > 0 && ramPull_) fx.haptic(0.06f); break;
         case P_PARCEL: {
             if (t.target < 0 || t.target >= int(parcels.size())) break;

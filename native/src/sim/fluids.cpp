@@ -257,19 +257,20 @@ void Fluids::advance(float dt, const std::vector<Target>& targets) {
         int hitSolid = -1, hitThing = -1;
         if (world && len > 1e-7f && d.kind < 2 && d.age > 0.01f) {
             const vec3 dir = (b - a) * (1 / len);
+            auto until = [&] { return hitPatch >= 0 || hitTarget >= 0 ? best - 0.02f : best + 2e-5f / len; };      // what is looked at lies on top of them; otherwise to the very end of the step, or it would begin the next one inside
             world->near((a + b) * 0.5f, 0.5f * len + 0.002f, [&](int k) {
                 const phys::Static& s = world->statics[size_t(k)];
                 if (!s.on) return;
                 vec3 n;
                 const float t = phys::rayBox(a, dir, {s.c, s.r, s.h}, &n);
-                if (t > 1e-5f && t / len < best - 0.02f) best = t / len, hitPatch = hitTarget = -1, hitSolid = k, hitN = n;
+                if (t > 1e-5f && t / len < until()) best = t / len, hitPatch = hitTarget = -1, hitSolid = k, hitN = n;
             });
             for (size_t k = 0; k < world->bodies.size(); k++) {
                 const phys::Body& s = world->bodies[k];
                 if (!s.on || s.hollow || s.h.y > 0.03f || len2(a - s.p) > sq(length(s.h) + len + 0.002f)) continue;       // erasers are looked at above
                 vec3 n;
                 const float t = phys::rayBox(a, dir, {s.p, toMat(s.q), s.h}, &n);
-                if (t > 1e-5f && t / len < best - 0.02f) best = t / len, hitPatch = hitTarget = hitSolid = -1, hitThing = int(k), hitN = n;
+                if (t > 1e-5f && t / len < until()) best = t / len, hitPatch = hitTarget = hitSolid = -1, hitThing = int(k), hitN = n;
             }
         }
         if (hitSolid >= 0 && hitN.y > 0.975f) {            // a floor nobody keeps an eye on: it lies there

@@ -22,7 +22,7 @@ enum Btn : int {
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
 // Things that react to a finger without being picked up.
-enum Spot : int { P_NONE, P_LID, P_TAPE, P_RAM, P_PARCEL, P_LIFT };
+enum Spot : int { P_NONE, P_LID, P_TAPE, P_RAM, P_PARCEL, P_LIFT, P_TAP };
 
 constexpr int PARKED = -7;          // Touch::id of a hand that still holds something while no finger is on the glass
 struct Touch {
@@ -412,6 +412,9 @@ class Game {
     int roomFor() const { return rules::HOUSE_CAP[house] + (annex ? rules::ANNEX_CAP : 0); }
     int living(int h) const { return int(std::count_if(home.actors.begin(), home.actors.end(), [&](auto& a) { return !a->e.dead && !a->hidden && (a->held ? 0 : home.houseOf(home.foot(*a))) == h; })); }
     void doors(float dt, Fx& fx);
+    void taps(float dt, Fx& fx);                                    // the water at home: kitchen, bath
+    bool tapOn_[2] = {};
+    float tapOpen_[2] = {}, tapOwed_[2] = {}, tapT_ = 0;
     void dishes();
     void drawTank(SceneView& v, int which);
     bool noticed(Actor& a, int h, Fx& fx);

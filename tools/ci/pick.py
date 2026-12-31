@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which tests does a change need?  pick.py [all] < changed files, one a line      prints one line a run: <name> <test> [arguments]"""
 import re, sys
-N = dict(carry=0, gait=0, talk=0, mind=0, life=0, game=11, nature=0, physics=0, marks=0, laws=0, ways=0, dreams=0, voice=0, world=14, stage=36, raids=4, audit=4, state=3, clean=3, town=3, drops=5)
+N = dict(carry=0, gait=0, talk=0, mind=0, life=0, game=11, nature=0, physics=0, marks=0, laws=0, ways=0, dreams=0, voice=0, world=14, stage=36, raids=4, audit=4, state=3, clean=4, town=3, drops=5)
 MIND = 'stage talk audit marks dreams'.split()
 # file name (without folder) begins with -> tests
 WAYS = [('nature|physics|fluids|gas|film|heat|laws', 'nature laws physics stage gait'), ('marks', 'ways marks talk stage'), ('gait|stride|climb', 'gait stage world'), ('eraser|anim|face|anatomy', 'life mind stage'), ('will|heads|aims|dear|soul|heart|mind|wish|minds|marks|duty|moods', ' '.join(MIND)),

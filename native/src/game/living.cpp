@@ -5,6 +5,7 @@ using namespace mind;
 using namespace rules;
 
 // The dispenser stands in the back right corner of the ground floor, a little smaller than the shop's picture of it.
+const vec3 TAP[2] = {{0.64f, 0.236f, -2.365f}, {1.52f, -0.178f, -5.29f}}, TAP_OUT[2] = {{0, -1, 0.35f}, {0, -1, 0.5f}}, DRAIN[2] = {{0.64f, -0.183f, -2.28f}, {1.52f, -0.842f, -5.17f}};
 constexpr float DISPENSER_K = 0.84f;
 static vec3 dispenserAt(const TankPlan& tp) { return {tp.x0 + tp.w / 2 - 0.0245f, 0.0004f, -tp.d / 2 + 0.0185f}; }
 
@@ -145,8 +146,36 @@ void Game::dishes() {
     }
 }
 
+// The taps. The pipes in the house press with about two bar; most of it is lost in the valve, the rest is how fast it comes out, and when
+// both of them run each gets less. It falls, breaks up, washes what is under it, and goes down the drain.
+void Game::taps(float dt, Fx& fx) {
+    float open = 0;
+    for (int i = 0; i < 2; i++) tapOpen_[i] = approach(tapOpen_[i], tapOn_[i] && site_ == HOME ? 1.f : 0.f, 9, dt), open += tapOpen_[i];
+    if (open < 0.01f) return;
+    constexpr float MAINS = 2.0e5f, MOUTH = 0.0035f, KEPT = 1.6e-3f, BEAD = 0.0032f;      // Pa, m, share of the pressure behind the valve, m
+    const nature::Flow& f = nature::of(nature::TEARS);
+    const float pa = MAINS / (1 + 0.35f * open * open);
+    tapT_ -= dt;
+    for (int i = 0; i < 2; i++) {
+        if (tapOpen_[i] < 0.02f) continue;
+        const float v = nature::outflow(pa * KEPT * tapOpen_[i] * tapOpen_[i], f), ml = 3.14159f * MOUTH * MOUTH * v;
+        const vec3 out = normalize(TAP_OUT[i]);
+        for (tapOwed_[i] += ml / (4.18879f * BEAD * BEAD * BEAD) * dt; tapOwed_[i] >= 1; tapOwed_[i]--) {
+            int link = -1;
+            const int jet = 990001 + i;
+            if (!home.fluids.drops.empty()) for (int k = int(home.fluids.drops.size()) - 1, n = 0; k >= 0 && n < 6; k--, n++) if (home.fluids.drops[size_t(k)].stream == jet && home.fluids.drops[size_t(k)].age < 0.03f) { link = k; break; }
+            home.fluids.emit(TAP[i] + rng.dir() * 0.0004f, out * v + rng.dir() * (0.02f * v), BEAD * rng.range(0.92f, 1.08f), 1, Fluids::JET, link, jet);
+        }
+        if (tapT_ <= 0) {
+            fx.play(Snd::Pour, TAP[i], 0.20f * tapOpen_[i], rng.range(0.95f, 1.1f));
+            home.fluids.soak(DRAIN[i] - vec3{0.02f, 0, 0}, DRAIN[i] + vec3{0.02f, 0, 0}, {0, 1, 0}, 0.14f);
+        }
+    }
+    if (tapT_ <= 0) tapT_ = 0.17f;
+}
+
 void Game::living(float dt, Fx& fx) {
-    doors(dt, fx);
+    doors(dt, fx), taps(dt, fx);
     home.age = std::min(home.age, 0.6f), home.dark = 0.25f;
     const Cage& seen = home.cages[here_];
     home.wall = watch_ ? 1.4f : seen.cloth ? 1.5f : seen.door ? 0.4f : seen.window ? 0.7f : 1.f;

@@ -32,6 +32,17 @@ static Loaded& get(Sector s) {
     l.p.lo = vec3{1e9f, 1e9f, 1e9f}, l.p.hi = l.p.lo * -1.f;
     for (const Chunk& c : l.p.chunks) l.p.lo = vmin(l.p.lo, c.lo), l.p.hi = vmax(l.p.hi, c.hi);
     l.p.sh.resize(l.p.probes.size());
+    if (s == FLAT) for (size_t i = 0; i < l.p.solids.size(); i++) {      // the kitchen has a sink let into it: hollow there, down to its floor
+        const Solid k = l.p.solids[i];
+        const vec3 lo{0.36f, -0.185f, -2.48f}, hi{0.92f, 0.005f, -2.10f};
+        if (length(k.c - vec3{0.86f, -0.37f, -2.32f}) > 0.02f || k.h.x < 1) continue;
+        const vec3 a{k.c.x - 1.16f, k.c.y - 0.375f, k.c.z - 0.28f}, b{k.c.x + 1.16f, k.c.y + 0.375f, k.c.z + 0.28f};
+        auto box = [&](vec3 p, vec3 q) { return Solid{(p + q) * 0.5f, {}, (q - p) * 0.5f, k.kind}; };
+        l.p.solids[i] = box(a, {lo.x, b.y, b.z});
+        l.p.solids.push_back(box({hi.x, a.y, a.z}, b)), l.p.solids.push_back(box({lo.x, a.y, a.z}, {hi.x, b.y, lo.z})), l.p.solids.push_back(box({lo.x, a.y, hi.z}, {hi.x, b.y, b.z}));
+        l.p.solids.push_back(box({lo.x, a.y, lo.z}, {hi.x, lo.y, hi.z}));
+        break;
+    }
     if (s == TOWN) {                                       // the small things out there that the builder gave no walls (tools/world/solid_check.py)
         const Bytes more = readAsset("town.hard");
         const size_t n = more.size() / sizeof(Solid), was = l.p.solids.size();
