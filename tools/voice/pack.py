@@ -7,7 +7,7 @@ from scipy import signal as sg
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..', 'native', 'src')
 sys.path.insert(0, HERE)
 from lines import T, NUMBERS, NEED, need
-import talk, feel, human, world
+import talk, feel, human, world, ways
 
 VSR = 32000
 SHOUT = {'HumanOw', 'HumanStop', 'HumanWhy', 'HumanSwear', 'HumanSorry', 'Writhe', 'StripWail', 'BareDefend', 'Halved', 'TearYou', 'Pinned2', 'Hot', 'HotHelp', 'BaleLost', 'BloodSee', 'PanicBig', 'WarnHand', 'WarnGun', 'Shot', 'CaughtThief', 'EyeGouge', 'EyeLost', 'DontDie', 'GriefNo', 'BoxWar', 'Retreat', 'Vacuum', 'Vow', 'Found', 'Rescue', 'Revenge', 'Thrown', 'Torn', 'Hurt', 'Scissors', 'Press', 'Panic', 'Fight', 'Flee', 'Rebel', 'Passed', 'BoxJoy', 'RoomTake', 'Shake', 'Stabbed', 'Run'}

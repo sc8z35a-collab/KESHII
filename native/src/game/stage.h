@@ -14,6 +14,7 @@
 #include "game/tank.h"
 #include "game/heart.h"
 #include "game/phrase.h"
+#include "game/marks.h"
 #include "game/regard.h"
 #include "game/life.h"
 #include "sim/anim.h"
@@ -248,6 +249,9 @@ struct Actor {
     Eraser e;
     Anim a;
     std::array<Glimpse, 14> regard_{};                 // what it makes of those round it
+    std::array<Reads, 8> reads_{};                     // ... and what it takes a few of them, and the inspector, to be after
+    struct Gasp { int who = -1; bool good = false; float t = 0; } gasp;      // somebody has turned out to be another than it thought
+    float gaspT = 0;                                   // until it finds words for such a thing again
     float lookT = 0;
     const Glimpse* regards(int id) const;
     Glimpse& regardOf(int id);
@@ -1411,6 +1415,14 @@ class Stage {
     void stir(Actor& a, float k);
     bool grieved(const Actor& a) const;
     int manner(const Actor& a, int id) const;
+    // ---- the others' minds, and what will come of it: minds.cpp
+    static int aimOf(mind::Stim s);
+    const Reads& mindOf(Actor& a, int who);
+    void imagines(Actor& a, will::Offer& o);
+    void misjudged(Actor& a, int who, int did, float x);
+    void surprised(Actor& a, float dt, Fx& fx);
+    void foresees(Actor& a, std::vector<will::Offer>& menu);
+    int minded_too_ = 0, readRight_ = 0, readWrong_ = 0, astonished_ = 0, wonders_[4] = {};      // (counted for the tests)
     int piece(const Actor& a, Move m, int arg, int way, bool after = false);
     bool pronounce(Actor& a, const Line& l, float gain, Fx& fx, const Actor* to = nullptr, Convo* c = nullptr);
     bool speaks(Actor& a, Line l, int to, float force, Fx& fx);

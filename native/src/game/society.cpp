@@ -517,6 +517,8 @@ void Stage::weigh(Actor& a, Offer& o) const {
         const Relation* r = m.knows(o.who);
         const Actor* k = find(o.who);
         if (r) o.like = std::min(1.f, r->like + 0.7f * r->bond), o.fear = r->fear;
+        // what he has been to it all its life counts when the quarrel, or the favour, is long forgotten (REQUIREMENTS 592)
+        if (const float life = m.annals.history(o.who); life != 0) o.like = clampf(o.like + 0.35f * life, -1, 1), o.fear = std::max(o.fear, 0.5f * std::max(-life, 0.f) * (0.3f + 0.7f * m.trait[COWARD]));
         o.strange = strange(a, o.who);
         const float his = k ? might(*k) / std::max(might(a), 0.1f) : 1;
         if (k) o.how |= his > 1.35f ? Skill::Weak : his < 0.75f ? Skill::Strong : 0;
@@ -1872,6 +1874,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     if (!e.dead) pacts(a, dt, fx), witness(a, dt);
     freedom(a, dt, fx), broods(a, dt, fx), aiming(a, dt), remarks(a, dt, fx), aimTalk(a, dt, fx), takenBack(a, dt, fx);
     if (a.will.done != a.doneSeen && promised(a, a.will.over)) promises_++;
+    surprised(a, dt, fx);
     if (a.will.done != a.doneSeen) a.doneSeen = a.will.done, imitate(a, a.will.over, a.will.overWas), steps(a, a.will.over, a.will.overWho, a.will.overWas);
     lifelong(a, dt, fx), needs(a, dt, fx), dears(a, dt, fx), gut(a, dt, fx), ail(a, dt, fx), belong(a, dt, fx), ground(a, dt, fx), rescue(a, dt, fx), raiment(a, dt, fx), noises(a, dt, fx), mischief(a, dt, fx), lore(a, dt, fx);
     if (a.dying > 0 && !e.dead) {
@@ -2004,7 +2007,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
             offers(a, menu_), seekOffers(a, menu_);
             if (a.oath.left > 0) minds(a, menu_);
             if (peril) std::erase_if(menu_, [&](const Offer& o) { return !urgent(o.deed); });
-            thinks(a, menu_, units);
+            foresees(a, menu_), thinks(a, menu_, units);
             if (a.will.decide(m, menu_, gap)) {
                 if (a.will.since <= 0) counts[a.will.now.deed]++;
                 a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;

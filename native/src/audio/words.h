@@ -102,7 +102,11 @@ inline constexpr Word WORDS[] = {
     {'d', 0, 506}, {'a', 0, 506}, {'s', 0, 506}, {'c', 0, 506}, {'q', 0, 506}, {'h', 0, 506}, {'e', 0, 506}, {'p', 0, 506}, {'h', 0, 506}, {'k', 4, 506},
     {'c', 3, 510}, {'f', 1, 513}, {'p', 3, 514}, {'p', 3, 517}, {'h', 2, 520}, {'h', 3, 522}, {'a', 3, 525}, {'c', 1, 528}, {'a', 2, 529}, {'p', 1, 531},
     {'p', 1, 532}, {'p', 0, 533}, {'f', 0, 533}, {'h', 1, 533}, {'h', 0, 534}, {'s', 0, 534}, {'d', 1, 534}, {'f', 1, 535}, {'q', 1, 536}, {'d', 1, 537},
-    {'h', 2, 538}, {'h', 1, 540}, {'a', 1, 541}, {'p', 1, 542}, {'p', 0, 543}, {'h', 1, 543},
+    {'h', 2, 538}, {'h', 1, 540}, {'a', 1, 541}, {'p', 1, 542}, {'p', 0, 543}, {'h', 1, 543}, {'a', 4, 544}, {'e', 0, 548}, {'a', 4, 548}, {'g', 4, 552},
+    {'a', 2, 556}, {'n', 5, 558}, {'k', 3, 563}, {'s', 0, 566}, {'g', 4, 566}, {'n', 0, 570}, {'h', 0, 570}, {'f', 0, 570}, {'p', 0, 570}, {'q', 0, 570},
+    {'p', 0, 570}, {'n', 0, 570}, {'u', 0, 570}, {'u', 0, 570}, {'u', 0, 570}, {'u', 0, 570}, {'g', 0, 570}, {'d', 0, 570}, {'s', 0, 570}, {'a', 0, 570},
+    {'c', 0, 570}, {'d', 0, 570}, {'n', 0, 570}, {'c', 0, 570}, {'d', 0, 570}, {'a', 0, 570}, {'c', 0, 570}, {'d', 0, 570}, {'h', 0, 570}, {'h', 0, 570},
+    {'h', 0, 570}, {'h', 0, 570}, {'h', 0, 570}, {'h', 0, 570}, {'h', 0, 570}, {'h', 0, 570}, {'h', 0, 570}, {'h', 0, 570}, {'h', 0, 570}, {'h', 0, 570},
 };
 inline constexpr Reply REPLIES[] = {
     {'q', Move::IntroAsk, 4}, {'s', Move::IntroBack, 0}, {'=', Move::IntroBack, 0}, {'q', Move::IntroAsk, 3}, {'+', Move::IntroBack, 7}, {'=', Move::IntroBack, 1}, {'q', Move::IntroAsk, 1}, {'=', Move::IntroBack, 1}, {'q', Move::IntroAsk, 5}, {'s', Move::IntroBack, 3},
@@ -159,7 +163,9 @@ inline constexpr Reply REPLIES[] = {
     {'q', Move::SaveBack, 2}, {'d', Move::SaveBack, 3}, {'=', Move::SaveBack, 2}, {'=', Move::SaveBack, 7}, {'c', Move::SaveBack, 7}, {'H', Move::SaveBack, 5}, {'=', Move::SaveBack, 3}, {'d', Move::SaveBack, 3}, {'q', Move::SaveBack, 2}, {'=', Move::SaveBack, 4},
     {'h', Move::SaveBack, 7}, {'=', Move::SaveBack, 7}, {'q', Move::SaveBack, 7}, {'c', Move::SaveBack, 1}, {'=', Move::SaveBack, 7}, {'X', Move::SaveBack, 7}, {'H', Move::SaveBack, 5}, {'=', Move::SaveBack, 7}, {'=', Move::SaveBack, 7}, {'p', Move::SaveBack, 6},
     {'=', Move::SaveBack, 7}, {'=', Move::SaveBack, 8}, {'=', Move::SaveBack, 8}, {'=', Move::SaveBack, 9}, {'=', Move::Save, 1}, {'=', Move::Save, 8}, {'=', Move::Save, 6}, {'=', Move::Save, 3}, {'b', Move::Save, 7}, {'=', Move::Save, 16},
-    {'=', Move::Save, 16}, {'=', Move::Save, 16}, {'=', Move::Save, 10}, {'=', Move::Save, 15},
+    {'=', Move::Save, 16}, {'=', Move::Save, 16}, {'=', Move::Save, 10}, {'=', Move::Save, 15}, {'+', Move::WaysBack, 0}, {'-', Move::WaysBack, 1}, {'h', Move::WaysBack, 1}, {'=', Move::WaysBack, 0}, {'c', Move::WaysBack, 2}, {'s', Move::WaysBack, 2},
+    {'h', Move::WaysBack, 3}, {'=', Move::WaysBack, 3}, {'+', Move::WaysBack, 4}, {'s', Move::WaysBack, 4}, {'-', Move::WaysBack, 5}, {'=', Move::WaysBack, 4}, {'l', Move::WaysBack, 6}, {'=', Move::WaysBack, 6}, {'t', Move::WaysBack, 7}, {'+', Move::WaysBack, 7},
+    {'d', Move::WaysBack, 8}, {'-', Move::WaysBack, 8}, {'=', Move::WaysBack, 7}, {'a', Move::WaysBack, 9}, {'p', Move::WaysBack, 9}, {'=', Move::WaysBack, 9}, {'s', Move::WaysBack, 10}, {'+', Move::WaysBack, 10}, {'h', Move::WaysBack, 11}, {'=', Move::WaysBack, 10},
 };
 // What there is to report. where: the kinds of places it can happen at (letters, see world.py); own: it happens to somebody; so: what follows from it
 struct Event { const char* where; char tone; bool own; int8_t so[6]; const char* fact; };

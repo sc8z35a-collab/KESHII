@@ -64,6 +64,8 @@ struct Offer {
     bool meant = false;            // agreed on, promised or planned: not dropped for the first thing that comes along
     Want why = Want::Count;        // what it does it for: whatever weighed most
     float gain = 0;                // and how much of it that was
+    float guess = 0, sure = 0;     // what it expects to come of it, -1..1, and how firmly (Stage::imagines)
+    float react = 0;               // what the other one will make of it, as far as it can tell
 };
 
 // What it has learnt about what it does: how it went, in general, with that one, at that place, in that way (REQUIREMENTS 589).
@@ -136,6 +138,7 @@ class Will {
     int done = 0;                                 // what it has seen through
     Deed over = D_REST;                           // the last of them, and how it went
     float overWas = 0;
+    float wonder = 0;                             // how far that was from what it had expected, -1..1
     int overWho = -1;
     // One thing it does is one stretch of time, however many rounds there are to it.
     Deed kind = D_REST;

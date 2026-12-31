@@ -167,6 +167,7 @@ float Will::pull(const Mind& m, const Offer& o, Want* why, float* gain) const {
     s += dull * (0.36f * (0.5f + 0.5f * T(CURIOUS)) * (1 - often[d]) - 0.42f * (1.1f - T(OBSESSIVE)) * often[d]);
     s *= 1 - 0.72f * tired[d];
     s -= sated(o.deed) * smooth(0.25f, 0.95f, tired[d]);
+    s += 0.22f * o.react;                          // how he will take it
     s -= o.veto;
     return std::isfinite(s) ? s : 0;
 }
@@ -269,7 +270,8 @@ void Will::finish(Mind& m, float outcome) {
     size_t d = size_t(now.deed);
     outcome = clampf(outcome, -1, 1);
     over = now.deed, overWas = outcome, overWho = now.who;
-    skill.note(now.deed, now.who, now.place, now.how, outcome, (0.10f + 0.22f * m.trait[LEARNING]) * (1 - 0.6f * m.phys[DEMENTIA]), m.now());
+    wonder = now.sure > 0 ? clampf((outcome - now.guess) * now.sure, -1, 1) : 0.f;      // the less it was expected, the more there is to be learnt from it
+    skill.note(now.deed, now.who, now.place, now.how, outcome, (0.10f + 0.22f * m.trait[LEARNING]) * (1 + 1.5f * std::fabs(wonder)) * (1 - 0.6f * m.phys[DEMENTIA]), m.now());
     // a round of it does not tire like the whole of it
     const float full = smooth(0.5f, 0.9f, sated(now.deed)), whole = outcome > 0 ? std::max(sat(since / std::max(span, 1.f)), full) : 1.f;
     tired[d] = sat(tired[d] + (outcome > 0 ? 0.30f * whole : 0.42f) * (1.25f - 0.8f * m.trait[OBSESSIVE]) + (outcome > 0 ? 0.55f * full : 0.f));

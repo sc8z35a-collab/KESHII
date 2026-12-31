@@ -151,6 +151,7 @@ float Stage::qualms(const Actor& a, Deed d, int who) const {
         case Sort::Harm: {
             float q = 0;
             if (r->bond > 0.35f && r->tHurt > 15) q = std::max(q, 1.6f * r->bond);
+            if (const float life = m.annals.history(who); life > 0.3f && r->tHurt > 15) q = std::max(q, 1.1f * life);      // he has been good to it all its life
             if (r->sorry && r->tHarm < 180) q = std::max(q, 0.9f);                                             // I have only just asked its pardon
             if (r->tHelp < 45 && r->tHurt > r->tHelp) q = std::max(q, 1.0f);                                  // I have just been looking after it
             if (r->tHelped < 90 && r->tHurt > r->tHelped) q = std::max(q, 1.0f - 0.8f * m.scum());            // it has just looked after me
@@ -196,6 +197,7 @@ void Stage::ledger(Actor& a, mind::Stim s, float x, int source) {
                      good = 0.15f * x; break;
         default: return;
     }
+    misjudged(a, source, ill > 0 ? (s == S_ROBBED || s == S_BURGLED || s == S_GIFT_TAKEN || s == S_MIKAN_LOST || s == S_BALE_LOST ? Reads::Rob : Reads::Harm) : Reads::Help, std::max(ill, good));
     Relation& mine = a.e.mind.relation(source);
     if (ill > 0) mine.hurt = sat(mine.hurt + ill), mine.tHurt = 0, mine.eased = false;
     if (good > 0) mine.helped = sat(mine.helped + good), mine.tHelped = 0;

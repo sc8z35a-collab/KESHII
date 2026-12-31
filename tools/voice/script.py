@@ -5,7 +5,7 @@ import os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from lines import T, NUMBERS, need, spoken
-import talk, feel
+import talk, feel, world, ways
 from pack import SHOUT, HUSH
 SPOKEN, TALK, NAME = 2, 4, 5
 STYLES = ['Neutral', 'Angry', 'Disgust', 'Fear', 'Happy', 'Sad', 'Surprise']

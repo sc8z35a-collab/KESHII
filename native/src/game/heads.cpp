@@ -83,6 +83,8 @@ void Stage::thinks(Actor& a, std::vector<Offer>& menu, float units) {
         o.risk = sat(o.risk + 0.32f * std::min(foes, 1.6f) * (1.15f - 0.5f * m.trait[BRAVADO]) - 0.12f * std::min(friends, 1.5f));
         // ---- first things first
         if (a.e.bleeding() > 0.25f && !lifeSaving(o.deed) && !Will::idle(o.deed)) o.value *= 0.55f;
+        // ---- and what will come of it? Only the first few are worth that much thought
+        if (through <= 3 && left >= 3 && !Will::idle(o.deed)) left -= 3, imagines(a, o);
     }
     const float used = all - std::max(left, 0.f) - std::max(0.f, units - 60.f);
     h.pool = std::max(0.f, h.pool - used), h.spent += used, h.looks++, h.through += through;
