@@ -55,7 +55,7 @@ jobs:
           ls -lR $IRODORI | head -40
       - name: the four voices
         run: |
-          set -o pipefail; mkdir -p cast try; ls data/cast 2>/dev/null
+          set -o pipefail; mkdir -p cast try
           if ls data/cast/*.pt > /dev/null 2>&1; then cp data/cast/*.pt cast/; exit; fi
           for q in "c 5" "w 2" "t 1" "p 2"; do set -- $q; THREADS=4 python tools/voice/act/cast.py try try $1 $2 $(($2 + 1)) 2>&1 | tail -n 12; cp try/$1_$2.pt cast/$1.pt; cp try/$1_$2.wav cast/; done; ls -l cast
       - uses: actions/upload-artifact@v4
