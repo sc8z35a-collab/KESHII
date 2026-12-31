@@ -1,5 +1,6 @@
 // What it knows, remembers, does and means, put into words of its own: when it was, where, who did it to whom, from whom it has that, and why it
 // does what it is doing. The meaning of what is said (Line) is what the other one understands; the words are made here, out of the memory itself.
+#include <utility>
 #include "game/phrase.h"
 #include "game/stage.h"
 
@@ -157,6 +158,8 @@ const Trace* Stage::evidence(const Actor& a, int who, bool good, float days) con
 // says: what the other one now knows without having to ask: 1 where 2 when 4 from whom.
 W Stage::compose(Actor& a, const Actor* to, const Convo* c, const Line& l, int way, int& says_) {
     Mind& m = a.e.mind;
+    if (!own_.empty()) return std::exchange(own_, {});                               // it knows already what it wants to say
+    if (l.move == Move::Intro && l.arg >= int(says::Intro::DreamBox) && l.arg <= int(says::Intro::DreamFight)) if (const will::Yearning* y = a.will.wishing()) return yearnWords(a, *y, to, way, uint32_t(m.why.turn(1 << 16)));
     const Way w = Way(way);
     says_ = 0;
     const uint32_t dice = uint32_t(a.e.id) * 7919u + a.take * 104729u + uint32_t(int(l.move) * 31 + l.arg);
@@ -388,12 +391,52 @@ W Stage::compose(Actor& a, const Actor* to, const Convo* c, const Line& l, int w
         default: return {};
     }
 }
+// What it lives for, where that comes from and what it means to do about it: "この前、ロクにカスを取られたから、いつか、たくわえを作りたい。まず、ロクと話をつける。"
+W Stage::yearnWords(const Actor& a, const will::Yearning& y, const Actor* to, int way, uint32_t dice) const {
+    static constexpr const char* AIM[will::DREAMS][2] = {{"", ""}, {"{o}と仲よくなる", "だれかと仲よくなる"}, {"{o}に恩を返す", "恩を返す"}, {"{o}を守る", "守る"}, {"{o}を助け出す", "助け出す"}, {"{o}を見つける/1", "見つける/1"}, {"{o}の分まで生きる/1", "あいつの分まで生きる/1"},
+        {"{o}に許してもらう", "許してもらう"}, {"{o}に仕返しする/s", "人間に仕返しする/s"}, {"みんなに認めてもらう", ""}, {"みんなをまとめる/1", ""}, {"自分だけの場所を持つ", ""}, {"たくわえを作る", ""}, {"もっと強くなる", ""}, {"体を治す", ""}, {"ここから出る/1", ""}, {"外の世界を見に行く", ""},
+        {"箱に入れてもらう", ""}, {"人間と仲よくなる", ""}, {"いいものを手に入れる/1", ""}, {"けんかをなくす", ""}, {"ここを、きれいにする/s", ""}};
+    const Way w = Way(way);
+    const char* const* k = AIM[int(y.what)];
+    const char* t = y.who >= 0 || !*k[1] ? k[0] : k[1];
+    if (!*t) return {};
+    W head, cause;
+    Said s;
+    if (y.why.what && recounts(a, y.why, to, way, true, false, head, s)) cause = head + phrase::cause(s, w);
+    else if (y.what == will::Dream::Amends) cause = named(a, y.who, to, way) + "に、" + phrase::cause({phrase::verb("ひどいことをする/s"), true}, w);
+    Said goal{phrase::verb(with(t, y.who >= 0 ? named(a, y.who, to, way) : W()))};
+    W out = cause + (y.big ? "いつか、かならず、" : dice % 3 ? "いつか、" : "") + phrase::close(goal, Turn::WISH, w, dice);
+    if (const will::Means* q = y.plan.due(); q && y.power > 0.2f && dice % 5 < 3) {
+        const int who = q->with == will::Means::Him ? y.who : -1;
+        if (deedWords(a, will::Deed(q->deed), who, to, way, head, s)) out += (y.tries ? "つぎは、" : "まず、") + head + phrase::close(s, Turn::MEAN, w, dice / 5);
+    }
+    return out;
+}
+// What it has made of a bad day, or a good one: "きのう、ロクになぐられたから、もう、ロクには近づかない。"
+W Stage::resolveWords(const Actor& a, const will::Insight& k, const Actor* to, int way, uint32_t dice) const {
+    using I = will::Insight;
+    static constexpr struct { const char* some; const char* none; bool no; } SAY[I::KINDS] = {{"", "", false}, {"もう、{o}には近づく", "もう、人間には近づく", true}, {"{o}を信じる/1", "人間を、もう少し信じる/1", false}, {"これからは、みんなといっしょにいる/1", "", false}, {"これからは、一人でやる", "", false}, {"これからは、やり方を変える/1", "", false},
+        {"{o}に、ちゃんと謝る", "ちゃんと謝る", false}, {"もう、あきらめる/1", "", false}, {"もっと、自分を信じる/1", "", false}, {"もう、あそこには近づく", "", true}, {"だれかに、話を聞いてもらう", "", false}};
+    const Way w = Way(way);
+    const auto& q = SAY[int(k.kind)];
+    const char* t = k.who >= 0 || !*q.none ? q.some : q.none;
+    if (!*t) return {};
+    W head, cause;
+    Said s;
+    if (k.kind == I::MyFault) cause = phrase::cause({phrase::verb(k.who >= 0 ? "おれが悪い/i" : "悪い/i"), true}, w), cause = cause.starts_with("おれ") ? phrase::self(w) + cause.substr(6) : cause;
+    else if (k.why.what && recounts(a, k.why, to, way, true, false, head, s)) cause = head + phrase::cause(s, w);
+    if (cause.empty() && k.kind == I::ICan) return {};
+    Said does{phrase::verb(with(t, k.who >= 0 ? named(a, k.who, to, way) : W())), false, q.no};
+    return cause + phrase::close(does, Turn::MEAN, w, dice);
+}
 // Why it does that: what it needs, what it feels, or what the other one has done. "腹がへったから、"
 W Stage::because(const Actor& a, const will::Offer& o, const Actor* to, int way) const {
     const Mind& m = a.e.mind;
     const Way w = Way(way);
     Said s;
     W head;
+    // it is on its way to what it lives for: what that comes from
+    if (o.wish > 0.15f) if (const will::Yearning* y = behind(a, o); y && y->why.what && recounts(a, y->why, to, way, true, false, head, s)) return head + phrase::cause(s, w);
     if (o.who >= 0 && o.deed != D_CHAT) {
         const bool good = o.like > 0.05f && will::stanceOf(o.deed) != will::Stance::Hostile;
         if (const Trace* t = evidence(a, o.who, good, 12); t && recounts(a, *t, to, way, true, false, head, s)) return head + phrase::cause(s, w);

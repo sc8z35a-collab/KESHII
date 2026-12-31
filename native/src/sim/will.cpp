@@ -246,6 +246,7 @@ bool Will::decide(const Mind& m, const std::vector<Offer>& offers, float dt) {
     const bool from = busy || gap < 3, later = busy && now.meant && lasting(now.deed);      // and what comes in between does not make it forget
     begin(offers[size_t(which[best])]);
     pull(m, now, &now.why, &now.gain);
+    if (now.wish > 0.2f) now.meant = true;                          // it has thought about this one
     if (since <= 0) {
         // how long it will stay with it: as long as it is worth while to it, and as is its way
         const Nature& k = nature(now.deed);
@@ -334,13 +335,23 @@ void Will::tick(float dt) {
     calm = std::max(0.f, calm - dt);
     if (busy) since += dt, gap = 0; else gap += dt;
     waits = std::max(0.f, waits - dt);
-    if (chained > 0 && waits <= 0 && (chainT -= dt) <= 0) chained = 0;
+    if (chained > 0 && waits <= 0 && (chainT -= dt) <= 0) {          // it did not come to it: another time
+        for (int i = 0; i < chained; i++) if (chain[size_t(i)].meant) put(chain[size_t(i)], 0);
+        chained = 0;
+    }
     if (busy) t += dt;
-    for (size_t d = 0; d < DEED_COUNT; d++) tired[d] = std::max(0.f, tired[d] - dt / 95.f), often[d] = std::max(0.f, often[d] - dt / 620.f);
+    for (size_t d = 0; d < DEED_COUNT; d++) tired[d] = std::max(0.f, tired[d] - dt / 95.f), often[d] = std::max(0.f, often[d] - dt / 620.f), could[d] = std::max(0.f, could[d] - dt / 400.f);
     if (busy) tired[size_t(now.deed)] = sat(tired[size_t(now.deed)] + dt / 70.f);
+}
+void Will::put(const Offer& o, uint32_t now) {
+    if (idle(o.deed) || urgent(o.deed) || stanceOf(o.deed) == Stance::Hostile || o.deed == D_GO || o.deed == D_EAT || o.deed == D_JOURNEY || o.deed == D_COUNCIL) return;
+    for (Errand& e : later) if (e.deed == uint8_t(o.deed) && e.who == o.who) { e.weight = std::max(e.weight, 0.5f); return; }
+    if (later.size() >= 6) later.erase(std::min_element(later.begin(), later.end(), [](const Errand& x, const Errand& y) { return x.weight < y.weight; }));
+    later.push_back({uint8_t(o.deed), 0, o.who, o.thing, now, sat(0.35f + 0.6f * std::max(o.word, o.wish))});
 }
 void Will::night() {
     made = false;
+    for (int i = 0; i < chained; i++) if (chain[size_t(i)].meant) put(chain[size_t(i)], 0);
     drop(), chained = 0;
     for (float& x : tired) x *= 0.2f;
     for (float& x : often) x *= 0.4f;

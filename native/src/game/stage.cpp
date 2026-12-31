@@ -1484,6 +1484,7 @@ void Stage::night(float white, float black) {
         refit(*a);
     }
     tiesNight(), outlawsNight(), needsNight(), dearNight(), hearsayNight();
+    for (auto& a : actors) ponders(*a);
     familyNight();
     if (Fx quiet; site == HOME) roamNight(quiet);
     eatenWhite.clear(), eatenBlack.clear(), eatenJunk.clear();

@@ -617,6 +617,8 @@ struct Heads {
     static constexpr float LOOK = 4, WAY = 2;      // what one look at everything that can be done costs; what looking for a way costs
     float rate = 2400;             // units a second
     float power = 1;               // more when the machine has time to spare, less when it runs hot
+    float reach = 1;               // how far plans are thought ahead, on top of that (tests)
+    long deep = 0;                 // thoughts that went into plans
     float pool = 200, claimed = 0, next = 0;
     float spent = 0, perSecond = 0, unused = 0, second = 1;
     long looks = 0, through = 0;   // so many times one of them has thought; so many possibilities thought through
@@ -732,8 +734,31 @@ class Stage {
     int faded_[will::DEED_COUNT] = {};                        // left off because it no longer felt like it
     bool menacedOrSeen(const Actor& a) const;
     void aimTalk(Actor& a, float dt, Fx& fx);
+    int dreamt(const Actor& a, const Actor* to) const;
     void imitate(Actor& a, will::Deed d, float outcome);
     void hearsayNight();
+    // ---- what it lives for: dreams.cpp
+    void dreamAims(Actor& a) const;
+    uint32_t grasps(const Actor& a, const will::Yearning& w) const;
+    void kindle(Actor& a, const mind::Trace& t);
+    void conceive(Actor& a, will::Dream d, int who, int thing, float force, const mind::Trace* why);
+    void reckon(Actor& a, const will::Yearning& w, std::vector<float>& cost);
+    void devises(Actor& a, will::Yearning& w);
+    void thwarted(Actor& a, will::Yearning& w, bool tried);
+    void renounce(Actor& a, will::Yearning& w);
+    void fulfilled(Actor& a, will::Yearning& w, Fx& fx);
+    void steps(Actor& a, will::Deed d, int who, float outcome);
+    bool suits(const Actor& a, const will::Yearning& w, const will::Means& y, int who) const;
+    const will::Yearning* behind(const Actor& a, const will::Offer& o) const;
+    float longs(const Actor& a, const will::Offer& o) const;
+    void seekOffers(Actor& a, std::vector<will::Offer>& out);
+    void broods(Actor& a, float dt, Fx& fx);
+    void ponders(Actor& a);
+    struct Dreams {                // what has become of all these wishes
+        int born = 0, big = 0, clash = 0, plans = 0, steps = 0, blank = 0, taken = 0, changed = 0, given = 0, turned = 0, faded = 0, done = 0, nights = 0, said = 0;
+        std::array<int, size_t(will::DREAMS)> of{};
+        std::array<int, size_t(will::Insight::KINDS)> kinds{};
+    } dreams_;
     // ---- commune.cpp: meetings, and those who belong together
     Council council;
     Parley parley;
@@ -1302,6 +1327,9 @@ class Stage {
     bool recounts(const Actor& a, const mind::Trace& t, const Actor* to, int way, bool when, bool where, std::string& head, phrase::Said& s) const;
     bool deedWords(const Actor& a, will::Deed d, int who, const Actor* to, int way, std::string& head, phrase::Said& s) const;
     const mind::Trace* evidence(const Actor& a, int who, bool good, float days) const;
+    std::string own_;                                         // the next words, if they are settled already
+    std::string yearnWords(const Actor& a, const will::Yearning& y, const Actor* to, int way, uint32_t dice) const;
+    std::string resolveWords(const Actor& a, const will::Insight& k, const Actor* to, int way, uint32_t dice) const;
     std::string because(const Actor& a, const will::Offer& o, const Actor* to, int way) const;
     std::string feltWords(Actor& a, int state, const Actor* to, int way, uint32_t dice);
     std::vector<Target> targets_;

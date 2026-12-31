@@ -526,7 +526,7 @@ void Stage::weigh(Actor& a, Offer& o) const {
         o.veto = qualms(a, o.deed, o.who);
     }
     o.past = a.will.skill.expects(o.deed, o.who, o.place, o.how);
-    o.word = promised(a, o.deed);
+    o.word = promised(a, o.deed), o.wish = longs(a, o);
 }
 // Somebody calls it, or something comes up: is that worth more to it than what it is at?
 bool Stage::heeds(Actor& a, Deed d, int who, vec3 at, float word) {
@@ -1848,9 +1848,9 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     if (a.e.mind.why.builds(dt / 45)) a.talked &= ~(1ull << a.e.mind.why.turn(40));
     remember(a, dt);
     if (!e.dead) pacts(a, dt, fx), witness(a, dt);
-    freedom(a, dt, fx), aiming(a, dt), remarks(a, dt, fx), aimTalk(a, dt, fx), takenBack(a, dt, fx);
+    freedom(a, dt, fx), broods(a, dt, fx), aiming(a, dt), remarks(a, dt, fx), aimTalk(a, dt, fx), takenBack(a, dt, fx);
     if (a.will.done != a.doneSeen && promised(a, a.will.over)) promises_++;
-    if (a.will.done != a.doneSeen) a.doneSeen = a.will.done, imitate(a, a.will.over, a.will.overWas);
+    if (a.will.done != a.doneSeen) a.doneSeen = a.will.done, imitate(a, a.will.over, a.will.overWas), steps(a, a.will.over, a.will.overWho, a.will.overWas);
     lifelong(a, dt, fx), needs(a, dt, fx), dears(a, dt, fx), gut(a, dt, fx), ail(a, dt, fx), belong(a, dt, fx), ground(a, dt, fx), rescue(a, dt, fx), raiment(a, dt, fx), noises(a, dt, fx), mischief(a, dt, fx), lore(a, dt, fx);
     if (a.dying > 0 && !e.dead) {
         passing(a, dt, fx);
@@ -1965,7 +1965,7 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
             a.will.wants.look(m, a.will.bent), station(a, a.will.wants);
             // what has come between the two of them since it began counts as well
             if (Offer& k = a.will.now; a.will.busy && k.who >= 0) if (const heart::Sort q = heart::sort(k.deed); q == heart::Sort::Talk || q == heart::Sort::Fun || q == heart::Sort::Help) { Offer z = k; weigh(a, z), k.veto = z.veto, k.like = z.like, k.fear = z.fear, k.sore = z.sore; }
-            offers(a, menu_);
+            offers(a, menu_), seekOffers(a, menu_);
             if (a.oath.left > 0) minds(a, menu_);
             if (peril) std::erase_if(menu_, [&](const Offer& o) { return !urgent(o.deed); });
             afterOf_ = -1, thinks(a, menu_, units);

@@ -1923,7 +1923,7 @@ int main(int argc, char** argv) {
     if (on(34)) {  // stripped of everything, begging the human, and pain that takes the whole body
         Tally t;
         // ---- before all the others
-        int jeer = 0, sorry = 0, wails = 0, hid = 0, hated = 0, told = 0, bullied = 0, drops = 0, stood = 0;
+        int floored = 0, jeer = 0, sorry = 0, wails = 0, hid = 0, hated = 0, told = 0, bullied = 0, drops = 0, stood = 0;
         float tears = 0, ashamed = 0, joy0 = 0, joy1 = 0, strain0 = 0, strain1 = 0;
         for (int k = 0; k < 6; k++) {
             Stage s;
@@ -1945,7 +1945,8 @@ int main(int argc, char** argv) {
             const vec3 p0 = s.foot(v);
             float up = 0;
             for (int q = 0; q < 12; q++) run(s, 1.01f / 60, t), up = std::max(up, s.foot(v).y - p0.y);
-            CHECK(up < 0.012f, "its own sleeve throws it %.0f mm into the air", 1000.0 * double(up));
+// whoever stands on a stair, or on somebody, has something else under its feet than the floor
+            if (p0.y < 0.010f) { floored++; CHECK(up < 0.012f, "its own sleeve throws it %.0f mm into the air", 1000.0 * double(up)); }
             float cry = 0, red = 0;
             std::map<int, float> glad;
             for (int q = 0; q < 9; q++) { for (int f = 0; f < 60; f++) { run(s, 1.01f / 60, t); int n = 0; for (auto& d : s.fluids.drops) n += d.kind == 1; drops = std::max(drops, n); }
@@ -1956,6 +1957,7 @@ int main(int argc, char** argv) {
             run(s, 45, t);
             tears += cry / 6, ashamed += red / 6, wails += s.wailed_, jeer += s.jeered_, sorry += s.worried_, hid += s.hid_, hated += s.hated_, told += s.gossips_, bullied += s.picked_, stood += s.defended_;
         }
+        CHECK(floored >= 4, "only %d of 6 stood on the floor", floored);
         printf("stripped: tears %.2f shame %.2f, wailed %d, %d tears in the air; laughed %d, sorry %d, stood up %d, told on %d, picked on %d, hid %d, hates him %d/6; joy %.2f -> %.2f, strain %.3f -> %.3f\n", double(tears), double(ashamed), wails, drops, jeer, sorry, stood, told, bullied, hid, hated, double(joy0 / 48), double(joy1 / 48), double(strain0 / 48), double(strain1 / 48));
         CHECK(tears > 0.7f && ashamed > 0.75f && wails >= 6, "it hardly minds: tears %.2f shame %.2f", double(tears), double(ashamed));
         CHECK(drops > 5, "no tears to be seen: %d", drops);

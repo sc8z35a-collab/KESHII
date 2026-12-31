@@ -22,7 +22,7 @@ Verb received(const Verb& v);                                                // 
 Verb given(const Verb& v);                                                   // → なぐってくれる
 Verb polite(const Verb& v);                                                  // → なぐります
 // What one does with a statement.
-enum Turn : uint8_t { TELL, HEARD, GUESS, ASK, ORDER, BEG, PROPOSE, VOW, WISH, SORRY, SURE, TURNS };
+enum Turn : uint8_t { TELL, HEARD, GUESS, ASK, ORDER, BEG, PROPOSE, VOW, WISH, SORRY, SURE, MEAN, TURNS };
 struct Said { Verb v; bool past = false, no = false; };
 std::string close(const Said& s, Turn t, Way w, uint32_t dice);              // the predicate with its ending, to the full stop
 std::string plain(const Said& s);                                            // the same in the middle of a sentence: before とき, のを, って

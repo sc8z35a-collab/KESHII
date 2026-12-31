@@ -129,6 +129,10 @@ S close(const Said& s, Turn t, Way w, uint32_t d) {
             const S te = bend(s.v, TE), k = plain(s);
             return w == GENTLE ? k + "つもりです。" : w == WEEPER ? k + "って、決めたの……。" : w == TOUGH ? (s.no ? k + "。ぜったいにだ。" : te + "やる。") : w == CHEEKY ? k + "からな、見てろよ。" : d % 2 ? k + "つもりだ。" : k + "って決めたんだ。";
         }
+        case MEAN: {                                                             // what it means to do, said quietly and to nobody's face
+            const S k = plain(s), go = bend(s.v, WILL);
+            return w == GENTLE ? (s.no ? k + "ことにします。" : d % 2 ? bend(polite(s.v), DICT) + "。" : k + "つもりです。") : w == WEEPER ? k + (d % 2 ? "ね……。" : "ことにする……。") : w == TOUGH ? k + (d % 2 ? "。" : "ぞ。") : w == CHEEKY ? k + (d % 2 ? "わ。" : "ことにした。") : s.no ? k + "ことにする。" : d % 2 ? go + "と思う。" : k + "よ。";
+        }
         case WISH: {
             const Said k{wanting(s.v), s.past, s.no};
             return w == TOUGH ? plain(k) + (d % 2 ? "もんだな。" : "。") : w == WEEPER ? plain(k) + "な……。" : w == GENTLE ? plain(k) + "です。" : w == CHEEKY ? plain(k) + (d % 2 ? "んだよな。" : "なあ。") : plain(k) + (d % 2 ? "んだ。" : "な。");

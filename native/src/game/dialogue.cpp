@@ -594,6 +594,8 @@ bool Stage::purpose(Convo& c, Actor& me, Actor& you, float least) {
         if (m.need[N_FREEDOM] > 0.5f) want(0.5f * m.need[N_FREEDOM], AIM_WHERE, {Move::AskWhere, W::Exit});
         if (me.item < 0 && me.e.hands() && (E(ANGER) > 0.3f || m.mood[FEAR] > 0.4f)) want(0.3f + 0.3f * T(DOMINANT), AIM_WHERE, {Move::AskWhere, W::Blade});
         if (Actor* d = dearest(me, 0.25f); d && d != &you && !seen(me, shoulder(*d))) want(0.35f + 0.5f * bond(me, d->e.id), AIM_WHERE, {Move::AskWhere, W::Friend, d->e.id}, -1, d->e.id);
+        // whom it is looking for: anybody here who has seen him?
+        for (const will::Yearning& w : me.will.wishes) if (const will::Means* y = w.alive() && w.who >= 0 && w.who != you.e.id ? w.plan.due() : nullptr; y && y->makes & will::flag(will::F_FOUND) && y->deed == D_CHAT && find(w.who)) want(0.55f + 0.4f * w.power, AIM_WHERE, {Move::AskWhere, w.what == will::Dream::Even ? W::Them : W::Friend, w.who}, -1, w.who);
         if (me.vow >= 0 && me.vow != you.e.id) if (Actor* v = find(me.vow); v && !v->e.dead) want(0.7f, AIM_WHERE, {Move::AskWhere, W::Them, me.vow}, -1, me.vow);
     }
     // ---- something to do together

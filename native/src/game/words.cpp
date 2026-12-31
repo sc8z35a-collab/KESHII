@@ -633,10 +633,7 @@ void Stage::matters(Convo& c, Actor& me, Actor& you, const Wanting& want) {
             i(I::LikeCloth, me.dear.ofCloth > 0.5f && !me.e.naked() ? 0.6f : 0), i(I::LikeHuman, m.trust > 0.5f ? 0.7f : 0);
         i(I::FearHand, m.belief[B_HAND_CRUEL] > 0.6f ? 0.7f : 0), i(I::FearDark, T[JUMPY] > 0.65f ? 0.5f : 0), i(I::FearBlade, m.annals.scar[C_KNIFE] + m.annals.scar[C_SCISSORS] > 0.5f ? 0.7f : 0), i(I::FearAlone, T[SOCIAL] > 0.7f && E[LONELY] > 0.2f ? 0.6f : 0);
         for (const Tiding& t : me.tidings) if (t.about == me.e.id && t.what <= T_::Repelled && dire(says::EVENTS[t.what].tone)) { i(I::FearBeast, 0.8f); break; }
-        using life::Goal;
-        const Goal g = me.aims.now;
-        const float p = me.aims.pull[size_t(g)];
-        i(g == Goal::Box ? int(I::DreamBox) : g == Goal::Friends ? int(I::DreamFriends) : g == Goal::Travel ? int(I::DreamTravel) : g == Goal::Human && m.trust < -0.35f ? int(I::DreamFight) : g == Goal::Ease ? int(I::DreamHome) : int(I::DreamPeace), 0.5f * p + 0.2f);
+        if (const int d = dreamt(me, &you); d >= 0) { const will::Yearning* y = me.will.wishing(); i(d, y ? 0.35f + 0.6f * y->power + 0.3f * float(y->big) : 0.5f * me.aims.pull[size_t(me.aims.now)] + 0.2f); }
         i(I::Years, me.e.old() ? 0.8f : 0), i(I::Lost, E[GRIEF] < 0.4f && grieved(me) ? 0.6f : 0), i(I::Family, me.mate >= 0 ? 0.7f : 0);
         namespace A = says::IntroAsk;
         const float ask = 0.18f + 0.45f * T[CURIOUS] + 0.2f * T[SOCIAL] - 0.35f * r.known;
@@ -736,7 +733,7 @@ bool Stage::informs(Convo& c, Actor& me, Actor& you, const Line& l) {
             case A::Job: x = k && k->lead == me.e.id ? int(I::JobLead) : me.drill > 0.4f ? int(I::JobFight) : T[EMPATHY] > 0.65f ? int(I::JobNurse) : T[DUTIFUL] > 0.6f ? int(I::JobWatch) : T[VIGOUR] > 0.7f ? int(I::JobCarry) : int(I::JobNone); break;
             case A::Like: x = m.trust > 0.5f ? int(I::LikeHuman) : me.dear.ofToy > 0.4f ? int(I::LikeToy) : T[GREED] > 0.55f ? int(I::LikeFood) : T[TALKATIVE] > 0.55f ? int(I::LikeTalk) : T[CURIOUS] > 0.5f ? int(I::LikeWalk) : int(I::LikeQuiet); break;
             case A::Fear: x = m.belief[B_HAND_CRUEL] > 0.5f ? int(I::FearHand) : m.annals.scar[C_KNIFE] > 0.3f ? int(I::FearBlade) : T[JUMPY] > 0.5f ? int(I::FearDark) : T[SOCIAL] > 0.6f ? int(I::FearAlone) : int(I::FearBeast); break;
-            case A::Dream: x = me.aims.now == life::Goal::Box ? int(I::DreamBox) : me.aims.now == life::Goal::Travel ? int(I::DreamTravel) : me.aims.now == life::Goal::Friends ? int(I::DreamFriends) : m.trust < -0.4f ? int(I::DreamFight) : me.aims.now == life::Goal::Ease ? int(I::DreamHome) : int(I::DreamPeace); break;
+            case A::Dream: x = std::max(dreamt(me, &you), int(I::DreamPeace)); break;
             case A::How: x = T[EMPATHY] > 0.5f ? int(I::Lost) : int(I::Years); break;
             case A::Commune: x = I::Commune; break;
             default: x = me.mate >= 0 ? int(I::Family) : int(I::FearAlone);

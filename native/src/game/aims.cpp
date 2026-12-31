@@ -141,6 +141,7 @@ void Stage::aiming(Actor& a, float dt) {
     if (site == FACTORY) put(0, Goal::Box, a.place == AT_BOX || m.contrary ? 0 : a.passed ? 0.5f : 1), put(1, Goal::Friends, alone), put(2, Goal::Ease, tense), put(3, Goal::Role, 1 - role);
     else if (site == PIT) put(0, Goal::Survive, 0.25f + ill + 0.6f * m.emo[FEAR]), put(1, Goal::Lifted, 1), put(2, Goal::Friends, alone);
     else put(0, Goal::Friends, alone), put(1, Goal::Travel, 1.05f - seen), put(2, Goal::Health, ill + 0.3f * sat(m.squalor / 90)), put(3, Goal::Human, 0.4f + 0.6f * std::fabs(m.trust - 0.2f));
+    dreamAims(a);
     size_t top = 0;
     for (size_t i = 1; i < p.size(); i++) if (p[i] > p[top]) top = i;
     a.aims.now = Goal(top);
@@ -173,10 +174,53 @@ void Stage::character(Actor& a) {
     will::bents(a.e.mind, a.will.grown, a.will.bent), will::marks(a.e.mind, a.will.mark), a.will.made = true;
 }
 bool Stage::menacedOrSeen(const Actor& a) const { return hand_.there && length(hand_.p - shoulder(a)) < 0.30f; }
+// Which of the things one says about one's life fits what it lives for (says::Intro). Not to the one it has something against. -1: nothing it would say.
+int Stage::dreamt(const Actor& a, const Actor* to) const {
+    namespace I = says::Intro;
+    using will::Dream;
+    if (const will::Yearning* y = a.will.wishing()) switch (y->what) {
+        case Dream::Box: return I::DreamBox;
+        case Dream::See: case Dream::Out: return I::DreamTravel;
+        case Dream::Even: return to && y->who == to->e.id ? -1 : int(I::DreamFight);
+        case Dream::Peace: return I::DreamPeace;
+        case Dream::Place: case Dream::Store: case Dream::Strong: case Dream::Healthy: case Dream::Clean: case Dream::Have: return I::DreamHome;
+        default: return I::DreamFriends;
+    }
+    const Mind& m = a.e.mind;
+    switch (a.aims.now) {
+        case Goal::Box: return I::DreamBox;
+        case Goal::Travel: return I::DreamTravel;
+        case Goal::Friends: return I::DreamFriends;
+        case Goal::Human: return m.trust < -0.4f ? int(I::DreamFight) : int(I::DreamFriends);
+        case Goal::Ease: return I::DreamHome;
+        default: return I::DreamPeace;
+    }
+}
+// Once in a while it says so by itself: what the night has made clear to it, or what it lives for. To a friend beside it, else to itself.
 void Stage::aimTalk(Actor& a, float dt, Fx& fx) {
     static constexpr Topic SAY[] = {Topic::GoalBox, Topic::GoalFriends, Topic::GoalEase, Topic::GoalRole, Topic::GoalTravel, Topic::GoalLong, Topic::GoalOwner, Topic::GoalSurvive, Topic::GoalLifted};
     Mind& m = a.e.mind;
-    if (a.e.dead || a.held || a.speaking > 0 || a.talking >= 0 || m.emo[FEAR] > 0.5f || !m.why.builds(dt * 0.0045f * (0.5f + m.trait[TALKATIVE]))) return;
+    will::Insight* fresh = nullptr;
+    for (will::Insight& k : a.will.insights) if (!k.told) fresh = &k;
+    will::Yearning* y = nullptr;
+    for (will::Yearning& w : a.will.wishes) if (w.alive() && !w.told && w.power > 0.35f && w.plans > 0 && (!y || w.power > y->power)) y = &w;
+    const float often = fresh ? 0.020f : y ? 0.012f : 0.0035f;
+    if (a.e.dead || a.held || a.speaking > 0 || a.talking >= 0 || a.will.nap > 0 || m.emo[FEAR] > 0.5f || !m.why.builds(dt * often * (0.35f + m.trait[TALKATIVE]))) return;
+    if (fresh || y) {
+        const Actor* to = nullptr;
+        for (const Glimpse& g : a.regard_) if (g.who >= 0 && !g.dead && g.fresh(lived_) && g.doing != Glimpse::Sleeps && len2(g.where - shoulder(a)) < sq(0.25f) && g.who != (fresh ? fresh->who : y->who)) if (const float b = bond(a, g.who); b > 0.15f && (!to || b > bond(a, to->e.id))) to = find(g.who);
+        if (to && (to->talking >= 0 || to->speaking > 0)) to = nullptr;
+        const int d = dreamt(a, to), arg = fresh ? int(says::Intro::Years) : d;
+        if (arg < 0) return;
+        const int way = manner(a, says::BASE[int(Move::Intro)] + arg);
+        own_ = fresh ? resolveWords(a, *fresh, to, way, uint32_t(m.why.turn(1 << 16))) : yearnWords(a, *y, to, way, uint32_t(m.why.turn(1 << 16)));
+        (fresh ? fresh->told : y->told) = true;
+        if (own_.empty()) return;                                              // it is clear to it, but there is nothing to say
+        if (speaks(a, {Move::Intro, arg}, to ? to->e.id : -1, 0.4f, fx)) dreams_.said++;
+        else (fresh ? fresh->told : y->told) = false;                          // it did not get a word in
+        own_.clear();
+        return;
+    }
     if (a.aims.pull[size_t(a.aims.now)] < 0.25f) return;
     talk(a, a.aims.now == Goal::Human && m.trust < -0.35f ? Topic::GoalRevenge : SAY[int(a.aims.now)], 0.35f, fx);
 }

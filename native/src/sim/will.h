@@ -8,6 +8,7 @@
 #pragma once
 #include "sim/mind.h"
 #include "sim/wants.h"
+#include "sim/wish.h"
 
 namespace will {
 enum Deed : uint8_t {
@@ -93,10 +94,29 @@ constexpr int MARKS = int(Mark::Count);
 void marks(const mind::Mind& m, std::array<float, MARKS>& out);
 const char* name(Mark k);
 
+// "Later": something it has set out to do, or has said it would do, and that something else has come before (REQUIREMENTS 590).
+struct Errand {
+    uint8_t deed = 255, tries = 0;
+    int32_t who = -1, thing = -1;
+    uint32_t born = 0;             // thousandths of a day
+    float weight = 0;              // how much it means to it, 0..1
+    template <class A> void io(A& a) { a(deed)(tries)(who)(thing)(born)(weight); }
+};
+
 class Will {
   public:
     std::array<float, WANTS> bent = [] { std::array<float, WANTS> a{}; a.fill(1); return a; }();      // what it cares about more than others do
     std::array<float, WANTS> grown{};             // ... as far as life has taught it that
+    // ---- what it lives for, what it has made of the days that shook it, and what it still means to do (game/dreams.cpp)
+    std::array<Yearning, 4> wishes;                   // at most one of them is a big one
+    std::vector<Insight> insights;                // the last few, the newest at the end
+    std::vector<Errand> later;
+    uint32_t brought = 0;                         // Annals::lived, as far as it has gone over what happened to it
+    std::array<float, DEED_COUNT> could{};        // 0..1: how lately it could have done that where it lives: nobody plans with what never comes up
+    float brood = 4;                              // seconds until it goes over it again
+    int devised = 0, changed = 0;                 // plans made; and made anew because one did not work
+    const Yearning* wishing() const { const Yearning* b = nullptr; for (const Yearning& w : wishes) if (w.alive() && (!b || w.power + float(w.big) > b->power + float(b->big))) b = &w; return b; }
+    void put(const Offer& o, uint32_t now);       // onto the list of what it means to do
     std::array<float, MARKS> mark{};
     bool made = false;                            // these are worked out anew after a night
     Wants wants;                                  // as it is just now
@@ -157,6 +177,6 @@ class Will {
     void tick(float dt);
     void night();
     static float sated(Deed d);
-    template <class A> void io(A& a) { a(skill)(tired)(often)(grown); }
+    template <class A> void io(A& a) { a(skill)(tired)(often)(grown)(wishes)(insights)(later)(brought)(could); }
 };
 }  // namespace will
