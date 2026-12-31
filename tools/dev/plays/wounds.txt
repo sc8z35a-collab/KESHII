@@ -19,3 +19,7 @@ by 3 0.12 -20 0.08
 shot e
 by 2 0.14 0 0.02
 shot f
+by 3 0.07 0 0.13
+shot g
+by 3 0.07 180 0.13
+shot h

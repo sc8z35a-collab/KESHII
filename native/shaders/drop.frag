@@ -33,16 +33,31 @@ float hit(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float ra, float rb, out vec3 n) {
 void main() {
     D d;
     d.a = A.d[I].a; d.ra = A.d[I].ra; d.b = A.d[I].b; d.rb = A.d[I].rb; d.kind = A.d[I].kind;
+    vec2 lie = A.d[I].pad;
     vec3 rd = normalize(P - F.cam), n = vec3(0);
     float t0 = length(d.a - F.cam) - 4.0 * max(d.ra, d.rb) - length(d.b - d.a);
     vec3 ro = F.cam + rd * max(t0, 0.0);
     float t = hit(ro, rd, d.a, d.b, d.ra, d.rb, n);
     if (t < 0.0 || !(dot(n, n) > 0.5)) discard;
     vec3 p = ro + rd * t;
+    // What lies on something is the part above it only, thin at its rim, with an outline that is never quite round.
+    bool lies = lie.y > 0.0 && d.kind < 1.5;
+    float high = 1.0;
+    if (lies) {
+        vec2 e = vec2(mod(lie.x, 4096.0), floor(lie.x / 4096.0)) / 4095.0 * 2.0 - 1.0;
+        vec3 up = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+        if (up.z < 0.0) up.xy = (1.0 - abs(up.yx)) * vec2(up.x < 0.0 ? -1.0 : 1.0, up.y < 0.0 ? -1.0 : 1.0);
+        up = normalize(up);
+        high = (dot(p - d.a, up) - lie.y) * 1000.0;
+        high -= (d.ra - lie.y) * 1000.0 * 0.45 * (1.0 - vnoise((p - d.a) * 900.0 + A.d[I].seed * 37.0));
+        if (high < 0.0) discard;
+        high /= max(dot(-rd, up), 0.3);
+    }
     vec4 c4 = F.vp * vec4(p, 1.0);
     gl_FragDepth = c4.z / c4.w;
     float nv = max(dot(n, -rd), 0.0);
     float mm = 2000.0 * max(d.ra, d.rb) * nv;                    // chord through the drop
+    if (lies) mm = min(mm, high);
     vec3 r = reflect(rd, n), T = refract(rd, n, 0.74);
     vec3 kc = keyColor(F);
     float ir = max(dot(kF, n), 0.0) * 0.6 + length(kF) * 0.25;
@@ -61,5 +76,5 @@ void main() {
     // water is seen by its edges and its glints, what lies behind it shines through
     bool water = d.kind > 0.5 && d.kind < 1.05;
     if (water) c = (envSpec(F, r, 0.06) + keySpecular(F, p, r, 0.10)) * 0.9 + (amb + kc * ir) * 0.80;      // what it gathers from all around is as bright as the room
-    o = vec4(lit(c, F.exposure), water ? 0.10 + 0.34 * pow(1.0 - nv, 3.0) : 1.0);
+    o = vec4(lit(c, F.exposure), water ? 0.10 + 0.34 * pow(1.0 - nv, 3.0) : lies ? 1.0 - exp(-mm * 14.0) : 1.0);
 }

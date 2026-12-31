@@ -416,12 +416,20 @@ int Fluids::hovering() const {
 }
 // A bead on a surface is a low cap that meets it at the contact angle, not a ball that lies there; it draws a tail when it runs. One that
 // hangs from an edge is a drop with a neck, longer the heavier it gets.
+static float facing(vec3 n) {        // two times twelve bits, the sphere folded onto a square
+    const float l = std::fabs(n.x) + std::fabs(n.y) + std::fabs(n.z);
+    float x = n.x / l, y = n.y / l;
+    if (n.z < 0) { const float t = (1 - std::fabs(y)) * (x < 0 ? -1.f : 1.f); y = (1 - std::fabs(x)) * (y < 0 ? -1.f : 1.f), x = t; }
+    return std::round((x * 0.5f + 0.5f) * 4095) + 4096 * std::round((y * 0.5f + 0.5f) * 4095);
+}
 void Fluids::beads(std::vector<Strand>& out) const {
+    auto lies = [&](vec3 n, float deep) { out.back().pad[0] = facing(n), out.back().pad[1] = deep; };     // nothing of it shows on the far side of an edge
     for (const Streak& s : streaks) {
         vec3 a = s.a, b = s.b, n = s.n;
         if (s.body >= 0) { const phys::Body& k = world->bodies[size_t(s.body)]; a = k.point(s.a), b = k.point(s.b), n = rotate(k.q, s.n); }
         const float dry = sat(s.t / 200), r = s.r * (1 - 0.35f * dry);
         out.push_back({a - n * (r * 0.90f), r, b - n * (r * 0.90f), r, s.water > 0.5f ? 1.f : 0.f, s.seed});     // sunk in: only its back shows
+        lies(n, r * 0.90f);
     }
     for (const Rill& q : rills) {
         if (q.V < 0.05f) continue;
@@ -429,12 +437,14 @@ void Fluids::beads(std::vector<Strand>& out) const {
         const float look = q.water > 0.5f ? (q.amber ? 1.25f : 1.f) : 0.f;
         const vec3 tang = DOWN - n * dot(DOWN, n), down = length(tang) > 0.05f ? normalize(tang) : vec3{};
         if (q.rim) {
-            const float s = sat(q.V / (hang(EDGE, q.water) * 1e9f)), r = q.radius() * lerp(0.75f, 0.92f, s), l = r * lerp(0.1f, 1.5f, s * s);
+            const float s = sat(q.V / (hang(EDGE, q.water) * 1e9f)), r = q.radius() * (q.water > 0.5f ? lerp(0.75f, 0.92f, s) : lerp(0.60f, 0.72f, s)), l = r * lerp(0.1f, 2.0f, s * s);
             out.push_back({p + DOWN * l - n * (r * 0.55f * (1 - s)), r, p - n * (r * 0.5f), r * lerp(0.9f, 0.34f, s), look, q.seed});
             continue;
         }
         const Wetting& w = wetting(q);
-        const float th = 0.42f * (w.adv + w.rec), D = footprint(q.V * 1e-9f, th), R = 0.5f * D / std::sin(th), deep = R * std::cos(th), tail = D * std::min(0.25f + q.U * 16, 2.6f);
-        out.push_back({p - n * deep, R, p - down * tail - n * (deep * 1.02f), R * 0.80f, look, q.seed});
+        // Blood runs over what it has wetted already, and lies there much flatter than on clean ground.
+        const float th = std::min(0.42f * (w.adv + w.rec), lerp(0.40f, 1.2f, q.water)), D = footprint(q.V * 1e-9f, th), R = 0.5f * D / std::sin(th), deep = R * std::cos(th), tail = D * std::min(0.25f + q.U * 16, 2.6f);
+        out.push_back({p - n * deep, R, p - down * tail - n * deep, std::max(deep, 0.f) + (R - std::max(deep, 0.f)) * 0.72f, look, q.seed});
+        if (deep > 0) lies(n, deep);
     }
 }

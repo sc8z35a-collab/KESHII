@@ -14,6 +14,16 @@ const float PI = 3.14159265;
 vec4 texC(uint id, vec2 uv) { return texture(sampler2D(T2[nonuniformEXT(id)], SM[0]), uv); }
 vec4 texR(uint id, vec2 uv) { return texture(sampler2D(T2[nonuniformEXT(id)], SM[1]), uv); }
 vec4 texCL(uint id, vec2 uv, float l) { return textureLod(sampler2D(T2[nonuniformEXT(id)], SM[0]), uv, l); }
+// Smooth between the texels, with no corners in the outline of what lies there (cubic B-spline out of four samples), and how it rises, per texel.
+vec4 texSoft(uint id, vec2 uv, vec2 size, out vec4 dx, out vec4 dy) {
+    vec2 p = uv * size - 0.5, f = fract(p), i = p - f + 0.5, g = 1.0 - f;
+    vec2 w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+    vec2 a = w0 + w1, b = w2 + w3, lo = (i - 1.0 + w1 / a) / size, hi = (i + 1.0 + w3 / b) / size, d = (hi - lo) * size;
+    vec4 c00 = texCL(id, lo, 0.0), c10 = texCL(id, vec2(hi.x, lo.y), 0.0), c01 = texCL(id, vec2(lo.x, hi.y), 0.0), c11 = texCL(id, hi, 0.0);
+    dx = mix(c00 - c10, c01 - c11, b.y) / -d.x;
+    dy = mix(c00 - c01, c10 - c11, b.x) / -d.y;
+    return mix(mix(c00, c10, b.x), mix(c01, c11, b.x), b.y);
+}
 vec4 texP(uint id, vec2 uv) { return textureLod(sampler2D(T2[nonuniformEXT(id)], SM[2]), uv, 0); }
 vec4 fetch(uint id, ivec2 p) { return texelFetch(sampler2D(T2[nonuniformEXT(id)], SM[2]), p, 0); }
 
@@ -278,8 +288,7 @@ vec4 stainAt(FrameRef F, vec3 w, vec3 n, float anchor, out vec3 slope) {
     vec2 at; vec3 U, V;
     slope = vec3(0.0);
     if (!pageAt(F, w, n, anchor, at, U, V)) return vec4(0.0);
-    const vec2 tx = 1.0 / vec2(2048.0, 3328.0);
-    vec4 c = texCL(F.filmTex, at, 0.0), x = texCL(F.filmTex, at + vec2(tx.x, 0.0), 0.0), y = texCL(F.filmTex, at + vec2(0.0, tx.y), 0.0);
-    slope = (U * (x.r + x.g - c.r - c.g) + V * (y.r + y.g - c.r - c.g)) / 0.635;      // mm per texel
+    vec4 x, y, c = texSoft(F.filmTex, at, vec2(2048.0, 3328.0), x, y);
+    slope = (U * (x.r + x.g) + V * (y.r + y.g)) / 0.635;      // mm per texel
     return c;
 }

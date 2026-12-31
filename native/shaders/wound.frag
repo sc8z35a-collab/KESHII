@@ -32,7 +32,18 @@ void main() {
     else wi = E.e[I].gashI[which - 10];
 #ifdef PLAIN
     if (mis < -0.05) discard;
-    o = plain(F, P, normalize(N), mix(vec3(0.42, 0.06, 0.05), vec3(0.60, 0.50, 0.47), wi.y), kF, fF, fC, max(wi.x, wi.y));
+    // what is inside, in a few strokes: rind, fat, muscle in strands, the spine with its marrow, two lungs and a heart above, gut below
+    vec2 at = carved.xz, q2 = abs(at) / vec2(15.0, 8.0);
+    float edge_ = max(q2.x, q2.y) + 0.05 * vnoise(at * 0.9), up = smoothstep(27.0, 30.0, carved.y) * (1.0 - smoothstep(43.0, 46.0, carved.y));
+    vec3 in_ = mix(vec3(0.30, 0.030, 0.026), vec3(0.46, 0.085, 0.070), vnoise(at * vec2(2.6, 1.1)));
+    float coil = 0.5 + 0.5 * sin(length(at - vec2(3.0, 1.0)) * 2.6 + 2.0 * vnoise(at * 0.5));
+    in_ = mix(in_, mix(vec3(0.24, 0.05, 0.05), vec3(0.66, 0.34, 0.29), coil), (1.0 - up) * smoothstep(0.66, 0.60, edge_) * (1.0 - smoothstep(26.0, 28.0, carved.y)));
+    in_ = mix(in_, vec3(0.55, 0.20, 0.19), up * smoothstep(1.0, 0.85, length((abs(at) - vec2(6.2, 0.4)) / vec2(4.0, 4.4))));
+    in_ = mix(in_, vec3(0.20, 0.012, 0.014), up * smoothstep(1.0, 0.8, length((at - vec2(1.0, 1.6)) / vec2(2.4, 2.6))));
+    float sp = length(at - vec2(0.0, -4.6));
+    in_ = mix(in_, vec3(0.70, 0.62, 0.50), smoothstep(1.9, 1.6, sp)), in_ = mix(in_, vec3(0.34, 0.05, 0.04), smoothstep(0.8, 0.6, sp));
+    in_ = mix(in_, vec3(0.68, 0.50, 0.24), smoothstep(0.80, 0.84, edge_)), in_ = mix(in_, vec3(0.70, 0.62, 0.56), smoothstep(0.92, 0.95, edge_));
+    o = plain(F, P, normalize(N), mix(in_, vec3(0.60, 0.50, 0.47), wi.y), kF, fF, fC, max(wi.x, wi.y));
     return;
 #endif
     float skinned = smoothstep(0.75, 1.0, wi.y);

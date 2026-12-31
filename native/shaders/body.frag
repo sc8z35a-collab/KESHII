@@ -58,9 +58,9 @@ void main() {
     vec4 film = vec4(0);
     vec2 filmG = vec2(0);
     if (filmRect.z > 0.0) {
-        vec2 fu = filmRect.xy + filmUv(carved, restN) * filmRect.zw, tx = 1.0 / vec2(textureSize(sampler2D(T2[nonuniformEXT(F.bodyFilm)], SM[0]), 0));
-        film = texCL(F.bodyFilm, fu, 0.0);
-        filmG = (vec2(dot(texCL(F.bodyFilm, fu + vec2(tx.x, 0), 0.0).rg, vec2(1)), -dot(texCL(F.bodyFilm, fu + vec2(0, tx.y), 0.0).rg, vec2(1))) + (film.r + film.g) * vec2(-1, 1)) * 2.0;    // 0.5 mm per texel
+        vec4 dx, dy;
+        film = texSoft(F.bodyFilm, filmRect.xy + filmUv(carved, restN) * filmRect.zw, vec2(textureSize(sampler2D(T2[nonuniformEXT(F.bodyFilm)], SM[0]), 0)), dx, dy);
+        filmG = vec2(dx.r + dx.g, -dy.r - dy.g) * 2.0;    // 0.5 mm per texel
     }
     vec3 n = normalize(N);
     vec3 v = normalize(F.cam - P);

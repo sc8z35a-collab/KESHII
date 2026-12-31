@@ -53,6 +53,7 @@ struct Splat {
     float seed = 0;
 };
 // Airborne liquid or debris: a cone with rounded ends. kind 0 blood, 1 clear, 2 white crumb, 3 graphite crumb.
+// pad, for what sits on a surface: the way the surface faces (Fluids::beads packs it) and how deep below it the middle of a lies.
 struct Strand { vec3 a; float ra; vec3 b; float rb; float kind = 0, seed = 0, pad[2] = {}; };
 static_assert(sizeof(Strand) == 48);
 
