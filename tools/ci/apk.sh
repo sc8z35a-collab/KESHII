@@ -5,8 +5,10 @@
 set -uo pipefail
 mkdir -p fail apk; read -r VERSION_CODE VERSION_NAME < android/version; export VERSION_CODE VERSION_NAME BUILD_DIR=$RUNNER_TEMP/apk SIGN_KEY=$RUNNER_TEMP/sign.der
 trap 'rm -f "$SIGN_KEY"' EXIT
-if [ -n "${K:-}" ]; then (umask 077; base64 -d <<< "$K" > "$SIGN_KEY")
-else openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER -out "$SIGN_KEY" 2> /dev/null; openssl req -x509 -key "$SIGN_KEY" -keyform DER -subj /CN=nobody -days 2 -out android/keshii_cert.pem; fi
+if [ -n "${K:-}" ]; then (umask 077; base64 -d <<< "$K" > "$SIGN_KEY" 2> /dev/null)
+    if [ "$(openssl pkey -inform DER -in "$SIGN_KEY" -pubout 2> /dev/null)" = "$(openssl x509 -in android/keshii_cert.pem -noout -pubkey)" ]; then echo "::notice title=key::yes, the key belongs to the certificate"
+    else echo "::error title=key::no, the key does not belong to the certificate"; echo "the signing key does not belong to android/keshii_cert.pem" > fail/key.txt; exit 0; fi
+else openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out n.pem; openssl pkcs8 -topk8 -nocrypt -in n.pem -outform DER -out "$SIGN_KEY"; rm n.pem; openssl req -x509 -key "$SIGN_KEY" -keyform DER -subj /CN=nobody -days 2 -out android/keshii_cert.pem; fi
 unset K
 no() { grep -E 'error|FAIL|rror:|undefined|not found|No such' "$1" | cut -c1-300 | head -30 > "fail/$2.txt"; [ -s "fail/$2.txt" ] || tail -n 15 "$1" | cut -c1-300 > "fail/$2.txt"; }
 if [ "${1:-}" = data ]; then

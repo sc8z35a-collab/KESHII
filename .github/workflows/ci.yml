@@ -25,24 +25,25 @@ jobs:
         run: eval "$GET"
       - uses: actions/cache@v4
         id: glslc
-        with: { path: ~/shader-tools, key: 'shader-tools-${{ env.NDK }}' }
+        with: { path: ~/shader-tools, key: 'shader-tools-2-${{ env.NDK }}' }
       - name: shader tools
         if: steps.glslc.outputs.cache-hit != 'true'
         run: |
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;$NDK" < /dev/null | tail -n 2
           mkdir -p ~/shader-tools && cp -r $ANDROID_HOME/ndk/$NDK/shader-tools/linux-x86_64 ~/shader-tools/
+          cp -n $(find $ANDROID_HOME/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/lib -maxdepth 3 -name 'libc++*.so*' | grep -v -i 'android\|i386\|aarch\|arm\|riscv\|musl') ~/shader-tools/linux-x86_64/; LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64 ~/shader-tools/linux-x86_64/glslc --version | head -1
       - uses: actions/cache@v4
         with: { path: ~/.cache/ccache, key: 'ccache-host-${{ github.sha }}', restore-keys: ccache-host- }
       - name: tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache libvulkan-dev > /dev/null
       - name: drawing programs
         run: |
-          mkdir -p fail; export SHADER_TOOLS=$HOME/shader-tools/linux-x86_64
+          mkdir -p fail; export SHADER_TOOLS=$HOME/shader-tools/linux-x86_64 LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64
           python3 tools/shaders/known.py > known.txt || { grep FAIL known.txt | cut -c1-400 | head -40 > fail/shaders.txt; [ -s fail/shaders.txt ] || tail -5 known.txt > fail/shaders.txt; }; tail -n 1 known.txt
       - name: build
         run: |
-          export PATH=$HOME/shader-tools/linux-x86_64:$PATH; ccache -M 1500M > /dev/null
-          cmake -S native -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache > cmake.log || { tail -20 cmake.log > fail/cmake.txt; exit 0; }
+          export LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64; ccache -M 1500M > /dev/null
+          cmake -S native -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLSLC=$HOME/shader-tools/linux-x86_64/glslc -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache > cmake.log || { tail -20 cmake.log > fail/cmake.txt; exit 0; }
           ninja -C b -k 0 keshii_host t_all > build.log 2>&1 || { grep -E 'error|undefined|FAILED' build.log | sort -u | cut -c1-300 | head -40 > fail/build.txt; }
           grep -E 'warning:' build.log | sort -u | head -5 || true; ccache -s | head -5
       - name: which tests
