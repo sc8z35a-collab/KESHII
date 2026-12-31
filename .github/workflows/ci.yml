@@ -30,8 +30,8 @@ jobs:
         if: steps.glslc.outputs.cache-hit != 'true'
         run: |
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;$NDK" < /dev/null | tail -n 2
-          mkdir -p ~/shader-tools && cp -r $ANDROID_HOME/ndk/$NDK/shader-tools/linux-x86_64 ~/shader-tools/
-          (cd $ANDROID_HOME/ndk/$NDK && find . -name 'libc++*.so*' | grep -v sysroot; for f in $(find . -name 'libc++*.so*' | grep -v 'sysroot\|i386\|aarch\|/arm\|riscv\|musl\|/clang/'); do cp $f ~/shader-tools/linux-x86_64/; done); LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64 ~/shader-tools/linux-x86_64/glslc --version | head -1
+          mkdir -p ~/shader-tools && cp -rL $ANDROID_HOME/ndk/$NDK/shader-tools/linux-x86_64 ~/shader-tools/
+          for f in $ANDROID_HOME/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/lib/libc++*.so*; do cp -L $f ~/shader-tools/linux-x86_64/; done; LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64 ~/shader-tools/linux-x86_64/glslc --version | head -1
       - uses: actions/cache@v4
         with: { path: ~/.cache/ccache, key: 'ccache-host-${{ github.sha }}', restore-keys: ccache-host- }
       - name: tools
