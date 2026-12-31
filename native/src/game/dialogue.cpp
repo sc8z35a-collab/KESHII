@@ -384,6 +384,7 @@ int Stage::unfit(const Actor& k, int with) const {
 }
 // Could the two of them talk just now?
 bool Stage::mayTalkTo(const Actor& a, const Actor& o, int aim) const {
+    if (a.ways.silence > 0 || o.ways.silence > 0) return false;                               // nothing has to be said just now
     if (a.talking >= 0 || o.talking >= 0 || a.speaking > 0 || o.speaking > 0 || o.held || o.e.dead || o.hidden || convos_.size() >= 6) return false;
     if (unfit(a, o.e.id) != -1 || unfit(o, a.e.id) != -1) return false;                       // it would only be broken off again
     for (const Actor* k : {&a, &o}) if (k->e.organs.hears() < 0.25f || k->e.organs.speaks() < 0.12f || k->e.organs.works(anat::O_THOUGHT) < 0.3f) return false;       // ears, a throat and a head to do it with
@@ -1156,6 +1157,7 @@ void Stage::heard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx) {
             const float bad = l.arg <= N_::Armed ? 1.f : l.arg == N_::Kind ? -0.8f : 0.f;
             x.like = clampf(x.like - 0.28f * faith * bad * (1 - 0.7f * x.bond), -1, 1), x.fear = sat(x.fear + 0.2f * faith * std::max(bad, 0.f) * (0.4f + q.trait[COWARD])), x.known = sat(x.known + 0.04f);
             if (faith > 0.24f) learnt(to, Ken::Deed, l.about, l.arg, s, false, by.e.id);
+            rumoured(to, l.about, by.e.id, l.arg);
             if (l.arg == N_::Rich || l.arg == N_::Room) q.add(ENVY, 0.10f * faith);
             for (Pact& p : by.pacts) if (p.kind == Pact::Secret && p.about == l.about && p.what == l.arg && p.to != to.e.id) p.strikes++;      // so much for its word
             to.gossip[size_t(to.gossipAt++) % to.gossip.size()] = uint16_t(l.arg * 1000 + l.about % 1000);
@@ -1413,7 +1415,7 @@ void Stage::dialogue(float dt, Fx& fx) {
                 // now the other one has the word
                 c.turn ^= 1, c.turns++;
                 const Mind& q = you.e.mind;
-                c.wait = why.range(0.15f, 0.45f) + 0.25f * q.stiff() + 0.12f * (1 - q.trait[CLEVER]);
+                c.wait = why.range(0.15f, 0.45f) + 0.25f * q.stiff() + 0.12f * (1 - q.trait[CLEVER]) + lull(you, l);
                 c.n = c.at = 0, c.ready = false, c.answering = 0;
                 const bool closing = c.bye;
                 if (c.carry && !closing && l.move != Move::BreakOff) { c.carry = false; c.turn ^= 1; if (c.turns >= c.budget || !purpose(c, me, you)) c.put({Move::Bye, bond(me, you.e.id) > 0.3f ? says::Bye::Friend : says::Bye::Mate}); }      // it goes on speaking after that small sound
@@ -1511,6 +1513,7 @@ void Stage::overheard(Convo& c, Actor& by, Actor& to, const Line& l, Fx& fx) {
     const bool memory = c.teller == by.e.id && (l.move == Move::Past || l.move == Move::Theirs || l.move == Move::PastEnd || l.move == Move::PastAt), news = l.move == Move::News;
     Actor* third = nullptr;
     float top = 0.55f;
+    if (news && l.about >= 0) if (Actor* x = find(l.about); x && x != &by && x != &to && !x->e.dead && !x->hidden && x->e.hears() && x->e.mind.phys[AWAKE] > 0.3f && x->will.nap <= 0 && length(shoulder(*x) - shoulder(by)) < 0.14f) rumoured(*x, x->e.id, by.e.id, l.arg);      // it hears itself spoken of
     for (auto& up : actors) {
         Actor& x = *up;
         if (&x == &by || &x == &to || x.e.dead || x.hidden || x.talking >= 0 || x.e.mind.out() || x.will.nap > 0 || x.dying > 0 || x.e.mind.phys[AWAKE] < 0.3f || length(shoulder(x) - shoulder(by)) > 0.17f) continue;

@@ -278,6 +278,7 @@ void Stage::discord(Actor& a, float dt) {
     if (!(face || hand || deed || words)) { a.heart.slip = std::max(0.f, a.heart.slip - 2 * dt); return; }
     if ((a.heart.slip += dt) < 1.0f) return;
     a.heart.slip = -3;
+    if (a.ways.hide > 0 && !words && !deed) { slips.mixed++; return; }      // it hides what it feels, or feels two things: that is meant
     auto second = [&](heart::Mask k) { for (int i = 0; i < heart::FEELS; i++) if (k & heart::one(Feel(i)) && h.score[size_t(i)] >= 0.6f * h.power && h.score[size_t(i)] > 0.12f) return true; return false; };
     if ((!face || second(heart::face(a.a.mien))) && (!hand || second(heart::hand(a.order.act))) && (!deed || second(under(a, a.will.now.deed))) && !words) { slips.mixed++; return; }
     // angry with one, and kind to another: that has its reason, and is counted by itself

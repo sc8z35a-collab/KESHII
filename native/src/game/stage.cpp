@@ -757,6 +757,8 @@ void Stage::wish(Actor& a, Anim::In& in) {
     using namespace will;
     const Mind& m = a.e.mind;
     in.pinned = a.pinned, in.belly = a.belly, in.gloat = a.gloat, in.guilt = a.guilt, in.poker = a.sly;
+    if (a.ways.leak > 0 && !m.ordeal.rules()) { in.wish = heart::look(a.heart.feel, a.heart.power); return; }        // before it has its face in hand again
+    if (a.ways.hide > 0 && a.wearT <= 0 && !m.ordeal.rules()) { in.wish = Mien(a.ways.face); return; }
     if (a.wearT > 0 && !m.ordeal.rules()) { in.wish = a.wear; return; }           // the face that belongs to its words
     const Relation* r = nullptr;
     if (a.foe >= 0) r = m.knows(a.foe);

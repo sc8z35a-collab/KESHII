@@ -2,6 +2,8 @@
 // it apart again, holds it against what he knows, asks for what is missing, believes it or does not, remembers it, passes it on and acts
 // on it. Nothing is drawn by lot: every answer is the one that fits the listener best, and the reasons are written beside it.
 // The meanings and who answers them how come from tools/voice/world.py (audio/words.h).
+#include <cstring>
+
 #include "audio/words.h"
 #include "game/stage.h"
 #include "game/poi.h"
@@ -59,6 +61,12 @@ void Stage::toneFace(Actor& a, char tone, vec3 at, float secs) {
 // How much somebody is of the kind that answers so (COND in world.py).
 float Stage::isSuch(char who, const Actor& me, const Actor& you) const {
     const Mind& m = me.e.mind;
+    // to the strong ones it says yes, to the weak ones it talks down (554)
+    if (const float k = me.will.has(will::Mark::TwoFaced); k > 0.5f && strchr("+-hcp", who)) if (const float x = might(you) / std::max(might(me), 0.05f); (x > 1.25f || x < 0.75f) && bond(me, you.e.id) < 0.4f) {
+        const bool strong = x > 1.25f;
+        if (who == '+' || who == 'c') return strong ? 0.75f * k : -0.2f;
+        return strong ? -0.3f : 0.70f * k;
+    }
     const auto& T = m.trait;
     const auto& E = m.emo;
     const Relation* r = m.knows(you.e.id);

@@ -642,6 +642,7 @@ void Stage::bereave(Actor& d, int killer) {
     for (auto& up : actors) {
         Actor& a = *up;
         if (&a == &d || a.e.dead) continue;
+        forsook(a, d);
         const float love = bond(a, d.e.id);
         if (a.mate == d.e.id) a.mate = -1;
         if (love < 0.22f) continue;

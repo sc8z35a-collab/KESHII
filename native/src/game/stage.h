@@ -254,6 +254,7 @@ struct Actor {
     std::array<Glimpse, 14> regard_{};                 // what it makes of those round it
     std::array<Reads, 8> reads_{};                     // ... and what it takes a few of them, and the inspector, to be after
     struct Gasp { int who = -1; bool good = false; float t = 0; } gasp;      // somebody has turned out to be another than it thought
+    Ways ways;                                         // what its own ways have made of it: marks.cpp
     float gaspT = 0;                                   // until it finds words for such a thing again
     float lookT = 0;
     const Glimpse* regards(int id) const;
@@ -510,7 +511,7 @@ struct Actor {
     vec3 upAxis{0, 1, 0};
 
     template <class A>
-    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(packBits)(packLoose)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(heardLog)(tidings)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ)(lodger)(stray)(loud)(oath)(dear)(keep)(atlas)(aims)(tour)(sold)(seeks)(turnedDown)(unheard)(stole)(toldHim); }
+    void io(A& s) { s(e)(place)(slot)(visits)(passed)(escapee)(homeOwned)(will)(tale)(item)(gang)(crewKind_)(crewRank)(merit)(drill)(purse)(relic)(packBits)(packLoose)(bolted)(pinned)(reunion)(step)(wise)(restP)(restQ)(loss)(mate)(vow)(turf)(putty)(rag)(lore)(leads)(ammo)(loaded)(wants)(gifts)(gifted)(dying)(farewell)(belly)(bladder)(burn)(bind)(pacts)(ken)(past)(album)(voiced)(heardLog)(tidings)(cheat)(payback)(wowed)(fused)(fuseLead)(fuseAt)(fuseQ)(lodger)(stray)(loud)(oath)(dear)(keep)(atlas)(aims)(tour)(sold)(seeks)(turnedDown)(unheard)(stole)(toldHim)(ways); }
 };
 struct Thing {                     // toys and weapons
     enum Kind : uint8_t { Ball, Block, Eyeball, Putty, Gun, Needle, Blade, Lead, Bale, Mikan, Chip } kind = Ball;
@@ -1445,6 +1446,28 @@ class Stage {
     void misjudged(Actor& a, int who, int did, float x);
     void surprised(Actor& a, float dt, Fx& fx);
     void foresees(Actor& a, std::vector<will::Offer>& menu);
+    // ---- the ways of its own: marks.cpp
+    bool atEase(const Actor& a) const;
+    bool watched(const Actor& a, int but) const;
+    static Ways::Custom* customWith(Actor& a, int id);
+    void quirks(Actor& a, std::vector<will::Offer>& menu);
+    Mien publicFace(const Actor& a) const;
+    void masks(Actor& a, float dt);
+    void manners(Actor& a, float dt, Fx& fx);
+    void excuses(Actor& a, Fx& fx);
+    void corner_(Actor& a, float dt, Fx& fx);
+    void vents(Actor& a, Actor* near, bool free, Fx& fx);
+    void tests(Actor& a, bool free, Fx& fx);
+    void testing(Actor& a, float dt, Fx& fx);
+    void rumoured(Actor& hearer, int of, int by, int news);
+    void renown(Actor& a, Actor& o, Fx& fx);
+    void customs(Actor& a, Actor& o, Fx& fx);
+    void forsook(Actor& a, const Actor& dead);
+    void regretful(Actor& a, Actor* near, bool free, Fx& fx);
+    void sitsWith(Actor& a, float dt);
+    float lull(const Actor& a, const Line& heard) const;
+    int hidden_ = 0, leaked_ = 0, mixed_ = 0, grave_ = 0, paid_ = 0, decided_ = 0, explained_ = 0, excused_ = 0, claimed_ = 0, unsettled_ = 0, vented_ = 0, rued_ = 0, tested_ = 0, failed_test_ = 0;
+    int smeared_ = 0, passedOn_ = 0, denied_ = 0, askedWho_ = 0, greeted_ = 0, alone_ = 0, regretted_ = 0, confessed_ = 0, shunned_ = 0, silences_ = 0;      // (counted for the tests)
     int minded_too_ = 0, readRight_ = 0, readWrong_ = 0, astonished_ = 0, wonders_[4] = {};      // (counted for the tests)
     int piece(const Actor& a, Move m, int arg, int way, bool after = false);
     bool pronounce(Actor& a, const Line& l, float gain, Fx& fx, const Actor* to = nullptr, Convo* c = nullptr);
