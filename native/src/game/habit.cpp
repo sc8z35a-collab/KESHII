@@ -30,6 +30,7 @@ Act Stage::fitting(const Actor& a, const std::vector<std::pair<Act, float>>& l) 
 void Stage::act(Actor& a, Act k, vec3 at, float urge, float secs) {
     // the hands say what the heart says
     if (!a.e.dead && !a.heart.allows(heart::hand(k))) {
+        if (a.order.left > 0.05f && a.heart.allows(heart::hand(a.order.act))) return;      // and are at it already: asked anew every frame, they would never come to rest
         std::vector<std::pair<Act, float>> own;
         for (int i = 0; i < heart::gestures(a.heart.feel); i++) own.push_back({heart::gesture(a.heart.feel, i), 0.f});
         k = fitting(a, own);
@@ -133,6 +134,13 @@ void Stage::fidget(Actor& a, Fx& fx) {
 }
 // The next recording of a sentence, never one that has just been heard.
 // Out of those that are true; whatever was heard not long ago stays away for hours of talk, not minutes.
+uint32_t wordKey(std::string_view s) { uint32_t h = 2166136261u; for (unsigned char c : s) h = (h ^ c) * 16777619u; return h | 1u; }
+float Stage::worn(const Actor& a, std::string_view text) const {
+    const uint32_t k = wordKey(text);
+    float x = 0;
+    for (const Actor::Mouthed& m : a.mouthed) if (m.key == k) x = std::max(x, sat(1 - float(lived_ - m.at) / 240));
+    return x;
+}
 int Stage::fresh(const Actor& a, int kind, int id, int to) {
     if (!bank || !bank->ready()) return -1;
     float w[audio::PERSONAS];
@@ -145,6 +153,7 @@ int Stage::fresh(const Actor& a, int kind, int id, int to) {
             if (md.cold && (!callous(a) || a.heart.worry > 0.15f || a.heart.feel == heart::Feel::Worried || a.heart.feel == heart::Feel::Grief)) return 0.f;      // "better him than me": only from one who means it
             if (to < 0 && heart::Hearer(md.to) == heart::Hearer::Human && md.act != uint8_t(heart::Speech::Aside) && !a.held && !hand_.there) return 0.f;      // to him, and he is not there
         }
+        if (kind != audio::NAME && worn(a, bank->text(i)) > 0.25f) return 0.f;      // it has just said that
         for (size_t k = heard_.size(); k-- > 0;) if (heard_[k] == i) {
             const size_t ago = heard_.size() - k;
             return ago < 60 ? 0.0005f : ago < 200 ? 0.02f : 0.2f;

@@ -21,7 +21,7 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
     Mind& m = a.e.mind;
     auto T = [&](Trait t) { return m.trait[t]; };
     const vec3 f = foot(a), s = shoulder(a);
-    const bool idle = !a.will.busy || stanceOf(a.will.now.deed) == Stance::Calm || a.will.now.deed == D_REST || a.will.now.deed == D_LOOK || a.will.now.deed == D_WANDER || a.will.now.deed == D_SULK;
+    const bool idle = !a.will.busy || stanceOf(a.will.now.deed) == Stance::Calm || a.will.now.deed == D_REST || a.will.now.deed == D_LOOK || a.will.now.deed == D_WANDER || a.will.now.deed == D_GO || a.will.now.deed == D_SULK;
     const bool hands = a.e.hands() > 0, watched = hand_.there && flat(hand_.p - f) < 0.40f, sober = m.emo[FEAR] < 0.45f && m.emo[PANIC] < 0.3f, calm = sober && m.painTotal() < 0.9f;
     // ---- one that is not like the others
     for (auto& o : actors) {
@@ -45,7 +45,7 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
         }
     // ---- the wall of the pit
     if (site == PIT && hands && !watched) {
-        const float out = 0.8f * m.belief[B_ESCAPE] + 0.30f * T(VIGOUR) + 0.25f * T(STUBBORN) + 0.15f * T(BRAVADO) + (a.will.aim == will::Aim::Escapist ? 0.3f : 0.f) - 0.5f * m.emo[DESPAIR] - 0.4f * T(LAZY) - 0.2f * T(COWARD);
+        const float out = 0.8f * m.belief[B_ESCAPE] + 0.30f * T(VIGOUR) + 0.25f * T(STUBBORN) + 0.15f * T(BRAVADO) + (a.will.strong(will::Want::Free) ? 0.3f : 0.f) - 0.5f * m.emo[DESPAIR] - 0.4f * T(LAZY) - 0.2f * T(COWARD);
         const bool knows = a.lore & L_TUNNEL;
         if (den.state == 2 && knows && out > 0.15f && int(slipped.size()) < 2 && a.e.mind.why.due(0.5f)) {
             // it does not go without the one it is fond of
@@ -145,7 +145,7 @@ void Stage::mischief(Actor& a, float dt, Fx& fx) {
         (void)c;
     }
     // ---- made by hand: a bed out of rags, a grip round a needle
-    if (hands && a.makeT <= 0 && m.trait[CLEVER] + 0.3f * (a.will.aim == will::Aim::Tinkerer) > 0.55f && !line()) {
+    if (hands && a.makeT <= 0 && m.trait[CLEVER] + 0.3f * a.will.strong(will::Want::Make) > 0.55f && !line()) {
         a.makeT = 30;
         Thing* t = a.item >= 0 ? thing(a.item) : nullptr;
         if (t && t->kind == Thing::Needle && !t->rounds && (a.rag >= 0 || (!a.e.naked() && a.e.sleeve.lost < 12))) { queue(a, D_MAKE, -1, t->id, true, f, 0.05f); return; }

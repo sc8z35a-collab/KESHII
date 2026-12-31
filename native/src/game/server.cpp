@@ -110,7 +110,7 @@ bool Stage::atServer(Actor& a, float dt, Fx& fx) {
         if (w.t < 0.9f) return true;
         // enough? That depends on its stomach, its heart, and on who is standing behind it
         const int enough = 2 + int(4 * sat(m.hunger / 8) + 5 * std::max(selfish, 0.f) + 2 * m.strain()) - (others ? int(2 * m.trait[POLITE] + 2 * m.trait[EMPATHY]) : 0);
-        if (k.boss != a.e.id && others && selfish > 0.42f && a.marks >= std::max(enough, 2)) k.boss = a.e.id, k.bossT = 14 + 40 * selfish, k.kept++, say(a, Topic::ServerMine, 0.6f, fx);
+        if (k.boss != a.e.id && others && selfish > 0.42f && a.marks >= std::clamp(enough - 4, 2, 4)) k.boss = a.e.id, k.bossT = 14 + 40 * selfish, k.kept++, say(a, Topic::ServerMine, 0.6f, fx);
         if (k.boss == a.e.id) {                                      // sits on it: takes when it likes, and looks at them
             if (w.step == 3) {
                 act(a, anyOf(a, {Act::Crossed, Act::HandsHips, Act::ShooAway}), others ? shoulder(*find(k.line[1])) : knob, 1.1f, 1.5f), a.wear = Mien::Smug, a.wearT = 1;

@@ -1,5 +1,6 @@
 // Do word, face, hands and deed go together, for hours, whatever happens to them? (REQUIREMENTS 399, 402 to 406, 557.) Everything that
 // does not is counted and named; the test wants none. Whoever hides something for a reason of his own is not counted: that is meant.
+#include "why.h"
 #include "voices.h"
 #include <algorithm>
 #include <cstdio>
@@ -73,7 +74,7 @@ int main(int argc, char** argv) {
             s.onLine = [&](const Actor& a, const Actor& o, const Line& l) {
                 const uint64_t key = uint64_t(std::min(a.e.id, o.e.id)) << 32 | uint64_t(std::max(a.e.id, o.e.id));
                 lines++;
-                if (auto g = gone.find(key); g != gone.end()) { if (g->second.first == a.e.id && t - g->second.second < 4) stays++; gone.erase(g); }
+                if (auto g = gone.find(key); g != gone.end()) { if (g->second.first == a.e.id && t - g->second.second < 4) { stays++; if (getenv("SLIP")) printf("STAYS %d to %d, %.1f s after it: %s %d, at %s\n", a.e.id, o.e.id, double(t - g->second.second), l.move < Move::Count ? says::NAMES[int(l.move)] : "topic", l.arg, will::name(a.will.now.deed)); } gone.erase(g); }
                 if (l.move == Move::BreakOff && l.arg == says::BreakOff::Need) gone[key] = {a.e.id, t}, leaves++;
                 if (auto q = last.find(key); q != last.end() && t - when[key] < 9) {
                     if (const auto w = ANSWERS.find(q->second.second.move); w != ANSWERS.end() && q->second.first != a.e.id) {
@@ -107,6 +108,10 @@ int main(int argc, char** argv) {
                 s.fluids.clearFrame(), s.tick(1.f / 60, h, fx, nullptr), watched += 1.f / 60;
                 if (s.slips.all() > 0) {
                     why[s.slippage]++, gestures++;
+                    if (getenv("SLIP")) for (auto& x : s.actors) if (x->heart.slip < -2.9f) {
+                        const will::Will& w = x->will;
+                        printf("SLIP %d %s | %s for %s meant%d pull %.2f since %.1f/%.1f t %.1f sour %.1f ease %.2f pain %.2f/%.2f rules%d kind %s chained %d talk%d\n", x->e.id, s.slippage.c_str(), will::name(w.now.deed), w.now.why < will::Want::Count ? will::name(w.now.why) : "-", w.now.meant, double(w.pull(x->e.mind, w.now)), double(w.since), double(w.span), double(w.t), double(w.sour), double(w.wants.ease), double(x->heart.score[size_t(heart::Feel::Pain)]), double(x->e.mind.painTotal()), x->e.mind.ordeal.rules(), will::name(w.kind), w.chained, x->speaking > 0);
+                    }
                     sum.face += s.slips.face, sum.hand += s.slips.hand, sum.words += s.slips.words, sum.deed += s.slips.deed, sum.ledger += s.slips.ledger, s.slips = {};
                 }
             }

@@ -148,30 +148,29 @@ void Stage::aiming(Actor& a, float dt) {
     if (alone < 0.2f) a.aims.reached |= 1u << int(Goal::Friends);
     if (seen >= 1) a.aims.reached |= 1u << int(Goal::Travel);
 }
-// How far a deed brings it nearer to that.
-float Stage::serves(const Actor& a, Deed d, int who) const {
+// What counts where it lives makes it care more about some things (A-43); what it cares about decides what it does.
+void Stage::station(const Actor& a, will::Wants& w) const {
     const Mind& m = a.e.mind;
-    const auto& p = a.aims.pull;
-    auto g = [&](Goal k) { return p[size_t(k)]; };
-    switch (d) {
-        case D_ASK: case D_CALL: case D_GREET: case D_CHAT: case D_HELP: case D_COMFORT: case D_SHARE: case D_PLAY: case D_HUG: case D_SORRY: case D_CONSOLE: case D_CHECK: return g(Goal::Friends);
-        case D_NURSE: case D_ATTEND: case D_RETURN: return 0.6f * g(Goal::Friends) + 0.4f * g(Goal::Role);
-        case D_GROOM: case D_CHECKUP: case D_LICKWOUND: case D_LICK: case D_DRESS: case D_SCRUB: case D_WARM: return std::max(g(Goal::Health), g(Goal::Survive));
-        case D_EAT: case D_SEEK: case D_FEAST: return std::max({g(Goal::Health), 0.8f * g(Goal::Survive), 0.5f * g(Goal::Ease)});
-        case D_REST: case D_SLEEP: case D_HUM: case D_NEST: return 0.7f * std::max(g(Goal::Ease), g(Goal::Health));
-        case D_SERVER: return g(Goal::Ease);
-        case D_COMMAND: case D_PATROL: case D_TEACH: case D_MEDIATE: case D_RALLY: case D_WARN: return g(Goal::Role);
-        case D_EXPLORE: case D_ADVENTURE: case D_JOURNEY: return g(Goal::Travel);
-        case D_FEND: case D_SAVE: return std::max(g(Goal::Friends), g(Goal::Survive));
-        case D_COUNCIL: return std::max(g(Goal::Travel), g(Goal::Friends));
-        case D_SEEKHAND: return m.trust > -0.2f ? std::max(g(Goal::Human), g(Goal::Lifted)) : 0;
-        case D_BEG: case D_APPEAL: return std::max(g(Goal::Lifted), 0.7f * g(Goal::Box));
-        case D_BOARD: return g(Goal::Box);
-        case D_THREAT: case D_VOW: case D_PLOT: return who < 0 && m.trust < -0.3f ? g(Goal::Human) : 0;
-        // only one of them is lifted up: whoever has no scruples makes room for himself
-        case D_SHOVE: case D_FIGHT: case D_TRAP: return who >= 0 && menacedOrSeen(a) ? g(Goal::Lifted) * sat(m.trait[SELFISH] + 0.5f * m.trait[CRUEL] - 0.7f * m.trait[EMPATHY]) : 0;
-        default: return 0;
+    auto g = [&](Goal k) { return a.aims.pull[size_t(k)]; };
+    auto add = [&](Want k, float x) { float& y = w.much[size_t(k)]; y = std::min(1.5f, y + x * a.will.bent[size_t(k)]); };
+    add(Want::Box, 0.30f * g(Goal::Box) + 0.20f * g(Goal::Lifted));
+    add(Want::Company, 0.26f * g(Goal::Friends)), add(Want::Rest, 0.12f * std::max(g(Goal::Ease), g(Goal::Health)));
+    add(Want::Standing, 0.24f * g(Goal::Role)), add(Want::Know, 0.26f * g(Goal::Travel)), add(Want::Fun, 0.10f * g(Goal::Travel));
+    add(Want::Whole, 0.20f * std::max(g(Goal::Health), g(Goal::Survive))), add(Want::Clean, 0.18f * g(Goal::Health)), add(Want::Fed, 0.18f * std::max(g(Goal::Health), 0.8f * g(Goal::Survive)));
+    if (m.trust > -0.2f) add(Want::Human, 0.28f * std::max(g(Goal::Human), g(Goal::Lifted)));
+    // what it feels just now stands before all that: with a heart full of pain, fear, grief, rage or shame there is little left for what is merely pleasant or useful
+    using heart::Feel;
+    const bool heavy = heart::one(a.heart.feel) & heart::of(Feel::Pain, Feel::Afraid, Feel::Grief, Feel::Angry, Feel::Ashamed);
+    if (heavy || a.heart.feel == Feel::Sorry || a.heart.feel == Feel::Worried) {
+        const float full = (0.45f + 0.55f * sat(a.heart.power)) * (heavy ? 1.f : 0.6f), rest = 1 - 0.75f * full;
+        w.ease = std::min(w.ease, 1 - 0.8f * full);
+        for (Want k : {Want::Know, Want::Fun, Want::Cheer, Want::Make, Want::Own, Want::Standing, Want::Clean, Want::Place}) w.much[size_t(k)] = std::min(w.much[size_t(k)], (0.10f + 0.45f * rest) * a.will.bent[size_t(k)]);
+        if (a.heart.feel != Feel::Grief) for (Want k : {Want::Company, Want::Tell}) w.much[size_t(k)] *= 0.45f + 0.55f * rest;
     }
+}
+// What it is like and what it has been through: what it cares about more than others, and which ways it has. Anew after every night.
+void Stage::character(Actor& a) {
+    will::bents(a.e.mind, a.will.grown, a.will.bent), will::marks(a.e.mind, a.will.mark), a.will.made = true;
 }
 bool Stage::menacedOrSeen(const Actor& a) const { return hand_.there && length(hand_.p - shoulder(a)) < 0.30f; }
 void Stage::aimTalk(Actor& a, float dt, Fx& fx) {
@@ -184,15 +183,14 @@ void Stage::aimTalk(Actor& a, float dt, Fx& fx) {
 // ------------------------------------------------------------------------------------------------- learning from the others
 // What went well for one of them before its eyes looks better to it from now on, and what went wrong does not.
 void Stage::imitate(Actor& a, Deed d, float outcome) {
-    if (d == D_REST || d == D_LOOK || d == D_WANDER) return;
+    if (d == D_REST || d == D_LOOK || d == D_WANDER || d == D_GO) return;
     const vec3 s = shoulder(a);
     for (auto& o : actors) {
         if (o.get() == &a || o->e.dead || o->hidden || o->will.nap > 0 || length(shoulder(*o) - s) > 0.45f || !seen(*o, s)) continue;
         Mind& m = o->e.mind;
         const Relation* r = m.knows(a.e.id);
         const float heed = 0.05f * (0.4f + m.trait[LEARNING]) * (1 + (r ? 0.8f * r->respect + 0.5f * r->like : 0.f)) * (1 - 0.5f * m.trait[STUBBORN]);
-        float& x = o->will.luck[size_t(d)];
-        x = clampf(x + std::max(heed, 0.f) * (outcome - x), -1, 1), copied_++;
+        if (heed > 0.01f) o->will.skill.note(d, -1, Trace::DARK, 0, outcome, heed, m.now()), copied_++;
     }
 }
 // What it was told fades: a day or two for small things, longer when many have said it. What it saw stays.

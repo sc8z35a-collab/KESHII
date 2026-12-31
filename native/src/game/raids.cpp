@@ -329,6 +329,7 @@ void Stage::storming(float dt, Fx& fx) {
     Storm& q = storm;
     for (auto& a : actors) { a->warT = std::max(0.f, a->warT - dt); if (a->war >= 0 && a->place == AT_BOX) a->war = -1; }
     if (site != HOME) for (auto& a : actors) if (a->war >= 0 && (!q.on || a->war != q.commune)) a->war = -1;      // caught, and nobody comes back for it
+    for (auto& a : actors) if (a->ledBy >= 0 && !(a->will.busy && a->will.now.deed == D_SAVE)) if (const Actor* k = q.on ? find(a->ledBy) : nullptr; !k || k->e.dead || k->war < 0) a->ledBy = -1;      // whoever led it by the hand is not here any more
     if (!q.on) return;
     q.t += dt, q.call = std::max(0.f, q.call - dt);
     int in = 0, up = 0;
@@ -652,7 +653,10 @@ bool Stage::saves(Actor& a, float dt, Fx& fx) {
             // it goes ahead, but not where the other one has to go up: there it steps aside for him
             const bool room = site != PIT || flat(to - v) > 0.10f;
             travel(a, onFloor(room ? lerp(v, to, 0.05f) + normalize(vec3{to.x - v.x + 1e-4f, 0, to.z - v.z}) * 0.045f : to + vec3{v.x > to.x ? -0.058f : 0.058f, 0, -0.006f}, f), room ? 0.02f : 0.012f, dt, fx, 0.8f);
-            if (weak && flat(v - f) < 0.075f) { act(a, Act::Haul, shoulder(*o), 1.4f, 0.3f); if (flat(to - v) > 0.02f) tug(*o, normalize(vec3{to.x - v.x, 0, to.z - v.z}) * 0.055f, dt); }
+            // it lies there and will not get up by itself: with a hand under its arms it does
+            if (o->lying && flat(v - f) < 0.10f && o->gait.kind == Gait::None && o->gait.rest <= 0 && o->gait.daze <= 0 && able(*o)) { act(a, Act::Haul, shoulder(*o), 1.4f, 0.6f), rise(*o, fx); break; }
+            if (o->gait.kind == Gait::Rise) break;
+            if (weak && flat(v - f) < 0.075f) { act(a, Act::Haul, shoulder(*o), 1.4f, 0.3f); if (flat(to - v) > (o->lying ? 0.075f : 0.02f)) tug(*o, normalize(vec3{to.x - v.x, 0, to.z - v.z}) * 0.055f, dt); }
             break;
         }
     }

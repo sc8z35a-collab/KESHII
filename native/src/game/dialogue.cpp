@@ -1358,7 +1358,7 @@ void Stage::dialogue(float dt, Fx& fx) {
             else if (m.emo[PANIC] > 0.55f) broken = k, cause = B::Panic;
             else if (menaced(*k) && length(hand_.p - shoulder(*k)) < 0.12f) broken = k, cause = B::Hand;
             else if (m.ordeal.tier() >= 2) broken = k, cause = B::Hurt;
-            else if (k->heart.held > 0.5f && k->heart.power > 0.42f && !k->heart.allows(under(*k, D_CHAT)) && !sets(*k, D_CHAT)) {        // it is no longer in the mood for it, and says so
+            else if (k->heart.held > 1.0f && k->heart.power > 0.55f && !moved(*k, under(*k, D_CHAT))) {        // it is no longer in the mood for it, and says so
                 const heart::Feel f = k->heart.feel;
                 broken = k, cause = f == heart::Feel::Pain ? int(B::Hurt) : -3;
             }

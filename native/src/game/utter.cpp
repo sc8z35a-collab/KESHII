@@ -78,8 +78,10 @@ float Stage::lasts(const std::string& text, const voice::Manner& m, const voice:
     float t = voice::natural(p, m.pace * pace * (1 - 0.22f * s.drowsy) * (1 + 0.10f * s.gasp));
     return t * (1 + 0.12f * s.sob + 0.10f * s.gasp + 0.10f * s.stammer);
 }
+uint32_t wordKey(std::string_view s);
 float Stage::utter(Actor& a, std::string text, int clip, float gain, Fx& fx) {
     const audio::Clip* c = clip >= 0 && bank ? &(*bank)[clip] : nullptr;
+    std::rotate(a.mouthed.begin(), a.mouthed.end() - 1, a.mouthed.end()), a.mouthed[0] = {wordKey(text), lived_};
     a.clip = clip, a.words = phrased(a, text), a.turnT = 0;
     const float can = a.e.speaks();
     if (can < 0.10f) return a.speaking = 0;                                             // no throat, no breath: the mouth moves, and nothing comes

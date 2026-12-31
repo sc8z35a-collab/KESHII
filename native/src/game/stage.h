@@ -262,7 +262,7 @@ struct Actor {
     float think = 0;               // seconds until it reconsiders what to do
     int foe = -1;                  // whom it is dealing with
     float busy = 0;
-    float tearT = 0, peckT = 0;
+    float tearT = 0, peckT = 0, splashed = -9;
     float flow[3] = {};            // ml of its blood that are out and have not been seen yet: in jets, down its skin, below it
     float hop = 0;
     float squash = 0, tall = 0.07f;              // under the press, 0..1; how high it was before
@@ -356,6 +356,8 @@ struct Actor {
     std::array<Sight, 6> sights;
     std::array<Been, 5> been;
     std::array<Spoke, 8> spoke;
+    struct Mouthed { uint32_t key = 0; double at = -1e4; };      // its last sentences, word for word: nobody says the very same thing over and over
+    std::array<Mouthed, 40> mouthed;
     double fought = -1e3, argued = -1e3;
     float beat[2] = {};            // where the noise of its present gesture is in its course
     Act beatOf = Act::Count;
@@ -453,7 +455,6 @@ struct Actor {
     life::Aims aims;
     life::Tour tour;               // on its own feet, far from home
     float penT = 0, freeT = 0;     // so long shut in or in his hand; so long out of it
-    will::Deed balked = will::D_REST; float balkT = 0;      // what it could not go on with because of what it feels, and for how long it leaves that alone
     int doneSeen = 0;              // the last thing it did that the others have watched
     bool sold = false;             // has once been let go of by its owner
     int war = -1;                  // the community it is under arms for; which part it has, life::War::Role; who is getting it out of here
@@ -726,7 +727,9 @@ class Stage {
     void remarks(Actor& a, float dt, Fx& fx);
     void freedom(Actor& a, float dt, Fx& fx);
     void aiming(Actor& a, float dt);
-    float serves(const Actor& a, will::Deed d, int who) const;
+    void station(const Actor& a, will::Wants& w) const;       // what counts where it lives
+    void character(Actor& a);
+    int faded_[will::DEED_COUNT] = {};                        // left off because it no longer felt like it
     bool menacedOrSeen(const Actor& a) const;
     void aimTalk(Actor& a, float dt, Fx& fx);
     void imitate(Actor& a, will::Deed d, float outcome);
@@ -750,7 +753,7 @@ class Stage {
     bool sits(Actor& a, float dt, Fx& fx);
     void counselling(float dt, Fx& fx);
     void carryOut(life::Board& b, Actor& lead, Fx& fx);
-    bool promised(const Actor& a, will::Deed d) const;
+    float promised(const Actor& a, will::Deed d) const;
     void plansWait(Fx& fx);
     bool calledUp(const Actor& a) const;
     life::Commune* communeOf(int id, int scale = -1);
@@ -986,8 +989,12 @@ class Stage {
     void agony(Actor& a, float dt, Fx& fx);
     // ---- soul.cpp: one heart for each of them, and what follows from it
     void heartbeat(Actor& a, float dt);
-    bool moved(Actor& a, heart::Mask m);                      // can it say or do something that comes out of these feelings? It may turn to one of them
-    bool consent(const Actor& a, will::Deed d, int who) const;// would somebody who feels that, and has that behind him with the other one, begin it?
+    bool moved(const Actor& a, heart::Mask m) const;          // is there one of these feelings in it, strongly enough to come out?
+    float qualms(const Actor& a, will::Deed d, int who) const;// what has been between the two and stands against it
+    bool consent(const Actor& a, will::Deed d, int who) const;// would it have anything to do with that at all?
+    bool fancies(Actor& a, will::Deed d, int with);           // asked along: does it feel like it?
+    bool heeds(Actor& a, will::Deed d, int who, vec3 at, float word);       // ... and leaves what it is at for it
+    void weigh(Actor& a, will::Offer& o) const;               // what it thinks of the other one, how that has gone before, where and how it stands
     void ledger(Actor& a, mind::Stim s, float strength, int source);
     void amends(Actor& a, float dt);
     bool callous(const Actor& a) const { return a.e.mind.trait[mind::EMPATHY] < 0.35f || a.e.mind.trait[mind::CRUEL] > 0.55f; }
@@ -999,13 +1006,11 @@ class Stage {
     void expect(Actor& a, int to, Topic t, int clip, float after, float force);        // whoever is spoken to answers when that is out
     int taken_ = 0, spokenTo_ = 0;                            // remarks that became a conversation; remarks made to somebody
     void discord(Actor& a, float dt);                         // does all of it agree? counted, for the tests
-    struct Slips { int face = 0, hand = 0, words = 0, deed = 0, ledger = 0; int all() const { return face + hand + words + deed + ledger; } } slips;
+    struct Slips { int face = 0, hand = 0, words = 0, deed = 0, ledger = 0, mixed = 0, apart = 0; int all() const { return face + hand + words + deed + ledger; } } slips;
     std::string slippage;                                     // the last of them, in words
     heart::Mask under(const Actor& a, will::Deed d) const;
-    bool suits(const Actor& a, will::Deed d) const;
     bool decent(const Actor& a, int to, bool kind) const;
     bool decent(const Actor& a, const Actor& to, const Line& l) const;
-    bool sets(Actor& a, will::Deed d);
     void discrepancy();
     bool consentSlip(const Actor& by, const mind::Relation& r) const;
     void contort(Actor& a, float x);                       // what the arms do in the worst of it
@@ -1074,6 +1079,7 @@ class Stage {
     void pass(int kind, int id, Stage& to, vec3 d);      // a part (2), a sleeve (3) or a thing (10) goes over into the neighbouring stage, d further on
     SoundReq inward(const Actor& a, const std::string& text, int clip) const;  // to itself, at the end of its life
     SoundReq aloud(const Actor& a, float from) const;                         // what it is saying, from this second on
+    float worn(const Actor& a, std::string_view text) const;      // 0..1: how lately it has said just that itself
     std::string words(int clip) const { return bank && clip >= 0 ? std::string(bank->text(clip)) : std::string(); }
     void tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(int)>& voiceLevel);
     void draw(SceneView& v);
@@ -1235,7 +1241,6 @@ class Stage {
     int rise(Fx& fx);                         // hatred and somebody to lead it: only then do they go for the hand, all at once
     void pair(Actor& a, Actor& b) { fuse(a, b); }
     int spins_ = 0;                                                            // orders refused because they came again and again
-    float lastDone_[will::DEED_COUNT] = {}, rare_[will::DEED_COUNT] = {};      // when somebody here last began it; how much it is missed
     int counts[will::DEED_COUNT] = {}, came[will::DEED_COUNT][2] = {};        // begun; ended badly, ended well (for the tests)
 
     // Nearest thing under a ray; kinds: 1 eraser, 2 piece, 3 sleeve, 4 fly, 10 toy or weapon

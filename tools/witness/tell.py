@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import watch
 N = lambda i: '人間' if i == -1 else 'なにか' if i < 0 else 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[(i - 1) % 26]
 DEED = {
- 'rest': '休む', 'look': 'あたりを見る', 'wander': '歩き回る', 'greet': '{b}にあいさつしに行く', 'chat': '{b}と話す', 'rumour': '{b}にうわさを話す', 'insult': '{b}をののしる', 'mock': '{b}をからかう', 'shove': '{b}を突き飛ばしに行く',
+ 'rest': '休む', 'look': 'あたりを見る', 'wander': '歩き回る', 'go': 'わけがあって、そこへ行く', 'greet': '{b}にあいさつしに行く', 'chat': '{b}と話す', 'rumour': '{b}にうわさを話す', 'insult': '{b}をののしる', 'mock': '{b}をからかう', 'shove': '{b}を突き飛ばしに行く',
  'fight': '{b}とけんかする', 'bully': '{b}をいじめる', 'skin': '{b}の服をはぎに行く', 'rob': '{b}から物を取りに行く', 'flee': '{b}から逃げる', 'hide': 'かくれる', 'help': '{b}を助けに行く', 'comfort': '{b}をなぐさめに行く', 'share': '{b}に食べ物を分ける',
  'eat': '食べる', 'seek': '食べ物をさがす', 'hoard': '物をためこむ', 'toll': '{b}から通行料を取る', 'claim': '場所を自分のものにする', 'hold': '場所を守る', 'hire': '{b}をやとう', 'borrow': '{b}に借りる', 'escape': '逃げ道をさがす', 'plot': '{b}とたくらむ', 'rally': '仲間を集める',
  'lick': '自分の粉をなめる', 'groom': '身づくろいをする', 'scrub': 'あたりをそうじする', 'sleep': '眠る', 'play': '遊ぶ', 'hum': '鼻歌を歌う', 'sulk': 'すねる', 'glare': '{b}をにらむ', 'mourn': '死をいたむ', 'swat': 'ハエをはらう', 'eatfly': 'ハエを食べる',

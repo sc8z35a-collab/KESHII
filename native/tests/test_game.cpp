@@ -1,4 +1,5 @@
 // The whole game without a screen: days, money, the way up, the market, the first generation, and storage.
+#include "why.h"
 #include "assets.h"
 #include <algorithm>
 #include <array>

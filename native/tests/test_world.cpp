@@ -1,4 +1,5 @@
 // The world beyond the table, and what they are to each other in it. One part each: see main.
+#include "why.h"
 #include "assets.h"
 #include <algorithm>
 #include <array>
@@ -497,13 +498,19 @@ int main(int argc, char** argv) {
             report(kind == Stage::CAT ? "a stray cat in the hall" : "a rat", *s);
             CHECK(s->hunts_ > 0 && (s->repelled_ > 0 || s->dragged_ > 0 || s->shaken_ > 0), "nothing happens");
         }
-        {   // the small ones: a fight for life and death, and then a feast
-            auto s = place(PIT);
-            crowd(*s, 5, 0.9f, 0.7f, false, {0.05f, 0.001f, -0.10f}), only(*s, Stage::VENOM), listen(*s);
-            float joy = 0, food = 1;
-            run(*s, 150, [&] { for (auto& a : s->actors) joy = std::max(joy, a->e.mind.emo[JOY]), food = std::min(food, a->e.mind.need[N_FOOD]); return s->slain_ > 1 && s->ate_ > 1; });
-            report("venomous ants", *s);
-            CHECK(s->slain_ > 0 && s->ate_ > 0 && joy > 0.7f && food < 0.1f, "no feast: slain %d, eaten %d, joy %.2f, hunger %.2f", s->slain_, s->ate_, double(joy), double(food));
+        {   // the small ones: a fight for life and death, and then a feast; not every fight is won, but most are
+            int feasts = 0;
+            for (int rep = 0; rep < 5; rep++) {
+                auto s = place(PIT);
+                s->rng = Rng(900 + uint64_t(rep));
+                crowd(*s, 5, 0.9f, 0.7f, false, {0.05f, 0.001f, -0.10f}), only(*s, Stage::VENOM), listen(*s);
+                float joy = 0, food = 1;
+                run(*s, 150, [&] { for (auto& a : s->actors) joy = std::max(joy, a->e.mind.emo[JOY]), food = std::min(food, a->e.mind.need[N_FOOD]); return s->slain_ > 1 && s->ate_ > 1 && joy > 0.7f && food < 0.1f; });
+                report("venomous ants", *s);
+                printf("    joy %.2f, hunger %.2f\n", double(joy), double(food));
+                feasts += s->slain_ > 0 && s->ate_ > 0 && joy > 0.7f && food < 0.1f;
+            }
+            CHECK(feasts >= 4, "no feast: %d of 5", feasts);
         }
         {   // at home there is only the spider
             auto s = place(HOME);

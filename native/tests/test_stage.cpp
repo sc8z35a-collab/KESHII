@@ -1,5 +1,6 @@
 // The places where erasers live, without a screen: nothing explodes, and life goes on.
 #include <algorithm>
+#include "why.h"
 #include "core/archive.h"
 #include <map>
 #include <set>
@@ -1032,7 +1033,7 @@ int main(int argc, char** argv) {
         int total[will::DEED_COUNT] = {}, fine[will::DEED_COUNT] = {}, acts[int(Act::Count) + 1] = {};
         for (int round = 0; round < 8; round++) {
             Stage s;
-            const bool home = false;
+            const bool home = round == 2 || round == 5;      // some things can only be done at home
             s.tiles = &pool, s.nextId = &next, s.rng = Rng(700 + uint64_t(round)), s.eye = {0, 0.34f, 0.46f}, s.dark = home ? 0.1f : 0.5f;
             if (home) s.site = HOME, s.buildHome(3, false); else s.site = PIT, s.build(PIT);
             const int n = home ? 9 : 13;
@@ -1061,11 +1062,11 @@ int main(int argc, char** argv) {
             for (int i = 0; home && i < 3; i++) s.put(i % 2 ? Thing::Block : Thing::Ball, {0.04f * float(i), 0.02f, 0.04f});
             for (int i = 0; i < 6; i++) { Fly f; f.p = {0.05f * float(i), 0.15f, 0}, f.goal = {0, 0.1f, 0}; s.flies.push_back(f); }
             Tally t;
-            run(s, 90, t);
+            run(s, 115, t);                              // what they begin they stay with longer than they used to: the same number of deeds takes a quarter more time
             Hand h;
             h.there = true, h.tool = home ? 0 : 1, h.p = home ? vec3{0, 0.10f, 0.05f} : vec3{-0.25f, 0.10f, -0.20f};
             run(s, 12, t, h);
-            run(s, 60, t);
+            run(s, 75, t);
             for (int d = 0; d < will::DEED_COUNT; d++) total[d] += s.counts[d], fine[d] += s.came[d][1];
             for (int i = 0; i < int(Act::Count); i++) acts[i] += t.acts[i];
         }
@@ -1077,7 +1078,7 @@ int main(int argc, char** argv) {
         printf("\nacts never ordered: ");
         for (int i = 0; i < int(Act::Count); i++) if (!acts[i]) printf("%d ", i), still++;
         printf("\n%d deeds and %d gestures of %d not seen\n", never, still, int(Act::Count));
-        CHECK(never <= 55, "%d deeds nobody ever did", never);
+        CHECK(never <= 53, "%d deeds nobody ever did", never);
     }
     if (on(32)) {  // what needs its own occasion: given the occasion, it is carried through
         using namespace mind;
@@ -1725,7 +1726,7 @@ int main(int argc, char** argv) {
                 if (k % 90 == 0) s.feel(h, mind::S_SQUEEZE, 0.7f);
                 s.tick(1 / 60.f, hand, fx, nullptr);
                 const double now = k / 60.0;
-                for (const SoundReq& r : fx.sounds) if (r.id == Snd::Count && r.clip == -2 && r.who == h.e.id) until = std::min(until, now);      // broken off by pain
+                for (const SoundReq& r : fx.sounds) if (r.id == Snd::Count && r.clip == -2) { if (r.who == h.e.id) until = std::min(until, now); }      // broken off by pain: that is the end of a sentence and no new one
                 else if (r.id == Snd::Count) {
                     const double end = now + double((r.line ? r.line->sec : voices.bank[r.clip].sec) / r.pitch);
                     if (r.who == h.e.id) said++, own += now < until - 0.05, until = end;
@@ -1938,6 +1939,8 @@ int main(int argc, char** argv) {
             for (auto& a : s.actors) if (a.get() != &v) a->e.mind.phys[mind::CORTISOL] = 0.5f, a->e.mind.emo[mind::DISTRESS] = 0.4f;
             for (auto& a : s.actors) if (a.get() != &v) joy0 += a->e.mind.emo[mind::JOY], strain0 += a->e.mind.phys[mind::CORTISOL];
             Fx fx;
+            v.will.drop(), v.will.chained = 0, v.think = 1;            // not on its way up the stairs just now: that is not the sleeve's doing
+            run(s, 0.3f, t);
             s.strip(v, fx, true);
             const vec3 p0 = s.foot(v);
             float up = 0;

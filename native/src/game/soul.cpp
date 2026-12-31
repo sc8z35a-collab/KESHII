@@ -57,8 +57,14 @@ void Stage::heartbeat(Actor& a, float dt) {
         const int id = a.talking >= 0 ? a.talking : a.will.now.who;
         if (const Relation* r = m.knows(id)) at(Feel::Tender) = std::max(at(Feel::Tender), 0.55f * std::max(r->like, 0.f) * (0.4f + T(EMPATHY)) + 0.35f * r->bond);
     }
-    // what it is in the middle of doing has a feeling of its own
-    if (a.will.busy) if (const Feel b = heart::brings(a.will.now.deed); b != Feel::Count) at(b) += 0.32f;
+    // What is before its eyes counts for more than what is not: anger is at somebody, and beside another it is only half there. Nothing is
+    // added that is not in it already, and what it is doing adds nothing at all (REQUIREMENTS 587).
+    if (const int id = a.talking >= 0 ? a.talking : a.will.busy && a.regardT > 0 ? a.will.now.who : -1; id >= 0) {
+        const Relation* r = m.knows(id);
+        const float mine = r ? sat(r->ire / std::max(std::max(m.emo[ANGER], m.emo[RAGE]), 0.1f)) : 0;
+        at(Feel::Angry) *= 0.80f + 0.30f * mine, at(Feel::Spite) *= h.prey == id ? 1.1f : 0.85f, at(Feel::Sorry) *= whose == id ? 1.15f : 0.8f;
+        at(Feel::Worried) *= h.whom == id ? 1.12f : 0.85f;
+    }
     for (float& x : s) x = clampf(x, 0, 1.2f);
     h.score = s;
     int top = 0;
@@ -70,21 +76,16 @@ void Stage::heartbeat(Actor& a, float dt) {
     h.about = h.feel == Feel::Worried ? h.whom : h.feel == Feel::Sorry ? whose : h.feel == Feel::Spite && h.prey >= 0 ? h.prey : a.talking >= 0 ? a.talking : a.will.busy ? a.will.now.who : -1;
 }
 
-// Something that comes out of these feelings can only be said or done while there is one of them in it. If there is, and it does
-// not contradict what rules it now, it turns to that one: words may bring a feeling up, but never make one up.
-bool Stage::moved(Actor& a, heart::Mask m) {
-    heart::Heart& h = a.heart;
+// Can it say or show something that comes out of these feelings? Only while there really is one of them in it, and strongly enough beside
+// what rules it now. That changes nothing about what it feels: nobody turns angry because an angry word would fit.
+bool Stage::moved(const Actor& a, heart::Mask m) const {
+    const heart::Heart& h = a.heart;
     if (h.allows(m) || m == heart::ANY) return true;
-    int best = -1;
     for (int i = 0; i < heart::FEELS; i++)
-        if (m & heart::one(Feel(i)) && !heart::clash(Feel(i), h.feel) && (best < 0 || h.score[size_t(i)] > h.score[size_t(best)])) best = i;
-    if (best < 0 || h.score[size_t(best)] < 0.70f * h.power - 0.05f) return false;
-    h.feel = Feel(best), h.held = 0, h.power = sat(std::max(h.score[size_t(best)], 0.2f));
-    return true;
+        if (m & heart::one(Feel(i)) && !heart::clash(Feel(i), h.feel) && h.score[size_t(i)] >= std::max(0.62f * h.power, 0.12f)) return true;
+    return false;
 }
 
-// Does this deed go with what it feels? What it is in the middle of brings its own feeling along; before that, there has to be one that
-// comes near to what rules it now and does not contradict it.
 // Kind words for somebody it has just hurt, or scorn for somebody it has just looked after: neither comes over its lips.
 bool Stage::decent(const Actor& a, int to, bool kind) const {
     const Relation* r = a.e.mind.knows(to);
@@ -103,68 +104,55 @@ bool Stage::decent(const Actor& a, const Actor& to, const Line& l) const {
 heart::Mask Stage::under(const Actor& a, Deed d) const {
     // in the middle of a conversation the words are asked one by one whether they fit; one can talk in pain, in fear and in anger
     if (a.talking >= 0 && (d == D_CHAT || d == D_GREET || d == D_RUMOUR)) return heart::ANY & ~heart::one(Feel::Numb);
+    if (a.will.busy && a.will.now.deed == d && a.will.now.who < 0 && (d == D_DRESS || d == D_LICKWOUND || d == D_CHECKUP || d == D_PUTTY)) return heart::ANY;      // its own wounds: with whatever face
+    if (d == D_SERVER && a.e.mind.hunger > 3) return heart::ANY & ~heart::of(Feel::Pain, Feel::Afraid);                                                         // the hungry eat, in grief too
     return heart::deed(d);
 }
-bool Stage::suits(const Actor& a, Deed d) const {
-    const heart::Heart& h = a.heart;
-    const heart::Mask k = under(a, d);
-    if (k == heart::ANY || h.allows(k) || h.power <= 0.42f) return true;
-    const bool on = a.will.busy && a.will.now.deed == d;
-    for (int i = 0; i < heart::FEELS; i++)
-        if (k & heart::one(Feel(i)) && !heart::clash(Feel(i), h.feel) && h.score[size_t(i)] + (!on && heart::brings(d) == Feel(i) ? 0.32f : 0.f) >= h.score[size_t(h.feel)] - 0.06f) return true;
-    return false;
-}
-// It begins: the heart turns to the feeling this comes from. What it does not feel like it does not begin.
-bool Stage::sets(Actor& a, Deed d) {
-    if (!suits(a, d)) return false;
-    heart::Heart& h = a.heart;
-    const heart::Mask k = under(a, d);
-    if (h.allows(k)) return true;
-    int best = -1;
-    auto much = [&](int i) { return h.score[size_t(i)] + (heart::brings(d) == Feel(i) ? 0.32f : 0.f); };
-    for (int i = 0; i < heart::FEELS; i++) if (k & heart::one(Feel(i)) && !heart::clash(Feel(i), h.feel) && (best < 0 || much(i) > much(best))) best = i;
-    if (best < 0) return h.power <= 0.42f;
-    h.feel = Feel(best), h.held = 0, h.power = sat(much(best));
-    return true;
-}
-bool Stage::consent(const Actor& a, Deed d, int who) const {
+// What would make it ashamed of itself, or would be too much to ask of it, seeing what has been between the two: 0 nothing .. 1 and more,
+// it would have to be beside itself. That is weighed against how much it wants it (Will::pull); only what makes no sense at all is ruled out.
+float Stage::qualms(const Actor& a, Deed d, int who) const {
     const Mind& m = a.e.mind;
-    if (a.balkT > 0 && a.balked == d) return false;
-    if (!suits(a, d)) return false;
-    if (who < 0) return true;
+    if (who < 0) return 0;
+    const Sort k = heart::sort(d);
     // so hungry that nobody matters any more, except those who are everything to it
-    if (famished(a) > 0.9f && bond(a, who) < 0.5f) switch (heart::sort(d)) { case Sort::Help: case Sort::Talk: case Sort::Fun: return false; default: break; }
-    const Actor* o = nullptr;
-    for (auto& k : actors) if (k->e.id == who) o = k.get();
+    if (famished(a) > 0.9f && bond(a, who) < 0.5f && (k == Sort::Help || k == Sort::Talk || k == Sort::Fun)) return 0.7f;
+    const Actor* o = find(who);
     const Relation* r = m.knows(who);
-    if (d == D_SORRY) return !r || r->harm < 0.04f || (r->tHarm > 6 && r->rue > 0.25f) || a.guilt > 0.6f;
-    if ((d == D_DRESS || d == D_LICKWOUND) && a.rag >= 0 && a.ragOf == who) return false;       // with the cloth it took from that very one
-    if (!r || !o) return true;
+    if (d == D_SORRY) return !r || r->harm < 0.04f || (r->tHarm > 6 && r->rue > 0.25f) || a.guilt > 0.6f ? 0 : 9.f;       // there is nothing it is sorry for
+    if ((d == D_DRESS || d == D_LICKWOUND) && a.rag >= 0 && a.ragOf == who) return 9;                                      // with the cloth it took from that very one
+    if (o && o->bind == 3 && d != D_FREE && d != D_DRAG && (k == Sort::Help || k == Sort::Talk || k == Sort::Fun || k == Sort::Take)) return 9;      // something has it in its jaws: first that has to be got off it
+    if (!r || !o) return 0;
     const Glimpse* g = a.regards(who);                                                  // as it looks from here
     const bool last = g && o->dying > 0, bad = g && g->plight() > 0.42f;
-    const float soft = m.trait[EMPATHY];
-    switch (heart::sort(d)) {
+    const float soft = m.trait[EMPATHY], hard = 1 - 0.7f * m.trait[CRUEL];
+    // it is this very one it is angry with, or afraid of, just now
+    const float against = a.heart.about == who && heart::one(a.heart.feel) & heart::of(Feel::Angry, Feel::Spite, Feel::Afraid) ? 0.9f * sat(0.4f + a.heart.power) : 0.f;
+    switch (k) {
         case Sort::Help:
             // whom I hurt I can only help when I am sorry, have said so, and some time has gone by
-            if (r->harm > 0.12f && r->tHarm < 25 + 60 * r->harm && !(r->sorry && r->rue > 0.45f && r->tHarm > 8) && !(last && soft > 0.45f && r->rue > 0.3f)) return false;
+            if (r->harm > 0.12f && r->tHarm < 25 + 60 * r->harm && !(r->sorry && r->rue > 0.45f && r->tHarm > 8) && !(last && soft > 0.45f && r->rue > 0.3f)) return 1.2f;
             // and who hurt me, when that is forgiven, or he dies
-            if (r->hurt > 0.18f && !r->eased && r->tHurt < 150 && !(last && soft > 0.6f)) return false;
-            return true;
-        case Sort::Harm:
-            if (r->bond > 0.45f && r->tHurt > 15) return false;
-            if (r->sorry && r->tHarm < 180) return false;                                         // I have only just asked its pardon
-            if (r->tHelp < 45 && r->tHurt > r->tHelp) return false;                              // I have just been looking after it
-            if (r->tHelped < 90 && r->tHurt > r->tHelped && m.scum() < 0.6f) return false;       // it has just looked after me
-            if (bad && !(callous(a) || r->like < -0.6f || a.vow == who || r->tHurt < 20 || (d == D_SKIN && famished(a) > 1.1f))) return false;      // one does not hit somebody who is down
-            return true;
+            if (r->hurt > 0.18f && !r->eased && r->tHurt < 150 && !(last && soft > 0.6f)) return 0.7f + 0.5f * m.trait[GRUDGE];
+            return last ? 0.f : 0.85f * against;
+        case Sort::Harm: {
+            float q = 0;
+            if (r->bond > 0.35f && r->tHurt > 15) q = std::max(q, 1.6f * r->bond);
+            if (r->sorry && r->tHarm < 180) q = std::max(q, 0.9f);                                             // I have only just asked its pardon
+            if (r->tHelp < 45 && r->tHurt > r->tHelp) q = std::max(q, 1.0f);                                  // I have just been looking after it
+            if (r->tHelped < 90 && r->tHurt > r->tHelped) q = std::max(q, 1.0f - 0.8f * m.scum());            // it has just looked after me
+            if (bad && !(callous(a) || r->like < -0.6f || a.vow == who || r->tHurt < 20 || (d == D_SKIN && famished(a) > 1.1f))) q = std::max(q, 1.1f);      // one does not hit somebody who is down
+            return q * hard;
+        }
         case Sort::Take:
-            if (r->bond > 0.45f || (r->tHelp < 60 && r->help > 0.1f) || (r->tHelped < 120 && r->helped > 0.1f && m.scum() < 0.7f)) return false;
-            return !bad || callous(a) || famished(a) > 1.1f;
+            if (r->bond > 0.35f || (r->tHelp < 60 && r->help > 0.1f) || (r->tHelped < 120 && r->helped > 0.1f && m.scum() < 0.7f)) return std::max(1.0f, 1.6f * r->bond) * hard;
+            return !bad || callous(a) || famished(a) > 1.1f ? 0 : 0.9f;
         case Sort::Talk: case Sort::Fun:
-            return !((r->tHarm < 35 && r->harm > 0.1f && !r->sorry) || (r->tHurt < 45 && r->hurt > 0.1f && !r->eased));
-        default: return true;
+            return (r->tHarm < 35 && r->harm > 0.1f && !r->sorry) || (r->tHurt < 45 && r->hurt > 0.1f && !r->eased) ? 0.8f : against;
+        default: return 0;
     }
 }
+// Would it have anything to do with that at all?
+bool Stage::consent(const Actor& a, Deed d, int who) const { return qualms(a, d, who) < 0.65f; }
 
 // What was done to it, and by whom, is written down on both sides.
 void Stage::ledger(Actor& a, mind::Stim s, float x, int source) {
@@ -256,12 +244,11 @@ Mien Stage::anyOf(const Actor& a, std::initializer_list<Mien> l) const {
     return best;
 }
 
-// Does all of it agree? The tests want nothing here.
+// Does all of it agree? This only counts, for the tests: nothing is stopped, cut short or changed because of it (REQUIREMENTS 567-573). Two
+// feelings at a time are no contradiction: what comes out of the second of them is counted by itself.
 void Stage::discord(Actor& a, float dt) {
     if (a.e.dead || a.held || a.e.mind.out() || a.e.mind.phys[AWAKE] < 0.4f) { a.heart.slip = 0; return; }
     const heart::Heart& h = a.heart;
-    // a gesture that no longer goes with it is not carried on
-    if (a.order.left > 0.12f && a.order.act != Act::Count && !h.allows(heart::hand(a.order.act)) && h.held > 0.35f) a.order.left = 0.12f;
     const bool face = !h.allows(heart::face(a.a.mien));
     const bool hand = a.order.left > 0 && a.order.act != Act::Count && !h.allows(heart::hand(a.order.act));
     const bool deed = a.will.busy && h.power > 0.5f && !h.allows(under(a, a.will.now.deed));
@@ -271,6 +258,10 @@ void Stage::discord(Actor& a, float dt) {
     if (!(face || hand || deed || words)) { a.heart.slip = std::max(0.f, a.heart.slip - 2 * dt); return; }
     if ((a.heart.slip += dt) < 1.0f) return;
     a.heart.slip = -3;
+    auto second = [&](heart::Mask k) { for (int i = 0; i < heart::FEELS; i++) if (k & heart::one(Feel(i)) && h.score[size_t(i)] >= 0.6f * h.power && h.score[size_t(i)] > 0.12f) return true; return false; };
+    if ((!face || second(heart::face(a.a.mien))) && (!hand || second(heart::hand(a.order.act))) && (!deed || second(under(a, a.will.now.deed))) && !words) { slips.mixed++; return; }
+    // angry with one, and kind to another: that has its reason, and is counted by itself
+    if (deed && !face && !hand && !words && a.will.now.who >= 0 && a.will.now.who != h.about && (heart::sort(a.will.now.deed) == heart::Sort::Help || heart::sort(a.will.now.deed) == heart::Sort::Talk || heart::sort(a.will.now.deed) == heart::Sort::Fun)) { slips.apart++; return; }
     slips.face += face, slips.hand += hand, slips.deed += deed, slips.words += words;
     slippage = std::string(heart::name(h.feel)) + (face ? " face " + std::to_string(int(a.a.mien)) : "") + (hand ? " hand " + std::to_string(int(a.order.act)) : "") + (deed ? std::string(" deed ") + will::name(a.will.now.deed) : "") + (words ? " words " + std::to_string((*bank)[a.clip].id) : "");
 }

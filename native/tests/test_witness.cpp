@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <map>
 
+#include "why.h"
 #include "voices.h"
 #include "game/rules.h"
 #include "game/stage.h"

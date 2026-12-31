@@ -179,7 +179,7 @@ void Stage::raiment(Actor& a, float dt, Fx& fx) {
         act(a, a.e.mind.why.due(0.5f) ? Act::Dust : Act::Flex, s, 1.1f, 2), a.wear = Mien::Proud, a.wearT = 2.5f, saying(a, Move::Rag, G_::Wear, 0.45f, fx);
         return;
     }
-    if (a.dressT > 0 || a.will.busy || !a.e.mind.why.builds(dt * 0.7f)) return;
+    if (a.dressT > 0 || a.war >= 0 || (a.will.busy && a.will.since < 2) || !a.e.mind.why.builds(dt * 0.7f)) return;
     // ---- who needs cloth, and where is some to be had?
     Actor* v = nullptr;
     float need = 0;
@@ -195,6 +195,10 @@ void Stage::raiment(Actor& a, float dt, Fx& fx) {
         const float mine = e.naked() ? 60.f : e.sleeve.lost + 12 * e.sleeve.torn + 10 * e.sleeve.dirt, his = l.s.lost + 12 * l.s.torn + 10 * l.s.dirt;
         float x = (v ? 1.2f * need : e.naked() ? 1.2f * (0.4f + T(SHAMEFUL) + T(VAIN)) : 0.05f * (mine - his) + 0.35f * T(GREED) + 0.3f * T(COWARD) + 0.25f * (a.foeT > 0) - 0.35f) - 0.6f * d;
         if (x > top) top = x, best = &l;
+    }
+    if (a.will.busy) {                                             // is that worth more to it than what it is at?
+        if (!(best || (v && need > 0.5f)) || !heeds(a, v ? D_DRESS : D_GO, v && v != &a ? v->e.id : -1, best ? phys.bodies[size_t(best->body)].p : f, v ? sat(need) : sat(top + 0.3f))) { a.dressT = 1.5f; return; }
+        a.will.interrupt();
     }
     if (best) { a.dressT = 5, fetchRag(a, best->id, v ? v->e.id : e.id); return; }
     if (v && a.rag < 0 && (e.naked() || e.sleeve.lost > 17) && need > 0.5f) {                               // there is none: then from somebody's back

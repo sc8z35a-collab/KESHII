@@ -864,6 +864,7 @@ int Stage::piece(const Actor& a, Move m, int arg, int way_, bool after) {
         const audio::Clip& k = (*bank)[c];
         if ((k.family != 255 && k.family != (a.e.look.throat & 1)) || (k.need && !holds(a, Claim(k.need)))) continue;
         float w = k.who == way_ ? 3.f : k.who == 0 ? 1.f : 0.f;
+        w *= 1 - 0.9f * worn(a, bank->text(c));
         if (after && k.odd) w *= 0.05f;                            // "by the way, hey, ..."
         for (size_t i = heard_.size(); i-- > 0;) if (heard_[i] == c) { w *= heard_.size() - i < 60 ? 0.3f : 0.7f; break; }       // the one that has not been heard for longest
         if (w > top) top = w, best = c;

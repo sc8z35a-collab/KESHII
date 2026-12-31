@@ -1,4 +1,5 @@
 // Conversations to read along: every line as its move, argument and the one it is about. tools/voice/read.py turns them into sentences.
+#include "why.h"
 #include "assets.h"
 #include <algorithm>
 #include <cstdio>

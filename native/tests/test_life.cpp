@@ -1,6 +1,7 @@
 // Life span, healing, starvation, illness: the biological ground rules.
 #include <cstdio>
 
+#include "why.h"
 #include "sim/eraser.h"
 using namespace mind;
 static int fails = 0;

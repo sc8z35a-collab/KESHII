@@ -501,42 +501,81 @@ vec3 Stage::sorest(const Actor& a) const {
 }
 
 // ------------------------------------------------------------------------------------- what the moment offers
-bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float reach, float value, int who, int thg, float odds, float risk) {
-    if (a.e.organs.works(anat::O_THOUGHT) < 0.3f) switch (d) {       // without that part of the brain nothing is planned any more
-        case D_REST: case D_LOOK: case D_WANDER: case D_FLEE: case D_EAT: case D_SLEEP: case D_SOB: case D_PANT: case D_PEE: case D_HUM: break;
-        default: return false;
+// What it thinks of the one it is about, how that has gone before, and how it stands there.
+void Stage::weigh(Actor& a, Offer& o) const {
+    const Mind& m = a.e.mind;
+    o.place = m.spot(), o.how = 0;
+    if (a.item >= 0) o.how |= Skill::Armed;
+    int eyes = 0, mates = 0;
+    for (const Glimpse& g : a.regard_) if (g.who >= 0 && g.who != o.who && !g.dead && g.fresh(lived_) && len2(g.where - shoulder(a)) < sq(0.25f)) {
+        const Actor* k = a.gang >= 0 ? find(g.who) : nullptr;
+        if (k && k->gang == a.gang) mates++; else if (g.doing != Glimpse::Sleeps && !g.still) eyes++;
     }
-    if (!consent(a, d, who)) return false;
-    // no light: it can only want what it touches, hears or has under its feet, and gropes about without knowing where
-    if (!a.e.sees() && d != D_WANDER && d != D_STROLL && d != D_FLEE && reach < 0.9f && !sensed(a, at, who)) return false;
-    Offer o;
-    o.deed = d, o.at = at, o.reach = reach, o.value = value + 0.28f * serves(a, d, who) + (promised(a, d) ? 0.6f : 0.f), o.who = who, o.thing = thg, o.odds = odds, o.risk = risk;
-    const float w = way(shoulder(a), at);
-    o.far = std::max(0.f, w - reach);
-    // whoever cannot move takes what is within reach
-    if (o.far > 0.01f && (w > 5 || (rooted(a)) || (!a.e.hands() && !corners(a)))) return false;
-    if (who >= 0) {
-        const Mind& m = a.e.mind;
-        const Relation* r = m.knows(who);
-        const Actor* k = find(who);
+    if (mates) o.how |= Skill::Backed;
+    if (!eyes && !(hand_.there && length(hand_.p - shoulder(a)) < 0.4f)) o.how |= Skill::Unseen;
+    if (o.who >= 0) {
+        const Relation* r = m.knows(o.who);
+        const Actor* k = find(o.who);
         if (r) o.like = std::min(1.f, r->like + 0.7f * r->bond), o.fear = r->fear;
-        o.strange = strange(a, who);
+        o.strange = strange(a, o.who);
+        const float his = k ? might(*k) / std::max(might(a), 0.1f) : 1;
+        if (k) o.how |= his > 1.35f ? Skill::Weak : his < 0.75f ? Skill::Strong : 0;
         // angry at that one, or only in its way: some let it out on whoever is there, most readily on somebody weaker
         const float anger = std::max({m.emo[ANGER], m.emo[RAGE], 0.05f}), out_ = sat(0.25f * m.trait[TEMPER] + 0.25f * m.trait[IMPULSE] + 0.50f * m.trait[CRUEL] - 0.60f * m.trait[EMPATHY] - 0.12f);
-        o.sore = sat(std::max((r ? r->ire : 0.f) / anger, out_ * (k ? clampf(1.6f - 0.8f * might(*k) / std::max(might(a), 0.1f), 0.2f, 1.2f) : 1.f)));
+        o.sore = sat(std::max((r ? r->ire : 0.f) / anger, out_ * (k ? clampf(1.6f - 0.8f * his, 0.2f, 1.2f) : 1.f)));
+        o.veto = qualms(a, o.deed, o.who);
+    }
+    o.past = a.will.skill.expects(o.deed, o.who, o.place, o.how);
+    o.word = promised(a, o.deed);
+}
+// Somebody calls it, or something comes up: is that worth more to it than what it is at?
+bool Stage::heeds(Actor& a, Deed d, int who, vec3 at, float word) {
+    if (!consent(a, d, who)) return false;
+    Offer o;
+    o.deed = d, o.who = who, o.at = at, o.value = 0.7f, o.far = way(foot(a), at);
+    weigh(a, o), o.word = std::max(o.word, word);
+    if (!a.will.made) character(a);
+    a.will.wants.look(a.e.mind, a.will.bent), station(a, a.will.wants);
+    const float have = a.will.busy ? a.will.pull(a.e.mind, a.will.now) + (Will::idle(a.will.now.deed) ? 0.f : 0.12f) + (a.will.now.meant ? 0.10f : 0.f) : 0.10f;
+    return a.will.pull(a.e.mind, o) > have;
+}
+bool Stage::fancies(Actor& a, Deed d, int with) {
+    Offer o;
+    o.deed = d, o.who = with, o.at = foot(a), o.value = 0.55f;
+    weigh(a, o);
+    if (!a.will.made) character(a);
+    a.will.wants.look(a.e.mind, a.will.bent), station(a, a.will.wants);
+    return a.will.pull(a.e.mind, o) > 0.18f + 0.10f * a.e.mind.trait[STUBBORN];
+}
+bool Stage::propose(Actor& a, std::vector<Offer>& out, Deed d, vec3 at, float reach, float value, int who, int thg, float odds, float risk) {
+    if (a.e.organs.works(anat::O_THOUGHT) < 0.3f) switch (d) {       // without that part of the brain nothing is planned any more
+        case D_REST: case D_LOOK: case D_GO: case D_WANDER: case D_FLEE: case D_EAT: case D_SLEEP: case D_SOB: case D_PANT: case D_PEE: case D_HUM: break;
+        default: return false;
+    }
+    // no light: it can only want what it touches, hears or has under its feet, and gropes about without knowing where
+    if (!a.e.sees() && d != D_WANDER && d != D_STROLL && d != D_GO && d != D_FLEE && reach < 0.9f && !sensed(a, at, who)) return false;
+    const float w = way(shoulder(a), at);
+    // whoever cannot move takes what is within reach
+    if (w - reach > 0.01f && (w > 5 || (rooted(a)) || (!a.e.hands() && !corners(a)))) return false;
+    Offer o;
+    o.deed = d, o.at = at, o.reach = reach, o.value = value, o.who = who, o.thing = thg, o.odds = odds, o.risk = risk;
+    weigh(a, o);
+    if (o.veto > 1.5f) return false;
+    o.far = std::max(0.f, w - reach);
+    if (who >= 0) {
         // whoever has never met it has a look at it first
         if (const Glimpse* g = a.regards(who); o.strange > 0.6f && (!g || g->sure < 0.30f) && d != D_FLEE && d != D_FIGHT && d != D_RETREAT) return false;
-    }
-    // one does not walk into a conversation with one's fists
-    if (who >= 0 && stanceOf(d) == Stance::Hostile && o.like > -0.6f) if (const Actor* k = find(who); k && k->talking >= 0) return false;
-    // they have shaken hands on it, or belong together
-    if (who >= 0 && (stanceOf(d) == Stance::Hostile || d == D_ROB || d == D_TRAP || d == D_STRIPROB || d == D_SHOVE)) if (const Actor* k = find(who); k && bound(a, *k)) return false;
-    // words come before blows
-    if (who >= 0 && (d == D_FIGHT || d == D_BULLY || d == D_STAB))
-        if (const Actor* k = find(who); k && !strikes(a, *k)) {
+        const Actor* k = find(who);
+        // one does not walk into a conversation with one's fists
+        if (k && stanceOf(d) == Stance::Hostile && o.like > -0.6f && k->talking >= 0) return false;
+        // they have shaken hands on it, or belong together
+        if (k && (stanceOf(d) == Stance::Hostile || d == D_ROB || d == D_TRAP || d == D_STRIPROB || d == D_SHOVE) && bound(a, *k)) return false;
+        // words come before blows
+        if (k && (d == D_FIGHT || d == D_BULLY || d == D_STAB) && !strikes(a, *k)) {
             if (d != D_FIGHT || lived_ - a.argued < 25) return false;
             o.deed = D_QUARREL, o.reach = std::max(reach, 0.055f), o.value *= 0.6f, o.risk = 0.1f, o.thing = -1;
         }
+    }
     out.push_back(o);
     return true;
 }
@@ -1111,6 +1150,10 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
                 next();
             } else if (w.t > 3) end(0.1f);
             break;
+        case D_GO:
+            if (go(now.at, now.reach, haste)) end(0.3f);
+            else if (w.t > 25) end(-0.05f);
+            break;
         case D_WANDER:
             if (go(now.at, now.reach, haste * 0.8f)) { feel(a, S_PLAYED, 0.15f); a.waitUp = 0; end(0.35f); }
             break;
@@ -1680,10 +1723,14 @@ void Stage::pursue(Actor& a, float dt, Fx& fx) {
             break;
         }
         case D_NURSE: {
-            if (w.step == 0) { if (go(at, now.reach, haste + 0.35f)) { talk(a, Topic::Comfort, 0.35f, fx, o->e.id), feel(*o, S_NURSED, 0.7f, e.id, s), a.peckT = 1.6f, next(); } break; }
+            if (w.step == 0) {
+                if (!go(at, now.reach, haste + 0.35f)) break;
+                if (!w.met) talk(a, Topic::Comfort, 0.35f, fx, o->e.id), feel(*o, S_NURSED, 0.7f, e.id, s), a.peckT = 1.6f;
+                w.met = true, next();
+            }
             // presses its hands on the wound until less comes through
             const vec3 r = sorest(*o), q = restToWorld(*o, r);
-            if (length(q - s) > 0.075f) { w.step = 0, w.t = 0; break; }
+            if (length(q - s) > (w.t < 0.1f ? 0.095f : 0.110f)) { w.step = 0; if (w.met && w.t < 0.1f) end(-0.05f); break; }      // it has got up and gone; or the wound is out of reach from here
             const float bl = o->e.bleeding();
             act(a, bl > 0.04f ? Act::PressWound : Act::Tend, q, 1.4f, 0.3f), a.regard = q, a.regardT = 0.3f;
             a.order.act = Act::Tend;
@@ -1791,11 +1838,8 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
     if (a.will.busy && (a.will.now.deed == D_FIGHT || a.will.now.deed == D_GRAPPLE || a.will.now.deed == D_BULLY)) a.fought = lived_, truce_ = lived_ + (site == PIT ? 18 : 45);
     if (a.will.busy && a.will.now.deed == D_QUARREL) a.argued = lived_;
     looks(a, dt), amends(a, dt), heartbeat(a, dt), discord(a, dt);
-    // what it is doing no longer goes with what it feels: that has to wait. And a sentence that has gone wrong on its tongue is not finished
-    if (a.will.busy && a.heart.held > 0.5f && a.heart.power > 0.42f && !a.heart.allows(under(a, a.will.now.deed)) && !sets(a, a.will.now.deed)) a.balked = a.will.now.deed, a.balkT = 6, a.will.interrupt(), a.foe = -1;
-    a.balkT = std::max(0.f, a.balkT - dt);
-    if (a.heart.tongue > 0.45f && a.speaking > 0.5f) hush(a, fx), a.heart.tongue = 0;
     if (a.order.left > 0) a.order.left -= dt;
+    if (a.order.left > 0.25f && a.heart.held > 0.35f && !a.e.dead && !a.heart.allows(heart::hand(a.order.act))) a.order.left = 0.25f;      // the feeling has turned: the hands come down
     if (a.waitT < 0) a.waitT = std::min(0.f, a.waitT + dt);
     Actor* foe = a.foe >= 0 ? find(a.foe) : nullptr;
     if (a.foe >= 0 && (!foe || foe->e.dead || length(foot(*foe) - foot(a)) > 0.12f)) a.foe = -1;
@@ -1880,9 +1924,28 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
         if (k && strikes(a, *k)) break;
         a.will.pop();
     }
-    const bool balks = a.balkT > 0 && a.will.chained > 0 && a.will.chain[0].deed == a.balked;       // it comes back to that when it feels like it again
-    while (!a.will.busy && !balks && a.will.chained > 0 && !(consent(a, a.will.chain[0].deed, a.will.chain[0].who) && sets(a, a.will.chain[0].deed))) a.will.pop();
-    if (!a.will.busy && !balks && a.will.chained > 0) a.will.begin(a.will.pop()), counts[a.will.now.deed]++, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1, a.think = std::max(a.think, 1.2f);
+    while (!a.will.busy && a.will.chained > 0 && (!consent(a, a.will.chain[0].deed, a.will.chain[0].who) || a.will.pull(m, a.will.chain[0]) < (Will::idle(a.will.chain[0].deed) ? 0.03f : -0.30f))) a.will.pop();      // what it was going to pass the time with, and it no longer feels like it
+    if (!a.will.busy && a.will.chained > 0) {
+        a.will.begin(a.will.pop()), a.will.pull(m, a.will.now, &a.will.now.why, &a.will.now.gain);
+        if (a.will.since <= 0) a.will.span = a.e.mind.why.pause(nature(a.will.now.deed).lo, nature(a.will.now.deed).hi);
+        counts[a.will.now.deed]++, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1, a.think = std::max(a.think, 1.2f);
+    }
+    // it has had enough of it, and leaves off
+    if (a.will.busy && a.will.leaves) { const Deed was = a.will.now.deed; a.foe = -1, a.will.finish(m, 0.02f), faded_[was]++; }
+    // between one thing and the next: a breath, a look at what comes; or, now and then, it stands there and cannot make up its mind
+    if (a.will.busy && a.will.poise > 0) {
+        Will& w = a.will;
+        w.poise -= dt, w.t = 0;
+        if (m.emo[PANIC] > 0.4f || m.ordeal.tier() >= 2 || a.perilT > 0) w.poise = 0, w.torn = false;
+        else {
+            const bool other = w.torn && std::fmod(w.poise, 0.9f) < 0.45f;
+            const Offer& o = other ? w.doubt : w.now;
+            const Actor* k = o.who >= 0 ? find(o.who) : nullptr;
+            a.regard = k && k->body >= 0 ? restToWorld(*k, {0, 55, 8}) : o.reach < 0.9f ? o.at + vec3{0, 0.03f, 0} : a.regard, a.regardT = std::max(a.regardT, 0.3f);
+            if (w.torn && o.far > 0.03f && !a.lying && !rooted(a)) crawl(a, o.at, dt, 0.22f, fx);          // a step that way, and back again
+            return;
+        }
+    }
     // nobody stands like a post
     if (!asleep) {
         const Deed k = a.will.busy ? a.will.now.deed : D_REST;
@@ -1898,14 +1961,17 @@ void Stage::society(Actor& a, float dt, Fx& fx) {
             if (k.weight > 70 && k.what != S_NONE) a.tale = {k.what, k.who, float(k.valence) * 0.01f, 0};
         }
         if ((!asleep || m.arousal() > 0.45f) && !(a.will.busy && (a.will.now.deed == D_FEND || ((a.will.now.deed == D_RAID || a.will.now.deed == D_SAVE) && m.emo[PANIC] < 0.8f)))) {      // under orders there is nothing to choose
+            if (!a.will.made) character(a);
+            a.will.wants.look(m, a.will.bent), station(a, a.will.wants);
+            // what has come between the two of them since it began counts as well
+            if (Offer& k = a.will.now; a.will.busy && k.who >= 0) if (const heart::Sort q = heart::sort(k.deed); q == heart::Sort::Talk || q == heart::Sort::Fun || q == heart::Sort::Help) { Offer z = k; weigh(a, z), k.veto = z.veto, k.like = z.like, k.fear = z.fear, k.sore = z.sore; }
             offers(a, menu_);
             if (a.oath.left > 0) minds(a, menu_);
             if (peril) std::erase_if(menu_, [&](const Offer& o) { return !urgent(o.deed); });
-            for (int d = 0; d < DEED_COUNT; d++) rare_[d] = smooth(15, 240, lived_ - lastDone_[d]);
             afterOf_ = -1, thinks(a, menu_, units);
-            if (a.will.decide(m, menu_, gap, rare_)) {
-                sets(a, a.will.now.deed);
-                counts[a.will.now.deed]++, lastDone_[a.will.now.deed] = lived_, a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
+            if (a.will.decide(m, menu_, gap)) {
+                if (a.will.since <= 0) counts[a.will.now.deed]++;
+                a.will.was = foot(a), a.order.left = 0, a.waitT = 0, a.foe = -1;
                 if (afterOf_ == e.id && a.will.chained == 0 && after_.deed != a.will.now.deed && !Will::idle(a.will.now.deed)) a.will.then(after_);
             }
         }

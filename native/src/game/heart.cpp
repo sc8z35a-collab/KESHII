@@ -97,7 +97,8 @@ Mask hand(Act a) {
         case NapeCover: return of(F::Ashamed, F::Sorry, F::Calm, F::Glad);
         case Facepalm: return of(F::Ashamed, F::Sorry, F::Tired, F::Spite, F::Calm, F::Worried);
         case HandOnChest: return ANY & ~(BAD | of(F::Playful));
-        case Pat: case StrokeHead: case HoldHand: case Cradle: case Hug: return WARM | of(F::Worried, F::Grief, F::Sorry, F::Calm, F::Proud, F::Afraid);
+        case Pat: return WARM | of(F::Worried, F::Grief, F::Sorry, F::Calm, F::Proud, F::Afraid, F::Pain, F::Tired);      // or itself, where it hurts
+        case StrokeHead: case HoldHand: case Cradle: case Hug: return WARM | of(F::Worried, F::Grief, F::Sorry, F::Calm, F::Proud, F::Afraid);
         case Stretch: case YawnCover: return MILD | of(F::Glad);
         case Sway: case TapHead: return MILD | of(F::Playful, F::Glad);
         case Peer: case Telescope: case ChinRub: case Listen: return MILD | DREAD | of(F::Eager, F::Playful, F::Proud);
@@ -148,8 +149,10 @@ Mask deed(Deed d) {
         case D_EYE: return ANY & ~of(F::Numb);
         case D_SHARE: case D_HUG: case D_CONSOLE: case D_ATTEND: case D_TEACH: return ANY & ~(BAD | of(F::Afraid, F::Numb, F::Pain));
         case D_PLAY: case D_HUM: case D_STRUT: case D_FEAST: case D_APPEAL: case D_CRAFT: case D_INVENT: case D_WEB: case D_MAKE: return EASY;
-        case D_STROLL: case D_EXPLORE: case D_ADVENTURE: case D_WANDER: case D_PATROL: case D_BALE: case D_NEST: case D_STASH: case D_CLAIM: case D_STAKE: case D_SCRUB: case D_HOARD: return ANY & ~(of(F::Worried, F::Afraid, F::Pain) | of(F::Grief));
-        case D_GREET: case D_CHAT: case D_RUMOUR: return ANY & ~(HURTING | BAD | of(F::Numb, F::Worried));
+        case D_STROLL: return ANY & ~of(F::Worried, F::Afraid, F::Pain);                       // in grief one walks up and down, too
+        case D_EXPLORE: case D_ADVENTURE: case D_WANDER: case D_PATROL: case D_BALE: case D_NEST: case D_STASH: case D_CLAIM: case D_STAKE: case D_SCRUB: case D_HOARD: return ANY & ~(of(F::Worried, F::Afraid, F::Pain) | of(F::Grief));
+        case D_CHAT: return ANY & ~(of(F::Pain, F::Afraid) | BAD | of(F::Numb, F::Worried));        // grief wants to be told
+        case D_GREET: case D_RUMOUR: return ANY & ~(HURTING | BAD | of(F::Numb, F::Worried));
         case D_EAT: case D_SEEK: return ANY & ~(of(F::Worried, F::Afraid));
         case D_INSULT: case D_SHOVE: case D_FIGHT: case D_BULLY: case D_SKIN: case D_GLARE: case D_QUARREL: case D_GRAPPLE: case D_HOLDARM: case D_HAULOFF: return ANY & ~(of(F::Worried, F::Tender, F::Sorry, F::Grief, F::Numb, F::Glad));
         case D_MOCK: case D_HUMILIATE: case D_GOUGE: return ANY & ~(HURTING | of(F::Worried, F::Tender, F::Sorry, F::Numb, F::Ashamed));

@@ -247,7 +247,7 @@ void Stage::approaches(Actor& a, Actor& o, const Glimpse& r, std::vector<Offer>&
     const float puzzle = std::max({0.55f * odd * (1 - smooth(20, 90, float(std::max(0., 120. - (lived_ - r.eyed))))), 0.8f * need, 1.3f * r.threat, 0.7f * float(r.armed), 0.3f * float(r.doing == Glimpse::Works || r.doing == Glimpse::Plays)});
     if (a.e.sees() > 0.15f && since(r.eyed, 45) > 0.3f) offer(D_EYE, f, 1, puzzle * since(r.eyed, 45));
     // or have nothing to do with it
-    if (!line && since(r.kept, 40) > 0.3f && d < 0.24f) offer(D_KEEPOFF, aside(a, c), 0.026f, sat(0.42f * odd + 1.1f * r.threat + 0.25f * need) * since(r.kept, 40) * sat(1.25f - d / 0.24f));
+    if (!line && since(r.kept, 40) > 0.3f && d < 0.24f) offer(D_KEEPOFF, aside(a, c), 0.026f, sat(0.42f * odd + 1.1f * r.threat + 0.25f * need + 0.30f * sat(2 * (m.trait[TOUCHY] - 0.5f)) * odd) * since(r.kept, 40) * sat(1.25f - d / 0.24f));
     // or fetch somebody who can do more
     if (need > 0.5f && !tended && !mute && a.speaking <= 0 && since(r.called, 90) > 0.5f) {
         int ears = 0;

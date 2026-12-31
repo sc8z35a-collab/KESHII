@@ -243,16 +243,18 @@ void Stage::carryOut(Board& b, Actor& lead, Fx& fx) {
     if (n) parties_++, together_ += n, talk(lead, Topic::PlanGo, 0.8f, fx);
 }
 // They have given their word on it: such deeds come first for a while.
-bool Stage::promised(const Actor& a, Deed d) const {
-    if (a.agreedT <= 0) return false;
+// How much of its word is in it, 0..1: what they have settled on, and what only goes with it.
+float Stage::promised(const Actor& a, Deed d) const {
+    auto is = [&](std::initializer_list<Deed> first, std::initializer_list<Deed> also) { for (Deed k : first) if (k == d) return 0.6f; for (Deed k : also) if (k == d) return 0.22f; return 0.f; };
+    if (a.agreedT <= 0) return 0;
     switch (Board::Plan(a.agreed)) {
-        case Board::Clean: return d == D_SCRUB || d == D_LICK || d == D_GROOM || d == D_HAUL;
-        case Board::Feast: return d == D_FEAST || d == D_SEEK || d == D_EAT || d == D_SHARE;
-        case Board::Build: return d == D_NEST || d == D_CRAFT || d == D_BALE || d == D_DIG;
-        case Board::Watch: return d == D_PATROL || d == D_WATCH || d == D_WARN;
-        case Board::Visit: return d == D_GREET || d == D_CHAT || d == D_CHECK || d == D_COMFORT || d == D_CONSOLE;
-        case Board::StayIn: return d == D_REST || d == D_HUM || d == D_PLAY || d == D_CHAT;
-        default: return false;
+        case Board::Clean: return is({D_SCRUB, D_HAUL}, {D_GROOM, D_LICK});
+        case Board::Feast: return is({D_FEAST, D_SEEK, D_SHARE}, {D_EAT, D_CHAT});
+        case Board::Build: return is({D_CRAFT, D_BALE, D_DIG}, {D_NEST, D_INVENT});
+        case Board::Watch: return is({D_PATROL, D_WARN}, {D_WATCH, D_LOOK});
+        case Board::Visit: return is({D_CHECK, D_COMFORT, D_CONSOLE, D_GREET}, {D_CHAT, D_HUG});
+        case Board::StayIn: return is({D_PLAY, D_CHAT}, {D_REST, D_HUM, D_NEST});
+        default: return 0;
     }
 }
 // Something they had settled while the door was shut.
@@ -427,7 +429,7 @@ void Stage::homeless(Actor& a, Fx& fx) {
     const Mind& m = a.e.mind;
     a.turnedDown = 0;
     const bool begs = a.homeOwned && m.trust + 0.4f * m.trait[LOYAL] + 0.3f * m.emo[LONELY] - 0.4f * m.trait[PRIDE] > 0.05f;
-    if (begs) { a.tour.begs = true; if (a.tour.away()) turnBack(a); return; }
+    if (begs) { a.tour.begs = true, a.think = 0; if (a.tour.away()) turnBack(a); else if (a.will.busy && Will::idle(a.will.now.deed)) a.will.drop(); return; }      // nothing else matters now
     if (site != HOME || (a.body >= 0 && !a.tour.away() && !mayLeave(a))) return;
     a.tour.den = int16_t(int(a.e.id * 7919u % uint32_t(poi::OUTSIDE)));
     if (!a.tour.away()) setOut(a, a.tour.den, 0, -1);

@@ -195,7 +195,10 @@ void Stage::expect(Actor& a, int to, Topic t, int clip, float after, float force
 float Stage::say(Actor& a, Topic t, float force, Fx& fx, int to, int rank) {
     if (t == Topic::Count || !hasFloor(a, rank) || !truth(a, t, to) || !moved(a, heart::words(t))) return 0;
     const int c = fresh(a, audio::SPOKEN, int(t), to);
-    if (c < 0 && bank && bank->ready()) return 0;               // nothing it could honestly say about that
+    if (c < 0 && bank && bank->ready()) {                       // nothing it could honestly say about that, or it has said all of it already
+        for (int i : bank->all(audio::SPOKEN, int(t))) if (force > 0.45f && (*bank)[i].family != 1 - (a.e.look.throat & 1) && worn(a, bank->text(i)) > 0.25f) return cry(a, heart::voice(a.heart.feel), force * 0.8f, fx);      // so there is only the sound
+        return 0;
+    }
     a.rank = rank;
     a.said = t, a.sound = Voice::None, lately_[size_t(t)] = a.e.mind.why.range(14, 34), std::rotate(a.spoke.begin(), a.spoke.end() - 1, a.spoke.end()), a.spoke[0] = {t, lived_};
     if (c >= 0) utter(a, words(c), c, 0.40f + 0.65f * std::min(force, 1.1f), fx);

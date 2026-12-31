@@ -64,7 +64,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
     if (!o || w.t > 45 || w.stuck > 6) { end(-0.2f); return true; }
     Mind& q = o->e.mind;
     const vec3 f = foot(a), s = shoulder(a);
-    auto next = [&] { w.step++, w.t = 0, w.clock = 1; };
+    auto next = [&] { w.step++, w.t = 0, a.span = -1; };      // a.span < 0: this round has only just begun
     auto one = [&](std::initializer_list<Act> l) { return fitting(a, l); };
     auto stare = [&](Actor& x, Actor& y) { x.regard = restToWorld(y, {0, 55, 8}), x.regardT = 1.2f; };
 
@@ -87,8 +87,7 @@ bool Stage::feud(Actor& a, Actor* o, float dt, Fx& fx) {
         o->think = std::max(o->think, 0.4f), a.think = std::max(a.think, 0.4f);
         if (o->will.busy && o->will.now.deed != D_QUARREL && o->will.now.deed != D_FLEE) o->will.drop();
         faces(*o, foot(a), dt, fx), faces(a, foot(*o), dt, fx);
-        if (w.clock > 0) {
-            w.clock = 0;
+        if (a.span < 0) {
             Mind& k = x.e.mind;
             const float hot = heat(a, *o);
             const bool meek = k.trait[COWARD] > 0.6f && k.emo[ANGER] < 0.4f;

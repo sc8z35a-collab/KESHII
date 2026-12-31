@@ -64,12 +64,14 @@ void Stage::queue(Actor& a, Deed d, int who, int thg, bool first, vec3 at, float
     // asked for the same thing over and over: that does not work, and it had better do something else
     if (Actor::Spin& z = a.spin; z.deed == uint8_t(d) && z.who == who && lived_ - z.t < 0.6f && len2(at - z.at) < sq(0.015f)) { z.t = float(lived_); if (++z.n > 3) { spins_++; return; } }
     else z = {uint8_t(d), who, float(lived_), 0, at};
+    if (first && who < 0 && (d == D_WANDER || d == D_STROLL)) d = D_GO;      // it has a reason to go there: that is no walk
+    if (d == D_GO && len2(at) > 0 && std::hypot(at.x - foot(a).x, at.z - foot(a).z) < reach + 0.004f) return;      // and it is there already
     if (d == D_FIGHT && who >= 0) if (const Actor* k = find(who); k && !strikes(a, *k)) d = lived_ - a.argued < 25 ? D_GLARE : D_QUARREL, reach = 0.055f, thg = -1;
     if (a.oath.left > 0 && holds(a, d, who)) return;              // it has given its word
     if (!consent(a, d, who)) return;
     Offer o;
     o.deed = d, o.who = who, o.thing = thg, o.at = len2(at) > 0 ? at : foot(a), o.reach = reach, o.value = 0.7f, o.meant = true;
-    if (who >= 0) if (const Relation* r = a.e.mind.knows(who)) o.like = r->like, o.fear = r->fear;
+    weigh(a, o);
     first ? a.will.first(o) : a.will.then(o);
 }
 
@@ -298,7 +300,7 @@ void Stage::prospects(Actor& a, std::vector<Offer>& out) {
         }
         if (hands && !line && calm && !g->still && (like > 0.22f || love > 0.1f)) {
             offer(D_HUG, c, 0.034f, sat(love + 0.6f * g->sad), o.e.id);
-            if (love > 0.10f && walks && corners(o) > 0 && !o.lying && o.loss.stage != Loss::Pain && !calledUp(a)) offer(D_ADVENTURE, c, 0.06f, sat(0.3f + love), o.e.id);
+            if (love > 0.10f && walks && corners(o) > 0 && !o.lying && o.loss.stage != Loss::Pain && !calledUp(a) && !(a.refusedBy == o.e.id && a.refusedT > 0)) offer(D_ADVENTURE, c, 0.06f, sat(0.3f + love), o.e.id);
         }
         if (hands && !line && (g->doing == Glimpse::Mourns || g->sad > 0.75f)) offer(D_CONSOLE, c, 0.040f, sat(g->sad + 0.2f), o.e.id);
         if (sore == &o && a.guilt > 0.15f && !after) offer(D_SORRY, line ? f : c, line ? 1 : 0.07f, a.guilt, o.e.id);

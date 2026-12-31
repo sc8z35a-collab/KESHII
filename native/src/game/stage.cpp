@@ -1263,7 +1263,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(i
         if (l.target >= 0 && l.kind == 0)
             if (Actor* a = find(l.target)) {
                 if (a->tile < 0) a->tile = tiles->take(a->e.id, fx);
-                if (why.due(0.12f)) feel(*a, S_BLOOD_ON_ME, 0.6f, -1, l.p);
+                if (lived_ - a->splashed > 2 && why.due(0.12f)) a->splashed = float(lived_), feel(*a, S_BLOOD_ON_ME, 0.6f, -1, l.p);
             }
     }
 

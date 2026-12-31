@@ -208,7 +208,13 @@ void Stage::crewOpen(Crew& c, Crew::Doing d, int subject) {
     for (const Script& k : scripts()) if (k.doing == d) s = &k;
     if (!s) return;
     c.cast.clear();
-    for (Actor* a : members(c)) if (spare(*a) && way(foot(*a), foot(*lead)) < 1.4f && a->e.id != c.lead) c.cast.push_back(a->e.id);
+    for (Actor* a : members(c)) if (spare(*a) && way(foot(*a), foot(*lead)) < 1.4f && a->e.id != c.lead) {
+        // it is called; whether it leaves what it is at depends on what that is, and on what he is to it
+        const Mind& q = a->e.mind;
+        const Relation* r = q.knows(c.lead);
+        const float word = sat(0.45f + 0.35f * (r ? r->respect : 0.f) + 0.25f * (r ? r->fear : 0.f) + 0.25f * q.trait[LOYAL] - 0.25f * q.trait[STUBBORN]);
+        if (heeds(*a, D_GO, -1, foot(*lead), word)) c.cast.push_back(a->e.id);
+    }
     if (float(c.cast.size()) + 1 < s->least) return;
     c.doing = d, c.beat = -1, c.t = 0, c.subject = subject;
     c.lately = {uint8_t(d), c.lately[0], c.lately[1], c.lately[2]};
@@ -221,7 +227,7 @@ void Stage::crewOpen(Crew& c, Crew::Doing d, int subject) {
     auto call = [&](Actor& a, int i) {
         const float phi = 0.6f + 6.283f * float(i) / float(n);
         const vec3 p = c.centre + vec3{std::sin(phi), 0, std::cos(phi)} * (s->ring + 0.006f * float(std::max(0, n - 5)));
-        if (a.will.busy) a.will.drop();
+        a.will.interrupt();
         if (flat(foot(a) - p) > 0.03f) queue(a, D_WANDER, -1, -1, true, p, 0.026f);
         a.think = 0;
     };
