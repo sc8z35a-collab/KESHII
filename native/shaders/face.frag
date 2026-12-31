@@ -100,8 +100,8 @@ void main() {
     if (lineAge > 0.02) {
         float cr = abs(fbm(P * 1.15 + sd * 30.0) - 0.47);
         float c = groove(cr, 0.016) * smoothstep(0.1, 1.0, lineAge);
-        h -= c * 0.14;
-        cav *= 1.0 - 0.30 * c;
+        h -= c * 0.035;
+        cav *= 1.0 - 0.14 * c;
         skin *= mix(vec3(1), vec3(0.90, 0.86, 0.78), lineAge * 0.8);
     }
 
@@ -213,7 +213,7 @@ void main() {
         float pulp = vnoise(q * 1.7 + sd * 23.0);
         ec = mix(ec, mix(mix(vec3(0.030, 0.0012, 0.0012), vec3(0.20, 0.010, 0.009), pulp * smoothstep(0.1, 1.0, edge) + 0.25 * pulp), vec3(0.42, 0.24, 0.22) * (0.7 + 0.5 * pulp), knit), hollow);
         // the upper lid shades the ball
-        float ao = mix(0.30, 1.0, smoothstep(0.0, 1.55, yU - q.y)) * mix(0.68, 1.0, smoothstep(0.0, 0.7, q.y - yL)) * mix(0.55, 1.0, smoothstep(0.0, 0.9, (1.0 - at) * eyeW));
+        float ao = mix(0.52, 1.0, smoothstep(0.0, 1.10, yU - q.y)) * mix(0.86, 1.0, smoothstep(0.0, 0.5, q.y - yL)) * mix(0.78, 1.0, smoothstep(0.0, 0.9, (1.0 - at) * eyeW));
         float cornea = 0.34 * smoothstep(1.12, 0.35, length(loc) / ir);
         float men = groove(q.y - yL - 0.12, 0.20) * (0.35 + 1.1 * R.f[idx].eye[s].z);
         float eh = mix(ball + cornea + men * 0.32, -2.9 * smoothstep(1.05, 0.25, edge) * (1.0 - 0.75 * knit) + 0.6 * pulp, hollow);
@@ -356,21 +356,18 @@ void main() {
         wet = max(wet, il * 0.6);
     }
 
-    // ---- sweat beads, dirt, graphite
+    // ---- sweat: a film that lies in patches where the skin is warm, and with much of it a thread or two running down at the temples; no beads
     if (f.skin0.z > 0.01) {
+        float sw = f.skin0.z, bare = step(kind, 0.5);
+        float film = smoothstep(0.66 - 0.46 * sw, 0.90 - 0.30 * sw, fbm(P * 0.16 + sd * 41.0) + 0.16 * smoothstep(0.50, 0.95, uv.y)) * bare;
+        rough = mix(rough, 0.24, film * (0.35 + 0.45 * sw));
+        wet = max(wet, film * 0.30 * sw);
         for (int k = 0; k < 2; k++) {
-            float sc = k == 0 ? 0.85 : 1.6;
-            vec2 g = P * sc + vec2(float(k) * 7.3, sd * 19.0), ci = floor(g);
-            vec2 o = hash22(ci) * 0.6 + 0.2;
-            float on = step(1.0 - 0.55 * f.skin0.z, hash12(ci + 3.0)) * step(kind, 0.5);
-            float br = mix(0.13, 0.30, hash12(ci + 9.0));
-            float q = length((g - ci - o) * vec2(1.0, 0.86)) / br;
-            if (q < 1.0) {
-                float b = sqrt(1.0 - q * q) * on;
-                h += b * br / sc * 0.85;
-                rough = mix(rough, 0.04, step(0.02, b));
-                wet = max(wet, step(0.02, b) * 0.8);
-            }
+            float at_ = (k == 0 ? 0.10 : 0.90) + 0.07 * (hash12(vec2(sd * 57.0, float(k))) - 0.5), y1 = 0.92 - 0.62 * sw * hash12(vec2(sd * 31.0, float(k) + 5.0));
+            float run = groove((uv.x - at_) * 24.0 + 0.55 * vnoise(vec2(P.y * 0.23, sd * 9.0 + float(k))) + 0.16 * vnoise(vec2(P.y * 0.9, sd * 5.0)), 0.42) * smoothstep(y1 - 0.02, y1 + 0.05, uv.y) * smoothstep(0.50, 0.75, sw) * bare;
+            h += run * 0.07;
+            rough = mix(rough, 0.07, run);
+            wet = max(wet, run * 0.7);
         }
     }
     float dirt = smoothstep(0.40, 0.75, fbm(P * 0.75 + sd * 90.0)) * f.mark.x;

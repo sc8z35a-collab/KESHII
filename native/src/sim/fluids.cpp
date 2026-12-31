@@ -401,20 +401,23 @@ void Fluids::clouds(std::vector<Strand>& out) const {
 
 void Fluids::threads(std::vector<Strand>& out) const {
     for (const Drop& d : drops) {
-        float sp = length(d.v), k = std::min(sp * 0.0045f, d.r * 5);
         const float look = d.owner == -9 ? 1.25f : float(d.kind);      // fruit juice and the like: amber
-        vec3 tail = sp > 1e-3f ? d.p - d.v * (k / sp) : d.p;
         if (d.kind >= 2) { out.push_back({d.p, d.r, d.p + rng_dir(d.seed) * d.r * 1.6f, d.r * 0.7f, float(d.kind), d.seed}); continue; }
+        // What falls is seen as a fine thread, as long as the way it goes while the eye looks, and no thicker than a pencil line: never a ball
+        // that hangs in the air. What has only just come loose cannot be told from the wet skin behind it yet.
+        const float sp = length(d.v), thick = std::min(d.r, 0.00042f) * smooth(0.04f, 0.32f, sp);
+        if (thick < 0.00005f) continue;
         if (d.link >= 0) {
             const Drop& o = drops[size_t(d.link)];
-            float l = length(o.p - d.p);
+            const float l = length(o.p - d.p);
             if (l < 0.022f) {
-                float thin = 1 - l / 0.022f;
-                out.push_back({d.p, d.r * (0.35f + 0.65f * thin), o.p, o.r * (0.35f + 0.65f * thin), look, d.seed});
+                const float thin = 0.35f + 0.65f * (1 - l / 0.022f);
+                out.push_back({d.p, thick * thin, o.p, std::min(o.r, 0.00042f) * thin, look, d.seed});
                 continue;
             }
         }
-        out.push_back({d.p, d.r, tail, d.r * 0.45f, look, d.seed});
+        const float full = 1.333f * d.r * d.r * d.r / (thick * thick), l = std::clamp(sp * 0.022f, thick, std::max(full, thick));
+        out.push_back({d.p, thick, d.p - d.v * (l / sp), thick * 0.30f, look, d.seed});
     }
 }
 

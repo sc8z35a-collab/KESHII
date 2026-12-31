@@ -58,5 +58,8 @@ void main() {
     vec3 fr = fresnel(nv, vec3(0.032)) * (d.kind < 1.5 ? 1.0 : 0.12);
     c += (envSpec(F, r, 0.06) + keySpecular(F, p, r, 0.10)) * fr;
     if (d.kind > 3.5) c = vec3(7.0, 4.6, 1.9) * (0.35 + 0.65 * nv);               // a spark of light
-    o = vec4(lit(c, F.exposure), 1.0);
+    // water is seen by its edges and its glints, what lies behind it shines through
+    bool water = d.kind > 0.5 && d.kind < 1.05;
+    if (water) c = (envSpec(F, r, 0.06) + keySpecular(F, p, r, 0.10) + shIrradiance(F, n) * 0.35) * 0.9;
+    o = vec4(lit(c, F.exposure), water ? 0.16 + 0.60 * pow(1.0 - nv, 2.0) : 1.0);
 }

@@ -663,6 +663,7 @@ void Renderer::planPipelines(VkFormat out) {
     add(pArm_, "arm.vert", "arm.frag", m);
     PipeDesc dr = m;
     dr.topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    dr.blend = {Blend::Alpha};
     add(pDrop_, "drop.vert", "drop.frag", dr);
     PipeDesc pu = dr;
     pu.depthWrite = false, pu.blend = {Blend::Alpha};
