@@ -76,8 +76,7 @@ jobs:
         name: what there is already
         env: { GH_TOKEN: '${{ github.token }}', NAME: 'voice-${{ matrix.part }}' }
         run: |
-          mkdir -p raw; id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .id // empty')
-          [ -z "$id" ] || { gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > a.zip && unzip -q -o a.zip -d raw && rm a.zip; }; ls raw | grep -c ogg || true
+          tools/ci/last.sh "$NAME" raw; mkdir -p raw; ls raw | grep -c ogg || true
       - name: record
         run: |
           timeout -s INT -k 60 19200 python -u tools/voice/act/record.py cast raw ${{ matrix.part }}/16 > rec.log 2>&1; c=$?

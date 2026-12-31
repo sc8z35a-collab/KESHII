@@ -6,8 +6,24 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <queries>
         <package android:name="game.keshii.world" />
+        <package android:name="game.keshii.world2" />
+        <package android:name="game.keshii.world3" />
+        <package android:name="game.keshii.world4" />
+        <package android:name="game.keshii.world5" />
+        <package android:name="game.keshii.world6" />
+        <package android:name="game.keshii.world7" />
+        <package android:name="game.keshii.world8" />
+        <package android:name="game.keshii.world9" />
         <package android:name="game.keshii.light" />
         <package android:name="game.keshii.voice" />
+        <package android:name="game.keshii.voice2" />
+        <package android:name="game.keshii.voice3" />
+        <package android:name="game.keshii.voice4" />
+        <package android:name="game.keshii.voice5" />
+        <package android:name="game.keshii.voice6" />
+        <package android:name="game.keshii.voice7" />
+        <package android:name="game.keshii.voice8" />
+        <package android:name="game.keshii.voice9" />
     </queries>
     <application
         android:label="KESHII"

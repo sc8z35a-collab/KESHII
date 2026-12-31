@@ -82,23 +82,20 @@ jobs:
       - name: code
         env: { NOT: "/data/" }
         run: eval "$GET"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - uses: actions/cache@v4
         with: { path: ~/.cache/ccache, key: 'ccache-arm-${{ github.sha }}', restore-keys: ccache-arm- }
       - name: tools
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache > /dev/null
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;$NDK" < /dev/null | tail -n 3
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;$NDK" < /dev/null 2>&1 | tr '\r' '\n' | grep -v "\[=" | tail -n 12; ls $ANDROID_HOME/ndk $ANDROID_HOME/platforms $ANDROID_HOME/build-tools | tr '\n' ' '
       - name: package
-        env: { K: '${{ secrets.KESHII_SIGN_KEY }}', CMAKE_CXX_COMPILER_LAUNCHER: ccache, CMAKE_C_COMPILER_LAUNCHER: ccache }
-        run: |
-          mkdir -p fail apk; read -r VERSION_CODE VERSION_NAME < android/version; export VERSION_CODE VERSION_NAME BUILD_DIR=$RUNNER_TEMP/apk
-          export SIGN_KEY=$RUNNER_TEMP/sign.der; trap 'rm -f "$SIGN_KEY"' EXIT
-          if [ -n "$K" ]; then (umask 077; base64 -d <<< "$K" > "$SIGN_KEY"); else openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER -out "$SIGN_KEY" 2> /dev/null; openssl req -x509 -key "$SIGN_KEY" -keyform DER -subj /CN=nobody -days 2 -out android/keshii_cert.pem; fi; unset K
-          case "$MSG" in *'[data]'*) for n in world light voice; do android/data.sh $n "$(sed -n 's/^version //p' android/data/$n.lock)" "apk/KESHII-$n.apk" > data.log 2>&1 || { tail -n 15 data.log | cut -c1-300 > fail/data-$n.txt; }; done;; esac
-          android/build.sh "apk/KESHII-$VERSION_NAME.apk" > apk.log 2>&1 || { grep -E 'error|FAIL|rror:|undefined' apk.log | cut -c1-300 | head -30 > fail/apk.txt; [ -s fail/apk.txt ] || tail -n 20 apk.log > fail/apk.txt; }
-          grep "in the game itself" apk.log; ls -l apk
+        env: { K: '${{ secrets.KESHII_SIGN_KEY }}', GH_TOKEN: '${{ github.token }}', DATA_VERSION: '${{ github.run_number }}', CMAKE_CXX_COMPILER_LAUNCHER: ccache, CMAKE_C_COMPILER_LAUNCHER: ccache }
+        run: ANDROID_NDK=$ANDROID_HOME/ndk/$NDK tools/ci/apk.sh ${{ contains(github.event.head_commit.message, '[data]') && 'data' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.there && contains(github.event.head_commit.message, '[data]')
+        with: { name: locks, path: locks, retention-days: 90 }
       - uses: actions/upload-artifact@v4
         if: steps.key.outputs.there
         with: { name: KESHII-apk, path: apk, retention-days: 30, compression-level: 0 }
