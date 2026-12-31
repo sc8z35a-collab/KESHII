@@ -2,7 +2,8 @@
 # Builds, aligns and signs the APK without Gradle: cmake, javac, d8, aapt2, zipalign, apksigner.
 #   android/build.sh [output.apk]
 # ANDROID_HOME   SDK with platforms;android-37.0, build-tools;37.0.0 and ndk;30.0.16248370
-# KEYSTORE, KEYSTORE_PASS   signing key (alias "keshii"). Keep it: updates install only over the same key.
+# SIGN_KEY       signing key, PKCS8 DER, belonging to android/keshii_cert.pem. Keep it: updates install only over the same key, and the game takes
+#                its data packages only from the same signer. The older way: KEYSTORE, KEYSTORE_PASS (alias "keshii")
 # WHOLE=1        everything in one APK; otherwise only the files that are not (or no longer) the same as in the data packages, see data.sh
 # ABI            arm64-v8a (default); x86_64 only for the emulator
 set -euo pipefail
@@ -10,6 +11,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SDK=${ANDROID_HOME:-/opt/android-sdk}
 NDK=${ANDROID_NDK:-$SDK/ndk/30.0.16248370}
 BT=$SDK/build-tools/37.0.0
+. "$ROOT/android/signer.sh"
 JAR=$SDK/platforms/android-37.0/android.jar
 ABI=${ABI:-arm64-v8a}
 OUT=${BUILD_DIR:-$ROOT/build/android-$ABI}
@@ -44,7 +46,7 @@ echo "in the game itself: $(du -sh "$OUT/assets" | cut -f1), $(find "$OUT/assets
 cp "$OUT/dex/classes.dex" "$OUT/stage/"
 (cd "$OUT/stage" && zip -q -r -0 "$OUT/base.apk" lib && zip -q -9 "$OUT/base.apk" classes.dex)
 "$BT/zipalign" -f -P 16 4 "$OUT/base.apk" "$OUT/aligned.apk"
-"$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias keshii --ks-pass env:KEYSTORE_PASS --key-pass env:KEYSTORE_PASS --out "$APK" "$OUT/aligned.apk"
+"$BT/apksigner" sign "${SIGN[@]}" --out "$APK" "$OUT/aligned.apk"
 "$BT/zipalign" -c -P 16 4 "$APK"
-"$BT/apksigner" verify --min-sdk-version 37 "$APK"
+. "$ROOT/android/signer.sh" check "$APK"
 ls -l "$APK"

@@ -1,0 +1,128 @@
+# The recording of all sentences: starts when .github/run/voice changes. Sixteen parts side by side; each goes on from what the last run of it left
+# (artifact voice-<part>), twice in a row at most, then everything is counted. To go on after that: change the file again.
+name: voice
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/voice']
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+concurrency: { group: voice, cancel-in-progress: false }
+env:
+  IRODORI: /home/runner/iro
+  PIP: torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+  PIP2: transformers>=5.12.1,<6 sentencepiece safetensors soundfile numpy pyyaml tqdm peft gguf scipy openvino huggingface_hub
+jobs:
+  cast:
+    runs-on: ubuntu-24.04
+    steps:
+      - &code
+        uses: actions/checkout@v4
+        with: { sparse-checkout-cone-mode: false, sparse-checkout: "/tools/\n/data/cast/\n/native/src/audio/\n/native/src/sim/\n" }
+      - &py
+        uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - &pip
+        name: programs
+        run: pip install -q $PIP && pip install -q $(echo "$PIP2")
+      - &model
+        uses: actions/cache@v4
+        id: model
+        with: { path: ~/iro, key: irodori-v5-pdd4-q8-1 }
+      - name: fetch the model
+        if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p $IRODORI/m; cd $IRODORI
+          python - <<'P'
+          import os, shutil, time
+          from huggingface_hub import hf_hub_download as get, snapshot_download
+          B = os.environ['IRODORI']
+          def again(f):
+              for k in range(8):
+                  try: return f()
+                  except Exception as e: print(repr(e)[:300], flush=True); time.sleep(60 * (k + 1))
+              raise SystemExit('the model cannot be fetched')
+          for r, f, t in (('sakasegawa/Irodori-TTS-v5-Small-PDD-4step-GGUF', 'Irodori-TTS-1.3B-PDD-4step-v5-Q8_0.gguf', 'q8.gguf'), ('dena-ai/Irodori-TTS-v5-Small-PDD-4step', 'model.safetensors', 'pdd4.safetensors')):
+              shutil.move(again(lambda: get(r, f, local_dir=B + '/dl')), f'{B}/m/{t}')
+          again(lambda: snapshot_download('Aratako/Irodori-TTS-v5-Small-Demo', repo_type='space', allow_patterns=['irodori_tts/**', 'docs/tags.csv', 'LICENSE*', 'README.md'], local_dir=B + '/space'))
+          shutil.rmtree(B + '/dl', ignore_errors=True)
+          P
+          ls -lR $IRODORI | head -40
+      - name: the four voices
+        run: |
+          set -o pipefail; mkdir -p cast try; ls data/cast 2>/dev/null
+          if ls data/cast/*.pt > /dev/null 2>&1; then cp data/cast/*.pt cast/; exit; fi
+          for q in "c 5" "w 2" "t 1" "p 2"; do set -- $q; THREADS=4 python tools/voice/act/cast.py try try $1 $2 $(($2 + 1)) 2>&1 | tail -n 12; cp try/$1_$2.pt cast/$1.pt; cp try/$1_$2.wav cast/; done; ls -l cast
+      - uses: actions/upload-artifact@v4
+        with: { name: voice-cast, path: cast, retention-days: 90 }
+  record:
+    needs: cast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy: &many { fail-fast: false, max-parallel: 16, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] } }
+    steps: &recording
+      - *code
+      - *py
+      - *pip
+      - *model
+      - uses: actions/download-artifact@v4
+        with: { name: voice-cast, path: cast }
+      - &back
+        name: what there is already
+        env: { GH_TOKEN: '${{ github.token }}', NAME: 'voice-${{ matrix.part }}' }
+        run: |
+          mkdir -p raw; id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .id // empty')
+          [ -z "$id" ] || { gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > a.zip && unzip -q -o a.zip -d raw && rm a.zip; }; ls raw | grep -c ogg || true
+      - name: record
+        run: |
+          timeout -s INT -k 60 19200 python -u tools/voice/act/record.py cast raw ${{ matrix.part }}/16 > rec.log 2>&1; c=$?
+          head -n 2 rec.log; grep -E 'FAILED|Error' rec.log | head -5; tail -n 2 rec.log; rm -f raw/*.tmp
+          mkdir -p fail; [ $c = 0 ] || [ $c = 124 ] || [ $c = 137 ] || { grep -v 'to record' rec.log | tail -n 8 | cut -c1-300 > "fail/record-${{ matrix.part }}.txt"; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'voice-${{ matrix.part }}', path: raw, retention-days: 90, compression-level: 0, overwrite: true }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'fail-voice-${{ github.job }}-${{ matrix.part }}', path: fail, if-no-files-found: ignore }
+  again:
+    needs: [cast, record]
+    if: ${{ !cancelled() && needs.cast.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy: *many
+    steps: *recording
+  cries:
+    needs: cast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - *code
+      - *py
+      - *pip
+      - *model
+      - uses: actions/download-artifact@v4
+        with: { name: voice-cast, path: cast }
+      - run: python -u tools/voice/act/cries.py cast cries 2 2>&1 | tail -n 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: voice-cries, path: cries, retention-days: 90, compression-level: 0, overwrite: true }
+  pack:
+    needs: [again, cries]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - *code
+      - *py
+      - run: pip install -q numpy scipy soundfile torch==2.10.0 --extra-index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'voice-[0-9]*', path: raw, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'fail-*', path: fail }
+      - name: pack and count
+        run: |
+          mkdir -p packs fail; rm -f raw/*.npz; python tools/voice/act/pack_takes.py raw packs > pack.log 2>&1 || tail -n 5 pack.log > fail/pack.txt; cat pack.log
+          cat raw/*.txt | awk -F'\t' '{n[$2]++; d[$2]+=$3; m[$2]+=$5; f[$2]+=($5<2.0); o[$2]+=$8} END{for(s in n) printf "%s\t%d takes\t%.1f h\tmelody %.1f\tflat %.0f%%\todd %d\n", s, n[s], d[s]/3600, m[s]/n[s], 100*f[s]/n[s], o[s]}' | sort | tee counts.txt
+          { grep recordings pack.log; cat counts.txt; } | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=voice::/'; echo; cp counts.txt packs/
+          grep -q ' 0 not yet made' pack.log || grep recordings pack.log > fail/left.txt; tools/ci/say.sh fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: voice-packs, path: packs, retention-days: 90, compression-level: 0 }

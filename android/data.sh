@@ -9,6 +9,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 NAME=$1 VERSION=$2 APK=$3
 SDK=${ANDROID_HOME:-/opt/android-sdk}
 BT=$SDK/build-tools/37.0.0
+. "$ROOT/android/signer.sh"
 JAR=$SDK/platforms/android-37.0/android.jar
 W=$(mktemp -d "${TMPDIR:-/tmp}/keshii-data.XXXXXX")
 trap 'rm -rf "${W:?}"' EXIT
@@ -26,7 +27,7 @@ sed "s/NAME/$NAME/g" "$ROOT/android/data/AndroidManifest.xml" > "$W/AndroidManif
 "$BT/aapt2" link -o "$W/base.apk" -I "$JAR" --manifest "$W/AndroidManifest.xml" --min-sdk-version 37 --target-sdk-version 37 \
   --version-code "$VERSION" --version-name "$VERSION" -A "$W/assets" -0 pack -0 net
 "$BT/zipalign" -f -P 16 4 "$W/base.apk" "$W/aligned.apk"
-"$BT/apksigner" sign --ks "$KEYSTORE" --ks-key-alias keshii --ks-pass env:KEYSTORE_PASS --key-pass env:KEYSTORE_PASS --out "$APK" "$W/aligned.apk"
-"$BT/apksigner" verify --min-sdk-version 37 "$APK"
+"$BT/apksigner" sign "${SIGN[@]}" --out "$APK" "$W/aligned.apk"
+. "$ROOT/android/signer.sh" check "$APK"
 cp "$W/lock" "$ROOT/android/data/$NAME.lock"
 ls -l "$APK"

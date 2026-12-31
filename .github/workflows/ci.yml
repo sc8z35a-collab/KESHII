@@ -1,0 +1,152 @@
+# Every push: all drawing programs, the game and its tests, the package. What failed stands in the notes of the job "result".
+# Words in the message of a commit:  [all] every test   [pictures] pictures of the places   [data] the data packages as well
+name: ci
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['native/**', 'android/**', 'assets/**', 'tools/ci/**', 'tools/shaders/**', '.github/workflows/ci.yml']
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+concurrency: { group: ci, cancel-in-progress: true }
+env:
+  NDK: 30.0.16248370
+  MSG: ${{ github.event.head_commit.message }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs: { runs: '${{ steps.pick.outputs.runs }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/assets/
+            !/data/
+      - uses: actions/cache@v4
+        id: glslc
+        with: { path: ~/shader-tools, key: 'shader-tools-${{ env.NDK }}' }
+      - name: shader tools
+        if: steps.glslc.outputs.cache-hit != 'true'
+        run: |
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;$NDK" < /dev/null | tail -n 2
+          mkdir -p ~/shader-tools && cp -r $ANDROID_HOME/ndk/$NDK/shader-tools/linux-x86_64 ~/shader-tools/
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: 'ccache-host-${{ github.sha }}', restore-keys: ccache-host- }
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache libvulkan-dev > /dev/null
+      - name: drawing programs
+        run: |
+          mkdir -p fail; export SHADER_TOOLS=$HOME/shader-tools/linux-x86_64
+          python3 tools/shaders/known.py > known.txt || { grep FAIL known.txt | cut -c1-400 | head -40 > fail/shaders.txt; [ -s fail/shaders.txt ] || tail -5 known.txt > fail/shaders.txt; }; tail -n 1 known.txt
+      - name: build
+        run: |
+          export PATH=$HOME/shader-tools/linux-x86_64:$PATH; ccache -M 1500M > /dev/null
+          cmake -S native -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache > cmake.log || { tail -20 cmake.log > fail/cmake.txt; exit 0; }
+          ninja -C b -k 0 keshii_host t_all > build.log 2>&1 || { grep -E 'error|undefined|FAILED' build.log | sort -u | cut -c1-300 | head -40 > fail/build.txt; }
+          grep -E 'warning:' build.log | sort -u | head -5 || true; ccache -s | head -5
+      - name: which tests
+        id: pick
+        env: { GH_TOKEN: '${{ github.token }}', BEFORE: '${{ github.event.before }}' }
+        run: |
+          case "$MSG" in *'[all]'*) python3 tools/ci/pick.py all;; *) gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files[].filename' | python3 tools/ci/pick.py;; esac > runs.txt; wc -l runs.txt
+          [ -f fail/build.txt ] || [ -f fail/cmake.txt ] || [ ! -s runs.txt ] || echo "runs=$(wc -l < runs.txt)" >> $GITHUB_OUTPUT
+          mkdir -p out && cp b/t_* b/keshii_host out/ 2>/dev/null; cp runs.txt out/
+      - uses: actions/upload-artifact@v4
+        with: { name: programs, path: out, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        with: { name: fail-build, path: fail, retention-days: 30, if-no-files-found: ignore }
+  test:
+    needs: build
+    if: needs.build.outputs.runs
+    runs-on: ubuntu-24.04
+    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5] } }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/assets/world/
+            !/data/
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: b }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 > /dev/null; chmod +x b/*; tools/ci/test.sh b b/runs.txt ${{ matrix.part }}/6
+      - uses: actions/upload-artifact@v4
+        with: { name: 'fail-test-${{ matrix.part }}', path: fail, retention-days: 30, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'log-test-${{ matrix.part }}', path: log, retention-days: 10 }
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: is there a key
+        id: key
+        env: { K: '${{ secrets.KESHII_SIGN_KEY }}' }
+        run: if [ -n "$K" ]; then echo there=1 >> $GITHUB_OUTPUT; else echo "::notice title=apk::no signing key yet, the package is only compiled"; fi
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: 'ccache-arm-${{ github.sha }}', restore-keys: ccache-arm- }
+      - name: tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache > /dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;$NDK" < /dev/null | tail -n 3
+      - name: package
+        env: { K: '${{ secrets.KESHII_SIGN_KEY }}', CMAKE_CXX_COMPILER_LAUNCHER: ccache, CMAKE_C_COMPILER_LAUNCHER: ccache }
+        run: |
+          mkdir -p fail apk; read -r VERSION_CODE VERSION_NAME < android/version; export VERSION_CODE VERSION_NAME BUILD_DIR=$RUNNER_TEMP/apk
+          export SIGN_KEY=$RUNNER_TEMP/sign.der; trap 'rm -f "$SIGN_KEY"' EXIT
+          if [ -n "$K" ]; then (umask 077; base64 -d <<< "$K" > "$SIGN_KEY"); else openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER -out "$SIGN_KEY" 2> /dev/null; openssl req -x509 -key "$SIGN_KEY" -keyform DER -subj /CN=nobody -days 2 -out android/keshii_cert.pem; fi; unset K
+          case "$MSG" in *'[data]'*) for n in world light voice; do android/data.sh $n "$(sed -n 's/^version //p' android/data/$n.lock)" "apk/KESHII-$n.apk" > data.log 2>&1 || { tail -n 15 data.log | cut -c1-300 > fail/data-$n.txt; }; done;; esac
+          android/build.sh "apk/KESHII-$VERSION_NAME.apk" > apk.log 2>&1 || { grep -E 'error|FAIL|rror:|undefined' apk.log | cut -c1-300 | head -30 > fail/apk.txt; [ -s fail/apk.txt ] || tail -n 20 apk.log > fail/apk.txt; }
+          grep "in the game itself" apk.log; ls -l apk
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.there
+        with: { name: KESHII-apk, path: apk, retention-days: 30, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: fail-apk, path: fail, retention-days: 30, if-no-files-found: ignore }
+  pictures:
+    needs: build
+    if: contains(github.event.head_commit.message, '[pictures]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
+      - uses: actions/download-artifact@v4
+        with: { name: programs, path: b }
+      - name: play the scripts
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers > /dev/null; chmod +x b/*; mkdir -p fail pictures
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) KESHII_ASSETS=$PWD/assets KESHII_BLIND=1 KESHII_NOVALIDATE=1
+          for f in tools/dev/plays/*.txt; do k=$(basename $f .txt); mkdir -p pictures/$k; KESHII_DATA=$(mktemp -d) timeout 1500 b/keshii_host play pictures/$k 693 320 $f > pictures/$k.log 2>&1 || tail -n 5 pictures/$k.log > fail/play-$k.txt; done
+      - uses: actions/upload-artifact@v4
+        with: { name: pictures, path: pictures, retention-days: 15 }
+      - uses: actions/upload-artifact@v4
+        with: { name: fail-pictures, path: fail, retention-days: 30, if-no-files-found: ignore }
+  result:
+    needs: [build, test, apk, pictures]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools/ci }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'fail-*', path: all }
+      - name: result
+        env: { N: '${{ toJSON(needs) }}' }
+        run: |
+          mkdir -p all; echo "$N" | jq -r 'to_entries[] | select(.value.result == "failure") | "job \(.key) broke off"' > all/jobs.txt; [ -s all/jobs.txt ] || rm all/jobs.txt
+          tools/ci/say.sh all
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: result, path: all/result.txt, retention-days: 90 }
