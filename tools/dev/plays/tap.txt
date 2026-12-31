@@ -10,3 +10,6 @@ shot b
 stand 1.52 0.3 -4.35 0 -0.55
 wait 0.3
 shot c
+stand 1.3 0.65 1.4 0.75 -0.25
+wait 0.5
+shot d

@@ -120,7 +120,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers > /dev/null; chmod +x b/*; mkdir -p fail pictures
           export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) KESHII_ASSETS=$PWD/assets KESHII_NOVALIDATE=1
           python3 -c 'import PIL' 2> /dev/null || sudo apt-get install -y -qq python3-pil > /dev/null
-          one() { k=$1; mkdir -p pictures/$k; KESHII_STEP=$([[ $k = *@* ]] && echo ${k#*@} || echo 0) KESHII_DATA=$(mktemp -d) timeout 1200 b/keshii_host play pictures/$k ${SIZE:-1040} ${HIGH:-480} tools/dev/plays/${k%@*}.txt > pictures/$k.log 2>&1 || tail -n 5 pictures/$k.log > fail/play-$k.txt; python3 tools/ci/show.py pictures/$k $k > $k.b64; }
+          one() { k=$1; mkdir -p pictures/$k; KESHII_STEP=$([[ $k = *@* ]] && echo ${k#*@} || echo 0) KESHII_DATA=$(mktemp -d) timeout 1200 b/keshii_host play pictures/$k ${SIZE:-1040} ${HIGH:-480} tools/dev/plays/${k%@*}.txt > pictures/$k.log 2>&1 || { grep -E 'wrong|WRONG|only|packed [0-9]+ of|not shut' pictures/$k.log | tail -n 14; tail -n 3 pictures/$k.log; } > fail/play-$k.txt; python3 tools/ci/show.py pictures/$k $k > $k.b64; }
           export -f one; xargs -P 3 -I{} bash -c 'one {}' < .github/run/pictures; cat *.b64; tail -n 3 fail/* 2> /dev/null || true
       - uses: actions/upload-artifact@v4
         with: { name: pictures, path: pictures, retention-days: 15 }

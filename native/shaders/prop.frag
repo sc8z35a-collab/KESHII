@@ -26,22 +26,22 @@ layout(location = 0) out vec4 o;
 #define SCALE(m) F.mat[m].times
 #define TEX(m) F.mat[m].tex
 void main() {
+    PropI q = A.i[I];
 #ifdef PLAIN
     // the printed target, also when everything else is left out
     vec3 ink = vec3(1.0);
-    if (A.i[I].par.w > 0.5 && A.i[I].par.z > 0.5 && LN.z > 0.5) {
-        vec2 mt = A.i[I].ext.xy * L.xy + A.i[I].ext.zw;
+    if (q.par.w > 0.5 && q.par.z > 0.5 && LN.z > 0.5) {
+        vec2 mt = q.ext.xy * L.xy + q.ext.zw;
         float rt = length(mt), rings = abs(fract(rt * (1.0 / 6.0)) - 0.5), on = max(abs(mt.x) - 47.0, abs(mt.y) - 54.0) < 0.0 ? 1.0 : 0.0;
         float dark = rt < 18.0 ? 1.0 : 0.0, line = rings > 0.47 && rt < 45.4 ? 1.0 : 0.0;
         ink = mix(vec3(1.0), mix(mix(vec3(1.9, 1.95, 2.1), vec3(0.10), dark), mix(vec3(0.25), vec3(1.6), dark), line), on);
     }
 #endif
 #ifdef BARE
-    vec3 w = C.rgb * A.i[I].tint.rgb * ink * (0.6 + 0.25 * normalize(N).y);
+    vec3 w = C.rgb * q.tint.rgb * ink * (0.6 + 0.25 * normalize(N).y);
     o = vec4(w / (1.0 + max(w.r, max(w.g, w.b))), 1.0);
     return;
 #else
-    PropI q = A.i[I];
     uint m = K & 255u;
     vec3 v = normalize(F.cam - P), n = normalize(N);
     if (dot(n, v) < 0.0 && (m == 10u || m == 14u || m == 7u || m == 0u)) n = -n;

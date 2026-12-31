@@ -600,13 +600,16 @@ struct Player {
     // Inspects, sorts and packs one box the way a player would.
     bool box() {
         for (int again = 0; again < 4 && G.packed() < 10; again++) fill();      // some of them get up and walk off: then others are fetched
-        if (G.packed() < 10) return false;
-        int before = G.tally.boxes;
-        vec2 a, b;
-        G.project(STAND_AT + STAND * vec3{0, 0.03f, -0.09f}, a);
-        put(0, 0, a), wait(0.05f), slide(0, a + vec2{0, 0.42f}, 0.5f), put(0, 2, fingers[0]), wait(0.4f);
-        G.project(STAND_AT + STAND * vec3{-0.08f, 0.03f, 0}, a), G.project(STAND_AT + STAND * vec3{0.08f, 0.03f, 0}, b);
-        put(0, 0, a), wait(0.05f), slide(0, a + vec2{0.55f, 0}, 0.6f), put(0, 2, fingers[0]), wait(1.6f);
+        if (G.packed() < 10) { logf("only %d in the box", G.packed()); return false; }
+        const int before = G.tally.boxes;
+        for (int again = 0; again < 3 && G.tally.boxes == before; again++) {      // the flap down, the tape across; an arm in the way, and once more
+            if (again) logf("the box is not shut yet: lid %.2f shut %d tape %.2f", G.carton.lid, int(G.carton.shut), G.carton.tape), wait(1), face("carton");
+            vec2 a, b;
+            G.project(STAND_AT + STAND * vec3{0, 0.03f, -0.09f}, a);
+            if (!G.carton.shut) put(0, 0, a), wait(0.05f), slide(0, a + vec2{0, 0.42f}, 0.5f), put(0, 2, fingers[0]), wait(0.4f);
+            G.project(STAND_AT + STAND * vec3{-0.08f, 0.03f, 0}, a), G.project(STAND_AT + STAND * vec3{0.08f, 0.03f, 0}, b);
+            put(0, 0, a), wait(0.05f), slide(0, a + vec2{0.55f, 0}, 0.6f), put(0, 2, fingers[0]), wait(1.6f);
+        }
         return G.tally.boxes == before + 1;
     }
     void fill() {
