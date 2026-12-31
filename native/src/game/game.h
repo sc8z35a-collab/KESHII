@@ -414,6 +414,8 @@ class Game {
     void doors(float dt, Fx& fx);
     void taps(float dt, Fx& fx);                                    // the water at home: kitchen, bath
     bool tapOn_[2] = {};
+    void drawTaps(SceneView& v) const;                               // a rope of water, thinner the faster it falls
+    float tapSpeed_[2] = {}, tapFrom_[2] = {}, tapTo_[2] = {};      // m/s at the mouth; how long ago what is on its way now has left it, at most and at least
     float tapOpen_[2] = {}, tapOwed_[2] = {}, tapT_ = 0;
     void dishes();
     void drawTank(SceneView& v, int which);

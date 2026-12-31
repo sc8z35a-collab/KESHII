@@ -157,9 +157,10 @@ void Game::taps(float dt, Fx& fx) {
     const float pa = MAINS / (1 + 0.35f * open * open);
     tapT_ -= dt;
     for (int i = 0; i < 2; i++) {
-        if (tapOpen_[i] < 0.02f) continue;
+        if (tapOpen_[i] < 0.02f) { tapFrom_[i] = tapTo_[i] = 0; continue; }
         const float v = nature::outflow(pa * KEPT * tapOpen_[i] * tapOpen_[i], f), ml = 3.14159f * MOUTH * MOUTH * v;
         const vec3 out = normalize(TAP_OUT[i]);
+        tapSpeed_[i] = std::max(v, 0.05f), tapTo_[i] = std::min(tapTo_[i] + dt, 1.f), tapFrom_[i] = tapOn_[i] ? 0.f : tapFrom_[i] + dt;
         for (tapOwed_[i] += ml / (4.18879f * BEAD * BEAD * BEAD) * dt; tapOwed_[i] >= 1; tapOwed_[i]--) {
             int link = -1;
             const int jet = 990001 + i;
@@ -172,6 +173,27 @@ void Game::taps(float dt, Fx& fx) {
         }
     }
     if (tapT_ <= 0) tapT_ = 0.17f;
+}
+
+void Game::drawTaps(SceneView& v) const {
+    for (int i = 0; i < 2; i++) {
+        if (tapTo_[i] <= tapFrom_[i]) continue;
+        const vec3 u = normalize(TAP_OUT[i]) * tapSpeed_[i], g{0, -9.81f, 0};
+        constexpr float STEP = 0.016f;
+        vec3 a = TAP[i] + u * tapFrom_[i] + g * (0.5f * sq(tapFrom_[i]));
+        auto thick = [&](float t, float seed) { return 0.0035f * std::sqrt(tapSpeed_[i] / std::max(length(u + g * t), 0.05f)) * (1 + 0.10f * smooth(0.05f, 0.3f, t) * std::sin(140 * t - 34 * phaseT_ + seed)); };
+        for (float t = tapFrom_[i]; t < tapTo_[i]; t += STEP) {
+            vec3 b = TAP[i] + u * (t + STEP) + g * (0.5f * sq(t + STEP));
+            const float l = length(b - a);
+            float hit = home.phys.cast(a, (b - a) / l, l, [](int) { return true; });
+            for (const phys::Body& k : home.phys.bodies) if (k.on && len2(k.p - a) < 0.01f) if (const float q = phys::rayBox(a, (b - a) / l, {k.p, toMat(k.q), k.h}); q >= 0 && q < l && (hit < 0 || q < hit)) hit = q;
+            const bool end = hit >= 0 && hit < l && t > 0.01f;
+            if (end) b = a + (b - a) * (hit / l);
+            v.strands.push_back({a, thick(t, float(i)), b, thick(t + STEP, float(i)), 1, 0.3f + 0.2f * float(i)});
+            if (end) break;
+            a = b;
+        }
+    }
 }
 
 void Game::living(float dt, Fx& fx) {
@@ -290,7 +312,7 @@ void Game::drawHome(SceneView& v) {
     v.shove = home.shakeP, v.beside = annex ? home.second.x0 : 0;
     drawTank(v, 0);
     if (annex) drawTank(v, 1);
-    drawHearth(v), drawTrail(v);
+    drawHearth(v), drawTrail(v), drawTaps(v);
     drawBeasts(v, home);
     // ---- the paper to rub them on; otherwise there is nothing on the table
     if (sheet_ > 0.02f) {

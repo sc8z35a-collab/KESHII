@@ -36,6 +36,18 @@ static Loaded& get(Sector s) {
         uint32_t* ix = reinterpret_cast<uint32_t*>(l.raw.data() + l.at[1]);
         auto corner = [&](uint32_t i) { vec3 p; memcpy(&p, l.raw.data() + l.at[0] + size_t(i) * 32, 12); return std::fabs(p.y - 0.005f) < 0.0004f && std::min(std::fabs(p.x - 2.018f), std::fabs(p.x + 0.298f)) < 0.0015f && std::min(std::fabs(p.z + 2.598f), std::fabs(p.z + 2.042f)) < 0.0015f; };
         for (size_t t = 0; t + 2 < l.h.nI; t += 3) if (corner(ix[t]) && corner(ix[t + 1]) && corner(ix[t + 2])) ix[t + 1] = ix[t + 2] = ix[t];
+        // what was under it has never seen the light: the basin takes that of the worktop before it
+        uint8_t* vs = l.raw.data() + l.at[0];
+        auto at = [&](uint32_t i) { vec3 p; memcpy(&p, vs + size_t(i) * 32, 12); return p; };
+        uint32_t lit = 0;
+        for (size_t t = 0; t + 2 < l.h.nI && !lit; t += 3) {
+            float sx = 0, sz = 0;
+            uint32_t u = 0, w = 0;
+            bool rim = true;
+            for (int k = 0; k < 3; k++) { const vec3 p = at(ix[t + size_t(k)]); uint16_t q[2]; memcpy(q, vs + size_t(ix[t + size_t(k)]) * 32 + 24, 4), sx += p.x, sz += p.z, u += q[0], w += q[1], rim = rim && std::fabs(p.y - 0.005f) < 0.0004f && p.x > 0.35f && p.x < 0.93f && p.z > -2.11f && p.z < -1.98f; }
+            if (rim && sz / 3 > -2.08f && sx / 3 > 0.4f && ix[t] != ix[t + 1]) lit = u / 3 | (w / 3) << 16;
+        }
+        if (lit) for (uint32_t i = 0; i < l.h.nV; i++) if (const vec3 p = at(i); p.x > 0.355f && p.x < 0.925f && p.y > -0.19f && p.y < 0.0045f && p.z > -2.485f && p.z < -2.095f) memcpy(vs + size_t(i) * 32 + 24, &lit, 4);
     }
     if (s == FLAT) for (size_t i = 0; i < l.p.solids.size(); i++) {      // the kitchen has a sink let into it: hollow there, down to its floor
         const Solid k = l.p.solids[i];
