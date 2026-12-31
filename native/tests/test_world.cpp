@@ -182,7 +182,7 @@ int main(int argc, char** argv) {
             Fx fx;
             s->councilOpen(*s->actors[0], nullptr, fx);
             const size_t ring = s->council.ring.size();
-            run(*s, 110, [&] { return s->council.step < 0 && s->councils_ > 0; });
+            run(*s, 110, [&] { s->flies.clear(); return s->council.step < 0 && s->councils_ > 0; });      // (whoever is being bitten by flies gets up, and may well be right)
             printf("  council of %zu: %d wishes, %d yes %d worried %d no, settled %d (plan %d, %.0f%% for it), parties %d with %d, broken off %d\n", ring, s->wishes_, s->ayes_[0], s->ayes_[1], s->ayes_[2], s->settled_, int(s->council.board.now.plan), double(100 * s->agreed_ / std::max(1.f, float(s->settled_))), s->parties_, s->together_, s->broken_);
             CHECK(ring >= 4 && s->wishes_ >= int(ring) - 1 && s->settled_ == 1, "no council: %zu, %d, %d", ring, s->wishes_, s->settled_);
             bool doing = s->parties_ > 0 || !s->plans.empty();

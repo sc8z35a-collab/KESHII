@@ -27,7 +27,7 @@ static float string(const std::vector<int16_t>& s) {
         for (size_t lag = 110; lag < 640; lag += 2) {
             double x = 0, y = 0;
             for (size_t i = 0; i < 1300; i += 2) x += double(s[at + i]) * double(s[at + i + lag]), y += double(s[at + i + lag]) * double(s[at + i + lag]);
-            best = std::max(best, 2 * x / (e + 2 * y));
+            best = std::max(best, 4 * x / (e + 2 * y));      // (x and y are taken from every other sample, e from all of them)
         }
         sum += best, n++;
     }
