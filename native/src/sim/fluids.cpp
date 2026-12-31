@@ -409,14 +409,15 @@ void Fluids::threads(std::vector<Strand>& out) const {
         if (d.kind >= 2) { out.push_back({d.p, d.r, d.p + rng_dir(d.seed) * d.r * 1.6f, d.r * 0.7f, float(d.kind), d.seed}); continue; }
         // What falls is seen as a fine thread, as long as the way it goes while the eye looks, and no thicker than a pencil line: never a ball
         // that hangs in the air. What has only just come loose cannot be told from the wet skin behind it yet.
-        const float sp = length(d.v), thick = std::min(d.r, 0.00042f) * smooth(0.04f, 0.32f, sp);
+        const bool tap = d.stream >= 990001;                                 // out of a tap: a whole rope of water
+        const float most = tap ? 0.0034f : 0.00042f, near = tap ? 0.055f : 0.022f, sp = length(d.v), thick = std::min(d.r, most) * smooth(0.04f, 0.32f, sp);
         if (thick < 0.00005f) continue;
         if (d.link >= 0) {
             const Drop& o = drops[size_t(d.link)];
             const float l = length(o.p - d.p);
-            if (l < 0.022f) {
-                const float thin = 0.35f + 0.65f * (1 - l / 0.022f);
-                out.push_back({d.p, thick * thin, o.p, std::min(o.r, 0.00042f) * thin, look, d.seed});
+            if (l < near) {
+                const float thin = 0.35f + 0.65f * (1 - l / near);
+                out.push_back({d.p, thick * thin, o.p, std::min(o.r, most) * thin, look, d.seed});
                 continue;
             }
         }

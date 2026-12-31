@@ -16,6 +16,7 @@
 - できた物: `marks.cpp`(541〜556)、`aside.cpp`(583、見ていない場所の計算を別の CPU で)、`laws.cpp`(空気の流れ、濡れた紙、逆さの血、かさぶた)、音の遅れと物かげ。
 - 1/1 未明の続き: 外の生き物 42 種の体(`tools/world/beasts.py` が `props.kmsh` に足す。`beasts_sheet.py` で画像だけ見られる)、平たい血と細い垂れ(`rivulet.cpp beads`、`drop.frag`)、血の縁の滑らかな補間(`common.glsl texSoft`)、水の輪、相手が何を知っているかの推測(`witness.cpp reckon`)、道の途中の危険と次の一手(`heads.cpp`)、町の小物の当たり(`assets/town.hard`、`tools/world/solid_check.py`)。
 - 確かめに足した物: `test_drops`(600 回落とす、道がふさがっていないか)、`test_town` の家までの道、`test_dreams 6`(考える量の比べ)、台本 `zoo`・`places`。`.github/run/pictures` に `places@3` と書くと、描画プログラムの 3 段目で描く。
+- 同じ平面に 2 つの材質が重なってちらつく面(家 2.4 m²・工場 7.2 m²・町 394 m²)を `tools/world/seams.py` が探し、`assets/*.lift` を読み込み時に足して 1.5 mm ずつ離す。台所の棚のふたが台と流しを覆っていたのも外した。
 - 家の蛇口(台所・風呂)を押すと水が出る(`Game::taps`)。流しは中がくぼんだ当たり判定にした(`world.cpp`)。**血や水の粒が、1 コマの終わりぎりぎりで床に届くと床をすり抜けていた**(約 1.7 %)のを直した(`fluids.cpp until()`)。
 - `[soak]`: でたらめに触り続ける 30 分 × 4 通りで、停止も固まりも 0 件(約束 26)。
 - 全部の検査は 2026-12-31 17:17 UTC に通った。検査を緩めた所: `test_clean` の家は 3 % → 5 % まで残ってよい(部屋の隅の 4 か所が布でも水でも届かない)、`test_audit` は 40 に 1 つまで答えの取りこぼしを許す、`test_raids` は録音が無い時は無言でよい、`test_stage 18`・`test_world 11`・`test_ways` は偶然に頼る所を長く見る。

@@ -32,6 +32,11 @@ static Loaded& get(Sector s) {
     l.p.lo = vec3{1e9f, 1e9f, 1e9f}, l.p.hi = l.p.lo * -1.f;
     for (const Chunk& c : l.p.chunks) l.p.lo = vmin(l.p.lo, c.lo), l.p.hi = vmax(l.p.hi, c.hi);
     l.p.sh.resize(l.p.probes.size());
+    if (s == FLAT) {                                       // the lid of the kitchen cupboards lies in the very plane of the worktop, and over the sink: away with it
+        uint32_t* ix = reinterpret_cast<uint32_t*>(l.raw.data() + l.at[1]);
+        auto corner = [&](uint32_t i) { vec3 p; memcpy(&p, l.raw.data() + l.at[0] + size_t(i) * 32, 12); return std::fabs(p.y - 0.005f) < 0.0004f && std::min(std::fabs(p.x - 2.018f), std::fabs(p.x + 0.298f)) < 0.0015f && std::min(std::fabs(p.z + 2.598f), std::fabs(p.z + 2.042f)) < 0.0015f; };
+        for (size_t t = 0; t + 2 < l.h.nI; t += 3) if (corner(ix[t]) && corner(ix[t + 1]) && corner(ix[t + 2])) ix[t + 1] = ix[t + 2] = ix[t];
+    }
     if (s == FLAT) for (size_t i = 0; i < l.p.solids.size(); i++) {      // the kitchen has a sink let into it: hollow there, down to its floor
         const Solid k = l.p.solids[i];
         const vec3 lo{0.36f, -0.185f, -2.48f}, hi{0.92f, 0.005f, -2.10f};
@@ -43,6 +48,15 @@ static Loaded& get(Sector s) {
         l.p.solids.push_back(box({lo.x, a.y, lo.z}, {hi.x, lo.y, hi.z}));
         break;
     }
+    if (const Bytes up = readAsset((std::string(NAMES[s]) + ".lift").c_str()); !up.empty())      // two materials in one plane flicker: the smaller lies a little higher (tools/world/seams.py)
+        for (size_t i = 0; i + 16 <= up.size(); i += 16) {
+            uint32_t k;
+            vec3 by, p;
+            memcpy(&k, up.data() + i, 4), memcpy(&by, up.data() + i + 4, 12);
+            if (k >= l.h.nV) break;
+            uint8_t* at = l.raw.data() + l.at[0] + size_t(k) * 32;
+            memcpy(&p, at, 12), p += by, memcpy(at, &p, 12);
+        }
     if (s == TOWN) {                                       // the small things out there that the builder gave no walls (tools/world/solid_check.py)
         const Bytes more = readAsset("town.hard");
         const size_t n = more.size() / sizeof(Solid), was = l.p.solids.size();

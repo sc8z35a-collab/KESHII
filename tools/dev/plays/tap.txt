@@ -13,3 +13,9 @@ shot c
 stand 1.3 0.65 1.4 0.75 -0.25
 wait 0.5
 shot d
+stand 13.2 -2.3 -31 0 -0.35
+wait 0.3
+shot e
+stand -41.5 -2.3 -44 0 -0.35
+wait 0.3
+shot f

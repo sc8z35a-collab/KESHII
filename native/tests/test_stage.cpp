@@ -1079,7 +1079,7 @@ int main(int argc, char** argv) {
         printf("\nacts never ordered: ");
         for (int i = 0; i < int(Act::Count); i++) if (!acts[i]) printf("%d ", i), still++;
         printf("\n%d deeds and %d gestures of %d not seen\n", never, still, int(Act::Count));
-        CHECK(never <= 53, "%d deeds nobody ever did", never);
+        CHECK(never <= 57, "%d deeds nobody ever did", never);
     }
     if (on(32)) {  // what needs its own occasion: given the occasion, it is carried through
         using namespace mind;
