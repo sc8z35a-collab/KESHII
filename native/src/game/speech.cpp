@@ -232,7 +232,12 @@ float Stage::call(Actor& a, int name, Topic rest, float force, Fx& fx, int to) {
     if (to >= 0 && to != name) if (Actor* q = find(to)) q->e.mind.relation(name).named = true;
     const int c = rest == Topic::Count ? -1 : fresh(a, audio::SPOKEN, int(rest), name);
     a.said = rest, a.sound = Voice::None;
-    utter(a, c >= 0 ? n + "、" + words(c) : n + (force > 0.6f ? "！" : "。"), c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
+    std::string text = c >= 0 ? n + "、" + words(c) : n + (force > 0.6f ? "！" : "。");
+    if (takes && takes->ready() && c < 0 && !recorded(a, text)) {                   // that number nobody has called out so that one could make it out: then quietly, or not at all
+        text = n + (force > 0.6f ? "。" : "！");
+        if (!recorded(a, text)) return rest == Topic::Count ? 0 : say(a, rest, force, fx, to);
+    }
+    utter(a, std::move(text), c, 0.40f + 0.65f * std::min(force, 1.1f), fx);
     if (rest == Topic::Count) return a.speaking;
     lately_[size_t(rest)] = a.e.mind.why.range(14, 34);
     if (to >= 0 && to != a.e.id && a.talking < 0) expect(a, to, rest, c, a.speaking, force);
