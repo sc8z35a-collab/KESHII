@@ -119,7 +119,7 @@ heart::Mask Stage::under(const Actor& a, Deed d) const {
     // in the middle of a conversation the words are asked one by one whether they fit; one can talk in pain, in fear and in anger
     if (a.talking >= 0 && (d == D_CHAT || d == D_GREET || d == D_RUMOUR)) return heart::ANY & ~heart::one(Feel::Numb);
     if (a.will.busy && a.will.now.deed == d && a.will.now.who < 0 && (d == D_DRESS || d == D_LICKWOUND || d == D_CHECKUP || d == D_PUTTY)) return heart::ANY;      // its own wounds: with whatever face
-    if (d == D_SERVER && a.e.mind.hunger > 3) return heart::ANY & ~heart::of(Feel::Pain, Feel::Afraid);                                                         // the hungry eat, in grief too
+    if (d == D_SERVER && a.e.mind.hunger > 3) return heart::ANY & ~heart::one(Feel::Afraid) & (a.e.mind.painTotal() > 0.7f ? ~heart::one(Feel::Pain) : heart::ANY);      // the hungry eat, in grief too, and limp there
     return heart::deed(d);
 }
 // What would make it ashamed of itself, or would be too much to ask of it, seeing what has been between the two: 0 nothing .. 1 and more,

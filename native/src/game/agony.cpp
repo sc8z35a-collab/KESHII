@@ -34,6 +34,11 @@ void Stage::wail(Actor& a, Move m, int arg, Voice v, float force, float words, F
     w.force = force, w.strain = sat(1.3f * force - 0.45f);
     a.a.voiceWait = std::max(a.a.voiceWait, 1.2f + 1.5f * force);
     if (v == Voice::Scream && w.hoarse > 0.62f) v = Voice::Moan, force *= 0.8f;                 // there is nothing left to scream with
+    // a wound that goes on throbbing is not told anew every few seconds: the hand on it and the face say it, the words come now and then
+    if (m == Move::Pain && force < 0.62f && !a.held && w.byHand <= 0) {
+        if (float(lived_) - a.ached < 11 + 9 * a.e.mind.trait[BRAVADO] - 5 * a.e.mind.trait[DRAMA]) return;
+        a.ached = float(lived_);
+    }
     if (force > 0.6f) w.hoarse = sat(w.hoarse + 0.05f * force * (v == Voice::Scream ? 2.f : 1.f));
     (m == Move::Pain ? aches_[size_t(arg)] : dreads_[size_t(arg)])++;
     if ((a.e.mind.why.due(words) || !mayCry(a, v, force)) && saying(a, m, arg, std::min(force, 1.1f), fx)) { a.rank = force > 0.75f ? 3 : force > 0.4f ? 2 : 1; return; }

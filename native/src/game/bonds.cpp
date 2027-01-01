@@ -554,7 +554,7 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
     else if (w.guilt > 0.5f) {                                    // what have I done
         queue(w, D_PANT), queue(w, D_SORRY, l.e.id, -1, false, there, 0.07f);
         if (l.e.exposed() > 0.05f) queue(w, w.putty > 0 ? D_PUTTY : w.e.naked() ? D_LICKWOUND : D_DRESS, l.e.id, -1, false, there, 0.038f);
-        queue(w, D_STROLL, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
+        queue(w, D_GO, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
     } else if (m.trait[CRUEL] > 0.62f && w.e.mind.why.due(m.trait[CRUEL]) && w.e.hands()) {
         // off with it to a place where nobody looks on, and there it goes on
         if (site == HOME && storeyOf(there) >= 0 && l.lying && w.lastHaul != l.e.id && w.e.mind.why.due(0.55f * m.trait[CRUEL])) w.lastHaul = l.e.id, queue(w, D_HAULOFF, l.e.id, -1, false, there, 0.040f);
@@ -566,12 +566,13 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
         else if (!bare && w.e.hands() && w.e.mind.why.due(0.3f)) queue(w, D_STRIPROB, l.e.id, -1, false, there, 0.034f);
         queue(w, D_STRUT), queue(w, D_PANT);
         if (hurt && w.e.hands()) queue(w, w.putty > 0 ? D_PUTTY : w.e.naked() ? D_LICKWOUND : D_DRESS);
-        queue(w, D_STROLL, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
+        queue(w, D_GO, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
     } else {
         queue(w, D_PANT);
         if (hurt && w.e.hands()) queue(w, D_CHECKUP), queue(w, w.putty > 0 ? D_PUTTY : w.e.naked() ? D_LICKWOUND : D_DRESS);
-        queue(w, D_STROLL, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
+        queue(w, D_GO, -1, -1, false, spot(w, 0.06f, 0.2f), 0.025f);
     }
+    // (to go off after that is no walk for pleasure: one does it hurt and angry, too)
     // the one who lost: away from there, then it looks at itself
     const bool bleeding = l.e.exposed() > 0.05f || l.e.bleeding() > 0.05f;
     if (!line) {
@@ -581,7 +582,7 @@ void Stage::aftermath(Actor& w, Actor& l, Fx& fx) {
         if (pal && way(foot(l), foot(*pal)) < 0.6f && w.e.mind.why.due(0.75f)) queue(l, D_TELLON, pal->e.id, w.e.id, false, foot(*pal), 0.08f);
         else if (q.trait[TEARFUL] > 0.45f || q.weeper) queue(l, D_SOB);
         if (q.trait[GRUDGE] > 0.6f && l.vow == -1 && q.relation(w.e.id).like < -0.55f) l.vow = w.e.id;
-        queue(l, q.trait[GRUDGE] > 0.6f ? D_PLOT : D_STROLL, -1, -1, false, spot(l, 0.05f, 0.15f), 0.025f);
+        queue(l, q.trait[GRUDGE] > 0.6f ? D_PLOT : D_GO, -1, -1, false, spot(l, 0.05f, 0.15f), 0.025f);
     } else queue(l, D_CHECKUP);
     // whoever has been watching has something to say about it
     int said = 0;

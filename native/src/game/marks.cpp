@@ -138,6 +138,7 @@ void Stage::masks(Actor& a, float dt) {
 }
 
 // ------------------------------------------------------------------------------------------------- one after the other
+static bool spareTime(const Will& w) { return !w.busy || (Will::idle(w.now.deed) && !w.now.meant); }      // nothing that matters to it
 void Stage::manners(Actor& a, float dt, Fx& fx) {
     if (a.e.dead) return;
     Ways& y = a.ways;
@@ -189,10 +190,17 @@ void Stage::manners(Actor& a, float dt, Fx& fx) {
     if (free && near) renown(a, *near, fx);
     if (w.has(Mark::Tests) > STRONG) tests(a, free, fx);
     if (near && free) customs(a, *near, fx);
-    if (y.silence <= 0 && y.silenceWait <= 0 && near && free && w.has(Mark::Silent) > STRONG && bond(a, near->e.id) > 0.3f && atEase(*near) && !w.busy && !near->will.busy && near->ways.silence <= 0 && flat(foot(*near) - foot(a)) < 0.06f) {
-        const float t = m.why.pause(18, 45);
-        for (auto [k, o] : {std::pair{&a, near}, std::pair{near, &a}}) k->ways.silence = t, k->ways.with = o->e.id, k->ways.silenceWait = t + 150;
-        silences_++;
+    // with the one it likes best of those beside it nothing has to be said for a while
+    if (y.silence <= 0 && y.silenceWait <= 0 && a.talking < 0 && w.has(Mark::Silent) > STRONG && spareTime(w)) {
+        Actor* dear = nullptr;
+        for (auto& o : actors)
+            if (o.get() != &a && !o->e.dead && !o->hidden && !o->held && o->talking < 0 && o->speaking <= 0 && o->ways.silence <= 0 && flat(foot(*o) - foot(a)) < 0.07f && std::fabs(foot(*o).y - foot(a).y) < 0.03f
+                && bond(a, o->e.id) > (dear ? bond(a, dear->e.id) : 0.3f) && atEase(*o) && spareTime(o->will)) dear = o.get();
+        if (dear) {
+            const float t = m.why.pause(18, 45);
+            for (Actor* k : {&a, dear}) { if (k->will.busy) k->will.drop(); k->ways.silence = t, k->ways.with = (k == &a ? dear : &a)->e.id, k->ways.silenceWait = t + 150; }
+            silences_++;
+        }
     }
 }
 

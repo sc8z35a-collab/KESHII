@@ -384,7 +384,7 @@ struct Actor {
     double shifted = 0;            // when it last moved its weight
     float idle = 1;                // seconds to the next small movement
     int rank = 0;                  // of what it is saying now
-    float cutT = 0, cried = -99;                // seconds before a scream may break off its own words again
+    float cutT = 0, cried = -99, ached = -99;                // seconds before a scream may break off its own words again
     float breath = 0;              // seconds before it says the next thing
     float mute = 0;                // has nothing more to say of its own accord
     // ---- what it has to say to him: speak.cpp

@@ -68,7 +68,8 @@ void Stage::serverOffers(Actor& a, std::vector<Offer>& out) {
     const Mind& m = a.e.mind;
     const int me = serverTurn(a.e.id), n = int(server.line.size());
     const float hunger = sat(m.hunger / 9 + 0.35f * m.need[N_FOOD]), calm = sat(0.5f * m.strain());
-    const float like = 0.25f + 0.55f * hunger + 0.30f * calm + 0.15f * m.trait[GREED] - (me < 0 ? 0.07f * float(n) : 0.f) - (server.boss >= 0 && server.boss != a.e.id ? 0.25f * (1 - hunger) : 0.f);
+    const float like = 0.25f + 0.55f * hunger + 0.30f * calm + 0.15f * m.trait[GREED] - (me < 0 ? 0.07f * float(n) : 0.f) - (server.boss >= 0 && server.boss != a.e.id ? 0.25f * (1 - hunger) : 0.f)
+        - 1.1f * sat((m.painTotal() - 0.45f) / 0.45f) * (1 - 0.6f * hunger);      // who is badly hurt sees to that first
     if (like > 0.05f) propose(a, out, D_SERVER, serverPlace(me < 0 ? n : me), 0.016f, like);
 }
 bool Stage::atServer(Actor& a, float dt, Fx& fx) {
@@ -78,6 +79,7 @@ bool Stage::atServer(Actor& a, float dt, Fx& fx) {
     const vec3 f = foot(a), s = shoulder(a), knob = k.at + vec3{0, 0.044f, 0.012f};
     auto end = [&](float outcome) { std::erase(k.line, a.e.id); if (k.boss == a.e.id) k.boss = -1; a.foe = -1, a.waitT = 0, a.span = 0; came[D_SERVER][outcome > 0]++; w.finish(m, outcome); };
     if (!k.there || !penned(f) || !a.e.hands()) { end(-0.2f); return true; }
+    if (m.painTotal() > 0.7f && m.hunger < 8 && w.step < 10) { end(-0.1f); return true; }      // it hurts too much to stand in line
     int me = serverTurn(a.e.id);
     if (me < 0) k.line.push_back(a.e.id), me = int(k.line.size()) - 1, a.marks = 0;
     Actor* first = me > 0 ? find(k.line[0]) : nullptr;
