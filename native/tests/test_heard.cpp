@@ -111,8 +111,10 @@ int main(int argc, char** argv) {
     said = cry = him = 0, talk = 0, cries.clear();
     const float t0 = t;
     Rng r(seed);
+    double heads = 0; int looks = 0;                                     // how many there are to say anything
     while (t - t0 < minutes * 60) {
         step();
+        if (Stage& p = pit ? g->pit : g->factory; (looks++, true)) for (auto& a : p.actors) heads += !a->e.dead && !a->hidden;
         if (touch && t - t0 > next) {
             Stage& s = g->stage();
             if (held >= 0) { if (Actor* a = s.find(held)) { a->held = false, s.phys.bodies[size_t(a->body)].held = false; } held = -1, next += 14; }
@@ -124,7 +126,7 @@ int main(int argc, char** argv) {
             }
         }
         if (minutes >= 10 && t - t0 > float(slice + 1) * 300 - 0.01f) {
-            printf("  %d to %d min: %d sentences, %d cries, %d to or about him\n", slice * 5, slice * 5 + 5, said - all[0], cry - all[1], him - all[2]);
+            printf("  %d to %d min: %d sentences, %d cries, %d to or about him; %.1f of them\n", slice * 5, slice * 5 + 5, said - all[0], cry - all[1], him - all[2], heads / std::max(looks, 1)), heads = 0, looks = 0;
             worst = std::min(worst, said - all[0]), all[0] = said, all[1] = cry, all[2] = him, slice++;
         }
     }

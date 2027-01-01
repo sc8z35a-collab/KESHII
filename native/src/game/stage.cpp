@@ -1278,11 +1278,12 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(i
         Eraser& e = a.e;
         Body& b = phys.bodies[size_t(a.body)];
         b.friction = (a.tugT -= dt) > 0 ? 0.03f : Body{}.friction;
-        bool sup = phys.supported(a.body) || b.asleep || a.guide.kind != Guide::None;
+        const bool packed = a.place == AT_BOX && a.slot >= 0 && !a.held;                       // lies in its place between the others
+        bool sup = phys.supported(a.body) || b.asleep || a.guide.kind != Guide::None || (packed && length(b.p - b.target) < 0.015f);
         a.airT = sup || a.held ? 0 : a.airT + dt;
         a.air = a.airT > 0.07f;
         bool wasLying = a.lying;
-        a.lying = !a.held && !a.air && a.guide.kind == Guide::None && a.upAxis.y < 0.55f;
+        a.lying = !a.held && !a.air && !packed && a.guide.kind == Guide::None && a.upAxis.y < 0.55f;
         if (a.lying && !wasLying && !e.dead && a.guide.kind == Guide::None && a.gait.kind != Gait::Lower && !(a.will.busy && a.order.left > 0 && a.order.act == Act::Crawl)) feel(a, S_TOPPLED, (a.place == AT_HOME ? 0.25f : a.bolted ? 0.3f : 0.55f) * (corners(a) ? 0.6f : 1.2f), a.struckT > 0 ? a.struckBy : -1, foot(a));
         a.thrown = std::max(0.f, a.thrown - dt);
         if (!e.dead) perceive(a, dt, hand, fx);

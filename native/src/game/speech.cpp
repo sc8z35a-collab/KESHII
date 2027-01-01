@@ -148,7 +148,7 @@ bool Stage::hasFloor(const Actor& a, int rank) const {
     for (auto& k : actors) {
         if (k.get() == &a || k->hidden || k->speaking <= 0.10f) continue;
         // whoever talks at the other end of the room is in nobody's way, unless there are too many of them to follow anything
-        if (rank < 3 && k->body >= 0 && a.body >= 0 && !k->held && k->place != AT_PRESS && length(foot(*k) - foot(a)) > (k->e.id == focus ? 0.11f : 0.085f) && ++loud < 5) continue;
+        if (rank < 3 && k->body >= 0 && a.body >= 0 && !k->held && k->place != AT_PRESS && length(foot(*k) - foot(a)) > (k->e.id == focus ? 0.095f : 0.065f) && ++loud < 6) continue;
         const bool star = k->held || k->e.id == focus || k->place == AT_PRESS;               // everybody listens to that one
         if (rank == 2 && uproar > 0 && !star && k->body >= 0 && a.body >= 0 && ++loud < 3) continue;      // something is after them: nobody waits for his turn
         if (rank < (star ? 4 : 3) && !(rank == 2 && k->rank != 1 && !star)) return false;
@@ -158,13 +158,13 @@ bool Stage::hasFloor(const Actor& a, int rank) const {
 bool Stage::mayTalk(Actor& a, Topic t, float force) {
     const bool mine = a.held || a.e.id == focus;
     if (force > 0.8f) return true;
-    if (voicesUp_ > (mine ? 5.4f : 4.8f)) return false;
+    if (voicesUp_ > (mine ? 6.0f : 5.4f)) return false;
     if (t != Topic::Count && lately_[size_t(t)] > 0 && !mine && force < 0.65f) return false;
     if (a.held) return true;
     const bool small = force < 0.42f;
     if (small) {
-        if (a.mute > 0 || quiet_ > 0 || chatter_ < (mine ? 0.5f : 1.f) || voicesUp_ > 3.6f) return false;
-        chatter_ -= mine ? 0.5f : 1.f, quiet_ = a.e.mind.why.pause(0.3f, 1.0f), a.mute = mine ? a.e.mind.why.pause(2, 4.5f) : a.e.mind.why.pause(2.2f, 5.5f);
+        if (a.mute > 0 || quiet_ > 0 || chatter_ < (mine ? 0.5f : 1.f) || voicesUp_ > 4.2f) return false;
+        chatter_ -= mine ? 0.5f : 1.f, quiet_ = a.e.mind.why.pause(0.2f, 0.7f), a.mute = mine ? a.e.mind.why.pause(1.6f, 3.6f) : a.e.mind.why.pause(1.8f, 4.5f);
     } else if (a.mute > 0 && force < 0.6f && !mine) return false;
     else a.mute = std::max(a.mute, mine ? 0.9f : 1.6f);
     return true;

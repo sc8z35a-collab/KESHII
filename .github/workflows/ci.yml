@@ -120,6 +120,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 > /dev/null; chmod +x b/*; mkdir -p fail h; export KESHII_ASSETS=$PWD/assets
           one() { n=$(echo "$*" | tr ' ' '_'); KESHII_DATA=$(mktemp -d) timeout 3000 b/t_heard "$@" > "h/$n.txt" 2>&1; tail -n 6 "h/$n.txt" | grep -E 'FAIL|exceed|bort' | sort | uniq -c | head -5 | sed "s/^/$n: /" >> fail/heard.txt; }
           export -f one; printf '%s\n' '0 3 5' '0 3 6' '0 3 7' '0 3 8' '1 3 5' '1 3 6' '1 3 7' '1 3 8' '0 3 5 touch' '1 3 5 touch' '0 20 9' '1 20 9' | xargs -P 4 -I{} bash -c 'one {}'
+          grep -h 'nobody has recorded' h/*.txt | sort | uniq -c | head -8 >> fail/heard.txt || true
           b/t_voice > h/voice.txt 2>&1 || grep FAIL h/voice.txt | head -5 >> fail/heard.txt; [ -s fail/heard.txt ] || rm -f fail/heard.txt
           grep -hE 'sentences a min|min:|recordings' h/*.txt | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=heard::/'; echo; tail -n 2 h/voice.txt
       - uses: actions/upload-artifact@v4

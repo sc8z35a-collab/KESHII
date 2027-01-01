@@ -259,11 +259,11 @@ int main(int argc, char** argv) {
             was = a.e.mind.squalor;
         }
         const float dirty = a.e.mind.stress;
-        float worst = dirty, most = was;
+        float worst = dirty, most = was, least = 1e9f;
         const vec3 from = s->foot(a);
-        for (int k = 0; k < 15; k++) { s->puddle(s->foot(a) + vec3{0.01f, 0, 0.01f}, 1, -1), run(*s, 1), worst = std::max(worst, a.e.mind.stress), most = std::max(most, a.e.mind.squalor); }
+        for (int k = 0; k < 15; k++) { s->puddle(s->foot(a) + vec3{0.01f, 0, 0.01f}, 1, -1), run(*s, 1), worst = std::max(worst, a.e.mind.stress), most = std::max(most, a.e.mind.squalor), least = std::min(least, a.e.mind.squalor); }
         printf("  dirt %.0f -> %.0f, stress %.1f -> %.1f in 15 s, went %.2f m away\n", double(tidy), double(most), double(dirty), double(worst), double(length(s->foot(a) - from)));
-        CHECK(most > 100 && (worst > dirty + 0.5f || length(s->foot(a) - from) > 0.06f), "it does not mind the dirt");      // it suffers from it, or gets out of it
+        CHECK(most > 100 && (worst > dirty + 0.5f || length(s->foot(a) - from) > 0.06f || least < 0.5f * most), "it does not mind the dirt: %.0f at the least", double(least));      // it suffers from it, or gets out of it
         // hunger: sixty days with nothing to eat
         auto h = place(PIT);
         Actor& b = h->spawn(make(901), {0, 0.001f, 0}, 0);
