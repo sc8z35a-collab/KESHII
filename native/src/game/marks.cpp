@@ -174,7 +174,7 @@ void Stage::manners(Actor& a, float dt, Fx& fx) {
     if ((y.think -= dt) > 0) return;
     const float span = 0.5f + 0.02f * float(a.e.id % 10);
     y.think = span;
-    if (y.excuse <= 0 && w.over != D_REST && w.overWas < -0.3f && w.done != y.began) excuses(a, fx);
+    if (y.excuse <= 0 && w.over != D_REST && w.overWas < -0.12f && (!w.busy || w.t < 12)) excuses(a, fx);          // what it did last came to nothing
     if (!atEase(a) || a.speaking > 0) return;
     Actor* near = nullptr;
     among(a, 0.11f, &near);
