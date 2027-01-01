@@ -262,6 +262,8 @@ void Stage::warmth(Actor& a, float dt) {
     const float shone = g * 1.3f * size;                            // 26 W go out before the bars; its front catches this much of them a hand's breadth away
     w = sat(w + dt * SWIFT * (made + shone - lets * (skin - room) - lost) / (0.045f * size * 1500) / 45);
     if (g > 0.1f) m.phys[CORTISOL] *= std::exp(-0.03f * g * dt);
+    // whoever stands still gets its breath back, whoever sits down to rest much sooner; not in the cold, and not in pain
+    if (pace < 0.15f && !a.held && will::stanceOf(a.will.now.deed) != will::Stance::Hostile) m.phys[FATIGUE] = std::max(0.f, m.phys[FATIGUE] - dt * (a.lying || (a.will.busy && a.will.now.deed == will::D_REST) ? 0.011f : 0.0035f) * smooth(0.10f, 0.42f, w) * (1 - 0.7f * m.painTotal()));
 }
 // What the straw, the fruit and a full bladder make possible.
 void Stage::sweets(Actor& a, std::vector<Offer>& out) {

@@ -346,6 +346,11 @@ void Stage::hunting(float dt, Fx& fx) {
                 int with = 0;
                 for (auto& o : actors) if (o->will.busy && o->will.now.deed == D_FEND && o->will.now.thing == b.id && length(shoulder(*o) - b.p) < 0.08f + 0.35f * beastLen(b)) F += might(*o), with++;
                 mouths(b, *a, dt);
+                // what is smaller than itself it beats with its own hands, the timid one later and less
+                if (Mind& am = a->e.mind; k.small && !a->e.dead && a->e.hands() && am.phys[AWAKE] > 0.3f && !am.ordeal.rules() && int((b.hold - dt) / 0.9f) != int(b.hold / 0.9f) && am.why.due(1 - 0.5f * am.trait[COWARD])) {
+                    b.life -= 0.085f * might(*a) / k.power, blows_++, am.phys[FATIGUE] = sat(am.phys[FATIGUE] + 0.02f);
+                    act(*a, Act::Punch, b.p + vec3{0, 0.004f, 0}, 1.4f, 0.5f), fx.play(Snd::Slap, b.p, 0.3f, 1.1f);
+                }
                 if ((b.bite -= dt) <= 0) {
                     // it snaps at the strongest of them, or goes on with what it has
                     Actor* worst = nullptr;
@@ -353,11 +358,12 @@ void Stage::hunting(float dt, Fx& fx) {
                     b.bite = k.small ? 1.7f : 2.0f;
                     if (worst && !(int(b.hold / 2) & 1)) bites(b, *worst, 0.55f * k.bite, fx), knock(*worst, normalize(shoulder(*worst) - b.p + vec3{0, 0.02f, 0}) * 0.004f * std::min(k.power, 5.f) / 5, shoulder(*worst), 0.5f);
                     else bites(b, *a, 0.8f * k.bite, fx);
-                    if (k.small) b.fed = std::min(1.f, b.fed + 0.12f);              // so small a thing is full of a few mouthfuls
+                    if (k.small) b.fed = std::min(1.f, b.fed + 0.09f);              // so small a thing is full of a few mouthfuls
                     for (auto& o : actors) if (o.get() != a && off(rim(site), b.p) < -0.02f && rouses(*o) && length(shoulder(*o) - b.p) < 0.8f && (seen(*o, b.p) || o->will.now.deed == D_FEND)) takesStand(*o, b, a, fx);
                 }
                 if (b.life < (k.small ? 0.02f : 0.45f)) { beaten(b, a, fx); break; }
-                if (k.small && b.fed > 0.95f && !a->e.dead) { looses(*a), b.prey = -1, b.wait = 60, b.state = Beast::Flee, eaten_++; break; }
+                if (k.small && b.fed > 0.95f && !a->e.dead && (b.life > 0.97f || b.hold > 32)) {           // while it is being beaten it does not let go: then it is it or them
+                    looses(*a), b.prey = -1, b.wait = 60, b.state = Beast::Flee, eaten_++; break; }
                 if (k.small ? a->e.dead : (a->e.dead || (b.hold > 3.5f && F < strengthOf(b)))) {
                     b.state = k.small ? Beast::Feed : Beast::Carry, b.t = 0, b.to = k.small ? b.p : denOf(b);
                     if (!k.small) dragged_++, befalls(*a, beastEvent(b.kind, 1), 1, 2.5f);
@@ -448,7 +454,7 @@ bool Stage::fends(Actor& a, float dt, Fx& fx) {
     a.waitT = 0.75f + 0.35f * m.phys[FATIGUE];
     Thing* t = a.item >= 0 ? thing(a.item) : nullptr;
     const bool sharp = t && t->sharp(), pull = prey && prey->bind == 3 && !sharp && bond(a, prey->e.id) > 0.45f && (w.step & 1);
-    const float hit = 0.050f * might(a) * (sharp ? 2.4f : t && t->kind == Thing::Gun ? 3.0f : pull ? 0.7f : 1.f) / pred(b->kind).power;
+    const float hit = (pred(b->kind).small ? 0.085f : 0.050f) * might(a) * (sharp ? 2.4f : t && t->kind == Thing::Gun ? 3.0f : pull ? 0.7f : 1.f) / pred(b->kind).power;
     b->life -= hit, w.step++, blows_++;
     m.phys[FATIGUE] = sat(m.phys[FATIGUE] + 0.02f);
     if (pull) act(a, Act::Haul, shoulder(*prey), 1.5f, 0.7f); else act(a, sharp ? Act::Stab : w.step % 3 ? Act::Punch : Act::Push, b->p + vec3{0, 0.25f * L, 0}, 1.5f, 0.55f);

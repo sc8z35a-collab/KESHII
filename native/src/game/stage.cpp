@@ -864,7 +864,7 @@ void Stage::perceive(Actor& a, float dt, const Hand& hand, Fx& fx) {
     if (filth > 0.3f && every(5)) feel(a, S_DIRT, sat(filth * 1.2f));
     if (std::max(e.mould, age * 0.6f) > 0.3f && every(9)) feel(a, S_MOULD, std::max(e.mould, age * 0.5f));
     if (e.naked() && every(3.2f)) feel(a, S_NAKED, 0.8f);
-    if ((e.bleeding() > 0.05f || m.painTotal() > 0.35f) && every(2.4f)) feel(a, S_WOUND_THROB, sat(0.3f + e.bleeding() + m.painTotal() * 0.5f), -1, f, P_GUTS);
+    if ((e.bleeding() > 0.05f || m.painTotal() > 0.35f) && every(2.4f)) feel(a, S_WOUND_THROB, sat(0.3f + e.bleeding() + m.painTotal() * 0.5f), -1, f, Part(std::max_element(m.pain.begin(), m.pain.end()) - m.pain.begin()));
     if (dark > 0.55f && every(6)) feel(a, S_DARK, dark);
     if (e.ill > 0.2f && every(7)) feel(a, S_SICK, e.ill);
     if (e.old() && every(25)) feel(a, S_AGED, 0.7f);

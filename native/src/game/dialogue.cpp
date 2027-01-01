@@ -1391,7 +1391,7 @@ void Stage::dialogue(float dt, Fx& fx) {
             // the one who still can says so
             Actor* s = cause == says::BreakOff::Hand && broken->held ? other : broken;
             if (cause == -3 && s->speaking <= 0) { Line l = instead(*s); if (l.move == Move::NoTalk) utter(c, *s, s == a ? *b : *a, l, fx); }
-            if (cause >= 0 && !s->e.dead && !s->held && !s->e.mind.ordeal.rules() && s->speaking <= 0) utter(c, *s, s == a ? *b : *a, {Move::BreakOff, cause}, fx);
+            if (cause >= 0 && !c.leaves && !c.bye && !s->e.dead && !s->held && !s->e.mind.ordeal.rules() && s->speaking <= 0) utter(c, *s, s == a ? *b : *a, {Move::BreakOff, cause}, fx);
             shelve(c), part(c, -0.05f);
             continue;
         }

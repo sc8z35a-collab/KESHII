@@ -489,7 +489,9 @@ void Mind::feel(const Event& in) {
     // Tissue does not wait for attention.
     if (a.hurt > 0) {
         float p = a.hurt * e.strength * (0.55f + 0.9f * trait[PAINFUL]) * (1 - 0.55f * phys[ENDORPHIN]) * (1 - 0.6f * phys[SHOCK]);
-        pain[e.part] = sat(pain[e.part] + p * (1 - 0.5f * pain[e.part]));
+        // A wound that throbs by itself is the pain that is there already: it tells of it and adds nothing, or no pain would ever end.
+        if (e.type == S_WOUND_THROB && e.source < 0) pain[e.part] = std::max(pain[e.part], std::min(p, 0.3f)), p *= 0.5f;
+        else pain[e.part] = sat(pain[e.part] + p * (1 - 0.5f * pain[e.part]));
         phys[ADRENALINE] = sat(phys[ADRENALINE] + 0.5f * p);
         // A new ordeal begins, unless a worse one is still going on.
         const Ache k = acheOf(e.type, e.strength);
