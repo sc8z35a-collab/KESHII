@@ -194,7 +194,7 @@ void Stage::manners(Actor& a, float dt, Fx& fx) {
     if (y.silence <= 0 && y.silenceWait <= 0 && a.talking < 0 && w.has(Mark::Silent) > STRONG && spareTime(w)) {
         Actor* dear = nullptr;
         for (auto& o : actors)
-            if (o.get() != &a && !o->e.dead && !o->hidden && !o->held && o->talking < 0 && o->speaking <= 0 && o->ways.silence <= 0 && flat(foot(*o) - foot(a)) < 0.07f && std::fabs(foot(*o).y - foot(a).y) < 0.03f
+            if (o.get() != &a && !o->e.dead && !o->hidden && !o->held && o->talking < 0 && o->speaking <= 0 && o->ways.silence <= 0 && flat(foot(*o) - foot(a)) < 0.09f && std::fabs(foot(*o).y - foot(a).y) < 0.03f
                 && bond(a, o->e.id) > (dear ? bond(a, dear->e.id) : 0.3f) && atEase(*o) && spareTime(o->will)) dear = o.get();
         if (dear) {
             const float t = m.why.pause(18, 45);
@@ -426,7 +426,7 @@ void Stage::sitsWith(Actor& a, float dt) {
     Mind& m = a.e.mind;
     Actor* o = find(y.with);
     y.silence -= dt;
-    if (!o || o->e.dead || !atEase(a) || a.talking >= 0 || flat(foot(*o) - foot(a)) > 0.09f || o->ways.silence <= 0) { y.silence = 0; return; }
+    if (!o || o->e.dead || !atEase(a) || a.talking >= 0 || flat(foot(*o) - foot(a)) > 0.11f || o->ways.silence <= 0) { y.silence = 0; return; }
     a.think = std::max(a.think, 0.4f), a.mute = std::max(a.mute, 1.f);
     if (a.order.left <= 0.1f && a.e.hands()) act(a, Act::HandsLap, foot(a), 0.6f, 4);
     if (a.wearT <= 0.1f) a.wear = Mien::Calm, a.wearT = 1;
