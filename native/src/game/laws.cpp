@@ -69,7 +69,7 @@ void Stage::laws(Actor& a, float dt, Fx& fx) {
     Body& b = phys.bodies[size_t(a.body)];
     Sleeve& s = e.sleeve;
     // ---- cardboard drinks: it gets heavy with it, and the wind and the warmth carry it off again
-    const float wind = length(airAt(b.p) - b.v), wet = std::max(s.wet, 0.f), c = 10 + 45 * e.mind.phys[WARMTH];
+    const float wind = length(airAt(b.p) - b.v), wet = std::max(s.wet, 0.f), c = 10 + 45 * e.mind.phys[WARMTH] + 14 * glow(foot(a));
     if (!e.naked() && wet > 0) s.wet = std::max(0.f, wet - SWIFT * N::dries(clampf(c, 5, 45), site == PIT ? 0.85f : 0.5f, wind) * COAT_AREA / COAT_DRINKS * dt);
     const float m = std::max(0.045f * e.volume, 0.006f) + (e.naked() ? 0.f : COAT_DRINKS * wet);
     if (b.invM > 0 && std::fabs(1 / b.invM - m) > 0.0001f) b.mass(m);

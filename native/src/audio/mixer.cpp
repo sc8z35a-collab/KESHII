@@ -296,6 +296,7 @@ void Mixer::render(float* out, int frames) {
         if (s.fresh) s.l = gl, s.r = gr, s.fresh = false;
         float dl = (gl - s.l) / float(frames), dr = (gr - s.r) / float(frames);
         float top = s.p.r.wall > 1.5f ? 1300.f : s.p.r.wall > 0.5f ? 3400.f : lerp(17000.f, 5200.f, sat(dist / 2.5f));
+        top = std::min(top, std::sqrt(2.0e9f / std::max(dist, 1.f)));              // the air itself swallows what is high, with the square of its pitch: 14 kHz are left after ten metres, 4.5 after a hundred
         if (s.p.voice) top = std::min(top, lerp(17000.f, 4200.f, sat(w.away))), top = (w.shade > 0 ? std::min(top, clampf(1.1f / std::sqrt(w.shade) * 60, 500.f, 5000.f)) : top) * (1 - 0.86f * sat(w.hand)), top = lerp(top, std::min(top, 480.f), sat(w.water));
         if (s.top <= 0) s.top = top, s.bend = bend, s.press = press;
         s.top += (top - s.top) * std::min(1.f, float(frames) * dt * 14);

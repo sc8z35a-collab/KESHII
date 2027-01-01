@@ -1,6 +1,7 @@
 // What makes their lives sweeter or worse at home: straw to nest in, mandarins, a small room for two, the heater,
 // little cups, what comes of drinking, and those who have become a family.
 #include "game/game.h"
+#include "sim/nature.h"
 
 using namespace mind;
 using namespace rules;
@@ -232,17 +233,35 @@ static void remove(Stage& s, int id) {
 float Stage::glow(vec3 p) const {
     if (site != HOME || stove < 0.05f) return 0;
     const vec3 e = p - stoveP;
-    const float d = length(vec3{e.x, 0, e.z}), face = d > 1e-3f ? dot(e, stoveN) / d : 1;
-    return stove * smooth(0.36f, 0.07f, d) * lerp(0.35f, 1.f, sat(0.5f + face)) * smooth(0.25f, 0.10f, std::fabs(e.y));
+    const float d2 = len2(e), d = std::sqrt(d2), face = d > 1e-3f ? dot(e, stoveN) / d : 1;
+    return stove * std::min(1.5f, (sq(0.09f) + sq(0.04f)) / (d2 + sq(0.04f))) * lerp(0.15f, 1.f, sat(face));       // with the square of the way, 1 at nine centimetres
 }
+// Its own small stove burns on, and the room takes it away again: through the air that moves past it, through what it wears and lies in, by what
+// dries off it, and less of it where others stand close. 32 degrees is what it likes.
 void Stage::warmth(Actor& a, float dt) {
+    namespace N = nature;
     Eraser& e = a.e;
     if (e.dead) return;
-    float& w = e.mind.phys[WARMTH];
-    const float g = glow(foot(a)), wet = std::max(e.sleeve.wet, 0.f);
-    const float to = 0.50f + 0.40f * heat_ - (e.naked() ? 0.20f : 0.f) - 0.16f * wet - 0.30f * sat(1 - e.blood) - (site == PIT ? 0.12f : 0.f) + 0.75f * g;
-    w = sat(approach(w, sat(to), g > 0.1f ? 1 / 14.f : 1 / 70.f, dt));
-    if (g > 0.1f) e.sleeve.wet = std::max(0.f, wet - 0.02f * g * dt), e.mind.phys[CORTISOL] *= std::exp(-0.03f * g * dt);
+    Mind& m = e.mind;
+    float& w = m.phys[WARMTH];
+    const vec3 f = foot(a), p = shoulder(a);
+    const float wet = std::max(e.sleeve.wet, 0.f), skin = 10 + 45 * w, size = std::max(e.volume, 0.15f), g = glow(f);
+    const float room = (site == PIT ? 16.f : site == FACTORY ? 22.f : 21 + 9 * heat_) - (site == HOME ? 4.f : 1.f) * smooth(0.45f, 0.95f, dark);      // at night the cold comes through the panes
+    const float wind = length(airAt(p) - (a.body >= 0 ? phys.bodies[size_t(a.body)].v : vec3{}));
+    const float h = N::exchange(skin, room, 0.03f, wind, 0.9f);
+    float straw = 0;                                                // still air between the stalks
+    if (const Thing* n = nestOf(a); n && n->body >= 0 && flat(phys.bodies[size_t(n->body)].p - f) < 0.035f) straw = 0.16f;
+    const float card = e.naked() ? 0.f : 0.048f * std::exp(-2.5f * wet);
+    int close = 0;
+    for (const auto& o : actors) if (o.get() != &a && !o->e.dead && !o->hidden && std::fabs(foot(*o).y - f.y) < 0.02f && flat(foot(*o) - f) < 0.036f) close++;
+    const float area = 0.0074f * std::pow(size, 0.667f), open = area * (1 - 0.13f * float(std::min(close, 3)));
+    const float lets = open * (0.4f / (1 / h + straw) + 0.6f / (1 / h + card + straw));                                      // W/K
+    const float pace = a.body >= 0 ? sat(length(phys.bodies[size_t(a.body)].v) / 0.12f) : 0.f, shakes = a.a.mien == Mien::Shivering ? 1.f : smooth(0.34f, 0.20f, w);
+    const float made = size * (0.86f * lerp(0.35f, 1.f, sat(e.blood)) * (1 - 0.2f * sat(m.starved())) + 0.45f * pace + 0.30f * shakes);      // W
+    const float lost = 2.45e6f * N::dries(skin, site == PIT ? 0.85f : 0.5f, wind) * area * (0.35f * std::min(wet, 1.f) + 0.30f * m.phys[SWEAT]);
+    const float shone = g * 1.3f * size;                            // 26 W go out before the bars; its front catches this much of them a hand's breadth away
+    w = sat(w + dt * SWIFT * (made + shone - lets * (skin - room) - lost) / (0.045f * size * 1500) / 45);
+    if (g > 0.1f) m.phys[CORTISOL] *= std::exp(-0.03f * g * dt);
 }
 // What the straw, the fruit and a full bladder make possible.
 void Stage::sweets(Actor& a, std::vector<Offer>& out) {
