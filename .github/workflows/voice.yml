@@ -131,7 +131,7 @@ jobs:
         run: |
           mkdir -p packs fail; rm -f raw/*.npz; python tools/voice/act/pack_takes.py raw packs > pack.log 2>&1 || tail -n 5 pack.log > fail/pack.txt; cat pack.log
           python tools/voice/act/pack_cries.py cries assets packs || echo 'the cries could not be packed' > fail/cries.txt
-          ls raw/*_heard.txt > /dev/null 2>&1 && awk -F'\t' '{n++; w+=($2>1?1:$2); b+=($2>0.55)} END{printf "%d heard, %.0f%% of the sounds wrong, %d hard to understand\n", n, 100*w/n, b}' raw/*_heard.txt >> pack.log
+          ls raw/*_heard.txt > /dev/null 2>&1 && awk -F'\t' '{l[$1]=$2} END{for(k in l){n++; w+=(l[k]>1?1:l[k]); b+=(l[k]>0.55); c+=(l[k]>0.8)} printf "%d heard, %.0f%% of the sounds wrong, %d hard to understand, %d not at all\n", n, 100*w/n, b, c}' raw/*_heard.txt >> pack.log
           ls raw/[0-9]*.txt | grep -v _ | xargs cat | awk -F'\t' '{n[$2]++; d[$2]+=$3; m[$2]+=$5; f[$2]+=($5<2.0); o[$2]+=$8} END{for(s in n) printf "%s\t%d takes\t%.1f h\tmelody %.1f\tflat %.0f%%\todd %d\n", s, n[s], d[s]/3600, m[s]/n[s], 100*f[s]/n[s], o[s]}' | sort | tee counts.txt
           { grep -E 'recordings|cries,|heard,' pack.log; cat counts.txt; } | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=voice::/'; echo; cp counts.txt packs/
           grep -oE '[0-9]+ not yet made' pack.log | awk '{exit !($1 > 2500)}' && grep recordings pack.log > fail/left.txt; tools/ci/say.sh fail

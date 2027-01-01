@@ -1,12 +1,13 @@
 # Packs the recordings for the game: pack_takes.py <folder of record.py> <folder for the packs>
 #   assets/takes<n>.pack, read by native/src/audio/takes.h. The recordings go in as they are: nothing is coded twice.
-import collections, os, struct, sys
+import collections, glob, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.dirname(HERE)]
 import numpy as np
 import record
 from record import VOICES
 from takes import key
 from pack import split
+LOOSE = set('scream burn fright wail panic dying fall'.split())          # as in check.py
 FILE = 95 << 20                                                        # one file: a repository takes none above 100 MB, a package holds four of them
 
 def crc_table():
@@ -31,14 +32,24 @@ def seconds(d):
 
 if __name__ == '__main__':
     raw, out = sys.argv[1:3]; seen, now, files, size, lost = set(), [], [], 0, 0
+    # what the second pair of ears cannot make out even the third time stays out (check.py): the game then takes another sentence
+    kind, w = {}, {}
+    for p in glob.glob(f'{raw}/*.txt'):
+        part = os.path.basename(p)[:-4]
+        if part.isdigit():
+            for l in open(p): c = l.split('\t'); kind[c[0]] = c[1]
+        elif part.endswith('_heard'):
+            for l in open(p): c = l.split('\t'); w[c[0]] = float(c[1])
+    bare = {n for n, x in w.items() if x > 0.8 and kind.get(n) not in LOOSE}; mute = set()
     for rank, n, v, text, *_ in record.jobs():
         q = (*key(text), VOICES.index(v))
         if q in seen: continue
         if not os.path.exists(f'{raw}/{n}.ogg'): lost += 1; continue
+        if n in bare: mute.add(n); continue
         seen.add(q); d = even(open(f'{raw}/{n}.ogg', 'rb').read())
         if size + len(d) > FILE: files.append(now); now, size = [], 0
         now.append((q, seconds(d), d)); size += len(d)
-    files.append(now); print(len(seen), 'recordings,', lost, 'not yet made')
+    files.append(now); print(len(seen), 'recordings,', lost, 'not yet made,', len(mute), 'left out because nobody would understand them')
     for i, now in enumerate(files):
         heads, body, rows = {}, [], []
         for (k, end, v), sec, d in now: h, d = split(d); rows.append((k, end, v, heads.setdefault(h, len(heads)), sec, len(d))); body.append(d)
