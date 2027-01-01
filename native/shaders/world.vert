@@ -27,6 +27,8 @@ void main() {
         p = vec3(dot(a, p), dot(b, p), dot(c, p)) + d;
         n = vec3(dot(a, n), dot(b, n), dot(c, n));
     }
+#else
+    if (((C.c[gl_InstanceIndex].part >> 16) & 1u) == 1u) p = vec3(0.0, -4000.0, 0.0);      // without its bones a body would lie about where the world begins: then rather not at all
 #endif
     oP = p - S.shift;
     oN = n;
