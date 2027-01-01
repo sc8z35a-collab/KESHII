@@ -503,7 +503,7 @@ void Mind::feel(const Event& in) {
             if (float(o.tier()) + 0.15f >= was) ordeal = o;
             else ordeal.force = std::min(1.f, ordeal.force + 0.15f * e.strength), ordeal.t = std::max(0.f, ordeal.t - 0.4f);
             static const float WEAR[] = {0, .01f, .04f, .16f, .07f, .05f, .02f, .24f, .60f, .62f};
-            torment += again * WEAR[size_t(k)] * (0.5f + 0.8f * trait[PAINFUL]) * (0.4f + 0.6f * e.strength);
+            torment = std::min(torment + again * WEAR[size_t(k)] * (0.5f + 0.8f * trait[PAINFUL]) * (0.4f + 0.6f * e.strength), 2.6f);      // past that there is no more to be felt
         }
     }
 }
@@ -878,7 +878,7 @@ void Mind::tick(const Context& c) {
     grow(N_CLEAN, trait[CLEAN] * (0.8f * std::max(c.dirtOnMe, c.dirt) + 0.2f) + 0.25f * dirty, 0.05f);
     grow(N_COVER, c.naked ? emo[SHAME] + 0.2f : 0, 0.8f);
     grow(N_REST, phys[FATIGUE] * 0.8f + 0.3f * trait[LAZY] + 0.4f * phys[SLEEPDEBT], 0.03f);
-    grow(N_COMPANY, (0.2f + 0.5f * trait[SOCIAL] + 0.4f * social) * (1 - sat(c.company * 0.4f)) * (1 - 0.6f * sat(starving)) + 0.3f * emo[LONELY], 0.02f);
+    grow(N_COMPANY, (0.2f + 0.5f * trait[SOCIAL] + 0.4f * social) * (1 - sat(c.company * 0.4f)) * (1 - 0.6f * sat(starving)) + 0.3f * emo[LONELY] + (0.15f + 0.30f * trait[TALKATIVE] + 0.20f * trait[SOCIAL]) * (1 - 0.5f * sat(starving)), 0.02f);      // in company, too, one wants to be spoken with
     grow(N_STATUS, 0.7f * trait[DOMINANT] * (1 - belief[B_WORTH]) + 0.4f * emo[ENVY], 0.03f);
     grow(N_NOVELTY, emo[BOREDOM] * 0.8f + 0.3f * trait[CURIOUS], 0.03f);
     grow(N_FOOD, (1 - belief[B_FED]) * (0.3f + 0.5f * trait[GREED]) + 0.5f * emo[CRAVING] + 0.6f * starving, 0.05f);

@@ -93,6 +93,10 @@ int main(int argc, char** argv) {
             for (const char* k : {"人間", "にんげん", "あんた、", "その手", "旦那", "おじさん", "はなせ", "はなして"}) h |= w.find(k) != std::string::npos;
             if (kind == audio::TALK && id >= 0) for (Move m : {Move::HuCall, Move::HuWhy, Move::HuWish, Move::OfHuman, Move::OfHumanBack}) h |= id >= says::BASE[int(m)] && id < says::BASE[int(m)] + says::ARGS[int(m)];
             which[w]++;
+            // one breath may hold more than one sentence; in 0.5 every recording was one
+            bool in = false; int n = 0;
+            for (size_t i = 0; i + 2 < w.size() + 2; i++) { const std::string c = w.substr(i, 3); if (c == "。" || c == "！" || c == "？" || i >= w.size()) n += in, in = false, i += 2; else if ((w[i] & 0xc0) != 0x80 && c != "…") in = true; }
+            said += std::max(n, 1) - 1;
 #endif
             him += h;
         }

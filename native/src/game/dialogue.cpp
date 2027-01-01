@@ -397,8 +397,8 @@ bool Stage::mayTalkTo(const Actor& a, const Actor& o, int aim) const {
     const bool mine = a.e.id == focus || o.e.id == focus;
     int near = 0;
     bool amid = false;
-    for (const Convo& k : convos_) if (const Actor* x = find(k.who[0]); x && !k.over) if (const float d = length(foot(*x) - foot(a)); d < 0.35f) near++, amid |= d < 0.07f;
-    return mine || !(near >= 2 || amid || (near && peace_ > 0));
+    for (const Convo& k : convos_) if (const Actor* x = find(k.who[0]); x && !k.over) if (const float d = length(foot(*x) - foot(a)); d < 0.35f) near++, amid |= d < (rooted(a) ? 0.03f : 0.06f);
+    return mine || !(near >= 4 || amid || (near >= 2 && peace_ > 0));
 }
 bool Stage::converse(Actor& a, Actor& o, int aim, Fx& fx) {
     if (!mayTalkTo(a, o, aim)) return false;
@@ -531,7 +531,7 @@ void Stage::part(Convo& c, float outcome) {
     if (c.over) return;
     // whoever has talked is no stranger any more
     if (c.turns >= 2) if (Actor *x = find(c.who[0]), *y = find(c.who[1]); x && y) for (int k = 0; k < 2; k++, std::swap(x, y)) { Relation& r = x->e.mind.relation(y->e.id); r.known = std::max(r.known, 0.16f); }
-    c.over = true, peace_ = std::max(peace_, why.range(1.0f, 4.0f));
+    c.over = true, peace_ = std::max(peace_, why.range(0.5f, 2.0f));
     for (int k : c.who)
         if (Actor* a = find(k)) {
             a->talking = -1, a->mute = std::max(a->mute, 5.f);

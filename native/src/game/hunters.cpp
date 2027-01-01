@@ -18,12 +18,12 @@ namespace {
 // kind in the table of fauna.cpp; how far it sees, how it creeps and how it runs (m/s); strength in erasers; mm it bites out; s until it is hungry again; its young
 struct Pred { int kind; float sees, creep, rush, power, bite, every; int young; bool small, venom; int alarm; };
 constexpr Pred PRED[] = {
-    {Stage::GIANT, 1.10f, .10f, .30f, 5.0f, 3.4f, 760, 3, false, true, A_::Spider},
-    {Stage::RAT, 0.90f, .12f, .36f, 3.4f, 3.0f, 560, 3, false, false, A_::Rat},
-    {Stage::CAT, 1.60f, .16f, .75f, 9.0f, 4.6f, 1300, 2, false, false, A_::Cat},
-    {Stage::VENOM, 0.45f, .030f, .055f, 0.55f, 1.2f, 420, 0, true, true, A_::Ant},
-    {Stage::WORM, 0.30f, .010f, .022f, 0.95f, 1.6f, 640, 0, true, false, A_::Worm},
-    {Stage::HOUSE, 0.70f, .07f, .22f, 2.2f, 2.2f, 900, 2, false, true, A_::Spider},
+    {Stage::GIANT, 1.10f, .10f, .30f, 5.0f, 3.4f, 1900, 3, false, true, A_::Spider},
+    {Stage::RAT, 0.90f, .12f, .36f, 3.4f, 3.0f, 1500, 3, false, false, A_::Rat},
+    {Stage::CAT, 1.60f, .16f, .75f, 9.0f, 4.6f, 3000, 2, false, false, A_::Cat},
+    {Stage::VENOM, 0.45f, .030f, .055f, 0.55f, 1.2f, 1200, 0, true, true, A_::Ant},
+    {Stage::WORM, 0.30f, .010f, .022f, 0.95f, 1.6f, 1500, 0, true, false, A_::Worm},
+    {Stage::HOUSE, 0.70f, .07f, .22f, 2.2f, 2.2f, 1800, 2, false, true, A_::Spider},
 };
 const Pred& pred(int kind) { for (const Pred& p : PRED) if (p.kind == kind) return p; return PRED[0]; }
 // The way between the floor below and where the erasers are: one place where they climb.
@@ -353,9 +353,11 @@ void Stage::hunting(float dt, Fx& fx) {
                     b.bite = k.small ? 1.7f : 2.0f;
                     if (worst && !(int(b.hold / 2) & 1)) bites(b, *worst, 0.55f * k.bite, fx), knock(*worst, normalize(shoulder(*worst) - b.p + vec3{0, 0.02f, 0}) * 0.004f * std::min(k.power, 5.f) / 5, shoulder(*worst), 0.5f);
                     else bites(b, *a, 0.8f * k.bite, fx);
+                    if (k.small) b.fed = std::min(1.f, b.fed + 0.12f);              // so small a thing is full of a few mouthfuls
                     for (auto& o : actors) if (o.get() != a && off(rim(site), b.p) < -0.02f && rouses(*o) && length(shoulder(*o) - b.p) < 0.8f && (seen(*o, b.p) || o->will.now.deed == D_FEND)) takesStand(*o, b, a, fx);
                 }
                 if (b.life < (k.small ? 0.02f : 0.45f)) { beaten(b, a, fx); break; }
+                if (k.small && b.fed > 0.95f && !a->e.dead) { looses(*a), b.prey = -1, b.wait = 60, b.state = Beast::Flee, eaten_++; break; }
                 if (k.small ? a->e.dead : (a->e.dead || (b.hold > 3.5f && F < strengthOf(b)))) {
                     b.state = k.small ? Beast::Feed : Beast::Carry, b.t = 0, b.to = k.small ? b.p : denOf(b);
                     if (!k.small) dragged_++, befalls(*a, beastEvent(b.kind, 1), 1, 2.5f);

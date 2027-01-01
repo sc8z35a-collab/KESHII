@@ -46,7 +46,10 @@ if __name__ == '__main__':
         if q in seen: continue
         if not os.path.exists(f'{raw}/{n}.ogg'): lost += 1; continue
         if n in bare: mute.add(n); continue
-        seen.add(q); d = even(open(f'{raw}/{n}.ogg', 'rb').read())
+        try: d = even(open(f'{raw}/{n}.ogg', 'rb').read()); assert len(d) > 800
+        except (IndexError, AssertionError): lost += 1; print('broken:', n); continue                  # cut off while it was being written
+        if not 0.12 <= seconds(d) <= 2.9 + 0.16 * len(text.encode()): mute.add(n); continue              # it ran away, or broke off at once
+        seen.add(q)
         if size + len(d) > FILE: files.append(now); now, size = [], 0
         now.append((q, seconds(d), d)); size += len(d)
     files.append(now); print(len(seen), 'recordings,', lost, 'not yet made,', len(mute), 'left out because nobody would understand them')

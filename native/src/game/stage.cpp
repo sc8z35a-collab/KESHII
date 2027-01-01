@@ -889,7 +889,7 @@ void Stage::bleeding(Actor& a, float dt, Fx& fx) {
     bool was = e.dead;
     const float lost = e.bleed(dt);
     if (!was) {
-        e.toil(dt, std::max({m.emo[PANIC], m.emo[DESPAIR], 0.9f * m.emo[GRIEF], 0.9f * m.emo[FEAR], m.torment}), a.will.busy && (will::stanceOf(a.will.now.deed) == will::Stance::Hostile || will::stanceOf(a.will.now.deed) == will::Stance::Scared) ? 1.f : a.gait.kind == Gait::Walk ? 0.5f : 0.2f);
+        e.toil(dt, std::max({m.emo[PANIC], m.emo[DESPAIR], 0.9f * m.emo[GRIEF], 0.9f * m.emo[FEAR], std::min(m.torment, 1.f)}), a.will.busy && (will::stanceOf(a.will.now.deed) == will::Stance::Hostile || will::stanceOf(a.will.now.deed) == will::Stance::Scared) ? 1.f : a.gait.kind == Gait::Walk ? 0.5f : 0.2f);
         uint16_t why = 0;
         const float end = e.doom(&why);
         // too much of it is gone, or its head is broken: at once. Anything else takes a while, and it knows
@@ -1201,7 +1201,7 @@ void Stage::tick(float dt, const Hand& hand, Fx& fx, const std::function<Mouth(i
             if (s < best) best = s, id = a->e.id;
         }
         focus = id;
-        chatter_ = std::min(2.f, chatter_ + dt / (crowd > 6 ? 2.6f : 5.f));
+        chatter_ = std::min(2.f, chatter_ + dt / (crowd > 5 ? 0.6f : crowd > 2 ? 1.3f : 3.5f));
     }
     for (size_t i = 0; i < later_.size();) {
         later_[i].t -= dt;

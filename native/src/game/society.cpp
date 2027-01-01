@@ -662,7 +662,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         if (!near) {
             // a grudge is worth a long way, a friend sometimes too
             if (!line && d < 1.2f && hate > 0.45f && hands) offer(D_FIGHT, c, 0.034f, 0.1f, o.e.id, -1, chance(a, o), 0.5f);
-            if (!line && d < 1.2f && known >= 0.12f && (like > 0.35f || (like > -0.2f && urgeToTell(a, o) > 0.45f)) && mayTalkTo(a, o, -1)) offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);
+            if (!line && d < 1.2f && known >= 0.12f && (like > 0.35f || (like > -0.2f && urgeToTell(a, o) > 0.45f)) && mayTalkTo(a, o, -1)) offer(D_CHAT, c, 0.085f, std::max(urgeToTell(a, o), 0.22f + 0.28f * m.trait[TALKATIVE] + 0.20f * std::max(like, 0.f)), o.e.id);
             continue;
         }
         float odds = chance(a, o);
@@ -689,7 +689,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         bool calm = !o.will.busy || (o.will.now.deed != D_SLEEP && o.will.now.deed != D_FIGHT && o.will.now.deed != D_FLEE);
         if (calm && mayTalkTo(a, o, -1)) {
             if (known < 0.12f) offer(D_GREET, c, 0.10f, 0.5f - 3.5f * std::max(g->plight() - 0.25f, 0.f), o.e.id);          // "good day" to somebody in tears?
-            if (known >= 0.12f) offer(D_CHAT, c, 0.085f, urgeToTell(a, o), o.e.id);          // one does not chat with somebody one has not even said hello to
+            if (known >= 0.12f) offer(D_CHAT, c, 0.085f, std::max(urgeToTell(a, o), 0.22f + 0.28f * m.trait[TALKATIVE] + 0.20f * std::max(like, 0.f)), o.e.id);          // one does not chat with somebody one has not even said hello to
             if (std::fabs(a.tale.charge) > 0.15f && a.tale.about >= 0 && a.tale.about != o.e.id && a.tale.hops < 6) offer(D_RUMOUR, c, 0.075f, sat(std::fabs(a.tale.charge)), o.e.id);
         }
         if (a.speaking <= 0) {
