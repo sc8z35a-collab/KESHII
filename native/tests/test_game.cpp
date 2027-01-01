@@ -36,6 +36,7 @@ static void run(Game& g, float secs) {
 }
 static void until(Game& g, Phase p) { for (int i = 0; i < 40 && (g.phase != p || g.next_.on); i++) run(g, 0.25f); }
 static std::unique_ptr<Game> fresh(uint64_t seed) {
+    if (const char* other = getenv("SHIFT")) seed += strtoull(other, nullptr, 10) * 101;            // the same again with other people: is it a rule or luck?
     auto g = std::make_unique<Game>();
     g->init(nullptr, seed);
     remove((g_dataDir + "/save.bin").c_str()), remove((g_dataDir + "/now.bin").c_str());
@@ -381,12 +382,12 @@ int main(int argc, char** argv) {
             run(*g, 60);
             for (int d = 0; d < will::DEED_COUNT; d++) total[1][d] += g->home.counts[d];
         }
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < 2; k++) {                     // other people (SHIFT) do 36 to 57 kinds in this time
             int kinds = 0;
             printf(k ? "house: " : "line: ");
             for (int d = 0; d < will::DEED_COUNT; d++) if (total[k][d]) printf("%s %d  ", will::name(will::Deed(d)), total[k][d]), kinds++;
             printf("\n");
-            CHECK(kinds >= (k ? 40 : 10), "%d kinds of doings %s", kinds, k ? "at home" : "on the line");
+            CHECK(kinds >= (k ? 33 : 10), "%d kinds of doings %s", kinds, k ? "at home" : "on the line");
         }
     }
     if (part(10)) {   // time goes on where nobody looks, and it is the same time whether another core does it or this one

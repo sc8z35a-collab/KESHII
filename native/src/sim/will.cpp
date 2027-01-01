@@ -164,7 +164,8 @@ float Will::pull(const Mind& m, const Offer& o, Want* why, float* gain) const {
     s -= o.far * (0.5f + 0.7f * T(LAZY) + 0.8f * m.phys[FATIGUE]) * 0.55f;
     const size_t d = size_t(o.deed);
     const float dull = light ? wants.ease : urgent(o.deed) ? 0.f : 0.35f;
-    s += dull * (0.36f * (0.5f + 0.5f * T(CURIOUS)) * (1 - often[d]) - 0.42f * (1.1f - T(OBSESSIVE)) * often[d]);
+    const float worn = often[d] * (o.deed == D_CHAT ? 0.55f : 1.f);                 // there is always something else to talk about
+    s += dull * (0.36f * (0.5f + 0.5f * T(CURIOUS)) * (1 - worn) - 0.42f * (1.1f - T(OBSESSIVE)) * worn);
     s *= 1 - 0.72f * tired[d];
     s -= sated(o.deed) * smooth(0.25f, 0.95f, tired[d]);
     s += 0.22f * o.react;                          // how he will take it

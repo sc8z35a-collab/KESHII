@@ -128,6 +128,11 @@ void Stage::belongings(float dt) {
             t.body = phys.add(b);
         }
         Body& b = phys.bodies[size_t(t.body)];
+        // through a crack between two floors, where nothing is under it any more: it lies again where it lay, a little further in
+        if (t.holder < 0 && !t.held) {
+            if (len2(b.v) < 1e-4f) t.restP = b.p;
+            else if (b.v.y < -2.5f && phys.cast(b.p, {0, -1, 0}, 40, [](int) { return true; }) < 0) b.p = b.p0 = t.restP + normalize(vec3{-t.restP.x, 0, -t.restP.z}) * 0.05f + vec3{0, 0.015f, 0}, b.v = b.w = {};
+        }
         if (t.holder < 0) continue;
         Actor* a = find(t.holder);
         if (a && t.kind == Thing::Bale && a->load == t.id) {              // hugged to the chest with both arms, or dragged by one
