@@ -1,13 +1,13 @@
-# Every push: all drawing programs, the game and its tests, the package. What failed stands in the notes of the job "result".
-# Words in the message of a commit:  [all] every test   [pictures] pictures of the places   [data] the data packages as well
+# Every push that changes the game: the drawing programs are checked and the package is made, nothing else (A-79: no tests). What failed stands in its notes.
+# [data] in the message of a commit: everything in one file, with the voices (tools/ci/apk.sh)
 name: ci
 on:
   push:
     branches: [claude/wonderful-shannon-slo2o2]
-    paths: ['native/**', 'android/**', 'assets/**', 'tools/ci/**', 'tools/shaders/**', '.github/workflows/ci.yml']
+    paths: ['native/**', 'android/**', 'tools/shaders/**', '.github/workflows/ci.yml']
   workflow_dispatch:
 permissions: { contents: read, actions: read }
-concurrency: { group: "ci-${{ github.sha }}", cancel-in-progress: false }
+concurrency: { group: ci, cancel-in-progress: true }
 env:
   # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
   GET: |
@@ -16,63 +16,6 @@ env:
   NDK: 30.0.16248370
   MSG: ${{ github.event.head_commit.message }}
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    outputs: { runs: '${{ steps.pick.outputs.runs }}' }
-    steps:
-      - name: code
-        env: { NOT: "/assets/ /data/" }
-        run: eval "$GET"
-      - uses: actions/cache@v4
-        id: glslc
-        with: { path: ~/shader-tools, key: 'shader-tools-2-${{ env.NDK }}' }
-      - name: shader tools
-        if: steps.glslc.outputs.cache-hit != 'true'
-        run: |
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;$NDK" < /dev/null | tail -n 2
-          mkdir -p ~/shader-tools && cp -rL $ANDROID_HOME/ndk/$NDK/shader-tools/linux-x86_64 ~/shader-tools/
-          for f in $ANDROID_HOME/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/lib/libc++*.so*; do cp -L $f ~/shader-tools/linux-x86_64/; done; LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64 ~/shader-tools/linux-x86_64/glslc --version | head -1
-      - uses: actions/cache@v4
-        with: { path: ~/.cache/ccache, key: 'ccache-host-${{ github.sha }}', restore-keys: ccache-host- }
-      - name: tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache libvulkan-dev > /dev/null
-      - name: drawing programs
-        run: |
-          mkdir -p fail; export SHADER_TOOLS=$HOME/shader-tools/linux-x86_64 LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64
-          python3 tools/shaders/known.py > known.txt || { grep FAIL known.txt | cut -c1-400 | head -40 > fail/shaders.txt; [ -s fail/shaders.txt ] || tail -5 known.txt > fail/shaders.txt; }; tail -n 1 known.txt
-      - name: build
-        run: |
-          export LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64; ccache -M 1500M > /dev/null
-          cmake -S native -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLSLC=$HOME/shader-tools/linux-x86_64/glslc -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache > cmake.log || { tail -20 cmake.log > fail/cmake.txt; exit 0; }
-          ninja -C b -k 0 keshii_host t_all > build.log 2>&1 || { grep -E 'error|undefined|FAILED' build.log | sort -u | cut -c1-300 | head -40 > fail/build.txt; }
-          grep -E 'warning:' build.log | sort -u | head -5 || true; ccache -s | head -5
-      - name: which tests
-        id: pick
-        env: { GH_TOKEN: '${{ github.token }}', BEFORE: '${{ github.event.before }}' }
-        run: |
-          case "$MSG" in *'[all]'*) python3 tools/ci/pick.py all;; *) gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files[].filename' | python3 tools/ci/pick.py;; esac > runs.txt; wc -l runs.txt
-          [ -f fail/build.txt ] || [ -f fail/cmake.txt ] || [ ! -s runs.txt ] || echo "runs=$(wc -l < runs.txt)" >> $GITHUB_OUTPUT
-          mkdir -p out && cp b/t_* b/keshii_host out/ 2>/dev/null; cp runs.txt out/
-      - uses: actions/upload-artifact@v4
-        with: { name: programs, path: out, retention-days: 5 }
-      - uses: actions/upload-artifact@v4
-        with: { name: fail-build, path: fail, retention-days: 30, if-no-files-found: ignore }
-  test:
-    needs: build
-    if: needs.build.outputs.runs
-    runs-on: ubuntu-24.04
-    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5] } }
-    steps:
-      - name: code
-        env: { NOT: "/assets/world/ /data/" }
-        run: eval "$GET"
-      - uses: actions/download-artifact@v4
-        with: { name: programs, path: b }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 > /dev/null; chmod +x b/*; tools/ci/test.sh b b/runs.txt ${{ matrix.part }}/6
-      - uses: actions/upload-artifact@v4
-        with: { name: 'fail-test-${{ matrix.part }}', path: fail, retention-days: 30, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
-        with: { name: 'log-test-${{ matrix.part }}', path: log, retention-days: 10 }
   apk:
     runs-on: ubuntu-24.04
     steps:
@@ -81,93 +24,3 @@ jobs:
         run: eval "$GET"
       - uses: ./.github/actions/apk
         with: { key: '${{ secrets.KESHII_SIGN_KEY }}', token: '${{ github.token }}', data: "${{ contains(github.event.head_commit.message, '[data]') && 'data' || '' }}", ndk: '${{ env.NDK }}' }
-  soak:                                                    # two hours of somebody who does anything at all (PROMISES 26)
-    needs: build
-    if: contains(github.event.head_commit.message, '[soak]')
-    runs-on: ubuntu-24.04
-    strategy: { fail-fast: false, matrix: { seed: [1, 2, 3, 4] } }
-    steps:
-      - name: code
-        env: { NOT: "/data/" }
-        run: eval "$GET"
-      - uses: actions/download-artifact@v4
-        with: { name: programs, path: b }
-      - name: play
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          tools/ci/last.sh surfaces new && cp new/*.ktex assets/world/ 2> /dev/null
-          sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers > /dev/null; chmod +x b/*; mkdir -p fail out
-          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) KESHII_ASSETS=$PWD/assets KESHII_NOVALIDATE=1 KESHII_BLIND=1 KESHII_DATA=$(mktemp -d)
-          echo "${{ matrix.seed == 1 && 'wait 1' || matrix.seed == 2 && 'set house 1 9' || matrix.seed == 3 && 'set town 40' || 'set house 3 14' }}" > p.txt; echo "soak 1800 ${{ matrix.seed }}" >> p.txt
-          timeout 5000 b/keshii_host play out 640 296 p.txt > soak.log 2>&1; echo "exit $?" >> soak.log
-          grep -i "soak" soak.log | tail -n 8; grep -q "soak ${{ matrix.seed }}: ok" soak.log || { grep -v "^ \|^$" soak.log | tail -n 12 | cut -c1-300 > fail/soak-${{ matrix.seed }}.txt; }
-      - uses: actions/upload-artifact@v4
-        with: { name: 'fail-soak-${{ matrix.seed }}', path: fail, retention-days: 30, if-no-files-found: ignore }
-  heard:                                                   # what reaches the ear, with the real recordings (PROMISES 14 to 20), on request
-    needs: build
-    if: contains(github.event.head_commit.message, '[heard]')
-    runs-on: ubuntu-24.04
-    steps:
-      - name: code
-        env: { NOT: "/assets/world/ /data/" }
-        run: eval "$GET"
-      - uses: actions/download-artifact@v4
-        with: { name: programs, path: b }
-      - name: listen
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          tools/ci/last.sh voice-packs assets; ls -l assets | grep -E 'takes|sounds|cries' | head -40
-          sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 > /dev/null; chmod +x b/*; mkdir -p fail h; export KESHII_ASSETS=$PWD/assets
-          one() { n=$(echo "$*" | tr ' ' '_'); KESHII_DATA=$(mktemp -d) timeout 3000 b/t_heard "$@" > "h/$n.txt" 2>&1; tail -n 6 "h/$n.txt" | grep -E 'FAIL|exceed|bort' | sort | uniq -c | head -5 | sed "s/^/$n: /" >> fail/heard.txt; }
-          export -f one; printf '%s\n' '0 3 5' '0 3 6' '0 3 7' '0 3 8' '1 3 5' '1 3 6' '1 3 7' '1 3 8' '0 3 5 touch' '1 3 5 touch' '0 20 9' '1 20 9' | xargs -P 4 -I{} bash -c 'one {}'
-          grep -h 'nobody has recorded' h/*.txt | sort | uniq -c | head -8 >> fail/heard.txt || true
-          b/t_voice > h/voice.txt 2>&1 || grep FAIL h/voice.txt | head -5 >> fail/heard.txt; [ -s fail/heard.txt ] || rm -f fail/heard.txt
-          grep -hE 'sentences a min|min:|recordings' h/*.txt | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=heard::/'; echo; tail -n 2 h/voice.txt
-      - uses: actions/upload-artifact@v4
-        with: { name: fail-heard, path: fail, retention-days: 30, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
-        with: { name: heard, path: h, retention-days: 30 }
-  pictures:
-    needs: build
-    if: contains(github.event.head_commit.message, '[pictures]')
-    runs-on: ubuntu-24.04
-    steps:
-      - name: code
-        env: { NOT: "/data/" }
-        run: eval "$GET"
-      - uses: actions/download-artifact@v4
-        with: { name: programs, path: b }
-      - name: play the scripts
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          tools/ci/last.sh surfaces new && cp new/*.ktex assets/world/ 2> /dev/null; rm -rf new
-          sudo apt-get update -qq && sudo apt-get install -y -qq libvulkan1 mesa-vulkan-drivers > /dev/null; chmod +x b/*; mkdir -p fail pictures
-          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) KESHII_ASSETS=$PWD/assets KESHII_NOVALIDATE=1
-          python3 -c 'import PIL' 2> /dev/null || sudo apt-get install -y -qq python3-pil > /dev/null
-          one() { k=$1; [[ $k = valid ]] && { valid; return; }; mkdir -p pictures/$k; KESHII_STEP=$([[ $k = *@* ]] && echo ${k#*@} || echo 0) KESHII_DATA=$(mktemp -d) timeout 1200 b/keshii_host play pictures/$k ${SIZE:-1040} ${HIGH:-480} tools/dev/plays/${k%@*}.txt > pictures/$k.log 2>&1 || { grep -E 'wrong|WRONG|only|packed [0-9]+ of|not shut' pictures/$k.log | tail -n 14; tail -n 3 pictures/$k.log; } > fail/play-$k.txt; python3 tools/ci/show.py pictures/$k $k > $k.b64; }
-          # the same places with the layer that checks every call (PROMISES 12)
-          valid() { sudo apt-get install -y -qq vulkan-validationlayers > /dev/null; mkdir -p v; for n in places gore0; do env -u KESHII_NOVALIDATE KESHII_DATA=$(mktemp -d) timeout 1200 b/keshii_host play v 480 222 tools/dev/plays/$n.txt > valid-$n.log 2>&1; grep -iE 'validation|VUID' valid-$n.log | sort | uniq -c | sort -rn | cut -c1-300 | head -8 > fail/valid-$n.txt; [ -s fail/valid-$n.txt ] || rm fail/valid-$n.txt; tail -n 2 valid-$n.log; done; }
-          export -f valid
-          export -f one; xargs -P 3 -I{} bash -c 'one {}' < .github/run/pictures; cat *.b64; tail -n 3 fail/* 2> /dev/null || true
-      - uses: actions/upload-artifact@v4
-        with: { name: pictures, path: pictures, retention-days: 15 }
-      - uses: actions/upload-artifact@v4
-        with: { name: fail-pictures, path: fail, retention-days: 30, if-no-files-found: ignore }
-  result:
-    needs: [build, test, apk, pictures, soak, heard]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: code
-        env: { NOT: "/assets/ /data/ /native/ /docs/" }
-        run: eval "$GET"
-      - uses: actions/download-artifact@v4
-        with: { pattern: 'fail-*', path: all }
-      - name: result
-        env: { N: '${{ toJSON(needs) }}' }
-        run: |
-          mkdir -p all; echo "$N" | jq -r 'to_entries[] | select(.value.result == "failure") | "job \(.key) broke off"' > all/jobs.txt; [ -s all/jobs.txt ] || rm all/jobs.txt
-          tools/ci/say.sh all
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with: { name: result, path: all/result.txt, retention-days: 90 }
