@@ -350,10 +350,8 @@ void Game::begin() {
     const bool was = load();
     if (!was) newGame();
     const Viewpoint e = eye_;
-    const int s = site_;
     next_ = {true, true, was && (saved == Phase::Work || saved == Phase::Home), saved, View::Bench}, arrive();
-    if (was) eye_ = seen_ = e, site_ = s;
-    if (was && (!stood_ || !sound(eye_.p))) eye_ = seen_ = pose(phase == Phase::Home ? View::Tank : View::Bench), site_ = siteAt(eye_.p);
+    if (was) putHim(e);
     stood_ = true;
     fading_ = false, fade_ = 1;
 }
@@ -367,7 +365,7 @@ void Game::go(Phase p, bool stay) {
 void Game::go(View v) {
     if (next_.on || (v == View::Watch && watch_)) return;
     if (v != View::Watch && !watch_)
-        if (const Viewpoint e = pose(v); siteAt(e.p, site_) == site_ && length(e.p - eye_.p) < 2.6f) { glideTo(e); return; }
+        if (const Viewpoint e = pose(v); siteAt(e.p, site_) == site_ && length(e.p - eye_.p) < 2.6f) { if (int(v) <= int(View::Desk)) settle(int(v)); else aimAt(e.yaw, e.pitch, 1, 0.5f); return; }
     next_ = {true, false, false, phase, v}, fading_ = true;
 }
 void Game::arrive() {
@@ -387,7 +385,11 @@ void Game::arrive() {
         const View v = !to.phase ? to.v : phase == Phase::Home ? View::Tank : View::Bench;
         if (watch_ = v == View::Watch; !watch_) {
             eye_ = seen_ = pose(v);
-            moveOver(siteAt(eye_.p), quiet), leap_ = held.kind != 0;
+            const int was = site_;
+            const int to_ = siteAt(eye_.p);
+            site_ = was, moveOver(to_, quiet), leap_ = held.kind != 0;
+            if (int(v) <= int(View::Desk)) settle(int(v), true); else { const int q = site_; putHim(pose(v)), site_ = q; }
+            safe_ = hero_.s.foot;
             if (site_ == PIT) {
                 // life went on while nobody was looking
                 for (int i = 0; i < (pit.unseen_ > 1 ? 0 : 90); i++) pit.tick(1.f / 60, {}, quiet, nullptr), owe(pit);
@@ -395,7 +397,7 @@ void Game::arrive() {
         } else if (held.kind) drop({}, quiet);
     }
     owedClear_.insert(owedClear_.end(), quiet.clearTiles.begin(), quiet.clearTiles.end());
-    viewT_ = 0, tool = T_HAND, toolOn_ = lean_ = gliding_ = stepped_ = false, yawV_ = pitchV_ = 0, walkV_ = {}, rise_ = 0, ground_ = -1e9f;
+    viewT_ = 0, tool = T_HAND, toolOn_ = lean_ = aiming_ = false, yawV_ = pitchV_ = 0, walkV_ = {}, stride_ = 0;
     if (site_ == FACTORY && !returning.empty()) bringBack();
     next_ = {};
     std::erase_if(touches, [&](const Touch& t) { return to.phase || (t.role != Touch::Stick && !(held.kind && t.id == held.finger)); });
@@ -543,6 +545,8 @@ void Game::press(int id, Fx& fx) {
         case B_HOUSE: turnTo(1 - here_, fx); break;
         case B_DESK: go(length(eye_.p - pose(View::Desk).p) < 0.12f ? View::Tank : View::Desk); break;
         case B_HOME: go(View::Tank), fx.play(Snd::Step, ear, 0.5f, 1); break;
+        case B_LEAP: leap(fx); break;
+        case B_STOOP: if (const int w = workNear(1.3f); w >= 0) settle(w), fx.play(Snd::Swish, ear, 0.25f, 0.9f); break;
         case B_LESS: sense = std::max(0.2f, sense - (sense > 1.05f ? 0.2f : 0.1f)); break;
         case B_MORE: sense = std::min(4.f, sense + (sense >= 0.95f ? 0.2f : 0.1f)); break;
         case B_BAGS: bags_ = !bags_; break;
@@ -631,10 +635,17 @@ void Game::touchDown(Touch& t, Fx& fx) {
             k->id = held.finger = id, k->last = k->p, k->p = p, k->travel = 1;
             return;
         }
-        t.role = Touch::Look, grip(t);
+        t.role = Touch::Look;
         return;
     }
-    if (ghost_) { t.role = Touch::Look, grip(t); return; }
+    if (ghost_) {
+        // only looking on. Whoever wants to touch somebody all the same is told so, and the second time he means it
+        vec3 o, d;
+        ray(t.p, o, d);
+        const bool wants = pickAt(o, d, 0.0045f).kind != 0;
+        if (!wants || ghostAsk_ <= 0) { t.role = Touch::Look; if (wants) ghostAsk_ = 3, fx.haptic(0.4f, 1), fx.play(Snd::Click, ear, 0.4f, 0.7f); return; }
+        ghost_ = false, ghostAsk_ = 0;
+    }
     if (held.kind) {
         // near what is held: the other hand; far away: the head turns while the hand stays
         vec2 c;
@@ -642,14 +653,14 @@ void Game::touchDown(Touch& t, Fx& fx) {
         bool near = project(held.at, c) && length(t.p - c) < std::max(tall * 1.3f + 0.10f, 0.30f);
         if (held.second < 0 && held.finger >= 0 && held.kind == 18) t.role = Touch::Second, held.second = t.id, held.axis = {}, fx.haptic(0.2f);
         else if (held.second < 0 && held.finger >= 0 && held.kind == 1 && near) t.role = Touch::Second, secondHand(t, fx);
-        else if (!near) t.role = Touch::Look, grip(t);
+        else if (!near) t.role = Touch::Look;
         return;
     }
     // a second finger beside the first: both together turn and draw near
     for (Touch& k : touches)
         if (k.id != t.id && !k.up && k.role != Touch::Stick && (k.role == Touch::Look || k.role == Touch::Tool || k.role == Touch::Glass || (k.role == Touch::Grab && !k.lifted))) {
             if (k.role == Touch::Tool) toolOn_ = false;
-            k.role = t.role = Touch::Look, grip(t);
+            k.role = t.role = Touch::Look;
             return;
         }
     if (tool == T_SCISSORS || tool == T_KNIFE) { bladeDown(t, fx); return; }
@@ -663,8 +674,10 @@ void Game::touchDown(Touch& t, Fx& fx) {
     if (spot) { t.role = Touch::Part, t.part = spot, t.target = which, t.hit = o + d; return; }
     // the little room: locked, every finger is on its walls; open, those inside can be reached
     if (const float q = overPod(o, d); q > 0 && (!k.kind || (stage().inPod(k.p, 0.012f) ? stage().podShut() : k.t > q))) { t.role = Touch::Pod, t.hit = o + d * q, podShown_ = 3; return; }
+    if (k.kind && hero_.at == -1 && k.t > 2.1f) k = {};    // out of his reach: he has to go there
     if (k.kind) {
         t.role = Touch::Grab, t.kind = k.kind, t.target = k.id, t.hit = k.p;
+        if (hero_.at == -1) if (const int w = workNear(1.3f); w >= 0 && length(k.p + ORIGIN[site_] - pose(View(w)).p) < 1.0f) settle(w);      // he comes back to his work with that very movement
         if (k.kind == 1) if (Actor* a = stage().find(k.id)) stage().feel(*a, S_TOUCH, 0.7f, -1, k.p);
         return;
     }

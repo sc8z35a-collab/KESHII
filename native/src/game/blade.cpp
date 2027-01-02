@@ -161,20 +161,19 @@ void Game::bladeMove(Touch& t, vec2 d, Fx& fx) {
 // Whoever has laid the blades on bends down to see what he is doing, and stays there until they are put away.
 void Game::leanIn() {
     if (!snip.id) return;
-    const vec3 r = bladeSpot_ - cam.pos;
-    const float want = armsLength(0.60f), far = length(r);
+    const vec3 r = bladeSpot_ - cam.pos, f = normalize(r);
+    const float want = armsLength(0.60f) * cam.tanX / 0.70f, far = length(r);      // as large as it would be at that distance
     if (far < want * 1.2f) return;
     if (!lean_) back_ = eye_;
     lean_ = true;
-    const vec3 to = bladeSpot_ + ORIGIN[stage().site], at = to - r * (want / far), f = normalize(r);
-    glideTo({at, std::atan2(f.x, -f.z) + 0.06f, std::asin(clampf(f.y, -0.99f, 0.99f))}, 0.45f);
+    aimAt(std::atan2(f.x, -f.z) + 0.03f, std::asin(clampf(f.y, -0.99f, 0.99f)), clampf(far / want, 1, 2.8f), 0.45f);
 }
 void Game::blade(float dt, Fx& fx) {
     const bool out = tool == T_SCISSORS || tool == T_KNIFE;
     if (!out) {
         if (snip.id) liftBlade(fx);
         bladeShow_ = 0;
-        if (lean_) lean_ = false, glideTo(back_, 0.45f);
+        if (lean_) lean_ = false, aimAt(back_.yaw, back_.pitch, 1, 0.45f);
         return;
     }
     Stage& s = stage();

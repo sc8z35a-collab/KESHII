@@ -427,9 +427,23 @@ void Game::hud(SceneView& v, float dt) {
         for (const Touch& t : touches) on |= t.role == Touch::Stick;
         quad(v, 1, c.x - r, c.y - r, 2 * r, 2 * r, {0.02f, 0.02f, 0.02f, (on ? 0.38f : 0.24f) * up}, {r, 0, 0, 0}), quad(v, 1, c.x - r, c.y - r, 2 * r, 2 * r, fade(PAPER_, (on ? 0.40f : 0.22f) * up), {r, 2.2f, 0, 0});
         quad(v, 1, c.x + s.x * (r - k) - k, c.y + s.y * (r - k) - k, 2 * k, 2 * k, fade(PAPER_, (on ? 0.62f : 0.30f) * up), {k, 0, 0, 0});
-        button(v, B_RISE, Icon::Up, 384, H - 294, 84, false, 0.75f * up), button(v, B_SINK, Icon::Up, 384, H - 146, 84, false, 0.75f * up, PI);
+        // on his feet: a leap; beside a piece of work: down to it
+        if (hero_.at < 0) {
+            button(v, B_LEAP, Icon::Boot, 396, H - 118, 100, false, 0.85f * up);
+            if (workNear(1.3f) >= 0 && hero_.k >= 1) {
+                const float beat = 0.5f + 0.5f * std::sin(phaseT_ * 4);
+                button(v, B_STOOP, Icon::Finger, W / 2, H - 236, 132, false, up), quad(v, 2, W / 2 - 78, H - 314, 156, 156, fade(AMBER, up * (0.35f + 0.35f * beat)), {1, 7, 0, 0});
+            }
+        }
     }
-    button(v, B_SPECTATE, Icon::Ghost, W - 168, 66, 72, ghost_, 0.7f * up);
+    // only to look on: while he bends over his work, never out in the world, and plainly to be seen as long as it lasts
+    if (hero_.at >= 0) {
+        button(v, B_SPECTATE, Icon::Ghost, W - 168, 66, 72, ghost_, 0.7f * up);
+        if (ghost_) {
+            const float k = ghostAsk_ > 0 ? 1.f : 0.7f, x = W / 2 + (ghostAsk_ > 0 ? 9 * std::sin(phaseT_ * 40) * sat(ghostAsk_ / 2) : 0.f);
+            quad(v, 1, x - 74, H - 168, 148, 132, {0, 0, 0, 0.45f * up}, {30, 0, 0, 0}), icon(v, Icon::Finger, x, H - 102, 84, fade(PAPER_, k * up)), icon(v, Icon::Cross, x, H - 102, 104, fade(RED, k * up));
+        }
+    }
 
     if (snip.id) {
         // the handles: held down, they close

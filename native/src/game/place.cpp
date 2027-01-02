@@ -1,6 +1,8 @@
-// The world he walks through, as far as it is hard.
+// The world he walks through, as far as it is hard, and the man who walks.
 #include "game/place.h"
 #include "render/world.h"
+
+#include <array>
 
 using phys::Static;
 
@@ -46,36 +48,94 @@ void Earth::build() {
     w_.statics.clear();
     for (int k : {int(world::FLAT), int(world::TOWN), int(world::PLANT)}) for (const world::Solid& q : world::place(world::Sector(k)).solids) w_.statics.push_back(solid(q, {}));
     if (w_.statics.empty()) return;
+    // the earth itself under everything that has been laid on it, and round the cellar of the works: nobody falls through a seam or walks out into the soil
+    for (const auto& [x0, x1, z0, z1] : {std::array<float, 4>{-130, -94.70f, -80, 30}, {-86.30f, 70, -80, 30}, {-94.70f, -86.30f, -80, -43.50f}, {-94.70f, -86.30f, -35.30f, 30}, {-89.80f, -86.30f, -38.10f, -35.30f}}) {
+        Static g;
+        const float top = STREET_Y - 0.06f, low = CELLAR_Y - 1;
+        g.c = {(x0 + x1) / 2, (top + low) / 2, (z0 + z1) / 2}, g.h = {(x1 - x0) / 2, (top - low) / 2, (z1 - z0) / 2}, g.mat = phys::M_CONCRETE, g.id = ST_FLOOR, g.ground = true, w_.statics.push_back(g);
+    }
+    { Static g; g.c = {-90.5f, CELLAR_Y - 0.58f, -39.4f}, g.h = {4.6f, 0.5f, 4.6f}, g.mat = phys::M_CONCRETE, g.id = ST_FLOOR, g.ground = true, w_.statics.push_back(g); }
     Static d;
     d.c = HOME_DOOR, d.h = {0.43f, 1.05f, 0.025f}, door_[0] = int(w_.statics.size()), w_.statics.push_back(d);
     d.c = {GATE.x, HALL_Y + 1.6f, GATE.z}, d.h = {2.0f, 1.6f, 0.03f}, door_[1] = int(w_.statics.size()), w_.statics.push_back(d);
 }
-vec3 Earth::push(vec3 p, float r) const {
-    for (int turn = 0; turn < 5; turn++) {
+// A pile of balls from his knees to his crown; each is pushed out sideways, by the one thing it is deepest in, until nothing touches him.
+vec3 Earth::aside(vec3 foot, float low, float tall) const {
+    using man::R;
+    const int n = std::max(2, int(std::ceil((tall - low - 2 * R) / 0.19f)) + 1);
+    const float mid = 0.5f * (low + tall), far = 0.5f * (tall - low) + R;
+    for (int turn = 0; turn < 8; turn++) {
+        float deep = 0.0004f;
         vec3 out;
-        float deep = 0;
-        w_.near(p, r, [&](int i) {
+        w_.near(foot + vec3{0, mid, 0}, far, [&](int i) {
             const Static& s = w_.statics[size_t(i)];
             if (!s.on) return;
-            const vec3 d = p - s.c, l{dot(d, s.r.c[0]), dot(d, s.r.c[1]), dot(d, s.r.c[2])};
-            const vec3 q{clampf(l.x, -s.h.x, s.h.x), clampf(l.y, -s.h.y, s.h.y), clampf(l.z, -s.h.z, s.h.z)}, e = l - q;
-            const float far = length(e);
-            if (far >= r) return;
-            vec3 n;
-            float in;
-            if (far > 1e-5f) n = e / far, in = r - far;
-            else {                                         // its middle is inside: out through the nearest side
-                int k = 0;
-                float least = 1e9f;
-                for (int j = 0; j < 3; j++) if (const float x = s.h[j] - std::fabs(l[j]); x < least) least = x, k = j;
-                n = {}, n[k] = l[k] < 0 ? -1.f : 1.f, in = least + r;
+            for (int k = 0; k < n; k++) {
+                const vec3 p = foot + vec3{0, lerp(low + R, tall - R, float(k) / float(n - 1)), 0}, d = p - s.c, l{dot(d, s.r.c[0]), dot(d, s.r.c[1]), dot(d, s.r.c[2])};
+                const vec3 q{clampf(l.x, -s.h.x, s.h.x), clampf(l.y, -s.h.y, s.h.y), clampf(l.z, -s.h.z, s.h.z)}, e = s.r * (l - q);
+                const float l2 = len2(e);
+                if (l2 >= R * R) continue;
+                if (l2 > 1e-10f) {
+                    const float h = std::hypot(e.x, e.z), want = std::sqrt(R * R - e.y * e.y);
+                    if (h < 1e-5f || h < 0.25f * std::fabs(e.y)) continue;            // above or below him: the floor and the lintel are no walls
+                    if (want - h > deep) deep = want - h, out = vec3{e.x, 0, e.z} * ((want - h) / h);
+                } else {
+                    float least = 1e9f;
+                    vec3 by;
+                    for (int j = 0; j < 3; j++) {
+                        const vec3 a = s.r.c[j];
+                        const float flat = std::hypot(a.x, a.z), x = (s.h[j] - std::fabs(l[j]) + R) / std::max(flat, 1e-3f);
+                        if (flat > 0.6f && x < least) least = x, by = vec3{a.x, 0, a.z} * ((l[j] < 0 ? -x : x) / flat);
+                    }
+                    if (least < 1e8f && least > deep) deep = least, out = by;
+                }
             }
-            if (in > deep) deep = in, out = (s.r.c[0] * n.x + s.r.c[1] * n.y + s.r.c[2] * n.z) * in;
         });
-        if (deep < 1e-5f) break;
-        p += out;
+        if (deep <= 0.0005f) break;
+        foot += out;
     }
-    return p;
+    return foot;
+}
+float Earth::floor(vec3 foot, float up, float down) const {
+    float best = -1e9f;
+    // the whole sole carries him, not one point of it
+    for (int k = 0; k < 9; k++) {
+        const float a = float(k) * PI / 4, r = k == 8 ? 0.f : 0.11f;
+        const vec3 o = foot + vec3{std::cos(a) * r, up + 0.01f, std::sin(a) * r};
+        vec3 n{0, 1, 0};
+        const float t = w_.cast(o, {0, -1, 0}, up + down + 0.01f, [&](int i) {
+            const Static& s = w_.statics[size_t(i)];
+            const vec3 d = o - s.c;
+            return !(std::fabs(dot(d, s.r.c[0])) < s.h.x && std::fabs(dot(d, s.r.c[1])) < s.h.y && std::fabs(dot(d, s.r.c[2])) < s.h.z);      // not what it starts in
+        }, &n);
+        if (t >= 0 && n.y > 0.55f) best = std::max(best, o.y - t);
+    }
+    return best;
+}
+bool Earth::fits(vec3 foot, float tall) const { return there() && std::isfinite(foot.x + foot.y + foot.z) && floor(foot, 0.10f, 0.5f) > -1e8f && len2(aside(foot, man::STEP, tall) - foot) < 1e-4f; }
+void Earth::go(Stand& s, vec3 v, float dt) const {
+    using namespace man;
+    const float way = std::hypot(v.x, v.z) * dt;
+    const int n = std::clamp(int(std::ceil(std::max(way / 0.05f, dt / 0.017f))), 1, 40);
+    const float h = dt / float(n);
+    for (int i = 0; i < n; i++) {
+        const float knee = s.air ? 0.26f : STEP;
+        const vec3 was = s.foot;
+        vec3 to = aside({s.foot.x + v.x * h, s.foot.y, s.foot.z + v.z * h}, knee);
+        if (len2(aside(to, knee) - to) > 1e-5f) to = was;      // squeezed from two sides: he does not get through there
+        s.foot.x = to.x, s.foot.z = to.z;
+        if (!s.air) {
+            const float g = floor(s.foot, STEP, STEP);
+            if (g > -1e8f) { s.foot.y = g; continue; }
+            s.air = true, s.vy = 0;
+        }
+        s.vy = std::max(s.vy - 9.81f * h, -25.f);
+        float dy = s.vy * h;
+        if (dy > 0) if (const float t = w_.cast(s.foot + vec3{0, TALL - 0.02f, 0}, {0, 1, 0}, dy + 0.03f, [](int) { return true; }); t >= 0) dy = std::max(0.f, t - 0.02f), s.vy = std::min(s.vy, 0.f);
+        const float g = floor(s.foot, s.vy <= 0.6f ? 0.26f : 0.02f, std::max(0.f, -dy) + 0.01f);
+        if (s.vy <= 0.6f && g > -1e8f && s.foot.y + dy <= g + (s.vy > -1.f ? 0.26f : 0.f)) { s.foot.y = g, s.vy = 0, s.air = false; continue; }
+        s.foot.y += dy;
+    }
 }
 float Earth::below(vec3 p, float far, bool any) const {
     const float t = w_.cast(p, {0, -1, 0}, far, [&](int i) { return any || w_.statics[size_t(i)].id == ST_FLOOR; });

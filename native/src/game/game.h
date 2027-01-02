@@ -17,7 +17,7 @@ enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
     B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90,
-    B_RISE = 102, B_SINK, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP, B_GPS, B_MAP, B_SPRAY
+    B_LEAP = 102, B_STOOP, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP, B_GPS, B_MAP, B_SPRAY
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
@@ -276,7 +276,19 @@ class Game {
     bool nearBench(float r = 2.4f) const { return site_ == FACTORY && !watch_ && length(cam.pos) < r; }
     float hour() const { return phase == Phase::Work || phase == Phase::Result ? 8.5f + std::min(clock / rules::HOUR, 12.f) : hour_; }
     Viewpoint pose(View v) const;
-    void stand(const Viewpoint& e) { eye_ = seen_ = e, gliding_ = safeSet_ = false, site_ = siteAt(e.p), watch_ = false; }      // for scripts: there, at once
+    // ---- his body (look.cpp)
+    static constexpr int FREE = -2;                        // only in scripts: an eye without a body
+    struct Hero {
+        Earth::Stand s;                                    // his feet, in the world
+        int at = -1;                                       // the piece of work he bends over (View); -1: he stands or walks
+        float k = 1, hop = 0, dip = 0;                     // how far he has got up or down; what his eyes still owe a step; knees after a leap
+        vec3 from, to;                                     // his feet on the way to it
+    } hero_;
+    vec3 footAt(View v) const;
+    int workNear(float far) const;
+    void settle(int to, bool now = false);
+    void putHim(const Viewpoint& e);
+    void stand(const Viewpoint& e) { eye_ = seen_ = e, aiming_ = false, zoom_ = 1, hero_ = {}, hero_.at = FREE, site_ = siteAt(e.p), watch_ = false; }      // for scripts: there, at once
     float depthAt(vec2 p) const;                           // how far away what lies under a point of the screen is
     vec2 stick() const;
     void ray(vec2 p, vec3& o, vec3& d) const;
@@ -306,7 +318,7 @@ class Game {
     void visit(View v) { go(v); }
     std::unique_ptr<Actor> make(float quality, float ageDays);
 
-  private:
+   private:
     struct Region { int id; float x, y, w, h; };           // points: the screen is 1080 high
     struct Slide { int id; vec3 from, to; quat q0, q1; float t, dur; int then; vec3 via[2]; int vias = 0; };      // via: over the edge of the carton
     struct Next { bool on = false, phase = false, stay = false; Phase p{}; View v{}; };      // stay: only the hour changes, not the place
@@ -314,7 +326,6 @@ class Game {
     // ---- flow.cpp
     void go(Phase p, bool stay = false);
     void go(View v);
-    void grip(const Touch& t);
     void places(float dt, Fx& fx);
     void hall(float dt, Fx& fx);
     bool inSight(int site) const;
@@ -332,12 +343,8 @@ class Game {
     // ---- look.cpp
     void directCamera(float dt, Fx& fx);
     void walk(float dt);
-    void moveEye(vec3 d);
-    void stepBack(vec3 way, float by);
-    float comeBack(float by);
-    vec3 reached(vec3 to) const;                            // how far it gets on the way there
-    bool sound(vec3 p) const;                               // is that a place to look from? Not inside a wall or a floor, and with ground under it
-    void glideTo(const Viewpoint& e, float sec = 0);
+    void leap(Fx& fx);
+    void aimAt(float yaw, float pitch, float zoom, float sec);      // his head and his attention, not his feet
     void moveOver(int to, Fx& fx);
     void turnEye(const Touch& t, float dt);
     void tapEye(vec2 p);
@@ -553,23 +560,22 @@ class Game {
     uint32_t stamp_ = 0, serial_ = 0;
     float autoT_ = 0;
     // camera
-    vec3 safe_;                                             // the last place it could look from
-    bool safeSet_ = false;
+    vec3 safe_;                                             // the last place he stood on safely
+    float safeT_ = 0, landed_ = 0, getUp_ = 0;
     stride::Walk me_;                                            // his own body, under his eyes
     vec3 vel_;
     bool body_ = false;                                          // he stands on his feet, so it can be seen
     void myself(float dt, Fx& fx);
     void drawMyself(SceneView& v);
-    Viewpoint seen_, from_, goal_, back_, near_;                 // where the picture is taken; a glide; before and after a double tap
-    float yawV_ = 0, pitchV_ = 0, shake_ = 0, focus_ = 0.5f, edge_ = 0, glide_ = 0, glideFor_ = 1, since_ = 9;
-    std::vector<Viewpoint> backed_;            // where he stepped back from, and the way he has gone since: spreading the fingers leads him back along it
-    float still_ = 0, locked_ = 0;             // the gate does not open to him yet
-    bool gliding_ = false, stepped_ = false;
+    Viewpoint seen_, from_, back_;                               // where the picture is taken; before he bent down or got up; before a closer look
+    Viewpoint lookFrom_, lookTo_;                                // turning his head by himself (p.x: how closely)
+    float yawV_ = 0, pitchV_ = 0, shake_ = 0, focus_ = 0.5f, edge_ = 0, look_ = 0, lookFor_ = 1, since_ = 9, zoom_ = 1;
+    float locked_ = 0;                         // the gate does not open to him yet
+    bool aiming_ = false;
     bool lean_ = false;                                    // bent down over the blades
     vec2 tapP_;
-    float grasp_ = 0.5f;                                   // how far away what two fingers hold is
     vec3 walkV_;
-    float stride_ = 0, ground_ = -1e9f, rise_ = 0, room_ = 0.4f;
+    float stride_ = 0, room_ = 0.4f;
     float doorA_[2] = {}, doorV_[2] = {};                  // the door of the flat, the shutter of the works: how far open
     bool doorWant_[2] = {};
     // ---- comfort.cpp
@@ -608,6 +614,7 @@ class Game {
     void reel(float dt, Fx& fx);
     void project(SceneView& v);
     bool ghost_ = false;           // only to look on: nobody and nothing can be touched
+    float ghostAsk_ = 0;           // somebody was touched all the same: said so for so long
     float handled_ = 0, rough_ = 0;// how long one of them has been in the hand, and how roughly
     Actor* onHeater() const;
     bool overHeater(vec3 o, vec3 d, float* t = nullptr) const;
