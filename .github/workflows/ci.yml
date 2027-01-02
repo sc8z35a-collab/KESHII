@@ -1,0 +1,26 @@
+# Every push that changes the game: the drawing programs are checked and the package is made, nothing else (A-79: no tests). What failed stands in its notes.
+# [data] in the message of a commit: everything in one file, with the voices (tools/ci/apk.sh)
+name: ci
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['native/**', 'android/**', 'tools/shaders/**', '.github/workflows/ci.yml']
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+concurrency: { group: ci, cancel-in-progress: true }
+env:
+  # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+  NDK: 30.0.16248370
+  MSG: ${{ github.event.head_commit.message }}
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: code
+        env: { NOT: "/data/" }
+        run: eval "$GET"
+      - uses: ./.github/actions/apk
+        with: { key: '${{ secrets.KESHII_SIGN_KEY }}', token: '${{ github.token }}', data: "${{ contains(github.event.head_commit.message, '[data]') && 'data' || '' }}", ndk: '${{ env.NDK }}' }

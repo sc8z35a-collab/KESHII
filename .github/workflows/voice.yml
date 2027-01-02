@@ -1,0 +1,118 @@
+# The recording of all sentences: starts when .github/run/voice changes. Sixteen parts side by side; each goes on from what the last run of it left
+# (artifact first-<part>), twice in a row at most, then everything is counted. To go on after that: change the file again.
+name: voice
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/voice']
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+concurrency: { group: voice, cancel-in-progress: false }
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: 4
+  NDK: 30.0.16248370
+  # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+  IRODORI: /home/runner/iro
+  PIP: torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+  PIP2: transformers>=5.12.1,<6 sentencepiece safetensors soundfile numpy pyyaml tqdm peft gguf scipy openvino huggingface_hub
+jobs:
+  cast:
+    runs-on: ubuntu-24.04
+    steps:
+      - &code
+        name: code
+        env: { NOT: "/assets/world/ /data/voice/ /docs/ /native/shaders/ /native/third_party/" }
+        run: eval "$GET"
+      - &py
+        uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - &pip
+        name: programs
+        run: pip install -q $PIP && pip install -q $(echo "$PIP2")
+      - &model
+        uses: actions/cache@v4
+        id: model
+        with: { path: ~/iro, key: irodori-v5-pdd4-q8-1 }
+      - name: fetch the model
+        if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p $IRODORI/m; cd $IRODORI
+          python - <<'P'
+          import os, shutil, time
+          from huggingface_hub import hf_hub_download as get, snapshot_download
+          B = os.environ['IRODORI']
+          def again(f):
+              for k in range(8):
+                  try: return f()
+                  except Exception as e: print(repr(e)[:300], flush=True); time.sleep(60 * (k + 1))
+              raise SystemExit('the model cannot be fetched')
+          for r, f, t in (('sakasegawa/Irodori-TTS-v5-Small-PDD-4step-GGUF', 'Irodori-TTS-1.3B-PDD-4step-v5-Q8_0.gguf', 'q8.gguf'), ('dena-ai/Irodori-TTS-v5-Small-PDD-4step', 'model.safetensors', 'pdd4.safetensors')):
+              shutil.move(again(lambda: get(r, f, local_dir=B + '/dl')), f'{B}/m/{t}')
+          again(lambda: snapshot_download('Aratako/Irodori-TTS-v5-Small-Demo', repo_type='space', allow_patterns=['irodori_tts/**', 'docs/tags.csv', 'LICENSE*', 'README.md'], local_dir=B + '/space'))
+          shutil.rmtree(B + '/dl', ignore_errors=True)
+          P
+          ls -lR $IRODORI | head -40
+      - name: the first voice
+        run: |
+          set -o pipefail; git config core.sparseCheckout true; sed -i '/data\/voice/d' .git/info/sparse-checkout; git sparse-checkout reapply 2>/dev/null || git checkout -q --detach HEAD; ls data/voice | head -3
+          pip install -q "dacvae @ git+https://github.com/facebookresearch/dacvae" 2>&1 | tail -2; pip install -q $PIP 2>&1 | tail -1
+          mkdir -p m1 cast; for f in data/voice/voices*.tar; do tar xf $f -C m1 --wildcards '*_M1.opus'; done; python -u tools/voice/act/first.py m1 cast 2>&1 | grep -v Warn | tail -n 12; ls -l cast
+      - uses: actions/upload-artifact@v4
+        with: { name: voice-first, path: cast, retention-days: 90 }
+  record:
+    needs: cast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy: &many { fail-fast: false, max-parallel: 11, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] } }
+    steps: &recording
+      - *code
+      - *py
+      - *pip
+      - *model
+      - uses: actions/download-artifact@v4
+        with: { name: voice-first, path: cast }
+      - &back
+        name: what there is already
+        env: { GH_TOKEN: '${{ github.token }}', NAME: 'first-${{ matrix.part }}' }
+        run: |
+          tools/ci/last.sh "$NAME" raw; mkdir -p raw; ls raw | grep -c ogg || true
+      - name: record
+        run: |
+          timeout -s INT -k 60 19500 python -u tools/voice/act/record.py cast raw ${{ matrix.part }}/16 > rec.log 2>&1; c=$?
+          head -n 2 rec.log; grep -E 'FAILED|Error' rec.log | head -5; tail -n 2 rec.log; rm -f raw/*.tmp
+          mkdir -p fail; [ $c = 0 ] || [ $c = 124 ] || [ $c = 137 ] || { grep -v 'to record' rec.log | tail -n 8 | cut -c1-300 > "fail/record-${{ matrix.part }}.txt"; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'first-${{ matrix.part }}', path: raw, retention-days: 90, compression-level: 0, overwrite: true }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'fail-voice-${{ github.job }}-${{ matrix.part }}', path: fail, if-no-files-found: ignore }
+  again:
+    needs: [cast, record]
+    if: ${{ !cancelled() && needs.cast.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy: *many
+    steps: *recording
+  cries:
+    needs: cast
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4] } }
+    steps:
+      - *code
+      - *py
+      - *pip
+      - *model
+      - uses: actions/download-artifact@v4
+        with: { name: voice-first, path: cast }
+      - run: python -u tools/voice/act/cries.py cast cries 4 ${{ matrix.part }}/5 2>&1 | tail -n 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'cries-${{ matrix.part }}', path: cries, retention-days: 90, compression-level: 0, overwrite: true }
+  pack:
+    needs: [again, cries]
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/pack.yml

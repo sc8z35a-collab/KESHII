@@ -1,0 +1,15 @@
+set house 1 4
+wait 1
+stand 0.64 0.75 -1.55 0 -0.7
+wait 0.3
+tap 0.5,0.5
+wait 2
+shot a
+wait 3
+shot b
+stand 1.52 0.1 -4.5 0 -0.5
+wait 0.3
+tap 0.52,0.4
+wait 2
+wait 0.3
+shot c

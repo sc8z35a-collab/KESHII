@@ -1,0 +1,49 @@
+# The light of a sector, worked out anew after something in it was altered: starts when .github/run/light changes (its first word: the sectors, a,b).
+# Three light maps (key, env, prac) and the rooms' surroundings are computed side by side with Blender's own path tracer, cleaned, packed and laid into the branch.
+name: light
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/light']
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: 'light-${{ github.sha }}' }
+env:
+  KESHII_WORLD: /home/runner/w
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+jobs:
+  what:
+    runs-on: ubuntu-24.04
+    outputs: { sectors: '${{ steps.w.outputs.s }}' }
+    steps:
+      - env: { NOT: "/assets/ /native/ /data/ /docs/" }
+        run: eval "$GET"
+      - id: w
+        run: |
+          python3 -c "import json; print('s=' + json.dumps(open('.github/run/light').read().split()[0].split(',')))" >> $GITHUB_OUTPUT
+  bake:
+    needs: what
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { sector: '${{ fromJSON(needs.what.outputs.sectors) }}', part: [key, env, prac, probe] } }
+    steps:
+      - env: { NOT: "/assets/world/ /native/ /data/ /docs/" }
+        run: eval "$GET"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libxrender1 libxfixes3 libxxf86vm1 > /dev/null
+          pip install -q "bpy==4.5.*" --extra-index-url https://download.blender.org/pypi/ 2>&1 | tail -2; pip install -q pillow 2>&1 | tail -1
+      - run: |
+          set -o pipefail; python tools/world/again.py for_bake ${{ matrix.sector }} $KESHII_WORLD; cd tools/world; P=${{ matrix.part }}; S=${{ matrix.sector }}; SPP=$(awk '{print $2; exit}' ../../.github/run/light)
+          if [ $P = probe ]; then python -u bake.py probe $S 0 1; else python -u bake.py light $S ${SPP:-96} $P; fi 2>&1 | grep -v "^Fra:\|^Saved\|^ Time" | tail -n 25
+          rm -f $KESHII_WORLD/$S.npz; ls -l $KESHII_WORLD | head -30
+      - uses: actions/upload-artifact@v4
+        with: { name: 'light-${{ matrix.sector }}-${{ matrix.part }}', path: /home/runner/w, retention-days: 30, compression-level: 1 }
+  lay:
+    needs: [what, bake]
+    if: ${{ !cancelled() && needs.what.result == 'success' }}
+    uses: ./.github/workflows/lay.yml
+    with: { sectors: '${{ needs.what.outputs.sectors }}' }

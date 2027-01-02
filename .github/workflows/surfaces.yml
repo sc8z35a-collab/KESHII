@@ -1,0 +1,47 @@
+# The pictures of the surfaces that are too big for the repository (artifact "surfaces"): starts when .github/run/surfaces changes.
+name: surfaces
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/surfaces']
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+concurrency: { group: surfaces, cancel-in-progress: true }
+env:
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+jobs:
+  make:
+    runs-on: ubuntu-24.04
+    strategy: { fail-fast: false, matrix: { what: [living, finer] } }
+    steps:
+      - name: code
+        env: { NOT: "/data/ /native/ /docs/" }
+        run: eval "$GET"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy pillow scipy shapely etcpak
+      - name: bodies and clothes of MakeHuman (CC0), what cars are made of (ambientCG, CC0)
+        if: matrix.what == 'living'
+        run: |
+          T=$RUNNER_TEMP; git clone -q --depth 1 https://github.com/makehumancommunity/mpfb2 $T/mpfb; mkdir -p $T/mh/mp $T/mh/sys $T/world $T/src/acg; ln -s $T/mpfb/src/mpfb/data $T/mh/mp/data
+          curl -sSfL --retry 4 -o $T/sys.zip https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip; unzip -q $T/sys.zip -d $T/mh/sys; ls $T/mh/sys $T/mh/mp/data | tr '\n' ' '
+          for q in Rubber004:2 Fabric061:1; do n=${q%:*} k=${q#*:}; curl -sSfL --retry 4 -A texture-fetch/1.0 -o $T/a.zip "https://ambientcg.com/get?file=${n}_${k}K-JPG.zip"; unzip -q -o $T/a.zip -d $T/src/acg/$n; done
+          python -c "from PIL import Image; Image.new('RGB', (1024, 128), (200, 200, 190)).save('$T/world/plates.png')"
+      - name: make
+        run: |
+          T=$RUNNER_TEMP; mkdir -p $T/world; touch $T/start; export KESHII_MH=$T/mh KESHII_WORLD=$T/world KESHII_SRC=$T/src
+          python -u tools/world/restore_tex.py ${{ matrix.what }} > make.log 2>&1 || { mkdir -p fail; tail -n 12 make.log | cut -c1-300 > fail/${{ matrix.what }}.txt; }; tail -n 40 make.log
+          mkdir -p out; find assets/world -name 't*.ktex' -newer $T/start -exec mv {} out/ \;; cp restored.txt out/${{ matrix.what }}.txt 2>/dev/null; du -sh out; ls out | wc -l
+          mkdir -p fail; tools/ci/say.sh fail || true
+      - uses: actions/upload-artifact@v4
+        with: { name: 'surfaces-${{ matrix.what }}', path: out, retention-days: 90, compression-level: 0 }
+  all:
+    needs: make
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'surfaces-*', path: out, merge-multiple: true }
+      - uses: actions/upload-artifact@v4
+        with: { name: surfaces, path: out, retention-days: 90, compression-level: 0 }

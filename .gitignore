@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+build/
+.gradle/
+.cxx/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+.idea/
+/out/
+last_error.txt
+save.bin
+now.bin
+films.bin
+save.bin

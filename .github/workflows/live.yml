@@ -1,0 +1,27 @@
+# The first voice, made on the phone itself: takes what is needed out of the model it came from, lays it into the branch. Starts when .github/run/live changes.
+name: live
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/live']
+permissions: { contents: write }
+env:
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+jobs:
+  take:
+    if: startsWith(github.event.head_commit.message, 'live')
+    runs-on: ubuntu-24.04
+    steps:
+      - env: { NOT: "/assets/world/ /data/ /docs/ /native/" }
+        run: eval "$GET"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q "torch==2.5.1" "torchaudio==2.5.1" --index-url https://download.pytorch.org/whl/cpu 2>&1 | tail -2; pip install -q "style-bert-vits2==2.5.0" "numpy<2" "transformers<4.50" huggingface_hub 2>&1 | tail -2
+      - env: { TOKEN: '${{ github.token }}' }
+        run: |
+          set -o pipefail; python -c "from huggingface_hub import snapshot_download as s; s('litagin/style_bert_vits2_jvnv', allow_patterns=['jvnv-M1-jp/*'], local_dir='m')"; ls m/jvnv-M1-jp; D=m/jvnv-M1-jp; f=$(ls $D/*.safetensors | head -1); [ -f $D/model.safetensors ] || mv "$f" $D/model.safetensors
+          python tools/voice/live/export.py $D assets/voice.net tools/voice/live/check.bin 2>&1 | grep -v Warn | tail -n 220
+          git config user.name keshii-voice; git config user.email actions@users.noreply.github.com; git add assets/voice.net tools/voice/live/check.bin; git commit -qm "The first voice, as the phone can make it"; C=$(git rev-parse HEAD)
+          for i in 1 2 3 4 5; do git fetch -q --depth 20 --filter=blob:none origin "$GITHUB_REF_NAME"; git checkout -q --detach FETCH_HEAD; git checkout -q $C -- $(git diff-tree --no-commit-id --name-only -r $C); git commit -qm "The first voice, as the phone can make it"; git push -q "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/$GITHUB_REF_NAME && break; sleep 7; done

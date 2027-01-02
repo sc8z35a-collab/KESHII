@@ -1,0 +1,36 @@
+# The recordings (artifacts first-<n>, cries-<n>), coded small (A-80) and packed for the game: artifact voice-packs. By itself: .github/run/pack
+name: pack
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/pack']
+  workflow_call: {}
+permissions: { contents: read, actions: read }
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: 4
+  NDK: 30.0.16248370
+  # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+  IRODORI: /home/runner/iro
+  PIP: torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+  PIP2: transformers>=5.12.1,<6 sentencepiece safetensors soundfile numpy pyyaml tqdm peft gguf scipy openvino huggingface_hub
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    steps:
+      - env: { NOT: "/assets/world/ /data/voice/ /docs/ /native/shaders/ /native/third_party/" }
+        run: eval "$GET"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy scipy soundfile; pip install -q torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for i in $(seq 0 15); do tools/ci/last.sh first-$i raw; done | tail -n 2; for i in 0 1 2 3 4; do tools/ci/last.sh cries-$i cries; done | tail -n 1
+          mkdir -p packs fail; KBPS=$(awk '{print $1; exit}' .github/run/pack) python tools/voice/act/pack_takes.py raw packs > pack.log 2>&1 || tail -n 8 pack.log > fail/pack.txt; tail -n 12 pack.log
+          python tools/voice/act/pack_cries.py cries assets packs || echo 'the cries could not be packed' > fail/cries.txt; ls -l packs
+          grep -E 'recordings|cries,' pack.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=voice::/'; echo; tools/ci/say.sh fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: voice-packs, path: packs, retention-days: 90, compression-level: 0 }
