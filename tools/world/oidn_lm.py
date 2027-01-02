@@ -31,6 +31,7 @@ def _run(rgb, kind):
                     ('oidnExecuteFilter', None, [P]), ('oidnReleaseFilter', None, [P]), ('oidnGetDeviceError', C.c_int, [P, C.POINTER(C.c_char_p)])):
         q = getattr(L, f); q.restype, q.argtypes = r, t
     flag = getattr(L, 'oidnSetFilterBool', None) or L.oidnSetFilter1b; flag.restype, flag.argtypes = None, [P, C.c_char_p, C.c_bool]
+    kind = 'RT'                                      # the one inside bpy knows only this one (the light maps are as hdr pictures to it)
     h, w = rgb.shape[:2]
     a = np.ascontiguousarray(rgb.astype(np.float32)); out = np.empty_like(a)
     if _dev is None:                                 # one for all: each of them keeps a hundred megabytes and more
