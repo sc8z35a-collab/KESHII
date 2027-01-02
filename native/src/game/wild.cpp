@@ -486,7 +486,7 @@ void Stage::roam(float dt, Fx& fx) {
             if (inSight(i)) i--; else a.tour.wait = 1;
         }
     }
-    traffic(dt, fx), people(dt, fx), fauna(dt, fx);
+    traffic(dt, fx), people(dt, fx), play(dt, fx), mishaps(dt, fx), fauna(dt, fx);
 }
 // A night out there.
 void Stage::roamNight(Fx& fx) {

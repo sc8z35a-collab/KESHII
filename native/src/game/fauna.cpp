@@ -43,7 +43,7 @@ Pose about(Round& r, Pose a) {
 }
 const std::vector<Round>& rounds() {
     static const std::vector<Round> all = [] {
-        std::vector<Round> v(4);
+        std::vector<Round> v(6);
         {   // from the shop to the works and back
             Round& r = v[0];
             const Pose shop{-41.85f, 8.0f, 270}, yard{-79.1f, 27.4f, 90};
@@ -51,26 +51,35 @@ const std::vector<Round>& rounds() {
             leg(r, yard, {-83.0f, 22.4f, 0}, true, 0.8f), leg(r, {-83.0f, 22.4f, 0}, {-79.3f, 18.6f, 270}), leg(r, {-79.3f, 18.6f, 270}, {-76.0f, 15.5f, 0}), leg(r, {-76.0f, 15.5f, 0}, {-45.9f, 15.5f, 0});
             leg(r, {-45.9f, 15.5f, 0}, {-41.85f, 11.4f, 270}), leg(r, {-41.85f, 11.4f, 270}, shop, false, 60);
         }
-        {   // the east end and the north end
+        // The road round the town is driven on the outside one way and on the inside the other way; the streets of the town run into it.
+        {   // main street, along the river, the north side, the crossing street: always to the left
             Round& r = v[1];
-            const Pose e = about(r, {38, 15.5f, 0});
-            leg(r, e, {-55.6f, 12.5f, 180}), leg(r, {-55.6f, 12.5f, 180}, {-59.5f, 16.6f, 90}), leg(r, {-59.5f, 16.6f, 90}, {-59.5f, 54, 90});
-            const Pose n = about(r, {-59.5f, 54, 90});
-            leg(r, n, {-56.5f, 18.8f, 270}), leg(r, {-56.5f, 18.8f, 270}, {-53.2f, 15.5f, 0}), leg(r, {-53.2f, 15.5f, 0}, {38, 15.5f, 0});
+            leg(r, {-46, 15.5f, 0}, {93.3f, 15.5f, 0}), leg(r, {93.3f, 15.5f, 0}, {98.5f, 20.7f, 90}), leg(r, {98.5f, 20.7f, 90}, {98.5f, 89.3f, 90}), leg(r, {98.5f, 89.3f, 90}, {93.3f, 94.5f, 180});
+            leg(r, {93.3f, 94.5f, 180}, {-51.3f, 94.5f, 180}), leg(r, {-51.3f, 94.5f, 180}, {-56.5f, 89.3f, 270}), leg(r, {-56.5f, 89.3f, 270}, {-56.5f, 18.8f, 270}), leg(r, {-56.5f, 18.8f, 270}, {-53.2f, 15.5f, 0}), leg(r, {-53.2f, 15.5f, 0}, {-46, 15.5f, 0});
         }
-        {   // the west end and the south end
+        {   // and the same in the south west
             Round& r = v[2];
-            const Pose w = about(r, {-104, 12.5f, 180});
-            leg(r, w, {-61.8f, 15.5f, 0}), leg(r, {-61.8f, 15.5f, 0}, {-56.5f, 10, 270}), leg(r, {-56.5f, 10, 270}, {-56.5f, -39, 270});
-            const Pose s = about(r, {-56.5f, -39, 270});
-            leg(r, s, {-59.5f, 9, 90}), leg(r, {-59.5f, 9, 90}, {-63, 12.5f, 180}), leg(r, {-63, 12.5f, 180}, {-104, 12.5f, 180});
+            leg(r, {-70, 12.5f, 180}, {-133.3f, 12.5f, 180}), leg(r, {-133.3f, 12.5f, 180}, {-138.5f, 7.3f, 270}), leg(r, {-138.5f, 7.3f, 270}, {-138.5f, -61.3f, 270}), leg(r, {-138.5f, -61.3f, 270}, {-133.3f, -66.5f, 0});
+            leg(r, {-133.3f, -66.5f, 0}, {-64.7f, -66.5f, 0}), leg(r, {-64.7f, -66.5f, 0}, {-59.5f, -61.3f, 90}), leg(r, {-59.5f, -61.3f, 90}, {-59.5f, 9, 90}), leg(r, {-59.5f, 9, 90}, {-63, 12.5f, 180}), leg(r, {-63, 12.5f, 180}, {-70, 12.5f, 180});
         }
-        {   // the lane behind the houses and the north end
+        {   // the lane behind the houses, north, round by the river and back along main street
             Round& r = v[3];
             const Pose e = about(r, {33, -9, 0});
-            leg(r, e, {-56, -11, 180}), leg(r, {-56, -11, 180}, {-59.5f, -7.4f, 90}), leg(r, {-59.5f, -7.4f, 90}, {-59.5f, 52, 90});
-            const Pose n = about(r, {-59.5f, 52, 90});
-            leg(r, n, {-56.5f, -5.6f, 270}), leg(r, {-56.5f, -5.6f, 270}, {-53, -9, 0}), leg(r, {-53, -9, 0}, {33, -9, 0});
+            leg(r, e, {-56, -11, 180}), leg(r, {-56, -11, 180}, {-59.5f, -7.4f, 90}), leg(r, {-59.5f, -7.4f, 90}, {-59.5f, 89.9f, 90}), leg(r, {-59.5f, 89.9f, 90}, {-51.9f, 97.5f, 0}), leg(r, {-51.9f, 97.5f, 0}, {95.5f, 97.5f, 0}), leg(r, {95.5f, 97.5f, 0}, {101.5f, 91.5f, 270});
+            leg(r, {101.5f, 91.5f, 270}, {101.5f, 20.6f, 270}), leg(r, {101.5f, 20.6f, 270}, {93.4f, 12.5f, 180}), leg(r, {93.4f, 12.5f, 180}, {-51.3f, 12.5f, 180}), leg(r, {-51.3f, 12.5f, 180}, {-56.5f, 7.3f, 270});
+            leg(r, {-56.5f, 7.3f, 270}, {-56.5f, -5.6f, 270}), leg(r, {-56.5f, -5.6f, 270}, {-53, -9, 0}), leg(r, {-53, -9, 0}, {33, -9, 0});
+        }
+        {   // all the way round, on the outside
+            Round& r = v[4];
+            leg(r, {-136, 97.5f, 0}, {95.5f, 97.5f, 0}), leg(r, {95.5f, 97.5f, 0}, {101.5f, 91.5f, 270}), leg(r, {101.5f, 91.5f, 270}, {101.5f, -63.5f, 270}), leg(r, {101.5f, -63.5f, 270}, {95.5f, -69.5f, 180});
+            leg(r, {95.5f, -69.5f, 180}, {-135.5f, -69.5f, 180}), leg(r, {-135.5f, -69.5f, 180}, {-141.5f, -63.5f, 90}), leg(r, {-141.5f, -63.5f, 90}, {-141.5f, 91.5f, 90}), leg(r, {-141.5f, 91.5f, 90}, {-136, 97.5f, 0});
+        }
+        {   // over the bridge, south about the town, and out again
+            Round& r = v[5];
+            const Pose e = about(r, {188, 15.5f, 0});
+            leg(r, e, {106.7f, 12.5f, 180}), leg(r, {106.7f, 12.5f, 180}, {101.5f, 7.3f, 270}), leg(r, {101.5f, 7.3f, 270}, {101.5f, -63.5f, 270}), leg(r, {101.5f, -63.5f, 270}, {95.5f, -69.5f, 180}), leg(r, {95.5f, -69.5f, 180}, {-135.5f, -69.5f, 180});
+            leg(r, {-135.5f, -69.5f, 180}, {-141.5f, -63.5f, 90}), leg(r, {-141.5f, -63.5f, 90}, {-141.5f, 91.5f, 90}), leg(r, {-141.5f, 91.5f, 90}, {-136, 97.5f, 0}), leg(r, {-136, 97.5f, 0}, {95.5f, 97.5f, 0}), leg(r, {95.5f, 97.5f, 0}, {101.5f, 91.5f, 270});
+            leg(r, {101.5f, 91.5f, 270}, {101.5f, 20.7f, 270}), leg(r, {101.5f, 20.7f, 270}, {106.7f, 15.5f, 0}), leg(r, {106.7f, 15.5f, 0}, {188, 15.5f, 0});
         }
         for (Round& r : v) {                                       // as fast as the bends allow, and braking in time
             const int n = int(r.at.size());
@@ -90,15 +99,15 @@ const std::vector<Round>& rounds() {
 
 void Stage::traffic(float dt, Fx& fx) {
     if (cars.empty()) {
-        static constexpr int ROUND[7] = {0, 1, 1, 2, 2, 3, 3};
-        static constexpr float WHERE[7] = {0.02f, 0.1f, 0.6f, 0.2f, 0.72f, 0.3f, 0.8f};
-        for (int i = 0; i < 7; i++) cars.push_back({ROUND[i], WHERE[i] * float(rounds()[size_t(ROUND[i])].at.size()), 5, 0, uint8_t(i % 3), uint8_t(i)});
+        static constexpr int ROUND[12] = {0, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+        static constexpr float WHERE[12] = {0.02f, 0.06f, 0.42f, 0.78f, 0.1f, 0.6f, 0.3f, 0.8f, 0.2f, 0.7f, 0.02f, 0.5f};
+        for (int i = 0; i < 12; i++) cars.push_back({ROUND[i], WHERE[i] * float(rounds()[size_t(ROUND[i])].at.size()), 5, 0, uint8_t(i % 3), uint8_t(i)});
     }
     // where each of them will be, metre by metre, further on along its round
     constexpr int AHEAD = 15, FAR_ = 40;
     std::vector<std::array<vec3, FAR_>> path(cars.size());
     // the middle of the crossing with its four walks: nobody goes in who could not get out again on the other side
-    const auto middle = [](vec3 p, float more) { return p.x > -66.0f - more && p.x < -50.0f + more && p.z < -8.0f + more && p.z > -20.0f - more; };
+    const auto middle = [](vec3 p, float more) { if (p.x > 50) p.x -= 158; return p.x > -66.0f - more && p.x < -50.0f + more && p.z < -8.0f + more && p.z > -20.0f - more; };
     for (size_t q = 0; q < cars.size(); q++) {
         const std::vector<Bit_>& r = rounds()[size_t(cars[q].round)].at;
         size_t i = size_t(cars[q].s) % r.size();
@@ -117,7 +126,7 @@ void Stage::traffic(float dt, Fx& fx) {
         const std::vector<Bit_>& r = rounds()[size_t(c.round)].at;
         const size_t n = r.size(), i = size_t(c.s) % n, j = (i + 1) % n;
         const float u = c.s - std::floor(c.s);
-        c.p = lerp(r[i].p, r[j].p, u), c.p.y = -3.845f, c.h = r[i].h + wrapPi(r[j].h - r[i].h) * u;
+        c.p = lerp(r[i].p, r[j].p, u), c.p.y = road::LEVEL + road::rise(c.p.x, c.p.z), c.h = r[i].h + wrapPi(r[j].h - r[i].h) * u;
         const vec3 fwd{std::cos(c.h), 0, -std::sin(c.h)}, side{-fwd.z, 0, fwd.x}, way_ = r[i].back ? fwd * -1.f : fwd;
         if (c.wait > 0) {
             c.wait -= dt, c.v = 0;
@@ -163,9 +172,16 @@ void Stage::traffic(float dt, Fx& fx) {
             if (c.away <= 0) c.held = 0, c.v = 0, c.wait = 3.5f;
             continue;
         }
+        if (c.hurt > 0) c.hurt -= dt;
+        // he looks at his telephone; when he looks up again it is too late, but not quite
+        if (c.blind > 0) {
+            c.blind -= dt;
+            for (const Car& o : cars) if (&o != &c && dot(o.p - c.p, way_) > 0 && flat(o.p - c.p) < 4.15f + std::max(0.f, c.v * c.v - 7.5f) / 14) c.blind = 0;
+        }
         for (size_t q = 0; q < cars.size(); q++) {
             const Car& o = cars[q];
             if (q == me || flat(o.p - c.p) > 30) continue;
+            if (c.blind > 0 && dot(o.p - c.p, way_) > 0 && std::cos(o.h - c.h) > 0.8f) continue;
             // two that meet in a narrow lane pass each other with a hand's breadth; behind one another they keep more
             const float broad = std::cos(o.h - c.h) < -0.8f ? 1.60f : 2.4f;
             for (int d = 1; d < AHEAD; d++) if (flat(path[me][size_t(d)] - vec3{o.p.x, 0, o.p.z}) < broad) { if (dot(o.p - c.p, way_) > 0 || d > 2) want = std::min(want, brake(float(d) - 2.9f)); break; }
@@ -211,6 +227,7 @@ void Stage::traffic(float dt, Fx& fx) {
             if (dot(way_, l.way) < 0.6f || flat(c.p - l.at) > 17) continue;
             const float room = dot(l.at - c.p, l.way) - 2.15f, off = std::fabs(dot(l.at - c.p, vec3{-l.way.z, 0, l.way.x}));
             if (room < -0.6f || off > l.half + 0.4f) continue;
+            if (c.blind > 0) continue;
             bool halt = false;
             if (l.street >= 0) {
                 const road::Lamp a = road::lamp(lights, l.street);
@@ -219,7 +236,7 @@ void Stage::traffic(float dt, Fx& fx) {
                 else if (!c.in && room < 11) c.in = clear(me, l);
                 halt = !c.in;
             }
-            else for (const Folk& f : folk) halt |= std::fabs(f.w.p.x - (l.at.x - l.way.x * -2.0f)) < 2.6f && ((f.mood == 2 && f.w.p.z < -10.6f && f.w.p.z > -17.4f) || (f.mood == 1 && f.wait > 0.4f)) && c.v * c.v < 9 * std::max(room, 0.f) + 1;
+            else for (const Folk& f : folk) if (const vec3 q = f.w.p - l.at - l.way * 2.0f; std::fabs(dot(q, l.way)) < 2.6f) halt |= ((f.mood == 2 && std::fabs(q.x * l.way.z - q.z * l.way.x) < 5.0f) || (f.mood == 1 && f.wait > 0.4f && std::fabs(q.x * l.way.z - q.z * l.way.x) < 7)) && c.v * c.v < 9 * std::max(room, 0.f) + 1;
             if (halt) want = std::min(want, room < 0.12f ? 0.f : std::sqrt(5 * room));
         }
         // and people wherever they are, the inspector as well

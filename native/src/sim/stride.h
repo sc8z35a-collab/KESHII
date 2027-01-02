@@ -30,6 +30,19 @@ void put(Walk& w, vec3 p, float yaw, float tall, const Ground& ground);
 // want: metres per second; to: the direction it wants to go.
 // by: somebody else moves it (the inspector's own body goes where his eyes go): the velocity it really has.
 void step(Walk& w, float want, float to, float tall, float dt, const Ground& ground, const vec3* by = nullptr);
+// What a hand is at, when it does not swing: a place in the world for the wrist, and how far the fingers are closed.
+struct Grasp { bool on[2] = {false, false}; vec3 at[2]; float curl = 0.3f; };
+// A body that does not walk: sits, hangs, crouches, climbs, lies. Left and right, in the world.
+struct Shape {
+    vec3 at;                       // the middle of the pelvis
+    float yaw = 0, lean = 0, roll = 0, bend = 0;      // which way it faces; how far it is tipped forward; to the side; and the back more than the pelvis
+    vec3 foot[2]; float toe[2] = {0, 0};              // the ankles; how far the toes point down
+    vec3 knee{0, 0.5f, 0.85f};     // where the knees point to, seen from the pelvis
+    Grasp hands;
+    vec3 look{0, 0, 1}; float seen = 0;
+};
+void shape(const Shape& s, const std::vector<vec3>& rest, std::vector<mat4>& out);
+void shrink(std::vector<mat4>& bones, float k);      // for a body that is smaller than the one it was built from: rest was given k times as large
 // Where every bone carries what hangs on it.
-void pose(const Walk& w, const std::vector<vec3>& rest, float tall, std::vector<mat4>& out);
+void pose(const Walk& w, const std::vector<vec3>& rest, float tall, std::vector<mat4>& out, const Grasp* grasp = nullptr);
 }  // namespace stride

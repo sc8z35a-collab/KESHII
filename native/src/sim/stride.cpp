@@ -38,7 +38,63 @@ float tilt(float f, float k) {
     const float t = (f - STAND) / (1 - STAND);
     return t < 0.45f ? lerp(-46.f, 4.f, ease(t / 0.45f)) * k : lerp(4.f, 19.f, ease((t - 0.45f) / 0.55f)) * k;
 }
+// An arm that reaches for something: the elbow falls where elbows fall, down, back and a little outwards.
+void reachFor(std::vector<vec3>& at, std::vector<mat3>& rot, const std::vector<vec3>& R, int i, const mat3& top, vec3 to, float curl) {
+    const float s = i ? -1.f : 1.f;
+    const size_t S = size_t(i ? CLAV_R : CLAV_L), U = S + 1, F = S + 2, H = S + 3;
+    at[S] = at[SPINE3] + rot[SPINE3] * (R[S] - R[SPINE3]), rot[S] = top, at[U] = at[S] + rot[S] * (R[U] - R[S]);
+    const vec3 r0 = R[F] - R[U], r1 = R[H] - R[F];
+    const float a = length(r0), b = length(r1);
+    vec3 d = to - at[U];
+    const float D = std::clamp(length(d), std::fabs(a - b) + 0.03f, (a + b) * 0.995f);
+    d = length(d) > 1e-4f ? normalize(d) : top * vec3{0, -1, 0};
+    vec3 n = top * vec3{s * 0.45f, -0.75f, -0.50f};
+    n = n - d * dot(n, d), n = length(n) > 1e-3f ? normalize(n) : top * vec3{s, 0, 0};
+    const float x = (a * a - b * b + D * D) / (2 * D), y = std::sqrt(std::max(0.f, a * a - x * x));
+    const vec3 du = d * x + n * y, df = d * D - du, h0 = cross(r0, r1), h1 = cross(n, d);
+    rot[U] = turned(r0, h0, du, h1), at[F] = at[U] + du, rot[F] = turned(r1, h0, df, h1), at[H] = at[F] + df, rot[H] = rot[F];
+    const vec3 across_ = normalize(R[H + 1] - R[H + 7]);
+    for (size_t q = H + 1; q <= H + 15; q++) {
+        const size_t finger = (q - H - 1) / 3, up = (q - H - 1) % 3 ? q - 1 : H;
+        at[q] = at[up] + rot[up] * (R[q] - R[up]), rot[q] = rot[up] * about(across_, s * (finger == 4 ? 0.5f * curl : curl));
+    }
+}
 }  // namespace
+
+void shrink(std::vector<mat4>& bones, float k) { for (mat4& m : bones) for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) m.at(r, c) *= k; }
+
+void shape(const Shape& s, const std::vector<vec3>& R, std::vector<mat4>& out) {
+    out.assign(BONES, trs({}, {}));
+    if (R.size() < size_t(BONES)) return;
+    std::vector<vec3> at(BONES);
+    std::vector<mat3> rot(BONES);
+    const mat3 Y = about({0, 1, 0}, s.yaw), pel = Y * about({1, 0, 0}, s.lean) * about({0, 0, 1}, s.roll), top = pel * about({1, 0, 0}, s.bend);
+    auto hang = [&](int b, int up) { at[size_t(b)] = at[size_t(up)] + rot[size_t(up)] * (R[size_t(b)] - R[size_t(up)]); };
+    at[PELVIS] = s.at, rot[PELVIS] = pel;
+    hang(SPINE1, PELVIS), rot[SPINE1] = pel * about({1, 0, 0}, s.bend * 0.33f), hang(SPINE2, SPINE1), rot[SPINE2] = pel * about({1, 0, 0}, s.bend * 0.66f), hang(SPINE3, SPINE2), rot[SPINE3] = top;
+    hang(NECK, SPINE3);
+    const vec3 l = normalize(top.tmul(s.look));
+    const float ly = std::clamp(std::atan2(l.x, l.z), -1.1f, 1.1f) * s.seen, lp = std::clamp(std::asin(std::clamp(l.y, -1.f, 1.f)), -0.8f, 0.7f) * s.seen;
+    rot[NECK] = top * about({0, 1, 0}, ly * 0.45f) * about({1, 0, 0}, -lp * 0.45f), hang(HEAD, NECK), rot[HEAD] = top * about({0, 1, 0}, ly) * about({1, 0, 0}, -lp);
+    for (int i = 0; i < 2; i++) {
+        const int T = i ? THIGH_R : THIGH_L, C = T + 1, A = T + 2, B = T + 3;
+        hang(T, PELVIS);
+        const vec3 H = at[size_t(T)];
+        const float a = length(R[size_t(C)] - R[size_t(T)]), b = length(R[size_t(A)] - R[size_t(C)]);
+        vec3 d = s.foot[i] - H;
+        const float D = std::clamp(length(d), std::fabs(a - b) + 0.05f, (a + b) * 0.998f);
+        d = normalize(d);
+        vec3 n = pel * (s.knee + vec3{i ? -0.12f : 0.12f, 0, 0});
+        n = n - d * dot(n, d), n = length(n) > 1e-3f ? normalize(n) : pel * vec3{0, 0, 1};
+        const float x = (a * a - b * b + D * D) / (2 * D), y = std::sqrt(std::max(0.f, a * a - x * x));
+        const vec3 knee = H + d * x + n * y, foot = H + d * D;
+        rot[size_t(T)] = turned(R[size_t(C)] - R[size_t(T)], {0, 0, 1}, knee - H, n), at[size_t(C)] = knee;
+        rot[size_t(C)] = turned(R[size_t(A)] - R[size_t(C)], {0, 0, 1}, foot - knee, n), at[size_t(A)] = foot;
+        rot[size_t(A)] = Y * about({0, 1, 0}, (i ? -1.f : 1.f) * 6 * D2R) * about({1, 0, 0}, s.toe[i]), hang(B, A), rot[size_t(B)] = rot[size_t(A)];
+    }
+    for (int i = 0; i < 2; i++) reachFor(at, rot, R, i, top, s.hands.on[i] ? s.hands.at[i] : at[SPINE3] + top * vec3{(i ? -1.f : 1.f) * 0.17f * R[HEAD].y, -0.34f * R[HEAD].y, 0.05f * R[HEAD].y}, s.hands.on[i] ? s.hands.curl : 0.25f);
+    for (int b = 0; b < BONES; b++) out[size_t(b)] = carry(rot[size_t(b)], R[size_t(b)], at[size_t(b)]);
+}
 
 void put(Walk& w, vec3 p, float yaw, float tall, const Ground& ground) {
     w.p = p, w.yaw = yaw, w.v = 0, w.ph = 0, w.hip = 0;
@@ -91,7 +147,7 @@ void step(Walk& w, float want, float to, float tall, float dt, const Ground& gro
     w.sway += dt;
 }
 
-void pose(const Walk& w, const std::vector<vec3>& R, float tall, std::vector<mat4>& out) {
+void pose(const Walk& w, const std::vector<vec3>& R, float tall, std::vector<mat4>& out, const Grasp* grasp) {
     out.assign(BONES, trs({}, {}));
     if (R.size() < size_t(BONES)) return;
     const float k = sat(w.v / 1.25f), idle = 1 - sat(w.v / 0.4f), th = w.ph * 2 * PI;
@@ -167,6 +223,7 @@ void pose(const Walk& w, const std::vector<vec3>& R, float tall, std::vector<mat
     // ---- the arms hang and swing against the legs
     for (int i = 0; i < 2; i++) {
         const float s = i ? -1.f : 1.f;
+        if (grasp && grasp->on[i]) { reachFor(at, rot, R, i, top, grasp->at[i], grasp->curl); continue; }
         const int S = i ? CLAV_R : CLAV_L, U = S + 1, F = S + 2, H = S + 3;
         hang(S, SPINE3), rot[size_t(S)] = top * about({0, 0, 1}, s * -0.02f), hang(U, S);
         float swing = -s * cy * 0.42f * k - 0.05f, bend = 0.20f + 0.16f * k + 0.26f * k * std::max(0.f, -s * cy), wide = 0.13f, across = 0.04f;

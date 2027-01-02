@@ -18,7 +18,8 @@ for f in glob.glob(f'{A}/world/t*.ktex'):
     was += os.path.getsize(f)
     if int(b[1:-5]) not in used: os.remove(f); gone += 1; continue
     d = open(f, 'rb').read(); v, fmt, w, h, mips, layers, body = struct.unpack_from('<7I', d, 4); tab = [struct.unpack_from('<2I', d, 32 + 8 * m) for m in range(mips)]; cut = 0
-    while max(w, h) > MOST and cut + 1 < mips: w //= 2; h //= 2; cut += 1
+    most = MOST if fmt == 4 else MOST // 2                                   # colours; what says how rough and how uneven may be coarser
+    while max(w, h) > most and cut + 1 < mips: w //= 2; h //= 2; cut += 1
     if cut:
         tab = tab[cut:]; base = min(t[0] for t in tab); data = d[32 + 8 * mips + base:]; assert all(t[0] >= base for t in tab) and tab[0][0] in (base, *[t[0] for t in tab])
         if tab[0][0] != base: pass                                          # the small ones come first: then nothing can be cut in front

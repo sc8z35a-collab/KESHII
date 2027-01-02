@@ -10,8 +10,8 @@ else echo "::notice title=apk::no signing key, the package is only compiled"; op
 unset K
 no() { grep -E 'error|FAIL|rror:|undefined|not found|No such' "$1" | cut -c1-300 | head -30 > "fail/$2.txt"; [ -s "fail/$2.txt" ] || tail -n 15 "$1" | cut -c1-300 > "fail/$2.txt"; }
 # One file with everything in it (A-79), never more than 650 MB (679). What is too big for the repository comes from the newest artifacts: skins, clothes
-# and cars (surfaces-living), and the cries (voice-packs; the sentences recorded there stay out: they are made on the phone, A-81).
-tools/ci/last.sh surfaces-living new; cp new/*.ktex assets/world/ 2> /dev/null; tools/ci/last.sh voice-packs packs; cp packs/sounds*.pack assets/ 2> /dev/null; rm -rf new packs
+# and cars (surfaces-living), and the cries (cries-pack; the recorded sentences, voice-packs, stay out: they are made on the phone, A-81).
+tools/ci/last.sh surfaces-living new; cp new/*.ktex assets/world/ 2> /dev/null; tools/ci/last.sh cries-pack packs; cp packs/sounds*.pack assets/ 2> /dev/null; rm -rf new packs
 python3 tools/ci/slim.py assets 1024 > slim.log 2>&1 || no slim.log slim; cat slim.log; export WHOLE=1
 android/build.sh "apk/KESHII-$VERSION_NAME.apk" > apk.log 2>&1 || no apk.log apk
 S=$(stat -c %s "apk/KESHII-$VERSION_NAME.apk" 2> /dev/null || echo 0); echo "::notice title=size::$((S / 1000000)) MB: $(cd assets; for k in "the voice:voice.net words.dic" "cries and noises:sounds*.pack" "surfaces:world/t*" "shapes:*.kwld *.kmsh" "light:*_lm*.ktex world/*_*.ktex world/c*.ktex sky*.ktex"; do echo -n "${k%%:*} $(tar c ${k#*:} 2> /dev/null | gzip -6 | wc -c | awk '{print int($1 / 1e6)}') "; done)"

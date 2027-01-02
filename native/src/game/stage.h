@@ -563,6 +563,7 @@ struct Car {
     float away = 0;                // it backs off so many metres still
     bool in = false;               // it has been let into the crossing
     float steer = 0, nod = 0;      // how far the front wheels are turned; how far it dips
+    float blind = 0, hurt = 0;     // he looks at his telephone; it has been run into, or has run into somebody
 };
 namespace living { struct Figure; }
 struct BoxGpu;
@@ -576,7 +577,14 @@ struct Folk {
     float wait = 0, still = 0, look = 0, noise = 0;
     uint8_t mood = 0, seen = 0;                     // 0 on its way 1 waits at the kerb 2 crosses 3 stands and looks
     int id = 0, turn = 0;
+    uint8_t job = 0, step = 0;                      // folk::Job; how far it has got with it
+    float t = 0, tempo = 0;                         // since when; how fast
+    vec3 goal;
+    int with = -1;
 };
+// What happens in the street now and then (trouble.cpp): two cars that touch, somebody who falls, one who runs off with something, a quarrel.
+struct Mishap { int kind = 0, step = 0, a = -1, b = -1; float t = 0, wait = 25; vec3 at; };
+struct Ball { vec3 p, v; quat q; int to = 0; float rest = 0; };
 extern const vec3 WEB_AT;           // the middle of the spider's web
 struct Cage {                      // the state of the glass house
     int level = 0;
@@ -845,7 +853,10 @@ class Stage {
     std::vector<std::unique_ptr<Actor>> rovers;                           // on their way, too far off to be seen: points on the net of ways
     vec3 watcher{0, 0.3f, 1};                                             // where the one who looks on is, in the world
     std::vector<Car> cars;
-    std::vector<Folk> folk;
+    std::vector<Folk> folk, players;      // on their way through the town; those who are in the park
+    Mishap mishap;
+    Ball ball;
+    vec3 gaze{0, 0, -1};                                                  // where he who looks on is looking, level
     float lights = 0;                               // the clock of the traffic lights, that of the picture
     std::vector<life::Beast> beasts;
     int beastId_ = 0, beastTurn_ = 0;
@@ -880,6 +891,12 @@ class Stage {
     void roamNight(Fx& fx);
     void traffic(float dt, Fx& fx);
     void people(float dt, Fx& fx);
+    void play(float dt, Fx& fx);                                          // the park: play.cpp
+    void trouble(Folk& f, float dt, Fx& fx);                              // somebody something is the matter with: trouble.cpp
+    void mishaps(float dt, Fx& fx);
+    bool posture(const Folk& f, stride::Shape& s) const;                  // whoever does not walk or stand
+    bool gesture(const Folk& f, stride::Grasp& h) const;                  // what the hands are at while he does
+    void drawPlay(std::vector<living::Figure>& out, vec3 eye) const;      // swings, balls, bags
     void drawFolk(std::vector<living::Figure>& out, vec3 eye) const;
     void shadeFolk(std::vector<BoxGpu>& out, vec3 eye) const;
     void fauna(float dt, Fx& fx);

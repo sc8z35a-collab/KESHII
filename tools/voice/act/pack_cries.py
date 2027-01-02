@@ -3,13 +3,15 @@
 import collections, glob, os, re, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.dirname(HERE)]
 from pack import names, split
-from pack_takes import even, seconds
+from pack_takes import even, seconds, small
 CRY = 3
 raw, old, out = sys.argv[1:4]
 d = b''.join(open(f'{old}/sounds{i or ""}.pack', 'rb').read() for i in range(9) if os.path.exists(f'{old}/sounds{i or ""}.pack'))
 n = struct.unpack_from('<I', d, 4)[0]; assert d[:4] == b'KSN4'
 rows = [struct.unpack_from('<IIfHBBBBBB', d, 8 + 20 * i) for i in range(n)]; at = 8 + 20 * n; k = struct.unpack_from('<I', d, at)[0]; at += 4; heads = []
 for _ in range(k): m = struct.unpack_from('<I', d, at)[0]; heads.append(d[at + 4:at + 4 + m]); at += 4 + m
+if os.environ.get('KBPS'):
+    for f in glob.glob(raw + '/*.ogg'): small(f)
 V = names('Voice'); new, there = [], collections.defaultdict(set)
 for f in sorted(glob.glob(raw + '/*.ogg')):
     m = re.match(r'([A-Za-z]+)_(m)\d', os.path.basename(f))

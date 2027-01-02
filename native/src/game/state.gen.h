@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0x180dd188u;
+constexpr uint32_t STATE_KEY = 0x41e667d8u;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -160,6 +160,8 @@ template <class A> void io(A& a, Car& v);
 template <class A> void io(A& a, stride::Foot& v);
 template <class A> void io(A& a, stride::Walk& v);
 template <class A> void io(A& a, Folk& v);
+template <class A> void io(A& a, Mishap& v);
+template <class A> void io(A& a, Ball& v);
 template <class A> void io(A& a, life::Beast& v);
 template <class A> void io(A& a, Server::Drop& v);
 template <class A> void io(A& a, Server& v);
@@ -814,7 +816,7 @@ template <class A> void io(A& a, life::Commune& v) {
 }
 template <class A> void io(A& a, Car& v) {
     F(Car, round) F(Car, s) F(Car, v) F(Car, wait) F(Car, kind) F(Car, paint) F(Car, p) F(Car, h) F(Car, roll) F(Car, held) F(Car, noise) F(Car, away) F(Car, in)
-    F(Car, steer) F(Car, nod)
+    F(Car, steer) F(Car, nod) F(Car, blind) F(Car, hurt)
 }
 template <class A> void io(A& a, stride::Foot& v) {
     F(stride::Foot, at) F(stride::Foot, from) F(stride::Foot, yaw) F(stride::Foot, yaw0) F(stride::Foot, air)
@@ -825,7 +827,13 @@ template <class A> void io(A& a, stride::Walk& v) {
 }
 template <class A> void io(A& a, Folk& v) {
     F(Folk, model) F(Folk, tall) F(Folk, pace) F(Folk, w) F(Folk, from) F(Folk, to) F(Folk, along) F(Folk, aside) F(Folk, wait) F(Folk, still) F(Folk, look)
-    F(Folk, noise) F(Folk, mood) F(Folk, seen) F(Folk, id) F(Folk, turn)
+    F(Folk, noise) F(Folk, mood) F(Folk, seen) F(Folk, id) F(Folk, turn) F(Folk, job) F(Folk, step) F(Folk, t) F(Folk, tempo) F(Folk, goal) F(Folk, with)
+}
+template <class A> void io(A& a, Mishap& v) {
+    F(Mishap, kind) F(Mishap, step) F(Mishap, a) F(Mishap, b) F(Mishap, t) F(Mishap, wait) F(Mishap, at)
+}
+template <class A> void io(A& a, Ball& v) {
+    F(Ball, p) F(Ball, v) F(Ball, q) F(Ball, to) F(Ball, rest)
 }
 template <class A> void io(A& a, life::Beast& v) {
     F(life::Beast, state) F(life::Beast, kind) F(life::Beast, id) F(life::Beast, prey) F(life::Beast, family) F(life::Beast, node) F(life::Beast, next)
@@ -945,46 +953,46 @@ template <class A> void io(A& a, Stage& v) {
     F(Stage, foundT_) F(Stage, agreed_) F(Stage, councils_) F(Stage, broken_) F(Stage, wishes_) F(Stage, settled_) F(Stage, parties_) F(Stage, together_)
     F(Stage, ayes_) F(Stage, promises_) F(Stage, begun_) F(Stage, asked_) F(Stage, toldOf_) F(Stage, admitted_) F(Stage, refused_) F(Stage, thrownOut_)
     F(Stage, outcasts_) F(Stage, meetings_) F(Stage, missedIt_) F(Stage, successions_) F(Stage, dissolved_) F(Stage, spread_) F(Stage, pleads_) F(Stage, takenBack_)
-    F(Stage, rovers) F(Stage, watcher) F(Stage, cars) F(Stage, folk) F(Stage, lights) F(Stage, beasts) F(Stage, beastId_) F(Stage, beastTurn_) F(Stage, trips_)
-    F(Stage, solo_) F(Stage, detours_) F(Stage, lostHold_) F(Stage, homecomings_) F(Stage, reached_) F(Stage, strayed_) F(Stage, drains_) F(Stage, climbed_)
-    F(Stage, scaled_) F(Stage, fallen_) F(Stage, run_) F(Stage, hunted_) F(Stage, starved_) F(Stage, born_) F(Stage, repelled_) F(Stage, bitten_) F(Stage, ticks_)
-    F(Stage, grabbed_) F(Stage, survived_) F(Stage, attacks_) F(Stage, predators) F(Stage, hunters) F(Stage, hunterT_) F(Stage, uproar) F(Stage, alarms_)
-    F(Stage, stood_) F(Stage, abandoned_) F(Stage, pulled_) F(Stage, slain_) F(Stage, poisoned_) F(Stage, hunts_) F(Stage, shaken_) F(Stage, dragged_) F(Stage, eaten_)
-    F(Stage, blows_) F(Stage, ate_) F(Stage, saved_) F(Stage, server) F(Stage, storm) F(Stage, held_) F(Stage, stings) F(Stage, storms_) F(Stage, rescued_)
-    F(Stage, argued_) F(Stage, refusedHelp_) F(Stage, coups_) F(Stage, conscripts_) F(Stage, applied_) F(Stage, afar_) F(Stage, m_free_) F(Stage, takings_)
-    F(Stage, returned_) F(Stage, guardedDead_) F(Stage, robbedDead_) F(Stage, kept_) F(Stage, tokens_) F(Stage, tookOf_) F(Stage, communions_) F(Stage, rites_)
-    F(Stage, hauled_) F(Stage, crews) F(Stage, teams) F(Stage, crewDue_) F(Stage, votes_) F(Stage, crewT_) F(Stage, teamT_) F(Stage, founded_) F(Stage, doings_)
-    F(Stage, crewBeats_) F(Stage, crowns_) F(Stage, meals_) F(Stage, scolded_) F(Stage, offered_) F(Stage, extorted_) F(Stage, oaths_) F(Stage, honoured_)
-    F(Stage, expelled_) F(Stage, joined_) F(Stage, marches_) F(Stage, musters_) F(Stage, orders_) F(Stage, tasksDone_) F(Stage, refusals_) F(Stage, rescues_)
-    F(Stage, failed_) F(Stage, called_) F(Stage, addressT_) F(Stage, clockOf) F(Stage, addressed_) F(Stage, reasonsTold_) F(Stage, answeredHim_) F(Stage, turfDue_)
-    F(Stage, lostTurf) F(Stage, retakes_) F(Stage, won_) F(Stage, marked_) F(Stage, guests_) F(Stage, trespasses_) F(Stage, evictions_) F(Stage, presents_)
-    F(Stage, left_) F(Stage, sentenceT_) F(Stage, mouldT_) F(Stage, dug_) F(Stage, signWait_) F(Stage, signGone_) F(Stage, signer_) F(Stage, signOn_) F(Stage, risings_)
-    F(Stage, signals_) F(Stage, clears_) F(Stage, returns_) F(Stage, taught_) F(Stage, lores_) F(Stage, trials_) F(Stage, verdicts_) F(Stage, wrongs_) F(Stage, informed_)
-    F(Stage, paybacks_) F(Stage, swindles_) F(Stage, odd_) F(Stage, pets_) F(Stage, guarded_) F(Stage, fed_) F(Stage, snared_) F(Stage, shields_) F(Stage, steps_)
-    F(Stage, pillows_) F(Stage, made_) F(Stage, fusions_) F(Stage, torn_) F(Stage, moulded_) F(Stage, cares_) F(Stage, notices) F(Stage, warned_) F(Stage, shared_)
-    F(Stage, throes_) F(Stage, writhes_) F(Stage, spasms_) F(Stage, implored_) F(Stage, sworn_) F(Stage, oathKept_) F(Stage, oathBroken_) F(Stage, wailed_)
-    F(Stage, jeered_) F(Stage, worried_) F(Stage, defended_) F(Stage, hated_) F(Stage, hid_) F(Stage, kindled_) F(Stage, aches_) F(Stage, dreads_) F(Stage, froze_)
-    F(Stage, broke_) F(Stage, ebbed_) F(Stage, swallowed_) F(Stage, hushed_) F(Stage, voicing_) F(Stage, minded_) F(Stage, gagged_) F(Stage, taken_) F(Stage, spokenTo_)
-    F(Stage, slips) F(Stage, slippage) F(Stage, outcries_) F(Stage, fetched_) F(Stage, brought_) F(Stage, gossips_) F(Stage, picked_) F(Stage, saves_) F(Stage, tugs_)
-    F(Stage, reunited_) F(Stage, overcame_) F(Stage, joinedIn_) F(Stage, ragsUsed_) F(Stage, padded_) F(Stage, swapped_) F(Stage, robbedFor_) F(Stage, ring_)
-    F(Stage, rings_) F(Stage, ringBeats_) F(Stage, named_) F(Stage, misread_) F(Stage, mists_) F(Stage, taints_) F(Stage, handGerm_) F(Stage, plagueT_)
-    F(Stage, sickest_) F(Stage, caught_) F(Stage, shuns_) F(Stage, avoided_) F(Stage, nursings_) F(Stage, washed_) F(Stage, gazes_) F(Stage, mutual_) F(Stage, happened)
-    F(Stage, listeners) F(Stage, chimes) F(Stage, handed) F(Stage, lessons) F(Stage, musings) F(Stage, uttered) F(Stage, dayT_) F(Stage, dayWas_) F(Stage, handSeen_)
-    F(Stage, handAt_) F(Stage, pressed) F(Stage, cryAt_) F(Stage, agreed) F(Stage, kept) F(Stage, broken) F(Stage, woken) F(Stage, focus) F(Stage, menace)
-    F(Stage, menaceR) F(Stage, boltT) F(Stage, boxLid) F(Stage, boxAt) F(Stage, boxR) F(Stage, boxFront) F(Stage, boxUp) F(Stage, boarding) F(Stage, lens)
-    F(Stage, deaths) F(Stage, court) F(Stage, den) F(Stage, slipped) F(Stage, spider) F(Stage, outage) F(Stage, heat_) F(Stage, stoveP) F(Stage, stoveN)
-    F(Stage, stove) F(Stage, spins_) F(Stage, counts) F(Stage, came) F(Stage, impressions_) F(Stage, eyed_) F(Stage, askedAfter_) F(Stage, keptOff_) F(Stage, summoned_)
-    F(Stage, eatenWhite) F(Stage, eatenBlack) F(Stage, eatenJunk) F(Stage, later_) F(Stage, answers_) F(Stage, lately_) F(Stage, voicesUp_) F(Stage, chatter_)
-    F(Stage, quiet_) F(Stage, own_) F(Stage, targets_) F(Stage, brushes_) F(Stage, convos_) F(Stage, threads) F(Stage, replies_) F(Stage, turnT_) F(Stage, away_)
-    F(Stage, tideT_) F(Stage, hidden_) F(Stage, leaked_) F(Stage, mixed_) F(Stage, grave_) F(Stage, paid_) F(Stage, decided_) F(Stage, explained_) F(Stage, excused_)
-    F(Stage, claimed_) F(Stage, unsettled_) F(Stage, vented_) F(Stage, rued_) F(Stage, tested_) F(Stage, failed_test_) F(Stage, smeared_) F(Stage, passedOn_)
-    F(Stage, denied_) F(Stage, askedWho_) F(Stage, greeted_) F(Stage, alone_) F(Stage, regretted_) F(Stage, confessed_) F(Stage, shunned_) F(Stage, silences_)
-    F(Stage, minded_too_) F(Stage, readRight_) F(Stage, readWrong_) F(Stage, astonished_) F(Stage, wonders_) F(Stage, tides_) F(Stage, grasped_) F(Stage, doubted_)
-    F(Stage, passed_) F(Stage, farthest_) F(Stage, echoed_) F(Stage, joint_) F(Stage, instead_) F(Stage, unsaid_) F(Stage, shelved_) F(Stage, resumed_)
-    F(Stage, parts_) F(Stage, peaces_) F(Stage, bridged_) F(Stage, composed_) F(Stage, swayed_) F(Stage, kinds_) F(Stage, peace_) F(Stage, told_) F(Stage, heard_)
-    F(Stage, lived_) F(Stage, truce_) F(Stage, gusts_) F(Stage, swung_) F(Stage, scabs_) F(Stage, lostSight_) F(Stage, podWas_) F(Stage, podV_) F(Stage, shakeWas_)
-    F(Stage, shakeWas2_) F(Stage, podWasQ_) F(Stage, podJam_) F(Stage, doorStatic_) F(Stage, roofStatic_) F(Stage, threat_) F(Stage, din_) F(Stage, harm_)
-    F(Stage, culprit_) F(Stage, hand_) F(Stage, nextFly_)
+    F(Stage, rovers) F(Stage, watcher) F(Stage, cars) F(Stage, folk) F(Stage, players) F(Stage, mishap) F(Stage, ball) F(Stage, gaze) F(Stage, lights) F(Stage, beasts)
+    F(Stage, beastId_) F(Stage, beastTurn_) F(Stage, trips_) F(Stage, solo_) F(Stage, detours_) F(Stage, lostHold_) F(Stage, homecomings_) F(Stage, reached_)
+    F(Stage, strayed_) F(Stage, drains_) F(Stage, climbed_) F(Stage, scaled_) F(Stage, fallen_) F(Stage, run_) F(Stage, hunted_) F(Stage, starved_) F(Stage, born_)
+    F(Stage, repelled_) F(Stage, bitten_) F(Stage, ticks_) F(Stage, grabbed_) F(Stage, survived_) F(Stage, attacks_) F(Stage, predators) F(Stage, hunters)
+    F(Stage, hunterT_) F(Stage, uproar) F(Stage, alarms_) F(Stage, stood_) F(Stage, abandoned_) F(Stage, pulled_) F(Stage, slain_) F(Stage, poisoned_) F(Stage, hunts_)
+    F(Stage, shaken_) F(Stage, dragged_) F(Stage, eaten_) F(Stage, blows_) F(Stage, ate_) F(Stage, saved_) F(Stage, server) F(Stage, storm) F(Stage, held_)
+    F(Stage, stings) F(Stage, storms_) F(Stage, rescued_) F(Stage, argued_) F(Stage, refusedHelp_) F(Stage, coups_) F(Stage, conscripts_) F(Stage, applied_)
+    F(Stage, afar_) F(Stage, m_free_) F(Stage, takings_) F(Stage, returned_) F(Stage, guardedDead_) F(Stage, robbedDead_) F(Stage, kept_) F(Stage, tokens_)
+    F(Stage, tookOf_) F(Stage, communions_) F(Stage, rites_) F(Stage, hauled_) F(Stage, crews) F(Stage, teams) F(Stage, crewDue_) F(Stage, votes_) F(Stage, crewT_)
+    F(Stage, teamT_) F(Stage, founded_) F(Stage, doings_) F(Stage, crewBeats_) F(Stage, crowns_) F(Stage, meals_) F(Stage, scolded_) F(Stage, offered_)
+    F(Stage, extorted_) F(Stage, oaths_) F(Stage, honoured_) F(Stage, expelled_) F(Stage, joined_) F(Stage, marches_) F(Stage, musters_) F(Stage, orders_)
+    F(Stage, tasksDone_) F(Stage, refusals_) F(Stage, rescues_) F(Stage, failed_) F(Stage, called_) F(Stage, addressT_) F(Stage, clockOf) F(Stage, addressed_)
+    F(Stage, reasonsTold_) F(Stage, answeredHim_) F(Stage, turfDue_) F(Stage, lostTurf) F(Stage, retakes_) F(Stage, won_) F(Stage, marked_) F(Stage, guests_)
+    F(Stage, trespasses_) F(Stage, evictions_) F(Stage, presents_) F(Stage, left_) F(Stage, sentenceT_) F(Stage, mouldT_) F(Stage, dug_) F(Stage, signWait_)
+    F(Stage, signGone_) F(Stage, signer_) F(Stage, signOn_) F(Stage, risings_) F(Stage, signals_) F(Stage, clears_) F(Stage, returns_) F(Stage, taught_)
+    F(Stage, lores_) F(Stage, trials_) F(Stage, verdicts_) F(Stage, wrongs_) F(Stage, informed_) F(Stage, paybacks_) F(Stage, swindles_) F(Stage, odd_)
+    F(Stage, pets_) F(Stage, guarded_) F(Stage, fed_) F(Stage, snared_) F(Stage, shields_) F(Stage, steps_) F(Stage, pillows_) F(Stage, made_) F(Stage, fusions_)
+    F(Stage, torn_) F(Stage, moulded_) F(Stage, cares_) F(Stage, notices) F(Stage, warned_) F(Stage, shared_) F(Stage, throes_) F(Stage, writhes_) F(Stage, spasms_)
+    F(Stage, implored_) F(Stage, sworn_) F(Stage, oathKept_) F(Stage, oathBroken_) F(Stage, wailed_) F(Stage, jeered_) F(Stage, worried_) F(Stage, defended_)
+    F(Stage, hated_) F(Stage, hid_) F(Stage, kindled_) F(Stage, aches_) F(Stage, dreads_) F(Stage, froze_) F(Stage, broke_) F(Stage, ebbed_) F(Stage, swallowed_)
+    F(Stage, hushed_) F(Stage, voicing_) F(Stage, minded_) F(Stage, gagged_) F(Stage, taken_) F(Stage, spokenTo_) F(Stage, slips) F(Stage, slippage) F(Stage, outcries_)
+    F(Stage, fetched_) F(Stage, brought_) F(Stage, gossips_) F(Stage, picked_) F(Stage, saves_) F(Stage, tugs_) F(Stage, reunited_) F(Stage, overcame_)
+    F(Stage, joinedIn_) F(Stage, ragsUsed_) F(Stage, padded_) F(Stage, swapped_) F(Stage, robbedFor_) F(Stage, ring_) F(Stage, rings_) F(Stage, ringBeats_)
+    F(Stage, named_) F(Stage, misread_) F(Stage, mists_) F(Stage, taints_) F(Stage, handGerm_) F(Stage, plagueT_) F(Stage, sickest_) F(Stage, caught_) F(Stage, shuns_)
+    F(Stage, avoided_) F(Stage, nursings_) F(Stage, washed_) F(Stage, gazes_) F(Stage, mutual_) F(Stage, happened) F(Stage, listeners) F(Stage, chimes)
+    F(Stage, handed) F(Stage, lessons) F(Stage, musings) F(Stage, uttered) F(Stage, dayT_) F(Stage, dayWas_) F(Stage, handSeen_) F(Stage, handAt_) F(Stage, pressed)
+    F(Stage, cryAt_) F(Stage, agreed) F(Stage, kept) F(Stage, broken) F(Stage, woken) F(Stage, focus) F(Stage, menace) F(Stage, menaceR) F(Stage, boltT)
+    F(Stage, boxLid) F(Stage, boxAt) F(Stage, boxR) F(Stage, boxFront) F(Stage, boxUp) F(Stage, boarding) F(Stage, lens) F(Stage, deaths) F(Stage, court)
+    F(Stage, den) F(Stage, slipped) F(Stage, spider) F(Stage, outage) F(Stage, heat_) F(Stage, stoveP) F(Stage, stoveN) F(Stage, stove) F(Stage, spins_)
+    F(Stage, counts) F(Stage, came) F(Stage, impressions_) F(Stage, eyed_) F(Stage, askedAfter_) F(Stage, keptOff_) F(Stage, summoned_) F(Stage, eatenWhite)
+    F(Stage, eatenBlack) F(Stage, eatenJunk) F(Stage, later_) F(Stage, answers_) F(Stage, lately_) F(Stage, voicesUp_) F(Stage, chatter_) F(Stage, quiet_)
+    F(Stage, own_) F(Stage, targets_) F(Stage, brushes_) F(Stage, convos_) F(Stage, threads) F(Stage, replies_) F(Stage, turnT_) F(Stage, away_) F(Stage, tideT_)
+    F(Stage, hidden_) F(Stage, leaked_) F(Stage, mixed_) F(Stage, grave_) F(Stage, paid_) F(Stage, decided_) F(Stage, explained_) F(Stage, excused_) F(Stage, claimed_)
+    F(Stage, unsettled_) F(Stage, vented_) F(Stage, rued_) F(Stage, tested_) F(Stage, failed_test_) F(Stage, smeared_) F(Stage, passedOn_) F(Stage, denied_)
+    F(Stage, askedWho_) F(Stage, greeted_) F(Stage, alone_) F(Stage, regretted_) F(Stage, confessed_) F(Stage, shunned_) F(Stage, silences_) F(Stage, minded_too_)
+    F(Stage, readRight_) F(Stage, readWrong_) F(Stage, astonished_) F(Stage, wonders_) F(Stage, tides_) F(Stage, grasped_) F(Stage, doubted_) F(Stage, passed_)
+    F(Stage, farthest_) F(Stage, echoed_) F(Stage, joint_) F(Stage, instead_) F(Stage, unsaid_) F(Stage, shelved_) F(Stage, resumed_) F(Stage, parts_) F(Stage, peaces_)
+    F(Stage, bridged_) F(Stage, composed_) F(Stage, swayed_) F(Stage, kinds_) F(Stage, peace_) F(Stage, told_) F(Stage, heard_) F(Stage, lived_) F(Stage, truce_)
+    F(Stage, gusts_) F(Stage, swung_) F(Stage, scabs_) F(Stage, lostSight_) F(Stage, podWas_) F(Stage, podV_) F(Stage, shakeWas_) F(Stage, shakeWas2_) F(Stage, podWasQ_)
+    F(Stage, podJam_) F(Stage, doorStatic_) F(Stage, roofStatic_) F(Stage, threat_) F(Stage, din_) F(Stage, harm_) F(Stage, culprit_) F(Stage, hand_) F(Stage, nextFly_)
 }
 template <class A> void io(A& a, Camera& v) {
     F(Camera, pos) F(Camera, right) F(Camera, up) F(Camera, fwd) F(Camera, tanX)
@@ -1248,10 +1256,12 @@ static_assert(sizeof(life::Minutes) == 80, "life::Minutes has changed: run tools
 static_assert(sizeof(life::War::Man) == 8, "life::War::Man has changed: run tools/state/gen.py");
 static_assert(sizeof(life::War) == 104, "life::War has changed: run tools/state/gen.py");
 static_assert(sizeof(life::Commune) == 256, "life::Commune has changed: run tools/state/gen.py");
-static_assert(sizeof(Car) == 64, "Car has changed: run tools/state/gen.py");
+static_assert(sizeof(Car) == 72, "Car has changed: run tools/state/gen.py");
 static_assert(sizeof(stride::Foot) == 36, "stride::Foot has changed: run tools/state/gen.py");
 static_assert(sizeof(stride::Walk) == 136, "stride::Walk has changed: run tools/state/gen.py");
-static_assert(sizeof(Folk) == 192, "Folk has changed: run tools/state/gen.py");
+static_assert(sizeof(Folk) == 220, "Folk has changed: run tools/state/gen.py");
+static_assert(sizeof(Mishap) == 36, "Mishap has changed: run tools/state/gen.py");
+static_assert(sizeof(Ball) == 48, "Ball has changed: run tools/state/gen.py");
 static_assert(sizeof(life::Beast) == 104, "life::Beast has changed: run tools/state/gen.py");
 static_assert(sizeof(Server::Drop) == 32, "Server::Drop has changed: run tools/state/gen.py");
 static_assert(sizeof(Server) == 104, "Server has changed: run tools/state/gen.py");
@@ -1282,7 +1292,7 @@ static_assert(sizeof(Stage::Thread) == 436, "Stage::Thread has changed: run tool
 static_assert(sizeof(Stage::Repartee) == 44, "Stage::Repartee has changed: run tools/state/gen.py");
 static_assert(sizeof(Stage::Gust) == 36, "Stage::Gust has changed: run tools/state/gen.py");
 static_assert(sizeof(Hand) == 36, "Hand has changed: run tools/state/gen.py");
-static_assert(sizeof(Stage) == 22048, "Stage has changed: run tools/state/gen.py");
+static_assert(sizeof(Stage) == 22168, "Stage has changed: run tools/state/gen.py");
 static_assert(sizeof(Camera) == 52, "Camera has changed: run tools/state/gen.py");
 static_assert(sizeof(TilePool) == 804, "TilePool has changed: run tools/state/gen.py");
 static_assert(sizeof(Touch) == 80, "Touch has changed: run tools/state/gen.py");
@@ -1302,5 +1312,5 @@ static_assert(sizeof(ReelPlan) == 32, "ReelPlan has changed: run tools/state/gen
 static_assert(sizeof(Murmur) == 40, "Murmur has changed: run tools/state/gen.py");
 static_assert(sizeof(Murmurs) == 120, "Murmurs has changed: run tools/state/gen.py");
 static_assert(sizeof(Game::Reel) == 144, "Game::Reel has changed: run tools/state/gen.py");
-static_assert(sizeof(Game) == 82432, "Game has changed: run tools/state/gen.py");
+static_assert(sizeof(Game) == 82792, "Game has changed: run tools/state/gen.py");
 #endif

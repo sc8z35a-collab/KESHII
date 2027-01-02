@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "game/folk.h"
 #include "game/road.h"
 #include "game/parked.gen.h"
 #include "game/stage.h"
@@ -17,9 +18,15 @@ enum Way : uint8_t { WALK, OVER_A, OVER_C, OVER_FREE };      // pavement; across
 struct Node { float x, y; bool end; };
 constexpr Node NODE[] = {
     {-63.1f, 10.3f, false}, {-53.0f, 10.3f, false}, {-53.0f, 17.8f, false}, {-63.1f, 17.8f, false},      // 0-3 the corners: south west, south east, north east, north west
-    {-6.4f, 10.3f, false}, {-6.4f, 17.8f, false},                                                       // 4 5 the crossing by the park
-    {42, 10.3f, true}, {42, 17.8f, true}, {-108, 10.3f, true}, {-108, 17.8f, true},                     // 6-9 where the street goes on out of sight
-    {-53.2f, -44, true}, {-62.8f, -44, true}, {-53.2f, 58, true}, {-62.8f, 58, true},                   // 10-13
+    {-6.4f, 10.3f, false}, {-6.4f, 17.8f, false},                                                       // 4 5 the crossing in front of the shops
+    {42, 10.3f, false}, {42, 17.8f, false}, {-108, 10.3f, false}, {-108, 17.8f, false},                  // 6-9 where the old town ends
+    {-53.2f, -44, false}, {-62.8f, -44, false}, {-53.2f, 58, false}, {-62.8f, 58, false},                // 10-13
+    {96.1f, 10.2f, false}, {96.1f, 17.9f, false}, {103.9f, 10.1f, false}, {103.9f, 17.9f, false},         // 14-17 the crossing by the river
+    {183, 10.1f, true}, {183, 17.9f, true},                                                              // 18 19 over the bridge, out of sight
+    {96.1f, 92.1f, false}, {-53.1f, 92.1f, false}, {-62.9f, 92.1f, false}, {-136.1f, 92.1f, false},       // 20-23 the north side of the road round the town
+    {-136.1f, 17.9f, false}, {-136.1f, 10.1f, false}, {-136.1f, -64.1f, false}, {-62.9f, -64.1f, false}, {-53.1f, -64.1f, false}, {96.1f, -64.1f, false},      // 24-29 west and south
+    {71, 17.8f, false}, {96.1f, 50.5f, false}, {71, 92.1f, false}, {71, 39.0f, false}, {76.5f, 50.5f, false}, {71, 54.0f, false}, {65.4f, 50.5f, false},      // 30-36 the gates of the park, and round its fountain
+    {70, -10.6f, false},                                                                                // 37 before the gate of the school
 };
 constexpr int NODES = int(sizeof NODE / sizeof *NODE);
 struct Edge { int a, b; Way way; float width; std::vector<vec3> line; float len = 0; };
@@ -28,7 +35,7 @@ vec3 point(int n) { return {NODE[n].x, road::LEVEL, -NODE[n].y}; }
 struct Box2 { vec3 c, u, v; float hu, hv; };             // what stands on the ground, seen from above
 std::vector<Box2> standing() {
     std::vector<Box2> v;
-    for (const world::Solid& q : world::place(world::TOWN).solids) {
+    for (world::Sector place_ : {world::TOWN, world::OUTER}) for (const world::Solid& q : world::place(place_).solids) {
         const float t = std::fabs(q.r.c[0].y) * q.h.x + std::fabs(q.r.c[1].y) * q.h.y + std::fabs(q.r.c[2].y) * q.h.z;
         if (q.c.y + t < road::LEVEL + 0.32f || q.c.y - t > road::LEVEL + 1.75f) continue;
         // the axis that stands most upright is left out
@@ -51,6 +58,11 @@ const std::vector<Edge>& ways() {
         std::vector<Edge> v = {
             {1, 4, WALK, 0.55f, {}}, {4, 6, WALK, 0.55f, {}}, {2, 5, WALK, 0.55f, {}}, {5, 7, WALK, 0.55f, {}}, {0, 8, WALK, 0.55f, {}}, {3, 9, WALK, 0.55f, {}},
             {1, 10, WALK, 0.50f, {}}, {0, 11, WALK, 0.50f, {}}, {2, 12, WALK, 0.50f, {}}, {3, 13, WALK, 0.50f, {}},
+            {6, 14, WALK, 0.55f, {}}, {7, 30, WALK, 0.55f, {}}, {30, 15, WALK, 0.55f, {}}, {16, 18, WALK, 0.45f, {}}, {17, 19, WALK, 0.45f, {}}, {15, 31, WALK, 0.50f, {}}, {31, 20, WALK, 0.50f, {}},
+            {20, 32, WALK, 0.50f, {}}, {32, 21, WALK, 0.50f, {}}, {12, 21, WALK, 0.50f, {}}, {13, 22, WALK, 0.50f, {}}, {22, 23, WALK, 0.50f, {}}, {23, 24, WALK, 0.50f, {}}, {9, 24, WALK, 0.55f, {}}, {8, 25, WALK, 0.55f, {}},
+            {25, 26, WALK, 0.50f, {}}, {26, 27, WALK, 0.50f, {}}, {11, 27, WALK, 0.50f, {}}, {10, 28, WALK, 0.50f, {}}, {28, 29, WALK, 0.50f, {}}, {29, 14, WALK, 0.50f, {}},
+            {30, 33, WALK, 1.6f, {}}, {33, 34, WALK, 1.2f, {}}, {33, 36, WALK, 1.2f, {}}, {34, 35, WALK, 1.2f, {}}, {36, 35, WALK, 1.2f, {}}, {34, 31, WALK, 1.0f, {}}, {35, 32, WALK, 1.2f, {}},
+            {14, 15, OVER_A, 1.0f, {}}, {16, 17, OVER_A, 1.0f, {}}, {14, 16, OVER_C, 1.0f, {}}, {15, 17, OVER_C, 1.0f, {}}, {21, 22, OVER_FREE, 1.0f, {}}, {24, 25, OVER_FREE, 1.0f, {}}, {27, 28, OVER_FREE, 1.0f, {}},
             {1, 2, OVER_A, 1.0f, {}}, {0, 3, OVER_A, 1.0f, {}}, {0, 1, OVER_C, 1.0f, {}}, {3, 2, OVER_C, 1.0f, {}}, {4, 5, OVER_FREE, 1.0f, {}},
         };
         const std::vector<Box2> things = standing();
@@ -98,74 +110,121 @@ vec3 on(int from, int to, float t) {
     const size_t i = std::min(size_t(u), e.line.size() - 2);
     return lerp(e.line[i], e.line[i + 1], u - float(i));
 }
-// What a foot finds there: the highest thing that carries, up to a step above.
-float groundAt(vec3 p) {
+// What carries a foot, by squares of two metres: nobody has to go through all the walls of the town for a step.
+struct Floor {
+    static constexpr float X = -190, Z = -105, CELL = 2;
+    static constexpr int W = 196, H = 92;
+    std::vector<std::vector<const world::Solid*>> at{size_t(W * H)};
+    Floor() {
+        for (world::Sector p : {world::TOWN, world::OUTER}) for (const world::Solid& q : world::place(p).solids) {
+            const vec3 e{std::fabs(q.r.c[0].x) * q.h.x + std::fabs(q.r.c[1].x) * q.h.y + std::fabs(q.r.c[2].x) * q.h.z, std::fabs(q.r.c[0].y) * q.h.x + std::fabs(q.r.c[1].y) * q.h.y + std::fabs(q.r.c[2].y) * q.h.z,
+                         std::fabs(q.r.c[0].z) * q.h.x + std::fabs(q.r.c[1].z) * q.h.y + std::fabs(q.r.c[2].z) * q.h.z};
+            if (q.c.y + e.y > road::LEVEL + 4.0f || q.c.y + e.y < road::LEVEL + 0.01f) continue;
+            const int x0 = std::max(0, int((q.c.x - e.x - X) / CELL)), x1 = std::min(W - 1, int((q.c.x + e.x - X) / CELL)), z0 = std::max(0, int((q.c.z - e.z - Z) / CELL)), z1 = std::min(H - 1, int((q.c.z + e.z - Z) / CELL));
+            for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) at[size_t(z * W + x)].push_back(&q);
+        }
+    }
+};
+}  // namespace
+
+// The highest thing that carries, up to a step above.
+float folk::groundAt(vec3 p) {
+    static const Floor floor;
     float h = road::LEVEL;
-    for (const world::Solid& q : world::place(world::TOWN).solids) {
-        if (std::fabs(p.x - q.c.x) > q.h.x + q.h.y + q.h.z || std::fabs(p.z - q.c.z) > q.h.x + q.h.y + q.h.z) continue;
-        if (std::fabs(q.r.c[1].y) < 0.999f && std::fabs(q.r.c[2].y) < 0.999f && std::fabs(q.r.c[0].y) < 0.999f) continue;
+    const int x = int((p.x - Floor::X) / Floor::CELL), z = int((p.z - Floor::Z) / Floor::CELL);
+    if (x < 0 || z < 0 || x >= Floor::W || z >= Floor::H) return h;
+    for (const world::Solid* q_ : floor.at[size_t(z * Floor::W + x)]) {
+        const world::Solid& q = *q_;
         const vec3 d = q.r.tmul(p - q.c), up = q.r.tmul({0, 1, 0});
+        int k = 0;
+        for (int i = 1; i < 3; i++) if (std::fabs(up[i]) > std::fabs(up[k])) k = i;
+        if (std::fabs(up[k]) < 0.86f) continue;                              // (a roof of thirty degrees carries nobody)
+        const float t = ((up[k] > 0 ? q.h[k] : -q.h[k]) - d[k]) / up[k];        // so far above the point its upper side is
+        const vec3 on_ = d + up * t;
         bool in = true;
-        float t = 0;
-        for (int k = 0; k < 3; k++) if (std::fabs(up[k]) > 0.9f) t = q.h[k]; else in &= std::fabs(d[k]) <= q.h[k];
-        if (in && q.c.y + t < p.y + 0.30f && q.c.y + t > h) h = q.c.y + t;
+        for (int i = 0; i < 3; i++) if (i != k) in &= std::fabs(on_[i]) <= q.h[i];
+        if (in && t < 0.30f && p.y + t > h) h = p.y + t;
     }
     return h;
 }
-struct Type { const char* name; float tall, pace; };
-constexpr Type TYPE[] = {{"salary", 1.71f, 1.42f}, {"office", 1.59f, 1.30f}, {"granny", 1.48f, 0.78f}, {"grandpa", 1.61f, 0.90f}, {"pupil", 1.70f, 1.35f}, {"student", 1.58f, 1.22f},
-                         {"runner", 1.62f, 1.60f}, {"worker", 1.72f, 1.38f}, {"neighbour", 1.74f, 1.30f}, {"mother", 1.57f, 1.20f}, {"boy", 1.36f, 1.25f}, {"girl", 1.40f, 1.20f}};
-constexpr int TYPES = int(sizeof TYPE / sizeof *TYPE), CROWD = 9;
-const std::vector<vec3>& rest(int model) {
+const folk::Type folk::TYPE[12] = {{"salary", 1.71f, 1.42f}, {"office", 1.59f, 1.30f}, {"granny", 1.48f, 0.78f}, {"grandpa", 1.61f, 0.90f}, {"pupil", 1.70f, 1.35f}, {"student", 1.58f, 1.22f},
+                                   {"runner", 1.62f, 1.60f}, {"worker", 1.72f, 1.38f}, {"neighbour", 1.74f, 1.30f}, {"mother", 1.57f, 1.20f}, {"boy", 1.36f, 1.25f}, {"girl", 1.40f, 1.20f}};
+const std::vector<vec3>& folk::rest(int model) {
     static std::vector<std::vector<vec3>> all;
     if (all.empty()) for (const living::Model& m : living::models()) { all.emplace_back(); for (const living::Bone& b : m.bones) all.back().push_back(b.head); }
     static const std::vector<vec3> none;
     return size_t(model) < all.size() ? all[size_t(model)] : none;
 }
-}  // namespace
+// The same twelve sets of clothes in other colours; uniforms stay uniforms.
+vec3 folk::clothes(int id, int turn) {
+    static constexpr vec3 C[] = {{1, 1, 1}, {.62f, .74f, 1}, {1, .72f, .62f}, {.72f, .95f, .72f}, {1, .90f, .58f}, {.86f, .70f, .98f}, {.55f, .55f, .58f}, {1, .62f, .74f}, {.60f, .90f, .92f}};
+    if (id == PUPIL || id == STUDENT) return C[0];
+    const vec3 c = C[size_t(turn * 5 + id * 3) % 9];
+    return id == SALARY || id == WORKER ? lerp(vec3{1, 1, 1}, c, 0.45f) : c;
+}
+folk::Leg folk::leg(int from, int to) { const Edge& e = ways()[size_t(edgeOf(from, to))]; return {e.len, e.way == WALK}; }
+vec3 folk::on(int from, int to, float t) { return ::on(from, to, t); }
+int folk::after(int from, int to, Rng& rng, bool pavement) {
+    int next[8], n = 0;
+    for (const Edge& q : ways()) if ((q.a == to || q.b == to) && (!pavement || q.way == WALK)) if (const int o = q.a == to ? q.b : q.a; o != from && n < 8) next[n++] = o;
+    return n ? next[rng.below(n)] : from;
+}
+void folk::nearest(vec3 p, int& from, int& to, float& along) {
+    float best = 1e9f;
+    for (const Edge& e : ways()) if (e.way == WALK) for (float t = 0.5f; t < e.len; t += 1) if (const float d = flat2(::on(e.a, e.b, t), p); d < best) best = d, from = e.a, to = e.b, along = t;
+}
+static constexpr int CROWD = 16;
+using folk::groundAt, folk::rest, folk::TYPE, folk::TYPES;
 
 void Stage::people(float dt, Fx& fx) {
     static const stride::Ground ground = groundAt;
     Rng& why = rng;
-    const auto enter = [&](Folk& f, int k, bool anywhere) {
-        // somebody else each time, and nobody who is there already
+    // The town is large and they are few: they walk where he can see them, and whoever has been left far behind comes along somewhere else.
+    const auto enter = [&](Folk& f, bool anywhere) {
         for (int guard = 0; guard < 30; guard++) {
             f.id = why.below(TYPES);
-            bool twice = false;
-            for (const Folk& o : folk) twice |= &o != &f && o.id == f.id;
-            if (!twice) break;
+            int twice = 0;
+            for (const Folk& o : folk) twice += &o != &f && o.id == f.id && flat2(o.w.p, watcher) < 90;
+            if (twice == 0 || (twice == 1 && guard > 15)) break;
         }
-        const Type& t = TYPE[f.id];
-        f.model = living::model(t.name), f.tall = t.tall, f.pace = t.pace * why.range(0.9f, 1.1f), f.turn++;
-        for (int guard = 0; guard < 40; guard++) {
-            if (anywhere) { const Edge& e = ways()[size_t(k * 7 + guard) % 10]; f.from = e.a, f.to = e.b, f.along = why.range(2, e.len - 2); }
-            else {
-                do f.from = why.below(NODES); while (!NODE[f.from].end);
-                for (const Edge& e : ways()) if (e.a == f.from || e.b == f.from) f.to = e.a == f.from ? e.b : e.a;
-                f.along = 0.2f;
-            }
-            const vec3 at_ = on(f.from, f.to, f.along);
-            bool room = flat2(at_, watcher) > 26;
-            for (const Folk& o : folk) room &= &o == &f || o.turn == 0 || flat2(o.w.p, at_) > 1.6f;
-            if (room) break;
+        const folk::Type& t = TYPE[f.id];
+        f.model = living::model(t.name), f.tall = t.tall, f.pace = t.pace * why.range(0.9f, 1.1f), f.turn += 1 + why.below(4), f.job = folk::PASSER;
+        float best = 1e9f;
+        int from = 0, to = 1;
+        float along = 2;
+        for (int guard = 0; guard < 70; guard++) {
+            const Edge& e = ways()[size_t(why.below(int(ways().size())))];
+            if (e.way != WALK || e.len < 5) continue;
+            const float s_ = why.range(1.5f, e.len - 1.5f);
+            const vec3 p = on(e.a, e.b, s_);
+            const float d = flat2(p, watcher), ahead_ = dot(normalize(vec3{p.x - watcher.x, 0, p.z - watcher.z}), gaze);
+            // in the first moment anywhere near; later only where he does not look, or so far off that it does not catch the eye
+            float bad = d > 70 ? d - 70 : 0;
+            if (!anywhere) bad += d < (ahead_ > 0.25f ? 52 : 18) ? 60 : 0;
+            for (const Folk& o : folk) if (&o != &f && o.turn) bad += flat2(o.w.p, p) < 1.6f ? 80 : flat2(o.w.p, p) < 9 ? 6 : 0;
+            if (bad < best) best = bad, from = e.a, to = e.b, along = s_;
+            if (bad <= 0) break;
         }
+        f.from = from, f.to = to, f.along = along;
         if (why.chance(0.5f)) std::swap(f.from, f.to), f.along = ways()[size_t(edgeOf(f.from, f.to))].len - f.along;
-        if (!anywhere && NODE[f.to].end) std::swap(f.from, f.to), f.along = 0.2f;
         f.aside = why.range(0.05f, 0.25f), f.mood = 0, f.wait = f.still = 0, f.look = why.range(2, 9);
         f.w = {}, f.w.busy = f.id == 2 || f.id == 9 ? 2 : f.id == 3 ? 3 : (f.id == 0 || f.id == 5 || f.id == 8) && why.chance(0.4f) ? 1 : 0;
         const vec3 p = on(f.from, f.to, f.along), q = on(f.from, f.to, f.along + 0.6f);
         stride::put(f.w, {p.x, groundAt(p + vec3{0, 0.35f, 0}), p.z}, std::atan2(q.x - p.x, q.z - p.z), f.tall, ground);
     };
-    if (folk.empty()) { if (living::models().empty()) return; folk.resize(size_t(CROWD)); for (int i = 0; i < CROWD; i++) enter(folk[size_t(i)], i, true); }
+    if (folk.empty()) { if (living::models().empty()) return; folk.resize(size_t(CROWD)); for (Folk& f : folk) enter(f, true); }
+    if (folk.size() != size_t(CROWD)) { const size_t n = folk.size(); folk.resize(size_t(CROWD)); for (size_t i = n; i < folk.size(); i++) enter(folk[i], false); }
     for (Folk& f : folk) {
+        if (flat2(f.w.p, watcher) > 95) { enter(f, flat2(watcher, {0, 0, 0}) > 400); continue; }
+        if (f.job != folk::PASSER) { trouble(f, dt, fx); continue; }
         const Edge* e = &ways()[size_t(edgeOf(f.from, f.to))];
         const float far = flat2(f.w.p, watcher);
         float want = f.pace;
         // ---- the end of this way: which one next
         if (f.along > e->len - 0.35f) {
-            if (NODE[f.to].end) { if (far > 34 || f.still > 40) { enter(f, 0, false); continue; } want = 0, f.still += dt; }
+            if (NODE[f.to].end) { if (far > 34 || f.still > 40) { enter(f, false); continue; } want = 0, f.still += dt; }
             else {
-                int next[6], n = 0;
+                int next[8], n = 0;
                 for (const Edge& q : ways()) if (q.a == f.to || q.b == f.to) if (const int o = q.a == f.to ? q.b : q.a; o != f.from) next[n++] = o;
                 if (f.mood != 1) f.seen = uint8_t(next[why.below(n)]);
                 const Edge& q = ways()[size_t(edgeOf(f.to, f.seen))];
@@ -291,7 +350,7 @@ void Stage::people(float dt, Fx& fx) {
 }
 
 // Cars: the ones that drive and the ones that stand about; a plainer one from some way off, and somebody at the wheel where it moves.
-static void drawCar(std::vector<living::Figure>& out, vec3 eye, const char* kind, vec3 p, float yaw, vec3 paint, float roll, float steer, float nod, bool driven) {
+static void drawCar(std::vector<living::Figure>& out, vec3 eye, const char* kind, vec3 p, float yaw, vec3 paint, float roll, float steer, float nod, bool driven, float climb = 0) {
     const float d = length(p - eye);
     if (d > 130) return;
     char name[24];
@@ -299,10 +358,10 @@ static void drawCar(std::vector<living::Figure>& out, vec3 eye, const char* kind
     living::Figure g;
     if ((g.model = living::model(name)) < 0) return;
     const std::vector<living::Bone>& b = living::models()[size_t(g.model)].bones;
-    const quat q = axisAngle({0, 1, 0}, yaw);
+    const quat q = axisAngle({0, 1, 0}, yaw) * axisAngle({1, 0, 0}, -climb);
     // the body dips when it brakes, the wheels stay on the road
     const quat body = q * axisAngle({1, 0, 0}, nod);
-    g.sector = world::TOWN, g.at = p + vec3{0, 0.85f, 0}, g.r = 2.2f, g.probe = world::probeAt(world::TOWN, g.at), g.paint = paint;
+    g.at = p + vec3{0, 0.85f, 0}, g.sector = world::under(g.at), g.r = 2.2f, g.probe = world::probeAt(world::Sector(g.sector), g.at), g.paint = paint;
     g.bones.push_back(trs(p, body));
     for (size_t k = 1; k < b.size(); k++) {
         const vec3 h = b[k].head;
@@ -319,8 +378,9 @@ static void drawCar(std::vector<living::Figure>& out, vec3 eye, const char* kind
 // What darkens the ground under them and keeps the light off: a few boxes, in the coordinates of the world.
 void Stage::shadeFolk(std::vector<BoxGpu>& out, vec3 eye) const {
     auto put = [&](vec3 c, const mat3& r, vec3 h, float pad) { BoxGpu b{}; b.c = c, b.hx = h.x, b.ax = r.c[0], b.hy = h.y, b.ay = r.c[1], b.hz = h.z, b.az = r.c[2], b.pad = pad; out.push_back(b); };
-    for (const Folk& f : folk) {
+    for (const std::vector<Folk>* all : {&folk, &players}) for (const Folk& f : *all) {
         if (length(f.w.p - eye) > 13) continue;
+        if (stride::Shape s; posture(f, s)) { put(s.at + vec3{0, 0.12f * f.tall, 0}, toMat(axisAngle({0, 1, 0}, s.yaw)), vec3{0.12f, 0.16f, 0.10f} * f.tall, 0.2f); continue; }
         const mat3 r = toMat(axisAngle({0, 1, 0}, f.w.yaw));
         for (const stride::Foot& q : f.w.foot) put(q.at + r * vec3{0, 0.045f, 0.045f * f.tall}, r, {0.027f * f.tall, 0.042f, 0.076f * f.tall}, 0);
         put(f.w.p + vec3{0, 0.66f * f.tall, 0}, r, {0.12f * f.tall, 0.17f * f.tall, 0.07f * f.tall}, 0.3f);
@@ -333,15 +393,33 @@ void Stage::shadeFolk(std::vector<BoxGpu>& out, vec3 eye) const {
     }
 }
 void Stage::drawFolk(std::vector<living::Figure>& out, vec3 eye) const {
-    for (const Folk& f : folk) {
-        if (f.model < 0 || length(f.w.p - eye) > 140) continue;
+    static const std::vector<std::array<int, 3>> plain = [] {               // everybody near by, farther off and far off
+        std::vector<std::array<int, 3>> v;
+        for (const folk::Type& t : TYPE) { const std::string n = t.name; const int a = living::model(n.c_str()), b = living::model((n + "_far").c_str()), c = living::model((n + "_dot").c_str()); v.push_back({a, b < 0 ? a : b, c < 0 ? a : c}); }
+        return v;
+    }();
+    for (const std::vector<Folk>* all : {&folk, &players}) for (const Folk& f : *all) {
+        const float d = length(f.w.p - eye);
+        if (f.model < 0 || d > 120) continue;
         living::Figure g;
-        g.model = f.model, g.sector = world::TOWN, g.at = f.w.p + vec3{0, 0.5f * f.tall, 0}, g.r = 0.75f * f.tall, g.probe = world::probeAt(world::TOWN, g.at);
-        stride::pose(f.w, rest(f.model), f.tall, g.bones);
+        g.model = plain[size_t(f.id)][d < 7 ? 0 : d < 24 ? 1 : 2], g.at = f.w.p + vec3{0, 0.5f * f.tall, 0}, g.sector = world::under(g.at), g.r = 0.75f * f.tall, g.probe = world::probeAt(world::Sector(g.sector), g.at);
+        g.paint = folk::clothes(f.id, f.turn), g.shade = d < 40;
+        const float small = f.tall / TYPE[f.id].tall;
+        const std::vector<vec3>* bones = &rest(plain[size_t(f.id)][0]);
+        std::vector<vec3> less;
+        if (std::fabs(small - 1) > 0.01f) { less = *bones; for (vec3& b : less) b = b * small; bones = &less; }
+        if (stride::Shape s; posture(f, s)) stride::shape(s, *bones, g.bones), g.at = s.at;
+        else { stride::Grasp h; stride::pose(f.w, *bones, f.tall, g.bones, gesture(f, h) ? &h : nullptr); }
+        if (bones == &less) stride::shrink(g.bones, small);
         out.push_back(std::move(g));
     }
+    drawPlay(out, eye);
     static constexpr vec3 PAINT[9] = {{.80f, .80f, .78f}, {.045f, .060f, .095f}, {.36f, .030f, .028f}, {.30f, .36f, .41f}, {.62f, .55f, .40f}, {.10f, .19f, .17f}, {.46f, .46f, .47f}, {.030f, .030f, .033f}, {.72f, .74f, .76f}};
     static constexpr const char* KINDS[3] = {"van", "hatch", "wagon"};
-    for (const Car& c : cars) drawCar(out, eye, KINDS[c.kind % 3], c.p, c.h + PI / 2, PAINT[c.paint % 9], c.roll, c.steer, c.nod, true);
+    for (const Car& c : cars) {
+        const vec3 f{std::cos(c.h), 0, -std::sin(c.h)};
+        const float up = std::atan((road::rise(c.p.x + 1.2f * f.x, c.p.z) - road::rise(c.p.x - 1.2f * f.x, c.p.z)) / 2.4f);
+        drawCar(out, eye, KINDS[c.kind % 3], c.p, c.h + PI / 2, PAINT[c.paint % 9], c.roll, c.steer, c.nod, c.wait < 20 || c.hurt <= 0, up);
+    }
     for (const Parked& c : PARKED) drawCar(out, eye, c.kind, c.at, c.yaw, PAINT[(c.id * 5 + 3) % 9], 0.7f * float(c.id), c.id % 3 ? 0.f : 0.18f, 0, false);
 }

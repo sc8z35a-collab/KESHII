@@ -1,4 +1,5 @@
-# The recordings (artifacts first-<n>, cries-<n>), coded small (A-80) and packed for the game: artifact voice-packs. By itself: .github/run/pack
+# The recordings (artifacts first-<n>, cries-<n>), coded small (A-80) and packed for the game: artifacts voice-packs (sentences) and cries-pack.
+# By itself: .github/run/pack (kbit/s; and "cries" for those alone)
 name: pack
 on:
   push:
@@ -27,10 +28,12 @@ jobs:
       - run: pip install -q numpy scipy soundfile; pip install -q torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          for i in $(seq 0 15); do tools/ci/last.sh first-$i raw; done | tail -n 2; for i in 0 1 2 3 4; do tools/ci/last.sh cries-$i cries; done | tail -n 1
-          mkdir -p packs fail; KBPS=$(awk '{print $1; exit}' .github/run/pack) python tools/voice/act/pack_takes.py raw packs > pack.log 2>&1 || tail -n 8 pack.log > fail/pack.txt; tail -n 12 pack.log
-          python tools/voice/act/pack_cries.py cries assets packs || echo 'the cries could not be packed' > fail/cries.txt; ls -l packs
+          [ "$(awk '{print $2; exit}' .github/run/pack)" = cries ] || for i in $(seq 0 15); do tools/ci/last.sh first-$i raw; done | tail -n 2; for i in 0 1 2 3 4; do tools/ci/last.sh cries-$i cries; done | tail -n 1
+          mkdir -p raw packs cry fail; export KBPS=$(awk '{print $1; exit}' .github/run/pack); [ -z "$(ls raw)" ] || python tools/voice/act/pack_takes.py raw packs > pack.log 2>&1 || tail -n 8 pack.log > fail/pack.txt; tail -n 12 pack.log
+          python tools/voice/act/pack_cries.py cries assets cry >> pack.log || echo 'the cries could not be packed' > fail/cries.txt; ls -l packs cry
           grep -E 'recordings|cries,' pack.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::notice title=voice::/'; echo; tools/ci/say.sh fail
       - uses: actions/upload-artifact@v4
+        with: { name: cries-pack, path: cry, retention-days: 90, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: voice-packs, path: packs, retention-days: 90, compression-level: 0 }
+        with: { name: voice-packs, path: packs, if-no-files-found: ignore, retention-days: 90, compression-level: 0 }
