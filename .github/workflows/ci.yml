@@ -1,5 +1,5 @@
 # Every push that changes the game: the drawing programs are checked and the package is made, nothing else (A-79: no tests). What failed stands in its notes.
-# [data] in the message of a commit: everything in one file, with the voices (tools/ci/apk.sh)
+# The package holds everything (tools/ci/apk.sh).
 name: ci
 on:
   push:

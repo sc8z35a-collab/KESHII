@@ -1,6 +1,7 @@
 // The world one walks through: the flat, the town, the factory, the streets and fields round the town. Built by tools/world, written by tools/world/pack_world.py.
 // Coordinates: metres, y up, origin on the table of the flat.
 #pragma once
+#include <set>
 #include <string>
 #include <vector>
 
@@ -75,5 +76,6 @@ class WorldDraw {
     gfx::Image sky_[13];
     size_t done_ = 0, total_ = 0;
     int nTex_ = 0;
+    std::set<int> wanted_;                                                                     // the pictures that some surface names
     mutable size_t drawn_ = 0;
 };

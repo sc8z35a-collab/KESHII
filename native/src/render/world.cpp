@@ -124,6 +124,7 @@ bool WorldDraw::load() {
                 int32_t t[3];
                 memcpy(t, l.raw.data() + l.at[2] + i * 128 + 80, 12);
                 nTex_ = std::max({nTex_, t[0] + 1, t[1] + 1, t[2] + 1});
+                for (int32_t q : t) if (q >= 0) wanted_.insert(q);
             }
         }
         const living::Read& l = living::read();
@@ -131,6 +132,7 @@ bool WorldDraw::load() {
             int32_t t[3];
             memcpy(t, l.raw.data() + l.at[2] + i * 128 + 80, 12);
             nTex_ = std::max({nTex_, t[0] + 1, t[1] + 1, t[2] + 1});
+            for (int32_t q : t) if (q >= 0) wanted_.insert(q);
         }
         tex_.resize(size_t(nTex_));
         total_ = SECTORS * 2 + size_t(nTex_ + 7) / 8 + 13;
@@ -158,7 +160,7 @@ bool WorldDraw::load() {
     }
     k -= SECTORS;
     if (k < size_t(nTex_ + 7) / 8) {
-        for (size_t i = k * 8; i < std::min(size_t(nTex_), k * 8 + 8); i++) tex_[i] = loadKtex(*d_, readAsset(("world/t" + std::to_string(i) + ".ktex").c_str()));
+        for (size_t i = k * 8; i < std::min(size_t(nTex_), k * 8 + 8); i++) if (wanted_.count(int(i))) tex_[i] = loadKtex(*d_, readAsset(("world/t" + std::to_string(i) + ".ktex").c_str()));
         if (k + 1 == size_t(nTex_ + 7) / 8) {                                // now the materials can name their pictures
             auto name = [&](uint8_t* m, uint32_t n) {
                 for (uint32_t i = 0; i < n; i++)
