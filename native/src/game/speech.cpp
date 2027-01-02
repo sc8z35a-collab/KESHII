@@ -123,7 +123,7 @@ float Stage::cries(Actor& a, int clip, float gain, Fx& fx) {
     if (can < 0.10f) return a.speaking = 0;                         // no throat, no breath: the mouth moves, and nothing comes
     SoundReq r;
     r.clip = clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = gain * (a.held ? 1.1f : 0.85f) * (0.3f + 0.7f * can), r.who = a.e.id, r.rasp = sat(a.e.look.rasp * 0.5f + 0.7f * (1 - can) + 0.40f * a.agony.hoarse + 0.18f * a.agony.strain), r.tremble = sat(0.55f * a.e.mind.show(mind::FEAR) + 0.5f * a.e.mind.show(mind::PANIC) + 0.4f * a.e.mind.phys[mind::TEARS] - 0.12f);
-    r.pitch = pitchOf(a) * a.e.mind.why.range(0.98f, 1.02f), r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
+    r.pitch = pitchOf(a), r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     a.clip = clip, a.words.clear(), a.pitch = r.pitch, a.lasting = (*bank)[clip].sec, a.speaking = a.lasting / r.pitch, a.turnT = 0;
     a.breath = a.speaking + (a.held || a.place == AT_PRESS ? a.e.mind.why.pause(0.5f, 1.5f) : a.e.mind.why.pause(0.15f, 0.6f));
     voicesUp_ += 1;

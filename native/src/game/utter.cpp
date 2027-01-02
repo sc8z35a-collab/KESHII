@@ -9,7 +9,7 @@ using namespace mind;
 std::shared_ptr<const voice::Line> Stage::recorded(const Actor& a, std::string text) const {
     if (!takes || text.empty()) return nullptr;
     auto l = std::make_shared<voice::Line>();
-    l->parts = takes->find(text, a.e.look.voiceOf());
+    l->parts = takes->find(text);
     if (l->parts.empty()) return nullptr;
     l->text = std::move(text), l->sec = audio::Takes::length(takes, l->parts);
     return l;
@@ -28,7 +28,7 @@ float Stage::utter(Actor& a, std::string text, int clip, float gain, Fx& fx) {
     a.clip = clip, a.words = std::move(text), a.turnT = 0, a.take++;
     const float can = a.e.speaks();
     if (can < 0.10f) return a.speaking = 0;                                             // no throat, no breath: the mouth moves, and nothing comes
-    a.pitch = pitchOf(a) * a.e.mind.why.range(0.985f, 1.015f);
+    a.pitch = pitchOf(a);
     a.lasting = l ? l->sec : 0.35f + 0.055f * float(a.words.size()), a.speaking = a.lasting / a.pitch, a.loudness = gain * (a.held ? 1.1f : 0.85f) * (0.3f + 0.7f * can) * (hushed(a) ? 0.55f : 1.f);
     a.breath = a.speaking + (a.held || a.place == AT_PRESS ? a.e.mind.why.pause(0.5f, 1.5f) : a.e.mind.why.pause(0.15f, 0.6f));
     voicesUp_ += 1;
@@ -86,8 +86,6 @@ bool Stage::hushed(const Actor& a) const {
     for (auto& k : actors) if (k.get() != &a && !k->hidden && !k->e.dead && k->body >= 0 && a.body >= 0 && k->e.mind.phys[AWAKE] < 0.2f && length(foot(*k) - foot(a)) < 0.10f && ++asleep >= 2) return true;
     return false;
 }
-// Small throats: a little higher than people, the old ones deeper and rougher again.
-float Stage::pitchOf(const Actor& a) const {
-    const Look& l = a.e.look;
-    return (1.05f + 0.5f * (l.voice - 1) + 0.06f * float(l.throat >> 2)) * (1 - 0.07f * a.e.mind.stiff()) * (1 + 0.05f * a.agony.strain - 0.05f * a.agony.hoarse);
-}
+// All of them have one and the same voice, the first one (REQUIREMENTS 277, 579, 689): as high as it was recorded. Only a throat that is strained
+// or hoarse just now bends it a little.
+float Stage::pitchOf(const Actor& a) const { return 1 + 0.03f * a.agony.strain - 0.03f * a.agony.hoarse; }

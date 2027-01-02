@@ -617,7 +617,7 @@ struct Fx {
     float buzz = 0;                // haptic strength wanted this frame
     int buzzKind = 0;              // 0 tick, 1 thud, 2 heavy
     std::vector<int> clearTiles;
-    void play(Snd s, vec3 at, float gain = 1, float pitch = 1) { sounds.push_back({s, -1, at, gain, pitch, -1, 0, 0}); }
+    void play(Snd s, vec3 at, float gain = 1, float pitch = 1, float reach = 0.55f) { sounds.push_back({s, -1, at, gain, pitch, -1, 0, 0}), sounds.back().reach = reach; }
     void haptic(float s, int kind = 0) { if (s > buzz) buzz = s, buzzKind = kind; }
     void hush(int who) { sounds.push_back({Snd::Count, -2, {}, 0, 1, who, 0, 0}); }        // breaks off in the middle of the sentence
 };

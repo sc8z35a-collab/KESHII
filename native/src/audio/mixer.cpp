@@ -270,8 +270,10 @@ void Mixer::render(float* out, int frames) {
         if (s.p.voice && s.p.r.who >= 0) for (const Spot& w : here_) if (w.who == s.p.r.who) { s.spot = w, s.p.r.at = w.at, s.p.r.wall = w.wall; break; }
         const Pcm& p = *s.p.pcm;
         vec3 d = s.p.r.at - ear;
-        float dist = length(d), near = 1 / (1 + sq(dist / 0.55f)), side = dist > 0.02f ? clampf(dot(d, right) / dist, -1, 1) * std::min(1.f, dist * 3) : 0;
-        float g = s.p.r.gain * s.p.gain * (0.18f + 0.95f * near) * (s.p.r.wall > 1.5f ? 0.65f : s.p.r.wall > 0.5f ? 0.8f : 1.f), ang = (side * 0.8f + 1) * PI / 4;
+        float dist = length(d), reach = s.p.r.reach, near = 1 / (1 + sq(dist / reach)), side = dist > 0.02f ? clampf(dot(d, right) / dist, -1, 1) * std::min(1.f, dist * 3) : 0;
+        // with the distance it gets less and less, and where nobody would hear it any more it is gone altogether
+        const float far = s.p.voice ? 0.18f + 0.95f * near : 1.13f * near * (1 - smooth(7 * reach, 13 * reach, dist));
+        float g = s.p.r.gain * s.p.gain * far * (s.p.r.wall > 1.5f ? 0.65f : s.p.r.wall > 0.5f ? 0.8f : 1.f), ang = (side * 0.8f + 1) * PI / 4;
         float gl = g * std::cos(ang) * 1.3f, gr = g * std::sin(ang) * 1.3f;
         if (s.p.voice) {
             // a voice carries as far as a small chest can push it: two hands away it is a murmur, across the room nothing

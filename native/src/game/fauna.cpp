@@ -253,7 +253,7 @@ void Stage::traffic(float dt, Fx& fx) {
             for (const Car& o : cars) room &= &o == &c || flat(o.p - q) > 9;
             if (room) { c.s = float((i + k) % n), c.held = 0, c.v = 0, c.p = vec3{q.x, -3.845f, q.z}; break; }
         }
-        if ((c.noise -= dt) <= 0 && seen_ < 22 && c.v > 2) c.noise = 0.9f, fx.play(Snd::Whoosh, c.p + vec3{0, 0.6f, 0}, 0.35f * sat(c.v / 8) * sat(1.3f - seen_ / 22), 0.55f);
+        if ((c.noise -= dt) <= 0 && seen_ < 22 && c.v > 2) c.noise = 0.9f, fx.play(Snd::Whoosh, c.p + vec3{0, 0.6f, 0}, 0.9f * sat(c.v / 8), 0.55f, 4.5f);
         // whatever is on the road: the wheels, the wind under it, and the fright
         auto meets = [&](Actor& a, vec3 f) {
             const vec3 d = f - c.p;

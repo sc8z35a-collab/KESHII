@@ -286,7 +286,7 @@ void Stage::people(float dt, Fx& fx) {
         }
         f.along += std::max(0.f, dot(f.w.p - was, d));
         f.still = f.w.v < 0.1f ? f.still + dt : 0;
-        if (f.w.landed >= 0 && far < 14 && f.w.v > 0.3f) fx.play(Snd::Step, f.w.foot[f.w.landed].at, 0.30f * sat(1.2f - far / 14) * (f.id == 0 || f.id == 1 ? 1.4f : 0.8f), why.range(0.85f, 1.1f));
+        if (f.w.landed >= 0 && far < 14 && f.w.v > 0.3f) fx.play(Snd::Step, f.w.foot[f.w.landed].at, 0.40f * (f.id == 0 || f.id == 1 ? 1.4f : 0.8f), why.range(0.85f, 1.1f), 2.5f);
     }
 }
 

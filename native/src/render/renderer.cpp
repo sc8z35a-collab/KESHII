@@ -100,7 +100,7 @@ VkPipeline Renderer::pipe(const char* vs, const char* fs, PipeDesc p) {
     return r;
 }
 
-// What never changes: the materials of the props, and what lies where inside an eraser. A program that carries such tables itself, or follows an
+// What never changes: the materials of the props. A program that carries such tables itself, or follows an
 // address it finds in memory, is refused by the driver of the Adreno 825; so they travel with the frame.
 void Renderer::tables(FrameGpu& f) const {
     //                                card edge steel stl2 red plas clth papr rust grn sheet crumb fly dark tape glow noodle
@@ -113,9 +113,6 @@ void Renderer::tables(FrameGpu& f) const {
     static const vec3 BASE[17] = {{0.80f, 0.79f, 0.80f}, {0.72f, 0.70f, 0.68f}, {1.05f, 1.05f, 1.05f}, {1, 1, 1}, {1.35f, 0.12f, 0.085f}, {1, 1, 1}, {1.5f, 1.35f, 1.2f}, {0.95f, 0.95f, 0.95f},
         {1, 1, 1}, {1.5f, 1.9f, 1.6f}, {1, 1, 1}, {0.80f, 0.78f, 0.735f}, {1, 1, 1}, {0.028f, 0.028f, 0.028f}, {0.40f, 0.27f, 0.13f}, {1, 1, 1}, {0.86f, 0.70f, 0.40f}};
     for (int m = 0; m < 17; m++) f.mat[m] = {GLOSS[m], {BASE[m], SCALE[m]}, {TEX[m] < 0 ? -1.f : float(miscTex_ + uint32_t(TEX[m]) * 2), 0, 0, 0}};
-    const anat::TableGpu& t = anat::table();
-    for (int c = 0; c < 336; c++) for (int i = 0; i < 16; i++) f.anatCell[c][i] = float(t.cell[c][i >> 2] >> (8 * (i & 3)) & 255u);
-    for (int i = 0; i < 240; i++) f.anatPart[i] = {{t.part[i].a, t.part[i].ra}, {t.part[i].b, t.part[i].rb}, float(t.part[i].tissue), float(t.part[i].shape), 0, 0};
 }
 
 static uint16_t half(float f) {

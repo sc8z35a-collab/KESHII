@@ -249,8 +249,8 @@ void Game::myself(float dt, Fx& fx) {
     me_.p.x = at.x, me_.p.z = at.z;
     me_.hip = std::clamp(high - man::EYES, -0.55f, 0.02f);
     me_.look = {f.x, std::tan(std::clamp(seen_.pitch, -1.2f, 1.2f)), f.z}, me_.seen = 1;
-    if (me_.landed >= 0 && me_.v > 0.25f && !hero_.s.air) fx.play(Snd::Step, me_.foot[me_.landed].at - ORIGIN[site_], 0.16f + 0.10f * sat(me_.v / 2.5f), 0.96f + 0.07f * noise1(phaseT_ * 7, 3));
-    if (landed_ > 0) fx.play(Snd::Step, foot - ORIGIN[site_], clampf(0.10f * landed_, 0.12f, 0.6f), 0.8f), fx.haptic(std::min(0.5f, 0.06f * landed_)), landed_ = 0;
+    if (me_.landed >= 0 && me_.v > 0.25f && !hero_.s.air) fx.play(Snd::Step, me_.foot[me_.landed].at - ORIGIN[site_], 0.16f + 0.10f * sat(me_.v / 2.5f), 0.96f + 0.07f * noise1(phaseT_ * 7, 3), 2.5f);
+    if (landed_ > 0) fx.play(Snd::Step, foot - ORIGIN[site_], clampf(0.10f * landed_, 0.12f, 0.6f), 0.8f, 2.5f), fx.haptic(std::min(0.5f, 0.06f * landed_)), landed_ = 0;
 }
 void Game::drawMyself(SceneView& v) {
     static const int model = living::model("self");
@@ -333,8 +333,8 @@ void Game::directCamera(float dt, Fx& fx) {
         // whoever is in for the day stays in until his boxes are full: the gate opens to him from outside, and from within only then
         const bool shut = phase == Phase::Work && tally.boxes < MIN_BOXES && w.z < GATE.z;
         const bool want = i ? gate && !shut : out;
-        if (i) { if (gate && shut && locked_ <= 0 && !fading_) fx.play(Snd::Rattle, GATE - ORIGIN[site_], 0.5f, 0.55f), fx.haptic(0.4f, 1); locked_ = gate && shut ? 1.f : std::max(0.f, locked_ - dt * 0.5f); }
-        if (want != doorWant_[i] && !fading_) fx.play(i ? Snd::Rattle : Snd::Door, (i ? GATE : HOME_DOOR) - ORIGIN[site_], i ? 0.9f : 0.7f, i ? 0.7f : 1.f);
+        if (i) { if (gate && shut && locked_ <= 0 && !fading_) fx.play(Snd::Rattle, GATE - ORIGIN[site_], 0.5f, 0.55f, 5), fx.haptic(0.4f, 1); locked_ = gate && shut ? 1.f : std::max(0.f, locked_ - dt * 0.5f); }
+        if (want != doorWant_[i] && !fading_) fx.play(i ? Snd::Rattle : Snd::Door, (i ? GATE : HOME_DOOR) - ORIGIN[site_], i ? 0.9f : 0.7f, i ? 0.7f : 1.f, i ? 5.f : 2.5f);
         doorWant_[i] = want;
         spring(doorA_[i], doorV_[i], want ? 1.f : 0.f, i ? 7.f : 30.f, i ? 5.4f : 9.f, dt);
         earth.door(i, doorA_[i] < (i ? 0.55f : 0.30f));

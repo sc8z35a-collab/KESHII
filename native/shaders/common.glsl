@@ -39,8 +39,6 @@ struct Box { vec3 c; float pad; vec3 ax; float hx; vec3 ay; float hy; vec3 az; f
 // on an address that is handed over with the draw call or stands in the frame itself.
 #ifdef TABLES
 // Threes and ones instead of fours: four numbers at once out of a table inside the frame is a way of reading the phone has never been seen to take.
-struct AnatPart { vec3 a; float ra; vec3 b; float rb; float tissue, shape, pad0, pad1; };
-struct AnatId { float id; };
 struct PropMat { vec3 gloss; float bump; vec3 base; float times; float tex, pad0, pad1, pad2; };   // roughness scale, offset, metal; normal strength; colour; repeats; picture or -1
 struct Stain { vec3 at; float page; };
 #endif
@@ -80,9 +78,6 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     PropMat mat[17];       // what the materials of the props are like (render/renderer.cpp)
 #if TABLES > 1
     Stain stain[2048];     // the liquids on the world: a table from places to pages of the film atlas (render/stains.cpp)
-    // What lies where inside an eraser: which parts reach into which cell, and the parts (sim/anatomy.h, TableGpu).
-    AnatId anatCell[5376];     // 336 cells of 16
-    AnatPart anatPart[240];
 #endif
 #endif
 };

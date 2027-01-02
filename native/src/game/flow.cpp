@@ -1025,8 +1025,8 @@ void Game::mix(float dt) {
     if (about && watch_) L(Loop::Home) = 0.5f, L(Loop::Line) = work ? 0.12f : 0, L(Loop::Room) = 0.15f;
     else if (about) {
         const vec3 p = eye_.p;
-        const float on = work ? 1.f : 0.f, near = sat(1 - length(p - GATE) / 26);
-        if (site_ == FACTORY) L(Loop::Line) = 0.55f * on, L(Loop::Room) = 0.25f + 0.25f * on, L(Loop::Belt) = sat(beltRun_ * 11) * sat(1.4f - 0.2f * length(cam.pos)), L(Loop::Drone) = 0.10f + 0.25f * factory.age;
+        const float on = work ? 1.f : 0.f, near = sq(sat(1 - length(p - GATE) / 20)), bench_ = 1 / (1 + sq(length(cam.pos) / 2.2f));
+        if (site_ == FACTORY) L(Loop::Line) = 0.55f * on, L(Loop::Room) = 0.25f + 0.25f * on, L(Loop::Belt) = sat(beltRun_ * 11) * bench_, L(Loop::Drone) = 0.10f + 0.25f * factory.age;
         else if (site_ == PIT) L(Loop::Pit) = 0.8f, L(Loop::Drone) = 0.45f, L(Loop::Line) = 0.07f * on, L(Loop::Hydraulics) = ramPull_ ? 0.8f : ram_ < 0.98f ? 0.35f : 0, L(Loop::Lift) = liftState_ == 1 ? 0.7f : 0, L(Loop::Suction) = sweep_.on ? 0.35f + 0.65f * sweep_.low : 0;
         else {
             // within his own four walls, or under the sky

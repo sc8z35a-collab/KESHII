@@ -29,6 +29,7 @@ struct SoundReq {
     float rasp = 0, tremble = 0;        // how rough, and how much it shakes
     float wall = 0;            // 0 open air, 1 behind glass, 2 inside cardboard
     float from = 0;            // seconds of it that are over already
+    float reach = 0.55f;       // metres at which half of it is left: what small bodies do is heard near by; cars, shutters and people farther off
     std::shared_ptr<const voice::Line> line;       // what is said, when it is words: they are spoken there and then
 };
 

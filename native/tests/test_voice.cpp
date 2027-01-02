@@ -80,25 +80,24 @@ int main(int argc, char**) {
     }
     // ---- the recordings: whoever says something has it in its own voice, whole, and it sounds
     if (!v.takes.ready()) { printf("  no recordings yet: only reading was checked\n"); return fails != 0; }
-    int each[voice::VOICES] = {}, silent = 0, odd = 0, heard = 0, nobody = 0;
+    int each = 0, silent = 0, odd = 0, heard = 0, nobody = 0;
     double sound = 0;
     for (int i = 0; i < v.bank.size(); i++) {
         if (!v.bank[i].worded()) continue;
         if (!v.bank[i].voices) { nobody++; continue; }
-        for (int w = 0; w < voice::VOICES; w++) {
-            if (!v.bank[i].by(w)) continue;
-            each[w]++;
-            const auto parts = v.takes.find(v.bank.text(i), w);
-            CHECK(!parts.empty(), "%s: voice %d is said to have it, and has not", std::string(v.bank.text(i)).c_str(), w);
+        {
+            each++;
+            const auto parts = v.takes.find(v.bank.text(i));
+            CHECK(!parts.empty(), "%s is said to be there, and is not", std::string(v.bank.text(i)).c_str());
             uint32_t at = 0;
             for (const auto& p : parts) { CHECK(p.from == at, "words are left out"); at = p.from + p.len; }
             const float sec = audio::Takes::length(&v.takes, parts);
             sound += double(sec), odd += sec < 0.12f || sec > 3 + 0.16f * float(v.bank.text(i).size());
-            if ((i + w * 7) % (argc > 1 ? 1 : 97)) continue;               // one in a hundred is played, or all of them
+            if (i % (argc > 1 ? 1 : 97)) continue;               // one in a hundred is played, or all of them
             for (const auto& p : parts) {
                 audio::Pcm x;
                 if (!v.takes.decode(p.take, x)) { silent++; continue; }
-                heard++, silent += power(x.s, 0, float(x.frames()) / 44100) < 0.004 || x.rate < 44100;
+                heard++, silent += power(x.s, 0, float(x.frames()) / 48000) < 0.004 || x.rate < 44100;
                 CHECK(std::fabs(float(x.frames()) / float(x.rate) - v.takes.sec(p.take)) < 0.05f, "a recording is not as long as it says");
             }
             // the mouth: in order, closed for m b p, as many shapes as there are sounds
@@ -107,7 +106,7 @@ int main(int argc, char**) {
             for (size_t k = 1; k < m.lips.size(); k++) CHECK(m.lips[k].t >= m.lips[k - 1].t && m.lips[k].t <= sec + 0.05f, "the lips run ahead");
         }
     }
-    printf("  %d, %d, %d and %d sentences in the four voices, %.1f hours; %d played; nobody says %d\n", each[0], each[1], each[2], each[3], sound / 3600, heard, nobody);
+    printf("  %d sentences in the one voice, %.1f hours; %d played; nobody says %d\n", each, sound / 3600, heard, nobody);
     CHECK(!silent && !odd, "%d recordings are silent, %d take a strange time", silent, odd);
     if (!fails) printf("voice ok\n");
     return fails != 0;
