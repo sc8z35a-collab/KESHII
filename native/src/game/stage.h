@@ -853,7 +853,8 @@ class Stage {
     std::vector<std::unique_ptr<Actor>> rovers;                           // on their way, too far off to be seen: points on the net of ways
     vec3 watcher{0, 0.3f, 1};                                             // where the one who looks on is, in the world
     std::vector<Car> cars;
-    std::vector<Folk> folk, players;      // on their way through the town; those who are in the park
+    std::vector<Folk> folk, players, keepers;      // on their way through the town; those who are in the park; and in the shop
+    float sellT = 0;                                                      // the one at the till is busy so many seconds still
     Mishap mishap;
     Ball ball;
     float sunHour = 12;                                                   // the hour out of doors
@@ -892,6 +893,7 @@ class Stage {
     void roamNight(Fx& fx);
     void traffic(float dt, Fx& fx);
     void people(float dt, Fx& fx);
+    void tend(float dt, Fx& fx);                                          // the shop: play.cpp
     void play(float dt, Fx& fx);                                          // the park: play.cpp
     void trouble(Folk& f, float dt, Fx& fx);                              // somebody something is the matter with: trouble.cpp
     void mishaps(float dt, Fx& fx);

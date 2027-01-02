@@ -221,7 +221,7 @@ void Game::living(float dt, Fx& fx) {
         for (size_t i = 0; i < home.actors.size(); i++)
             if (Actor& a = *home.actors[i]; a.reunion > 0 && !a.e.dead && (a.reunion -= dt) <= 0) meet(a, fx);
     hearth(dt, fx);
-    home.sunHour = hour(), home.watcher = seen_.p, home.gaze = {std::sin(seen_.yaw), 0, -std::cos(seen_.yaw)};
+    leaveStore(fx), home.sunHour = hour(), home.watcher = seen_.p, home.gaze = {std::sin(seen_.yaw), 0, -std::cos(seen_.yaw)};
     for (Stage* s : {&factory, &pit, &home}) s->clockOf = s->site == HOME ? hour_ : hour();
     home.tick(dt, ghost_ || !atHome() ? Hand{} : hand_, fx, level_);
     home.misdeeds.clear();

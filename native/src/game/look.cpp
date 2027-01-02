@@ -212,7 +212,7 @@ void Game::walk(float dt) {
     const bool flew = hero_.s.air;
     const float fell = hero_.s.vy;
     const vec3 p0 = hero_.s.foot;
-    earth.go(hero_.s, walkV_, dt);
+    earth.go(hero_.s, walkV_, dt), stepAside();
     // a wall takes away what goes against it: he does not run on the spot
     const vec3 done = (hero_.s.foot - p0) * (1 / std::max(dt, 1e-4f));
     if (const float l = std::hypot(done.x, done.z); l + 0.05f < length(walkV_)) walkV_ = lerp(walkV_, vec3{done.x, 0, done.z}, 1 - std::exp(-18 * dt));
@@ -224,6 +224,24 @@ void Game::walk(float dt) {
     q.x = clampf(q.x, -178, 184), q.z = clampf(q.z, -102, 74.5f);
     if (q.y < CELLAR_Y - 1.5f || !std::isfinite(q.x + q.y + q.z)) q = safe_, hero_.s.vy = 0, hero_.s.air = false, walkV_ = {};
     else if (!hero_.s.air && (safeT_ -= dt) <= 0) { safeT_ = 0.5f; if (earth.fits(q)) safe_ = q; }
+}
+// People and cars are as solid as walls: he is kept a shoulder's width away from them.
+void Game::stepAside() {
+    vec3 q = hero_.s.foot;
+    const vec3 was = q;
+    for (const std::vector<Folk>* all : {&home.folk, &home.players, &home.keepers}) for (const Folk& f : *all) {
+        const float dx = q.x - f.w.p.x, dz = q.z - f.w.p.z, d = std::hypot(dx, dz), r = 0.24f + 0.13f * f.tall;
+        if (std::fabs(q.y - f.w.p.y) > 1.4f || d > r || d < 1e-4f) continue;
+        q.x += dx / d * (r - d), q.z += dz / d * (r - d);
+    }
+    for (const Car& c : home.cars) {
+        const vec3 f{std::cos(c.h), 0, -std::sin(c.h)}, s{-f.z, 0, f.x}, d = q - c.p;
+        const float a = dot(d, f), b = dot(d, s), ia = 2.08f - std::fabs(a), ib = 1.05f - std::fabs(b);
+        if (std::fabs(d.y) > 1.6f || ia <= 0 || ib <= 0) continue;
+        q += ia < ib ? f * (a < 0 ? -ia : ia) : s * (b < 0 ? -ib : ib);
+    }
+    if (q.x == was.x && q.z == was.z) return;
+    if (earth.fits(q)) hero_.s.foot = q;
 }
 void Game::leap(Fx& fx) {
     if (hero_.at != -1 || hero_.s.air || !earth.there()) return;

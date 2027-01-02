@@ -574,7 +574,7 @@ void Game::press(int id, Fx& fx) {
             save();
             break;
         }
-        default: break;
+        default: pressStore(id, fx); break;
     }
 }
 

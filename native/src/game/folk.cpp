@@ -378,7 +378,7 @@ static void drawCar(std::vector<living::Figure>& out, vec3 eye, const char* kind
 // What darkens the ground under them and keeps the light off: a few boxes, in the coordinates of the world.
 void Stage::shadeFolk(std::vector<BoxGpu>& out, vec3 eye) const {
     auto put = [&](vec3 c, const mat3& r, vec3 h, float pad) { BoxGpu b{}; b.c = c, b.hx = h.x, b.ax = r.c[0], b.hy = h.y, b.ay = r.c[1], b.hz = h.z, b.az = r.c[2], b.pad = pad; out.push_back(b); };
-    for (const std::vector<Folk>* all : {&folk, &players}) for (const Folk& f : *all) {
+    for (const std::vector<Folk>* all : {&folk, &players, &keepers}) for (const Folk& f : *all) {
         if (length(f.w.p - eye) > 13) continue;
         if (stride::Shape s; posture(f, s)) { put(s.at + vec3{0, 0.12f * f.tall, 0}, toMat(axisAngle({0, 1, 0}, s.yaw)), vec3{0.12f, 0.16f, 0.10f} * f.tall, 0.2f); continue; }
         const mat3 r = toMat(axisAngle({0, 1, 0}, f.w.yaw));
@@ -398,7 +398,7 @@ void Stage::drawFolk(std::vector<living::Figure>& out, vec3 eye) const {
         for (const folk::Type& t : TYPE) { const std::string n = t.name; const int a = living::model(n.c_str()), b = living::model((n + "_far").c_str()), c = living::model((n + "_dot").c_str()); v.push_back({a, b < 0 ? a : b, c < 0 ? a : c}); }
         return v;
     }();
-    for (const std::vector<Folk>* all : {&folk, &players}) for (const Folk& f : *all) {
+    for (const std::vector<Folk>* all : {&folk, &players, &keepers}) for (const Folk& f : *all) {
         const float d = length(f.w.p - eye);
         if (f.model < 0 || d > 120) continue;
         living::Figure g;

@@ -416,6 +416,7 @@ void Game::hud(SceneView& v, float dt) {
     icon(v, Icon::Drink, x + 146, y + 60, 26, fade(drink < 31 ? RED : DIM, up)), quad(v, 1, x + 168, y + 56, 92, 7, {0, 0, 0, 0.45f * up}, {3.5f, 0, 0, 0}), quad(v, 1, x + 168, y + 56, 92 * drink / 100, 7, fade(drink < 31 ? RED : PAPER_, 0.9f * up), {3.5f, 0, 0, 0});
     icon(v, Icon::Clock, x + 306, y + 60, 28, fade(DIM, up)), number(v, long(std::fmod(hour(), 24.f)), x + 328, y + 60, 26, fade(PAPER_, up), 0);
     button(v, B_PAUSE, Icon::Pause, W - 74, 66, 72, false, 0.7f * up);
+    drawStore(v, up);
     // ---- the ring to walk with; beside it, up and down
     const bool works = phase == Phase::Work, below = site_ == PIT, bench = site_ == FACTORY, house = nearHouse(2.4f);
     const float X = M + 8, R = W - M - 8;

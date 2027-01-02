@@ -17,6 +17,7 @@ enum Btn : int {
     B_NONE, B_RESTART = 2, B_PAUSE, B_RESUME, B_SOUND, B_BUZZ, B_BELOW = 9, B_SCISSORS, B_CLOTH, B_KNIFE, B_POCKET, B_FINISH, B_NEXT,
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
     B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90,
+    B_TAKE = 300, B_BACK = 340, B_PAY = 370,           // the shop in the street: off the shelf, back again, pay
     B_LEAP = 102, B_STOOP, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP, B_GPS, B_MAP, B_SPRAY
 };
 // Where the finger points while something is held.
@@ -444,6 +445,12 @@ class Game {
     void stock();
     int marketPrice() const;
     void buyShelf();
+    bool inStore() const;          // store.cpp: the shop in the street
+    int basketSum() const;
+    void drawStore(SceneView& v, float up);
+    bool pressStore(int b, Fx& fx);
+    void leaveStore(Fx& fx);
+    void stepAside();              // look.cpp: nobody walks through people or cars
     int shelfSum() const;
     void meet(Actor& a, Fx& fx);
     void drawSum(SceneView& v, float up);
@@ -673,7 +680,7 @@ class Game {
     View view_ = View::Bench;                              // where he was before he looked through the camera
     float lampsHome_ = 0, lampsPlant_ = 1;
     // screens
-    int cart_[ITEMS] = {};
+    int cart_[ITEMS] = {}, basket_[ITEMS] = {};            // chosen on the telephone; in his hands in the shop
     float wrestT_ = 0, wrestCry_ = 0;
     bool pick_[rules::SHELF] = {};                         // chosen from today's shelf
     bool shelfOpen_ = false;

@@ -6,7 +6,7 @@
 #include "sim/annals.h"
 
 namespace folk {
-enum Job : uint8_t { PASSER, SWING, SLIDE, TAG, BALL, SAND, BENCH, CHAT, RIDE, FALL, FLEE, CHASE, ANGRY, STARE, AWAY };      // what somebody is at; the first: only on the way
+enum Job : uint8_t { PASSER, SWING, SLIDE, TAG, BALL, SAND, BENCH, CHAT, RIDE, FALL, FLEE, CHASE, ANGRY, STARE, AWAY, COUNTER, BROWSE };      // what somebody is at; the first: only on the way
 float groundAt(vec3 p);                                          // what a foot finds there
 const std::vector<vec3>& rest(int model);
 struct Type { const char* name; float tall, pace; };

@@ -197,6 +197,45 @@ void Stage::play(float dt, Fx& fx) {
     if (const vec3 roll{ball.v.z, 0, -ball.v.x}; length(roll) > 0.01f) ball.q = normalize(axisAngle(normalize(roll), length(roll) * dt / R) * ball.q);
 }
 
+// The one behind the counter, and somebody who cannot make up his mind between the shelves.
+void Stage::tend(float dt, Fx& fx) {
+    const vec3 till{-36.95f, road::LEVEL + 0.11f, -1.45f};
+    const float far = flat2(watcher, till);
+    if (keepers.empty() ? far > 34 || living::models().empty() : far > 44) { keepers.clear(); return; }
+    static const stride::Ground floor = [](vec3) { return road::LEVEL + 0.11f; };
+    static constexpr float SPOT[8][3] = {{-48.6f, .62f, 0}, {-45.2f, .62f, 1}, {-42.0f, .62f, -1}, {-39.3f, .62f, 0}, {-39.3f, -1.30f, 0}, {-42.8f, -1.30f, 1}, {-46.0f, -1.30f, -1}, {-48.6f, -1.30f, 0}};      // x, y, which shelf is looked at (1: the one in the north)
+    if (keepers.size() != 2) {
+        keepers.assign(2, {});
+        for (int i = 0; i < 2; i++) {
+            Folk& f = keepers[size_t(i)];
+            f.id = i ? (day % 3 == 0 ? OFFICE : day % 3 == 1 ? SALARY : GRANDPA) : day % 2 ? WORKER : MOTHER, f.model = living::model(TYPE[f.id].name), f.tall = TYPE[f.id].tall, f.pace = 0.8f, f.turn = day * 3 + i, f.job = i ? BROWSE : COUNTER, f.step = 1, f.look = 3;
+            stride::put(f.w, i ? vec3{SPOT[1][0], till.y, -SPOT[1][1]} : till, i ? N : W, f.tall, floor);
+        }
+    }
+    sellT = std::max(0.f, sellT - dt);
+    for (Folk& f : keepers) {
+        f.t += dt, f.look -= dt;
+        const float e = 1 - std::exp(-dt * 5);
+        vec3 eye = f.w.p + ahead(f.w.yaw) * 1.2f + vec3{0, 0.55f * f.tall, 0};
+        if (f.job == COUNTER) {
+            // whoever comes in is greeted with a look, and watched while he takes something
+            const bool in = watcher.x > -50 && watcher.x < -36 && watcher.z > -6.5f && watcher.z < 4.8f;
+            if (sellT <= 0 && in && (flat2(watcher, f.w.p) < 3.2f || f.look < 2.4f)) eye = watcher;
+            if (f.look < 0) f.look = rng.range(4, 9);
+            stride::step(f.w, 0, W, f.tall, dt, floor);
+            if (sellT > 0 && int(sellT * 2.2f) != int((sellT + dt) * 2.2f)) fx.play(Snd::Click, f.w.p + vec3{-0.5f, 1.0f, 0}, 0.5f, 2.1f, 2.5f);      // the scanner
+        } else {
+            const vec3 to{SPOT[f.step][0], till.y, -SPOT[f.step][1]};
+            const float d = flat2(f.w.p, to), side = SPOT[f.step][2];
+            if (d > 0.15f) stride::step(f.w, std::min(f.pace, 0.25f + d), std::atan2(to.x - f.w.p.x, to.z - f.w.p.z), f.tall, dt, floor), f.t = 0;
+            else if (side != 0 && f.t < 6 + 3 * float(f.step % 3)) stride::step(f.w, 0, side > 0 ? N : S, f.tall, dt, floor), eye = f.w.p + ahead(f.w.yaw) * 0.7f + vec3{0.3f * std::sin(f.t * 0.7f), 1.0f + 0.2f * std::sin(f.t * 0.45f), 0};
+            else f.step = uint8_t((f.step + 1) % 8), f.t = 0;
+        }
+        const vec3 d = eye - (f.w.p + vec3{0, 0.92f * f.tall, 0});
+        f.w.look = normalize(f.w.look + (normalize(d) - f.w.look) * e), f.w.seen += (1 - f.w.seen) * e;
+    }
+}
+
 bool Stage::posture(const Folk& f, stride::Shape& s) const {
     const float T = f.tall, k = T / 1.6f, yaw = f.w.yaw;
     const vec3 go = ahead(yaw), lf = lefts(yaw), up{0, 1, 0};
@@ -288,6 +327,18 @@ bool Stage::gesture(const Folk& f, stride::Grasp& h) const {
             h.on[0] = h.on[1] = true;
             if (talks) h.at[0] = chest + go * (T * (0.20f + 0.03f * std::sin(w * 1.7f))) + lf * (T * (0.13f + 0.04f * std::sin(w))) + up * (T * (-0.08f + 0.05f * std::sin(w * 1.3f))), h.at[1] = chest + go * (T * (0.21f + 0.03f * std::cos(w * 1.4f))) - lf * (T * (0.12f + 0.05f * std::sin(w * 0.8f + 1))) + up * (T * (-0.09f + 0.06f * std::sin(w * 1.1f + 2))), h.curl = 0.25f;
             else h.at[0] = chest + go * (0.135f * T) - lf * (0.085f * T) - up * (0.085f * T), h.at[1] = chest + go * (0.155f * T) + lf * (0.085f * T) - up * (0.060f * T), h.curl = 0.5f;
+            return true;
+        }
+        case COUNTER: {
+            const float b = sellT > 0 ? std::sin(sellT * 6.9f) : 0;
+            h.on[0] = h.on[1] = true, h.curl = sellT > 0 ? 0.7f : 0.25f;
+            h.at[0] = f.w.p + go * (0.27f * T) + lf * ((0.14f - 0.06f * b) * T) + up * (0.60f * T), h.at[1] = f.w.p + go * ((0.28f + 0.04f * b) * T) - lf * ((0.13f + 0.05f * b) * T) + up * ((sellT > 0 ? 0.66f : 0.60f) * T);
+            return true;
+        }
+        case BROWSE: {                                                           // a hand goes to the shelf and takes something to read what is in it
+            if (f.w.v > 0.15f || f.t < 1.2f) return false;
+            const float k = std::fmod(f.t, 4.5f), reach_ = smooth(0, 0.7f, k) * (1 - smooth(1.5f, 2.3f, k));
+            h.on[1] = true, h.at[1] = lerp(chest + go * (0.20f * T) - up * (0.03f * T), chest + go * (0.37f * T) - lf * (0.05f * T) + up * (0.05f * T), reach_), h.curl = 0.7f;
             return true;
         }
         case ANGRY: {
