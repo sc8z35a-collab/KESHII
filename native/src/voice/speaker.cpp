@@ -3,7 +3,7 @@
 #include <algorithm>
 
 namespace voice {
-static Lips lipsOf(uint8_t p) {
+Lips lipsOf(uint8_t p) {
     switch (p) {
         case 8: return A;
         case 40: return I;

@@ -22,10 +22,14 @@ Mixer::~Mixer() {
     if (thread_.joinable()) thread_.join();
     if (tongue_.joinable()) tongue_.join();
 }
-void Mixer::open(const Bank* b, bool threaded, const Takes* takes, const std::vector<uint8_t>* words) {
+void Mixer::open(const Bank* b, bool threaded, const Takes* takes, const std::vector<uint8_t>* words, bool (*net)(std::vector<uint8_t>&)) {
     bank_ = b, threaded_ = threaded, takes_ = takes && takes->ready() ? takes : nullptr;
     if (takes_ && words && !threaded) reader_.open(words->data(), words->size());
-    if (takes_ && threaded) tongue_ = std::thread([this, words] { if (words) reader_.open(words->data(), words->size()); talk(); });
+    if ((takes_ || net) && threaded) tongue_ = std::thread([this, words, net] {
+        if (words) reader_.open(words->data(), words->size());
+        if (std::vector<uint8_t> n; net && reader_.ready() && net(n) && live_.open(n.data(), n.size())) g_making.store(0, std::memory_order_release);
+        talk();
+    });
     for (int i = 0; i < 8; i++) line_[i].assign(size_t(ECHO_MS[i] * 0.001f * RATE), 0);
     auto load = [this] {
         for (int i = 0; i < bank_->size(); i++) {
@@ -96,6 +100,7 @@ void Mixer::speak(const Asked& q) {
         pcm->s.insert(pcm->s.end(), one.s.begin(), one.s.end());
         pcm->s.insert(pcm->s.end(), size_t(k.gap * float(pcm->rate)), 0);
     }
+    if (q.r.line->parts.empty() && live_.ready()) pcm->rate = voice::Throat::RATE, live_.speak(reader_, *q.r.line, pcm->s, *mime), g_making.fetch_sub(1);
     if (pcm->s.empty()) return;
     throat_.said.fetch_add(1, std::memory_order_relaxed), throat_.sound.store(throat_.sound.load() + float(pcm->s.size()) / float(pcm->rate)), throat_.spent.store(throat_.spent.load() + float(seconds() - t0));
     throat_.late.store(std::max(throat_.late.load() * 0.98f, float(seconds() - q.at)));
@@ -114,6 +119,8 @@ void Mixer::talk() {
             // the one he is listening to first, then whoever has waited longest; what has waited too long is over
             size_t best = 0;
             for (size_t i = 0; i < lines_.size(); i++) if (lines_[i].r.who == focus_.load(std::memory_order_relaxed)) { best = i; break; }
+            // and one that only has to be taken out of its packet does not wait behind one that has to be made
+            if (lines_[best].r.line->parts.empty() && lines_[best].r.who != focus_.load(std::memory_order_relaxed)) for (size_t i = 0; i < lines_.size(); i++) if (!lines_[i].r.line->parts.empty()) { best = i; break; }
             q = std::move(lines_[best]), lines_.erase(lines_.begin() + long(best)), throat_.waiting.store(int(lines_.size()));
         }
         speak(q);
@@ -145,12 +152,13 @@ void Mixer::frame(const std::vector<SoundReq>& reqs, const Scene& s) {
         if (r.id == Snd::Count && r.clip == -2) {                              // breaks off: also what has not been made yet
             std::lock_guard<std::mutex> g(sm_);
             broken_[r.who]++;
-            std::erase_if(lines_, [&](const Asked& q) { return q.r.who == r.who; });
+            std::erase_if(lines_, [&](const Asked& q) { if (q.r.who != r.who) return false; if (q.r.line->parts.empty()) g_making.fetch_sub(1); return true; });
         }
         if (r.line) {
             const float dist = length(r.at - s.ear) / std::max(s.zoom, 0.2f);
-            if (r.line->parts.empty() || std::exp(-sq(std::max(dist - 0.30f, 0.f) / 0.48f)) * r.gain < 0.004f) continue;      // too far away to hear a word of it
-            if (!takes_) continue;
+            if ((r.line->parts.empty() && (!threaded_ || r.line->text.empty() || g_making.load(std::memory_order_acquire) < 0)) || std::exp(-sq(std::max(dist - 0.30f, 0.f) / 0.48f)) * r.gain < 0.004f) continue;      // too far away to hear a word of it
+            if (!takes_ && !r.line->parts.empty()) continue;
+            if (r.line->parts.empty()) g_making.fetch_add(1);
             if (!threaded_) { speak({r, at}); continue; }
             { std::lock_guard<std::mutex> g(sm_); lines_.push_back({r, at}); }
             scv_.notify_one();

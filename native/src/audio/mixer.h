@@ -1,6 +1,6 @@
 // Mixes voices, effects and layers for two small loudspeakers or a pair of headphones.
 // The game thread calls frame(); render() runs on the audio thread. In between one worker decodes the cries and noises, and another one
-// the sentences, which are recordings too (audio/takes.h).
+// the sentences, which are recordings too (audio/takes.h) or, where there is none, made on the spot (voice/live.h).
 #pragma once
 #include <atomic>
 #include <condition_variable>
@@ -12,6 +12,7 @@
 
 #include "audio/bank.h"
 #include "audio/takes.h"
+#include "voice/live.h"
 #include "voice/speaker.h"
 
 namespace audio {
@@ -37,7 +38,7 @@ struct Scene {
 class Mixer {
   public:
     ~Mixer();
-    void open(const Bank* b, bool threaded, const Takes* takes = nullptr, const std::vector<uint8_t>* words = nullptr);
+    void open(const Bank* b, bool threaded, const Takes* takes = nullptr, const std::vector<uint8_t>* words = nullptr, bool (*net)(std::vector<uint8_t>&) = nullptr);
     void frame(const std::vector<SoundReq>& reqs, const Scene& s);
     Mouth mouth(int who) const;    // what the mouth of somebody is doing right now
     // How the speaking goes: sentences heard, those that never were, seconds of sound in them, seconds it took to get them, the longest wait for one.
@@ -85,6 +86,7 @@ class Mixer {
     // ---- the one that speaks
     const Takes* takes_ = nullptr;
     voice::Reader reader_;                                                 // for the shapes of the mouth
+    voice::Live live_;
     std::mutex sm_, pm_;
     std::condition_variable scv_;
     std::deque<Asked> lines_;

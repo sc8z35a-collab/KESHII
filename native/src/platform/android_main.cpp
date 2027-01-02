@@ -145,7 +145,7 @@ void App::run() {
             G = std::make_unique<Game>();
             G->init(&R, uint64_t(t0 * 1e6) ^ uint64_t(getpid()) << 32);
             G->begin();
-            if (G->bank.ready()) mixer.open(&G->bank, true, &G->takes, &G->words);
+            if (G->bank.ready()) mixer.open(&G->bank, true, &G->takes, &G->words, [](std::vector<uint8_t>& o) { return g_readAsset("voice.net", o); });
             logf("ready after %.2f s", nowSeconds() - t0);
         }
         if (!dev.surface) dev.createSurface(cur);

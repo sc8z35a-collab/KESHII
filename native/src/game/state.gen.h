@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0xd3750389u;
+constexpr uint32_t STATE_KEY = 0x180dd188u;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -601,7 +601,7 @@ template <class A> void io(A& a, Actor& v) {
     F(Actor, busy) F(Actor, tearT) F(Actor, peckT) F(Actor, splashed) F(Actor, flow) F(Actor, hop) F(Actor, squash) F(Actor, tall) F(Actor, tug) F(Actor, stretch)
     F(Actor, neckY) F(Actor, neck) F(Actor, thrown) F(Actor, handKind) F(Actor, visits) F(Actor, passed) F(Actor, escapee) F(Actor, homeOwned) F(Actor, hidden)
     F(Actor, speaking) F(Actor, jolt) F(Actor, under) F(Actor, was_) F(Actor, clip) F(Actor, pitch) F(Actor, lasting) F(Actor, loudness) F(Actor, words)
-    F(Actor, take) F(Actor, said) F(Actor, sound) F(Actor, talking) F(Actor, talked) F(Actor, lastTalk) F(Actor, jaws) F(Actor, venom) F(Actor, bellyT)
+    F(Actor, take) F(Actor, made) F(Actor, said) F(Actor, sound) F(Actor, talking) F(Actor, talked) F(Actor, lastTalk) F(Actor, jaws) F(Actor, venom) F(Actor, bellyT)
     F(Actor, pleaT) F(Actor, standT) F(Actor, perilT) F(Actor, tugT) F(Actor, fled) F(Actor, shouted) F(Actor, was) F(Actor, refusedBy) F(Actor, refusedT)
     F(Actor, excused) F(Actor, gossip) F(Actor, gossipAt) F(Actor, settled) F(Actor, told) F(Actor, wear) F(Actor, wearT) F(Actor, will) F(Actor, guide)
     F(Actor, gait) F(Actor, sole) F(Actor, go) F(Actor, goT) F(Actor, struckBy) F(Actor, struckT) F(Actor, retch) F(Actor, retchT) F(Actor, reunion) F(Actor, loss)

@@ -1,4 +1,4 @@
-// What they say has been recorded beforehand (audio/takes.h). Here is what belongs to it: the words, what the body does to them, and the
+// What they say has been recorded beforehand (audio/takes.h) or is made on the spot (live.h). Here is what belongs to it: the words, what the body does to them, and the
 // shapes of the mouth, which follow from how the words are read.
 #pragma once
 #include <memory>
@@ -19,14 +19,17 @@ struct State {                      // what its body and heart do to the voice j
 struct Part { int take = -1; float gap = 0; uint32_t from = 0, len = 0; };      // one recording, the pause after it, and which of the words it says
 struct Line {
     std::string text;
-    std::vector<Part> parts;        // the recordings, one after another; none: there is no recording of it
+    std::vector<Part> parts;        // the recordings, one after another; none: there is no recording of it, and it is made on the spot
     float sec = 0;                  // how long it takes
+    State state;                    // for that: how it feels
+    uint32_t seed = 1;
 };
 struct Mime {                       // what can be seen of it
     struct Shape { float t; Lips lips; };
     std::vector<Shape> lips;        // from this moment on
     std::vector<float> beats;       // the syllables that carry the words
 };
+Lips lipsOf(uint8_t ph);
 float natural(const Spoken& s, float pace);                                     // about how long it takes to say that
 void mime(Reader& r, std::string_view text, float at, float sec, Mime& m);      // adds the shapes of what is said from `at` on, for so long
 }  // namespace voice

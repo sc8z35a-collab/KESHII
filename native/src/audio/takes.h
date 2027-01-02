@@ -1,5 +1,6 @@
 // Everything they say, recorded beforehand in the one voice that all of them have, acted (tools/voice/act): which recording says which words. Made by tools/voice/act/pack_takes.py.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -8,6 +9,8 @@
 #include "voice/speaker.h"
 
 namespace audio {
+// How many sentences that nobody has recorded are waiting to be made on the spot (voice/live.h); -1: none can be.
+inline std::atomic<int> g_making{-1};
 class Takes {
   public:
     bool add(const uint8_t* p, size_t n);                  // one file; the bytes must stay where they are

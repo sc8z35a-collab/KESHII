@@ -298,6 +298,7 @@ struct Actor {
     float pitch = 1, lasting = 0, loudness = 0;
     std::string words;
     uint32_t take = 0;             // how many sentences it has said
+    bool made = false;             // this one is not recorded but made on the spot
     Topic said = Topic::Count;
     Voice sound = Voice::None;     // or the cry it is uttering
     int talking = -1;              // the other one in a conversation
@@ -1164,6 +1165,7 @@ class Stage {
     void pass(int kind, int id, Stage& to, vec3 d);      // a part (2), a sleeve (3) or a thing (10) goes over into the neighbouring stage, d further on
     SoundReq inward(const Actor& a, const std::string& text, int clip) const;  // to itself, at the end of its life
     audio::Spot mouthOf(const Actor& a, vec3 ear) const;
+    voice::State throat(const Actor& a) const;                             // what its heart and its body do to its voice
     SoundReq aloud(const Actor& a, float from) const;                         // what it is saying, from this second on
     float worn(const Actor& a, std::string_view text) const;      // 0..1: how lately it has said just that itself
     std::string words(int clip) const { return bank && clip >= 0 ? std::string(bank->text(clip)) : std::string(); }

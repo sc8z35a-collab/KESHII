@@ -15,21 +15,40 @@ std::shared_ptr<const voice::Line> Stage::recorded(const Actor& a, std::string t
     return l;
 }
 uint32_t wordKey(std::string_view s);
+// What it feels goes into the voice as it is, and as strongly as it is: for the sentences that are made on the spot. The recordings have it in them.
+voice::State Stage::throat(const Actor& a) const {
+    const Mind& m = a.e.mind;
+    voice::State s;
+    const auto most = [&](std::initializer_list<Emo> k) { float x = 0; for (Emo e : k) x = std::max(x, m.show(e)); return x; };
+    const float felt[voice::MOODS] = {std::max(m.show(ANGER) * 0.8f, m.show(RAGE)), most({DISGUST, CONTEMPT}) * 0.8f, std::max(m.show(FEAR) * 0.85f, m.show(PANIC)), std::max(m.show(JOY), 0.7f * m.show(SWAGGER)), std::max({m.show(SADNESS), m.show(GRIEF), 0.9f * m.show(DESPAIR), 0.6f * m.show(SHAME)}), 0};
+    float sum = 0, top = 0;
+    for (int i = 0; i < voice::MOODS; i++) { const float x = smooth(0.22f, 1.0f, felt[i]); s.mood[i] = 6.0f * x, sum += x, top = std::max(top, x); }
+    if (sum > 1.3f) for (float& x : s.mood) x *= 1.3f / sum;                           // two feelings at once share one throat
+    const float pain = sat(a.agony.strain), tears = m.phys[TEARS], short_ = sat(1.3f * m.phys[BREATH] * (0.4f + 0.6f * m.phys[ADRENALINE]) + 0.8f * m.phys[FATIGUE] * m.phys[BREATH]);
+    s.whisper = top < 0.7f && hushed(a) ? 0.9f : 0.f, s.tremble = sat(0.55f * m.show(FEAR) + 0.55f * m.show(PANIC) + 0.45f * tears + 0.35f * m.phys[TREMOR] - 0.14f);
+    s.sob = sat(1.25f * (tears - 0.30f) + 0.35f * m.show(GRIEF) - 0.05f) * (tears > 0.15f ? 1.f : 0.f), s.gasp = sat(short_ + 0.6f * pain + 0.5f * a.agony.choke + 0.35f * m.show(PANIC) - 0.15f);
+    s.strain = sat(pain + 0.35f * m.show(RAGE)), s.hoarse = sat(a.agony.hoarse), s.drowsy = sat(1.2f * (0.45f - m.phys[AWAKE]) + 0.4f * a.dying) * (1 - top), s.stammer = sat(1.1f * m.show(PANIC) + 0.6f * m.show(FEAR) * m.trait[JUMPY] + 0.4f * tears - 0.55f);
+    return s;
+}
 // Says these words. What has not been recorded as it stands is said the way the script has it (clip), and that has been: nobody ever opens his mouth
 // for nothing.
 float Stage::utter(Actor& a, std::string text, int clip, float gain, Fx& fx) {
     std::shared_ptr<const voice::Line> l = recorded(a, text);
-    if (takes && takes->ready() && !l && clip >= 0) {
+    // not recorded: it is made on the spot, unless others wait for that already or it is too far away for a word to be understood
+    const int making = audio::g_making.load(std::memory_order_acquire);
+    const bool near_ = a.held || length(foot(a) - watcher) < 1.6f;
+    if (takes && takes->ready() && !l && clip >= 0 && (making < 0 || making > 1 || !near_)) {
         std::string own = words(clip);
         if ((l = recorded(a, own))) text = std::move(own), instead_++;
     }
-    if (takes && takes->ready() && !l) { unsaid_++; logf("nobody has recorded: %s", text.c_str()); return a.speaking = 0; }
+    if (takes && takes->ready() && !l && making < 0) { unsaid_++; logf("nobody has recorded: %s", text.c_str()); return a.speaking = 0; }
+    a.made = !l;
     std::rotate(a.mouthed.begin(), a.mouthed.end() - 1, a.mouthed.end()), a.mouthed[0] = {wordKey(text), lived_};
     a.clip = clip, a.words = std::move(text), a.turnT = 0, a.take++;
     const float can = a.e.speaks();
     if (can < 0.10f) return a.speaking = 0;                                             // no throat, no breath: the mouth moves, and nothing comes
     a.pitch = pitchOf(a);
-    a.lasting = l ? l->sec : 0.35f + 0.055f * float(a.words.size()), a.speaking = a.lasting / a.pitch, a.loudness = gain * (a.held ? 1.1f : 0.85f) * (0.3f + 0.7f * can) * (hushed(a) ? 0.55f : 1.f);
+    a.lasting = l ? l->sec : 0.35f + 0.046f * float(a.words.size()), a.speaking = a.lasting / a.pitch + (a.made ? 0.5f : 0.f), a.loudness = gain * (a.held ? 1.1f : 0.85f) * (0.3f + 0.7f * can) * (hushed(a) ? 0.55f : 1.f);
     a.breath = a.speaking + (a.held || a.place == AT_PRESS ? a.e.mind.why.pause(0.5f, 1.5f) : a.e.mind.why.pause(0.15f, 0.6f));
     voicesUp_ += 1;
     fx.sounds.push_back(aloud(a, 0));
@@ -67,14 +86,14 @@ SoundReq Stage::aloud(const Actor& a, float from) const {
     SoundReq r;
     r.clip = a.clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = a.loudness, r.who = a.e.id, r.pitch = a.pitch, r.from = from, r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     r.line = recorded(a, a.words);
-    if (!r.line) { auto l = std::make_shared<voice::Line>(); l->text = a.words, l->sec = a.lasting, r.line = std::move(l); }
+    if (!r.line) { auto l = std::make_shared<voice::Line>(); l->text = a.words, l->sec = a.lasting, l->state = throat(a), l->seed = uint32_t(a.take) * 1664525u + uint32_t(a.e.id), r.line = std::move(l); }
     return r;
 }
 SoundReq Stage::inward(const Actor& a, const std::string& text, int clip) const {
     SoundReq r;
     r.line = recorded(a, text);
     if (!r.line && clip >= 0) r.line = recorded(a, words(clip));
-    if (!r.line) r.line = std::make_shared<voice::Line>();
+    if (!r.line) { auto l = std::make_shared<voice::Line>(); l->text = text, l->state.mood[voice::SAD] = 1.4f, l->seed = uint32_t(a.e.seed), r.line = std::move(l); }
     r.clip = clip, r.pitch = pitchOf(a), r.who = a.e.id;
     return r;
 }
