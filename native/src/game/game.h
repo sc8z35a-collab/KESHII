@@ -199,7 +199,8 @@ class Game {
     vec3 ear, earRight{1, 0, 0};
     float muffle = 0;                                      // 0 open air .. 1 behind walls
     audio::Bank bank;
-    audio::Takes takes;                                    // every sentence, recorded
+    audio::Takes takes;                                    // sentences that have been recorded
+    std::pair<const uint8_t*, size_t> net() const { size_t n = 0; const uint8_t* p = g_mapAsset ? g_mapAsset("voice.net", n) : nullptr; return {p, p ? n : 0}; }      // the voice that says all the others on the spot
     Bytes words;                                           // how everything is read, for the shapes of the mouths
     audio::Scene hearing() const;                          // what the mixer has to know about this moment
     bool soundOn = true, buzzOn = true;

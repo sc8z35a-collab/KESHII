@@ -42,7 +42,7 @@ fi
 while read -r f; do [ -z "$f" ] || { mkdir -p "$OUT/assets/$(dirname "$f")"; cp "$ROOT/assets/$f" "$OUT/assets/$f"; }; done <<< "$CHANGED"
 echo "in the game itself: $(du -sh "$OUT/assets" | cut -f1), $(find "$OUT/assets" -type f | wc -l) files"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" --manifest "$ROOT/android/AndroidManifest.xml" --min-sdk-version 37 --target-sdk-version 37 \
-  --version-code "$CODE" --version-name "$NAME" -A "$OUT/assets" -0 so "$OUT/res.zip"
+  --version-code "$CODE" --version-name "$NAME" -A "$OUT/assets" -0 so -0 net -0 pack "$OUT/res.zip"
 cp "$OUT/dex/classes.dex" "$OUT/stage/"
 (cd "$OUT/stage" && zip -q -r -0 "$OUT/base.apk" lib && zip -q -9 "$OUT/base.apk" classes.dex)
 "$BT/zipalign" -f -P 16 4 "$OUT/base.apk" "$OUT/aligned.apk"

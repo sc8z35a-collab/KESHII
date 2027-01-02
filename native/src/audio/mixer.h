@@ -38,7 +38,7 @@ struct Scene {
 class Mixer {
   public:
     ~Mixer();
-    void open(const Bank* b, bool threaded, const Takes* takes = nullptr, const std::vector<uint8_t>* words = nullptr, bool (*net)(std::vector<uint8_t>&) = nullptr);
+    void open(const Bank* b, bool threaded, const Takes* takes = nullptr, const std::vector<uint8_t>* words = nullptr, const uint8_t* net = nullptr, size_t netSize = 0);
     void frame(const std::vector<SoundReq>& reqs, const Scene& s);
     Mouth mouth(int who) const;    // what the mouth of somebody is doing right now
     // How the speaking goes: sentences heard, those that never were, seconds of sound in them, seconds it took to get them, the longest wait for one.
@@ -48,7 +48,7 @@ class Mixer {
 
   private:
     using Sound = std::shared_ptr<const Pcm>;
-    struct Play { Sound pcm; SoundReq r; float gain = 1; bool voice = false; std::shared_ptr<const voice::Mime> mime; };
+    struct Play { Sound pcm; SoundReq r; float gain = 1; bool voice = false; std::shared_ptr<const voice::Mime> mime; std::shared_ptr<std::atomic<int>> made; };      // made: how much of it is there already, while it is still being made
     struct Source {
         Play p;
         double at = 0;

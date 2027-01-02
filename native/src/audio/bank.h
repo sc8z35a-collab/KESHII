@@ -32,7 +32,7 @@ class Bank {
   public:
     bool open(std::vector<uint8_t> file);                  // the recordings
     bool script(std::vector<uint8_t> file);                // after them: the sentences
-    int voiced(const Takes& t);                            // then: the voices they are recorded in. What nobody has recorded nobody says. How many are left out
+    int voiced(const Takes& t, bool live = false);                            // then: the voices they are recorded in. What nobody has recorded nobody says. How many are left out
     std::string_view text(int i) const;                    // what it says; nothing if it is no sentence
     bool ready() const { return !clips_.empty(); }
     int size() const { return int(clips_.size()); }

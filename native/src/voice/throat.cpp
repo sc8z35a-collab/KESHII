@@ -85,20 +85,28 @@ void Crew::work() {
         }
     }
 }
-void Conv::run(Crew& c, const Mat& x, Mat& y) const {
+void Tape::grow(int rows) {
+    const size_t need = size_t(off_ + end - from + rows) * size_t(stride);
+    if (need > v.size()) {
+        if (off_) std::copy(v.begin() + long(off_) * stride, v.begin() + long(off_ + end - from) * stride, v.begin()), off_ = 0;
+        if (const size_t n = size_t(end - from + rows) * size_t(stride); n > v.size()) v.resize(n * 3 / 2);
+    }
+    end += rows;
+}
+// The moments a..e of x (with `up`: what each of them becomes); x(t): that row, or nothing but noughts; y: where the first one goes
+template <class R_>
+void Conv::rows(Crew& c, const R_& x, Num* y, int stride, int from_, int to_) const {
     const int panels = (out + L - 1) / L;
-    const Num* none = nothing();
     if (!up) {
-        y.size(x.n, out);
         const int half = k / 2;
-        c.each(x.n, 24, [&](int a, int e) {
+        c.each(to_ - from_, 24, [&](int a, int e) {
             const Num* rows[64 * ROWS];
             Num* to[ROWS];
             for (int t = a; t < e; t += ROWS) {
                 const int R = std::min(ROWS, e - t);
-                for (int i = 0; i < k; i++) for (int r = 0; r < R; r++) { const int s = t + r + (i - half) * dil; rows[i * R + r] = s >= 0 && s < x.n ? x[s] : none; }
+                for (int i = 0; i < k; i++) for (int r = 0; r < R; r++) rows[i * R + r] = x(from_ + t + r + (i - half) * dil);
                 for (int p = 0; p < panels; p++) {
-                    for (int r = 0; r < R; r++) to[r] = y[t + r] + p * L;
+                    for (int r = 0; r < R; r++) to[r] = y + size_t(t + r) * size_t(stride) + p * L;
                     KERNEL[R](rows, k, w.data() + size_t(p) * size_t(k * in) * L, in, b.data() + p * L, to);
                 }
             }
@@ -107,19 +115,30 @@ void Conv::run(Crew& c, const Mat& x, Mat& y) const {
     }
     // what a moment gives is spread over `k` of the new ones: seen from the new ones, each looks at k / up old ones, which ones depends on its phase
     const int taps = k / up, pad = (k - up) / 2;
-    y.size(x.n * up, out);
-    c.each(x.n, 8, [&](int a, int e) {
+    c.each(to_ - from_, 8, [&](int a, int e) {
         const Num* rows[16 * ROWS];
         Num* to[ROWS];
         for (int ph = 0; ph < up; ph++) for (int t = a; t < e; t += ROWS) {
             const int R = std::min(ROWS, e - t), from = (ph + pad) / up, j = (ph + pad) % up;      // the new moment t * up + ph
-            for (int m = 0; m < taps; m++) for (int r = 0; r < R; r++) { const int s = t + r + from - m; rows[m * R + r] = s >= 0 && s < x.n ? x[s] : none; }
+            for (int m = 0; m < taps; m++) for (int r = 0; r < R; r++) rows[m * R + r] = x(from_ + t + r + from - m);
             for (int p = 0; p < panels; p++) {
-                for (int r = 0; r < R; r++) to[r] = y[(t + r) * up + ph] + p * L;
+                for (int r = 0; r < R; r++) to[r] = y + size_t((t + r) * up + ph) * size_t(stride) + p * L;
                 KERNEL[R](rows, taps, w.data() + (size_t(p) * size_t(up) + size_t(j)) * size_t(taps * in) * L, in, b.data() + p * L, to);
             }
         }
     });
+}
+void Conv::run(Crew& c, const Mat& x, Mat& y) const {
+    const Num* none = nothing();
+    y.size(x.n * std::max(up, 1), out);
+    rows(c, [&](int t) { return t >= 0 && t < x.n ? x[t] : none; }, y[0], y.stride, 0, x.n);
+}
+void Conv::more(Crew& c, const Tape& x, Tape& y, bool last) const {
+    const Num* none = nothing();
+    const int m = std::max(up, 1), a = y.end / m, e = last ? x.end : x.end - ahead();
+    if (e <= a) return;
+    y.grow((e - a) * m);
+    rows(c, [&](int t) { return t >= 0 && t < x.end ? x.row(t) : none; }, y.row(a * m), y.stride, a, e);
 }
 
 // "KVOC", number of tensors, then for each: length of the name, name, number of sides, sides, place; then half precision numbers. name#8: bytes, name#s the scale of every row.
@@ -298,30 +317,78 @@ void Throat::flow(std::vector<float>& z, int F) {
         for (int t = 0; t < F; t++) for (int i = 0; i < D / 2; i++) z[size_t(t * D + D / 2 + i)] -= float(m[t][i]);
     }
 }
-void Throat::sound(std::vector<float>& z, int F, std::vector<float>& wave) {
+// The decoder, a piece of the sentence at a time: every step goes as far as what it has been given lets it, and the rest waits for the next piece.
+void Throat::sound(std::vector<float>& z, int F, const Got& got) {
     Crew& c = *crew_;
     flow(z, F);
-    Mat x, y, sum, a, b;
-    a.size(F, D);
-    for (int t = 0; t < F; t++) for (int i = 0; i < D; i++) a[t][i] = Num(z[size_t(t * D + i)]);
-    pre_.run(c, a, x);
+    in_.clear(D);
     for (int u = 0; u < 5; u++) {
-        leak(c, x, a, 0.1f), ups_[u].run(c, a, x);
-        sum.size(x.n, x.d), std::fill(sum.v.begin(), sum.v.end(), Num(0));
-        for (int r = 0; r < 3; r++) {
-            y.size(x.n, x.d), std::copy(x[0], x[0] + size_t(x.n) * size_t(x.stride), y[0]);
-            for (int k = 0; k < 3; k++) {
-                const Conv* q = res_[u * 3 + r];
-                leak(c, y, a, 0.1f), q[2 * k].run(c, a, b), leak(c, b, a, 0.1f), q[2 * k + 1].run(c, a, b);
-                c.each(y.n, 4096, [&](int f, int e) { Num *p = y[f], *w = b[f]; for (size_t i = 0; i < size_t(e - f) * size_t(y.stride); i++) p[i] += w[i]; });
-            }
-            c.each(y.n, 4096, [&](int f, int e) { Num *p = sum[f], *w = y[f]; for (size_t i = 0; i < size_t(e - f) * size_t(y.stride); i++) p[i] += w[i] * Num(1.f / 3); });
-        }
-        std::swap(x, sum);
+        Stage& s = st_[u];
+        s.a.clear(ups_[u].in), s.x.clear(ups_[u].out), s.xa.clear(ups_[u].out);
+        for (auto& r : s.r) { for (Tape& t : r.y) t.clear(ups_[u].out); for (Tape& t : r.ya) t.clear(ups_[u].out); for (Tape& t : r.b) t.clear(ups_[u].out); }
     }
-    leak(c, x, a, 0.01f), post_.run(c, a, b);
-    wave.resize(size_t(b.n));
-    for (int t = 0; t < b.n; t++) wave[size_t(t)] = std::tanh(float(b[t][0]));
+    last_.clear(post_.in), out_.clear(1);
+    std::vector<float> w;
+    const auto bent = [&](Tape& t, int a, float by) {                         // what is new of it, the negative half made small
+        c.each(t.end - a, 2048 / std::max(1, t.stride / 16), [&](int f, int e) { Num* p = t.row(a + f); for (size_t i = 0, n = size_t(e - f) * size_t(t.stride); i < n; i++) p[i] = p[i] < 0 ? Num(p[i] * Num(by)) : p[i]; });
+    };
+    for (int f = 0, n = 26; f < F; n = 40) {
+        const int e = F - f - n < 16 ? F : f + n;                               // the first piece is short: it is what one waits for
+        const bool last = e == F;
+        in_.grow(e - f);
+        for (int t = f; t < e; t++) { Num* p = in_.row(t); for (int i = 0; i < D; i++) p[i] = Num(z[size_t(t * D + i)]); }
+        f = e;
+        int was = st_[0].a.end;
+        pre_.more(c, in_, st_[0].a, last), bent(st_[0].a, was, 0.1f), in_.drop(st_[0].a.end - pre_.back());
+        for (int u = 0; u < 5; u++) {
+            Stage& s = st_[u];
+            const int x0 = s.x.end;
+            ups_[u].more(c, s.a, s.x, last), s.a.drop(s.x.end / ups_[u].up - ups_[u].back());
+            s.xa.grow(s.x.end - x0);
+            if (s.x.end > x0) std::copy(s.x.row(x0), s.x.row(x0) + size_t(s.x.end - x0) * size_t(s.x.stride), s.xa.row(x0));
+            bent(s.xa, x0, 0.1f);
+            int done = 1 << 30, need = 1 << 30;
+            for (int r = 0; r < 3; r++) {
+                Stage::Branch& g = s.r[r];
+                for (int k = 0; k < 3; k++) {
+                    const Conv &c1 = res_[u * 3 + r][2 * k], &c2 = res_[u * 3 + r][2 * k + 1];
+                    Tape &in = k ? g.ya[k - 1] : s.xa, &raw = k ? g.y[k - 1] : s.x, &b = g.b[k], &y = g.y[k];
+                    const int b0 = b.end, y0 = y.end;
+                    c1.more(c, in, b, last), bent(b, b0, 0.1f);
+                    c2.more(c, b, y, last), b.drop(y.end - c2.back());
+                    c.each(y.end - y0, 2048 / std::max(1, y.stride / 16), [&](int q, int o) { Num* p = y.row(y0 + q); const Num* w_ = raw.row(y0 + q); for (size_t i = 0, m = size_t(o - q) * size_t(y.stride); i < m; i++) p[i] += w_[i]; });
+                    if (k) in.drop(b.end - c1.back()), raw.drop(y.end);
+                    else need = std::min(need, std::min(b.end - c1.back(), y.end));
+                    if (k < 2) {
+                        Tape& ya = g.ya[k];
+                        ya.grow(y.end - y0);
+                        if (y.end > y0) std::copy(y.row(y0), y.row(y0) + size_t(y.end - y0) * size_t(y.stride), ya.row(y0));
+                        bent(ya, y0, 0.1f);
+                    }
+                }
+                done = std::min(done, g.y[2].end);
+            }
+            s.xa.drop(need), s.x.drop(need);
+            Tape& to = u < 4 ? st_[u + 1].a : last_;
+            const int t0 = to.end;
+            if (done > t0) {
+                to.grow(done - t0);
+                c.each(done - t0, 2048 / std::max(1, to.stride / 16), [&](int q, int o) {
+                    Num* p = to.row(t0 + q);
+                    const Num *a = s.r[0].y[2].row(t0 + q), *b = s.r[1].y[2].row(t0 + q), *d = s.r[2].y[2].row(t0 + q);
+                    for (size_t i = 0, m = size_t(o - q) * size_t(to.stride); i < m; i++) p[i] = (a[i] + b[i] + d[i]) * Num(1.f / 3);
+                });
+                bent(to, t0, u < 4 ? 0.1f : 0.01f);
+            }
+            for (auto& g : s.r) g.y[2].drop(done);
+        }
+        was = out_.end, post_.more(c, last_, out_, last), last_.drop(out_.end - post_.back());
+        w.resize(size_t(out_.end - was));
+        for (int t = was; t < out_.end; t++) w[size_t(t - was)] = std::tanh(float(out_.row(t)[0]));
+        const int m = out_.end - was;
+        out_.drop(out_.end);
+        if (m > 0 && !got(w.data(), was, m)) return;
+    }
 }
 void Throat::text(const std::vector<uint8_t>& ph, const std::vector<uint8_t>& tone, const float mood[6], Text& out) {
     Crew& c = *crew_;

@@ -27,8 +27,9 @@ int main(int c, char** v) {
         if (say[i].mood < 5) q.state.mood[say[i].mood] = say[i].much;
         q.state.sob = say[i].sob, q.state.gasp = say[i].gasp, q.state.tremble = say[i].tremble;
         std::vector<int16_t> o; voice::Mime m; const double a = now();
-        const bool ok = l.speak(r, q, o, m); const double d = now() - a, s = double(o.size()) / 44100;
-        printf("%d: %s, %.2f s of speech in %.2f s: %.2f\n", i, ok ? "said" : "NOT SAID", s, d, d / std::max(s, 0.01));
+        double first = 0; const bool ok = l.speak(r, q, o, m, [&](int) { if (!first) first = now() - a; return true; }); const double d = now() - a, s = double(o.size()) / 44100;
+        double e = 0; int kk = 0; for (int16_t u : o) if (std::abs(u) > 330) e += double(u) * u, kk++;
+        printf("%d: %s, %.2f s of speech in %.2f s: %.2f, the first sound after %.2f s, loudness %.3f\n", i, ok ? "said" : "NOT SAID", s, d, d / std::max(s, 0.01), first, std::sqrt(e / std::max(kk, 1)) / 32768);
         const std::string p = std::string(v[4]) + "/live" + std::to_string(i) + ".wav"; std::ofstream w(p, std::ios::binary);
         const uint32_t n = uint32_t(o.size() * 2), x[] = {36 + n, 16, 44100, 88200, n}; const uint16_t k[] = {1, 1, 2, 16};
         w.write("RIFF", 4).write((char*)&x[0], 4).write("WAVEfmt ", 8).write((char*)&x[1], 4).write((char*)&k[0], 4).write((char*)&x[2], 8).write((char*)&k[2], 4).write("data", 4).write((char*)&x[4], 4).write((char*)o.data(), n);

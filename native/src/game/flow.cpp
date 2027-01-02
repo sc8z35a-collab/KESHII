@@ -33,7 +33,7 @@ void Game::init(Renderer* r, uint64_t seed) {
         if (!p) break;
         if (!takes.add(p, n)) logf("takes%d.pack cannot be read", i);
     }
-    if (const int without = bank.voiced(takes)) logf("%d sentences have no recording yet; %zu recordings", without, takes.size());
+    if (const int without = bank.voiced(takes, net().second > 0)) logf("%d sentences have no recording yet; %zu recordings", without, takes.size());
     for (Stage* s : {&factory, &pit, &home}) s->tiles = &tiles, s->heads = &heads, s->nextId = &nextId, s->rng = Rng(rng.u32()), s->bank = &bank, s->takes = &takes, s->predators = true;
     earth.build();
     factory.build(FACTORY), pit.build(PIT), home.buildHome(0);

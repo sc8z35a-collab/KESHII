@@ -48,7 +48,7 @@ float Stage::utter(Actor& a, std::string text, int clip, float gain, Fx& fx) {
     const float can = a.e.speaks();
     if (can < 0.10f) return a.speaking = 0;                                             // no throat, no breath: the mouth moves, and nothing comes
     a.pitch = pitchOf(a);
-    a.lasting = l ? l->sec : 0.35f + 0.046f * float(a.words.size()), a.speaking = a.lasting / a.pitch + (a.made ? 0.5f : 0.f), a.loudness = gain * (a.held ? 1.1f : 0.85f) * (0.3f + 0.7f * can) * (hushed(a) ? 0.55f : 1.f);
+    a.lasting = l ? l->sec : 0.35f + 0.046f * float(a.words.size()), a.speaking = a.lasting / a.pitch + (a.made ? 0.35f + 1.1f * float(std::max(making, 0)) : 0.f), a.loudness = gain * (a.held ? 1.1f : 0.85f) * (0.3f + 0.7f * can) * (hushed(a) ? 0.55f : 1.f);
     a.breath = a.speaking + (a.held || a.place == AT_PRESS ? a.e.mind.why.pause(0.5f, 1.5f) : a.e.mind.why.pause(0.15f, 0.6f));
     voicesUp_ += 1;
     fx.sounds.push_back(aloud(a, 0));
@@ -86,7 +86,7 @@ SoundReq Stage::aloud(const Actor& a, float from) const {
     SoundReq r;
     r.clip = a.clip, r.at = restToWorld(a, {0, 52, 9}), r.gain = a.loudness, r.who = a.e.id, r.pitch = a.pitch, r.from = from, r.wall = a.place == AT_BOX && a.hidden ? 2 : wall;
     r.line = recorded(a, a.words);
-    if (!r.line) { auto l = std::make_shared<voice::Line>(); l->text = a.words, l->sec = a.lasting, l->state = throat(a), l->seed = uint32_t(a.take) * 1664525u + uint32_t(a.e.id), r.line = std::move(l); }
+    if (!r.line) { auto l = std::make_shared<voice::Line>(); l->text = a.words, l->sec = a.lasting, l->state = throat(a), l->seed = uint32_t(a.take) * 1664525u + uint32_t(a.e.id), r.tremble = sat(l->state.tremble + 0.5f * l->state.sob), r.line = std::move(l); }
     return r;
 }
 SoundReq Stage::inward(const Actor& a, const std::string& text, int clip) const {

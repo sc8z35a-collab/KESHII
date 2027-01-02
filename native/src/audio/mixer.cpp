@@ -22,12 +22,12 @@ Mixer::~Mixer() {
     if (thread_.joinable()) thread_.join();
     if (tongue_.joinable()) tongue_.join();
 }
-void Mixer::open(const Bank* b, bool threaded, const Takes* takes, const std::vector<uint8_t>* words, bool (*net)(std::vector<uint8_t>&)) {
+void Mixer::open(const Bank* b, bool threaded, const Takes* takes, const std::vector<uint8_t>* words, const uint8_t* net, size_t netSize) {
     bank_ = b, threaded_ = threaded, takes_ = takes && takes->ready() ? takes : nullptr;
     if (takes_ && words && !threaded) reader_.open(words->data(), words->size());
-    if ((takes_ || net) && threaded) tongue_ = std::thread([this, words, net] {
+    if ((takes_ || net) && threaded) tongue_ = std::thread([this, words, net, netSize] {
         if (words) reader_.open(words->data(), words->size());
-        if (std::vector<uint8_t> n; net && reader_.ready() && net(n) && live_.open(n.data(), n.size())) g_making.store(0, std::memory_order_release);
+        if (net && reader_.ready() && live_.open(net, netSize)) g_making.store(0, std::memory_order_release);
         talk();
     });
     for (int i = 0; i < 8; i++) line_[i].assign(size_t(ECHO_MS[i] * 0.001f * RATE), 0);
@@ -100,14 +100,29 @@ void Mixer::speak(const Asked& q) {
         pcm->s.insert(pcm->s.end(), one.s.begin(), one.s.end());
         pcm->s.insert(pcm->s.end(), size_t(k.gap * float(pcm->rate)), 0);
     }
-    if (q.r.line->parts.empty() && live_.ready()) pcm->rate = voice::Throat::RATE, live_.speak(reader_, *q.r.line, pcm->s, *mime), g_making.fetch_sub(1);
+    const auto over = [&] { std::lock_guard<std::mutex> g(sm_); return broken_[q.r.who] != was; };
+    const auto late = [&] { throat_.late.store(std::max(throat_.late.load() * 0.98f, float(seconds() - q.at))); };
+    const auto out = [&](std::shared_ptr<std::atomic<int>> made) {
+        Play p;
+        p.r = q.r, p.r.line = nullptr, p.voice = true, p.pcm = pcm, p.mime = mime, p.gain = 1.6f, p.made = std::move(made);
+        push(std::move(p));
+    };
+    if (q.r.line->parts.empty()) {                       // made on the spot: it is heard as soon as the first piece of it is there
+        auto made = std::make_shared<std::atomic<int>>(0);
+        pcm->rate = voice::Throat::RATE;
+        if (live_.ready()) live_.speak(reader_, *q.r.line, pcm->s, *mime, [&](int n) {
+            if (over()) return made->store(int(pcm->s.size()), std::memory_order_release), false;
+            if (!made->exchange(n, std::memory_order_acq_rel)) late(), out(made);
+            return true;
+        });
+        g_making.fetch_sub(1);
+        if (!pcm->s.empty()) throat_.said.fetch_add(1, std::memory_order_relaxed), throat_.sound.store(throat_.sound.load() + float(pcm->s.size()) / float(pcm->rate)), throat_.spent.store(throat_.spent.load() + float(seconds() - t0));
+        return;
+    }
     if (pcm->s.empty()) return;
     throat_.said.fetch_add(1, std::memory_order_relaxed), throat_.sound.store(throat_.sound.load() + float(pcm->s.size()) / float(pcm->rate)), throat_.spent.store(throat_.spent.load() + float(seconds() - t0));
-    throat_.late.store(std::max(throat_.late.load() * 0.98f, float(seconds() - q.at)));
-    { std::lock_guard<std::mutex> g(sm_); if (broken_[q.r.who] != was) return; }              // it was broken off before the first sound
-    Play p;
-    p.r = q.r, p.r.line = nullptr, p.voice = true, p.pcm = std::move(pcm), p.mime = std::move(mime), p.gain = 1.6f;
-    push(std::move(p));
+    late();
+    if (!over()) out(nullptr);                             // (or it was broken off before the first sound)
 }
 void Mixer::talk() {
     for (;;) {
@@ -317,9 +332,11 @@ void Mixer::render(float* out, int frames) {
         const double dx0 = double(p.rate) / RATE * double(s.p.r.pitch);
         double dx = dx0;
         int n = p.frames(), c = p.channels;
+        const int there = s.p.made ? s.p.made->load(std::memory_order_acquire) : n;
         for (int j = 0; j < frames; j++) {
             if (s.late > 0) { s.late--, s.l += dl, s.r += dr; continue; }
             int q = int(s.at);
+            if (there < n && q + 3 >= there) break;                     // the rest of the sentence is on its way
             if (q + 1 >= n || s.fade <= 0) { s.on = false; break; }
             float f = float(s.at - q);
             auto S = [&](int e) { return float(p.s[size_t(std::clamp(e, 0, n - 1) * c)]); };

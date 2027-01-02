@@ -2,6 +2,7 @@
 // taught before) -> the flow and the decoder of the very model the first recordings came from, number for number (tools/voice/live/export.py).
 // A second of speech takes about thirty thousand million multiplications, so it counts in half precision, sixteen numbers at a time, on a few threads.
 #pragma once
+#include <algorithm>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -29,6 +30,19 @@ struct Mat {                                    // rows are moments, columns num
   private:
     Num* at() { return reinterpret_cast<Num*>((reinterpret_cast<uintptr_t>(v.data()) + 31) & ~uintptr_t(31)); }
 };
+// The same while it is being made: rows are added at the end, and what nobody looks at any more is let go of.
+struct Tape {
+    int d = 0, stride = 0, from = 0, end = 0;   // rows from..end are there
+    std::vector<Num> v;
+    void clear(int cols) { d = cols, stride = (cols + 15) & ~15, from = end = off_ = 0; }
+    Num* row(int t) { return v.data() + size_t(off_ + t - from) * size_t(stride); }
+    const Num* row(int t) const { return const_cast<Tape*>(this)->row(t); }
+    void grow(int rows);
+    void drop(int before) { if (const int k = std::min(before, end) - from; k > 0) off_ += k, from += k; }
+
+  private:
+    int off_ = 0;
+};
 // A few threads that share out the moments of one sentence between them; they sleep as soon as it has been said.
 class Crew {
   public:
@@ -50,6 +64,13 @@ struct Conv {                                   // y[t] = b + sum over k of x[t 
     int in = 0, out = 0, k = 1, dil = 1, up = 0;
     std::vector<Num> w, b;                      // panels of 16 columns; for each: k (with up: the phase, then its taps) times in rows of 16
     void run(Crew& c, const Mat& x, Mat& y) const;
+    void more(Crew& c, const Tape& x, Tape& y, bool last) const;             // as far as what is there of x reaches
+    int back() const { return up ? k / up : k / 2 * dil; }                    // how many rows before its own it looks at
+    int ahead() const { return up ? (up - 1 + (k - up) / 2) / up : k / 2 * dil; }
+
+  private:
+    template <class R>
+    void rows(Crew& c, const R& x, Num* y, int stride, int a, int e) const;
 };
 class Throat {
   public:
@@ -59,7 +80,10 @@ class Throat {
     // what the reader's symbols are like, said in this mood; ph with a 0 between any two, as they were taught
     struct Text { std::vector<float> place, spread, length, waver; int n = 0; };      // D numbers a row in the first two
     void text(const std::vector<uint8_t>& ph, const std::vector<uint8_t>& tone, const float mood[6], Text& out);
-    void sound(std::vector<float>& z, int frames, std::vector<float>& wave);          // D numbers a frame in, HOP samples a frame out
+    // D numbers a frame in, HOP samples a frame out, a piece at a time: got(samples, where they begin, how many); false: that is enough
+    using Got = std::function<bool(const float*, int, int)>;
+    void sound(std::vector<float>& z, int frames, const Got& got);
+    void sound(std::vector<float>& z, int frames, std::vector<float>& wave) { wave.clear(), sound(z, frames, [&](const float* p, int, int n) { wave.insert(wave.end(), p, p + n); return true; }); }
     void flow(std::vector<float>& z, int frames);
 
   private:
@@ -73,6 +97,8 @@ class Throat {
     struct Turn { Conv pre, post; std::vector<float> who; std::vector<Look> look; } turn_[4];
     void look(const Look& l, Mat& x);
     Conv pre_, post_, ups_[5], res_[15][6];
+    struct Stage { Tape a, x, xa; struct Branch { Tape y[3], ya[2], b[3]; } r[3]; } st_[5];      // what goes into it, what came out of its first step, and the three ways through it
+    Tape in_, last_, out_;
     struct Layer { Conv up, down; std::vector<float> dw, db, gain; Norm n; int d = 0, k = 0; };
     std::vector<Layer> read_;
     Norm readN_;

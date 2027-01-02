@@ -71,12 +71,13 @@ const std::vector<int>& Bank::of(Kind k, int id) const {
     static const std::vector<int> none;
     return id < 0 || size_t(id) >= by_[k].size() ? none : by_[k][size_t(id)];
 }
-int Bank::voiced(const Takes& t) {
+int Bank::voiced(const Takes& t, bool live) {
     int without = 0;
     for (size_t i = 0; i < clips_.size(); i++) if (Clip& c = clips_[i]; c.worded()) {
         c.voices = 0;
-        if (t.size() && !t.find(text(int(i))).empty()) c.voices = 0xff;
-        without += !c.voices;
+        const bool there = t.size() && !t.find(text(int(i))).empty();
+        if (there || live) c.voices = 0xff;                            // (live: what nobody has recorded is said all the same, voice/live.h)
+        without += !there;
     }
     return without;
 }
