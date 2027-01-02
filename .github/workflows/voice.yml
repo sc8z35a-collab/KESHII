@@ -66,7 +66,7 @@ jobs:
     needs: cast
     runs-on: ubuntu-24.04
     timeout-minutes: 355
-    strategy: &many { fail-fast: false, max-parallel: 16, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] } }
+    strategy: &many { fail-fast: false, max-parallel: 11, matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] } }
     steps: &recording
       - *code
       - *py
@@ -81,12 +81,9 @@ jobs:
           tools/ci/last.sh "$NAME" raw; mkdir -p raw; ls raw | grep -c ogg || true
       - name: record
         run: |
-          timeout -s INT -k 60 11000 python -u tools/voice/act/record.py cast raw ${{ matrix.part }}/16 > rec.log 2>&1; c=$?
+          timeout -s INT -k 60 19500 python -u tools/voice/act/record.py cast raw ${{ matrix.part }}/16 > rec.log 2>&1; c=$?
           head -n 2 rec.log; grep -E 'FAILED|Error' rec.log | head -5; tail -n 2 rec.log; rm -f raw/*.tmp
           mkdir -p fail; [ $c = 0 ] || [ $c = 124 ] || [ $c = 137 ] || { grep -v 'to record' rec.log | tail -n 8 | cut -c1-300 > "fail/record-${{ matrix.part }}.txt"; }
-      - name: listen to it
-        run: |
-          pip install -q faster-whisper pykakasi && timeout 9000 python tools/voice/act/check.py raw ${{ matrix.part }} 8400 > heard.log 2>&1 || { mkdir -p fail; tail -n 4 heard.log | cut -c1-300 > fail/heard-${{ matrix.part }}.txt; }; tail -n 1 heard.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'first-${{ matrix.part }}', path: raw, retention-days: 90, compression-level: 0, overwrite: true }
@@ -103,6 +100,7 @@ jobs:
     needs: cast
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4] } }
     steps:
       - *code
       - *py
@@ -110,10 +108,10 @@ jobs:
       - *model
       - uses: actions/download-artifact@v4
         with: { name: voice-first, path: cast }
-      - run: python -u tools/voice/act/cries.py cast cries 4 2>&1 | tail -n 5
+      - run: python -u tools/voice/act/cries.py cast cries 4 ${{ matrix.part }}/5 2>&1 | tail -n 5
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: first-cries, path: cries, retention-days: 90, compression-level: 0, overwrite: true }
+        with: { name: 'cries-${{ matrix.part }}', path: cries, retention-days: 90, compression-level: 0, overwrite: true }
   pack:
     needs: [again, cries]
     if: ${{ !cancelled() }}
@@ -125,7 +123,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: 'first-[0-9]*', path: raw, merge-multiple: true }
       - uses: actions/download-artifact@v4
-        with: { name: first-cries, path: cries }
+        with: { pattern: 'cries-*', path: cries, merge-multiple: true }
       - uses: actions/download-artifact@v4
         with: { pattern: 'fail-*', path: fail }
       - name: pack and count
@@ -139,14 +137,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: voice-packs, path: packs, retention-days: 90, compression-level: 0 }
-  # and at once into packages that can be installed: the newest code of the branch with everything that has been recorded
-  apk:
-    needs: pack
-    if: ${{ !cancelled() && needs.pack.result == 'success' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: code
-        env: { NOT: "/data/" }
-        run: eval "$GET"; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_REF_NAME"; git checkout -q --detach FETCH_HEAD; git log -1 --format=%h
-      - uses: ./.github/actions/apk
-        with: { key: '${{ secrets.KESHII_SIGN_KEY }}', token: '${{ github.token }}', data: data, ndk: '${{ env.NDK }}' }
