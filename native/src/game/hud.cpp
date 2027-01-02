@@ -444,7 +444,7 @@ void Game::hud(SceneView& v, float dt) {
         quad(v, 1, c.x + s.x * (r - k) - k, c.y + s.y * (r - k) - k, 2 * k, 2 * k, fade(PAPER_, (on ? 0.62f : 0.30f) * up), {k, 0, 0, 0});
         // on his feet: a leap; beside a piece of work: down to it
         if (hero_.at < 0) {
-            button(v, B_LEAP, Icon::Boot, 396, H - 118, 100, false, 0.85f * up);
+            button(v, B_LEAP, Icon::Leap, 396, H - 118, 100, false, 0.85f * up);
             if (workNear(1.3f) >= 0 && hero_.k >= 1) {
                 const float beat = 0.5f + 0.5f * std::sin(phaseT_ * 4);
                 button(v, B_STOOP, Icon::Finger, W / 2, H - 236, 132, false, up), quad(v, 2, W / 2 - 78, H - 314, 156, 156, fade(AMBER, up * (0.35f + 0.35f * beat)), {1, 7, 0, 0});
@@ -655,7 +655,7 @@ void Game::hud(SceneView& v, float dt) {
     }
     // ---- to work: when it is time, or on a free day all the same, which pays better
     if (atHome() ? works || due_ || hunt || career.off : !works && (due_ || career.off)) {
-        button(v, B_WORK, Icon::Boot, R, H - 454, B, false, up);
+        button(v, B_WORK, Icon::Lens, R, H - 454, B, false, up);
         if (career.off && !works) tag(v, HOLIDAY_EXTRA, W - M - 74, H - 454, 24, fade(GREEN, up), 2, 3);
     }
     if (career.off && !works) icon(v, Icon::Rest, W - 254, 66, 46, fade(AMBER, up));

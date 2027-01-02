@@ -6,7 +6,10 @@ The second font is only needed for the one label there is, on the screen of the 
 import math, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from scipy.ndimage import distance_transform_edt
+try: from scipy.ndimage import distance_transform_edt
+except ImportError:
+    def distance_transform_edt(a):
+        n = a.shape[0]; i = np.arange(n, dtype=np.float32); q = (i[:, None] - i) ** 2; g = np.stack([(q + np.where(r, 1e9, 0).astype(np.float32)).min(1) for r in a]); return np.sqrt(np.stack([(q + c).min(1) for c in g.T], 1))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'lib'))
@@ -393,6 +396,11 @@ def Hunger(p):          # an empty bowl
     p.poly([(6, 48), (94, 48), (84, 74), (66, 88), (34, 88), (16, 74)], 255, 5); p.poly([(20, 55), (80, 55), (72, 70), (60, 79), (40, 79), (28, 70)], 0, 3); p.box(34, 88, 66, 97, 2); p.line([(36, 34), (46, 8)], 7); p.line([(54, 36), (72, 10)], 7)
 
 
+def Leap(p):            # somebody over a step
+    p.disc(56, 12, 11); p.line([(50, 28), (44, 54)], 14); p.line([(48, 32), (70, 40), (86, 28)], 8); p.line([(48, 32), (28, 38), (16, 54)], 8); p.line([(44, 54), (66, 60), (62, 78)], 10); p.line([(44, 54), (28, 66), (12, 62)], 10); p.box(36, 86, 100, 98, 2)
+LATER = {'Leap': Leap}   # behind the three signs: the cells before them stay where they are
+
+
 def sdf(im):
     a = np.asarray(im, np.float32) / 255 > 0.5
     d = distance_transform_edt(a) - distance_transform_edt(~a)
@@ -421,6 +429,8 @@ def main(font, kana):
         ImageDraw.Draw(im).text((S / 2, S / 2), ch, font=g, fill=255, anchor='mm', stroke_width=int(S * 0.012), stroke_fill=255)
         cells.append(sdf(im))
         I[n] = None
+    for n, fn in LATER.items():
+        p = Pen(); fn(p); cells.append(sdf(p.im)); I[n] = None
     rows = (len(cells) + COLS - 1) // COLS
     H = (rows * CELL + 3) // 4 * 4
     at = np.zeros((H, COLS * CELL), np.uint8)
@@ -436,5 +446,17 @@ def main(font, kana):
     print(len(cells), 'cells', at.shape, 'cap', capH)
 
 
+def patch():
+    """only the cells of LATER, into the sheet as it is"""
+    d = open(f'{A}/ui.ktex', 'rb').read(); w, h, mips = np.frombuffer(d, '<u4', 3, 12); at = 32 + 8 * int(mips); b = np.frombuffer(d, np.uint8, int(w * h // 2), at).reshape(-1, 8); r = b[:, :2].astype(np.float32); g = r[:, 0] > r[:, 1]
+    bits = sum(b[:, 2 + k].astype(np.uint64) << np.uint64(8 * k) for k in range(6)); pal = np.zeros((len(b), 8), np.float32); pal[:, :2] = r; pal[:, 7] = np.where(g, 0, 255)
+    for i in range(1, 7): pal[:, i + 1] = np.where(g, ((7 - i) * r[:, 0] + i * r[:, 1]) / 7, ((5 - i) * r[:, 0] + i * r[:, 1]) / 5 if i < 5 else (0 if i == 5 else 255))
+    o = np.stack([pal[np.arange(len(b)), ((bits >> np.uint64(3 * i)) & np.uint64(7)).astype(int)] for i in range(16)], 1); im = o.reshape(h // 4, w // 4, 4, 4).transpose(0, 2, 1, 3).reshape(h, w)
+    import re; e = open(os.path.join(HERE, '..', 'native', 'src', 'game', 'icons.h')).read(); first = 18 + [x.split('=')[0].strip() for x in e[e.index('Lens'):e.index('}')].split(',')].index('No') + 1
+    for k, fn in enumerate(LATER.values()): p = Pen(); fn(p); i = first + k; im[i // COLS * CELL:(i // COLS + 1) * CELL, i % COLS * CELL:(i % COLS + 1) * CELL] = sdf(p.im)
+    Image.fromarray(im.astype(np.uint8)).save('/tmp/ui.png'); write_tex(f'{A}/ui.ktex', im.astype(np.float32)[..., None] / 255, 'bc4'); print('cells from', first)
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'patch': patch(); sys.exit()
     main(sys.argv[1], sys.argv[2])

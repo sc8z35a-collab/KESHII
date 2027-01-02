@@ -72,6 +72,14 @@ def down(a):
     return a
 
 
+def plain_bc4(a):
+    """without etcpak: the two ends are the brightest and the darkest of every block"""
+    h, w = a.shape; H, W = (h + 3) // 4 * 4, (w + 3) // 4 * 4; a = np.pad(np.clip(a * 255 + .5, 0, 255).astype(np.int32), ((0, H - h), (0, W - w)), 'edge'); b = a.reshape(H // 4, 4, W // 4, 4).transpose(0, 2, 1, 3).reshape(-1, 16); hi, lo = b.max(1), b.min(1)
+    k = np.rint((hi[:, None] - b) * 7 / np.maximum(hi - lo, 1)[:, None]).astype(np.int64); k = np.where(k == 0, 0, np.where(k == 7, 1, k + 1)).astype(np.uint64); k[hi == lo] = 0; bits = np.zeros(len(b), np.uint64)
+    for i in range(16): bits |= k[:, i] << np.uint64(3 * i)
+    return np.concatenate([np.stack([hi, lo], 1).astype(np.uint8), np.stack([(bits >> np.uint64(8 * i)) & np.uint64(255) for i in range(6)], 1).astype(np.uint8)], 1).tobytes()
+
+
 def encode(a, fmt):
     if fmt == 'bc6h':
         return enc_bc6h(a)
@@ -80,6 +88,8 @@ def encode(a, fmt):
     if fmt == 'bc5':
         return enc_bc5(a)
     if fmt == 'bc4':
+        try: import etcpak
+        except ImportError: return plain_bc4(a if a.ndim == 2 else a[..., 0])
         return enc_bc4(a)
     if fmt == 'rgba16f':
         return a.astype(np.float16).tobytes()

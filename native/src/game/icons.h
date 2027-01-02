@@ -3,7 +3,7 @@
 
 enum class Icon : int {
     Digits = 0, Yen = 10, Comma, Dot, Add, Sub, Times, Percent, Slash,
-    Lens = 18, Carton, Pit, Scissors, Cloth, Knife, Pause, Play, Sound, Mute, Shake, Exit, Food, Drink, Rubber, Coat, Tank, Feeder, Moon, Phone, Coin, Pocket, Shape, Tough, Pull, Loss, Check, Cross, Lock, Camera, Eye, Tape, Stamp, Bin, House, Medic, Left, Right, Plus, Minus, Cart, Jar, Finger, Boot, Drop, Clock, Sun, Skull, Up, Turn, Door, Hatch, Drape, Needle, Dagger, Watch, Glove, Wash, Rank, Rent, Rest, Trend, Slump, Hole, Patch, Audit, Mould, Boost, Swap, Record, Chair, Leave, Gun, Broom, Board, Lead, Putty, Bale, Mikan, Pod, Heater, Kin, Ghost, Lantern, Soap, Plug, Socket, Gps, Filth, Stress, Hunger, Ji, Bun, No, Count
+    Lens = 18, Carton, Pit, Scissors, Cloth, Knife, Pause, Play, Sound, Mute, Shake, Exit, Food, Drink, Rubber, Coat, Tank, Feeder, Moon, Phone, Coin, Pocket, Shape, Tough, Pull, Loss, Check, Cross, Lock, Camera, Eye, Tape, Stamp, Bin, House, Medic, Left, Right, Plus, Minus, Cart, Jar, Finger, Boot, Drop, Clock, Sun, Skull, Up, Turn, Door, Hatch, Drape, Needle, Dagger, Watch, Glove, Wash, Rank, Rent, Rest, Trend, Slump, Hole, Patch, Audit, Mould, Boost, Swap, Record, Chair, Leave, Gun, Broom, Board, Lead, Putty, Bale, Mikan, Pod, Heater, Kin, Ghost, Lantern, Soap, Plug, Socket, Gps, Filth, Stress, Hunger, Ji, Bun, No, Leap, Count
 };
 constexpr int ICON_COLS = 12, ICON_ROWS = 10, GLYPHS = 18;
 constexpr float ICON_MARGIN = 0.140f;      // share of a cell around the drawing

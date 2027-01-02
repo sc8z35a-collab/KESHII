@@ -1,0 +1,19 @@
+# How fast the voice is made on an ARM processor of the kind that phones have (Neoverse N2, sister of the Cortex-A700 row): the basis for what the
+# POCO F7 can do. Starts only when .github/run/arm changes.
+name: arm
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/arm']
+permissions: { contents: read }
+jobs:
+  say:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - run: |
+          set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+          printf '/native/\n/tools/voice/live/\n/assets/voice.net\n/assets/words.dic\n/.github/\n' > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+          lscpu | grep -i "model name\|max mhz\|^cpu(s)"; C=$(ls /usr/bin/clang++-* | sort -V | tail -1); CC=${C/clang++/clang}; $C --version | head -1; mkdir o out; F="-O3 -march=armv8.4-a+fp16+dotprod+i8mm+bf16+rcpc -mtune=neoverse-n2"
+          for f in native/third_party/openjtalk/*.c; do $CC -O2 -w -DCHARSET_UTF_8 -Inative/third_party/openjtalk -c $f -o o/j$(basename $f .c).o & done; wait
+          $C -std=c++20 $F -ffast-math -fno-finite-math-only -w -Inative/src -Inative/third_party/openjtalk -Inative/third_party/opus/include tools/voice/live/say.cpp native/src/voice/*.cpp native/src/core/*.cpp o/*.o -lpthread -lz -o say 2>&1 | grep -E "error|undefined" | head -20 || true
+          for i in 1 2; do ./say assets/voice.net assets/words.dic tools/voice/live/check.bin out | tee say.txt; done; echo "::notice title=voice::$(tail -5 say.txt | tr '\n' ';')"
