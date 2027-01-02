@@ -21,7 +21,8 @@ jobs:
       - env: { NOT: "/assets/ /native/ /data/ /docs/" }
         run: eval "$GET"
       - id: w
-        run: echo "s=$(awk '{split($1, a, ","); printf "["; for (i = 1; i in a; i++) printf "%s\"%s\"", i > 1 ? "," : "", a[i]; print "]"; exit}' .github/run/light)" >> $GITHUB_OUTPUT
+        run: |
+          python3 -c "import json; print('s=' + json.dumps(open('.github/run/light').read().split()[0].split(',')))" >> $GITHUB_OUTPUT
   bake:
     needs: what
     runs-on: ubuntu-24.04
