@@ -17,8 +17,8 @@ runs:
       shell: bash
       env: { K: '${{ inputs.key }}', GH_TOKEN: '${{ inputs.token }}', CMAKE_CXX_COMPILER_LAUNCHER: ccache, CMAKE_C_COMPILER_LAUNCHER: ccache }
       run: ANDROID_NDK=$ANDROID_HOME/ndk/${{ inputs.ndk }} tools/ci/apk.sh ${{ inputs.data }}
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7            # the file itself, not packed once more: one tap on the phone and it is there
       if: inputs.key
-      with: { name: KESHII-apk, path: apk/KESHII-0*.apk, retention-days: 30, compression-level: 0 }
+      with: { path: apk/KESHII-0*.apk, archive: false, retention-days: 30 }
     - uses: actions/upload-artifact@v4
       with: { name: fail-apk, path: fail, retention-days: 30, if-no-files-found: ignore }
