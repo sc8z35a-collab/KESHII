@@ -167,7 +167,7 @@ def flowers(s, x0, x1, y0, y1, n, seed):
 def park(s, tree):
     """between the town and the ring road: x 47..95, y 18.6..91"""
     x0, x1, y0, y1 = 47.2, 95.2, 18.8, 91.0; mid = 71.0; slab(s, x0, x1, y0, 52, 'ou_dirt', .05, .14); slab(s, x0, x1, 52, y1, 'ou_lawn', .05, .14); P = lambda a, b, c, d, m='ou_flag', z=.062: s.box(((a + b) / 2, (c + d) / 2, z - .01), (b - a, d - c, .02), m, 0)
-    P(mid - 2.2, mid + 2.2, y0, 40.8); P(x0 + 2, x1 - 2, 49.2, 51.8); P(mid - 1.6, mid + 1.6, 51.8, y1 - 2); s.turn((mid, 45.0, .05), [(0, .012), (6.6, .012), (6.6, 0)][::1], 'ou_flag', 40, size=12); gate = ((mid - 3.2, mid + 3.2),)
+    P(mid - 2.2, mid + 2.2, y0, 40.8); P(x0 + 2, x1 - 2, 49.2, 51.8); P(mid - 1.6, mid + 1.6, 51.8, y1 - 2); s.turn((mid, 45.0, .05), [(6.6, 0), (6.6, .012), (0, .012)], 'ou_flag', 40, size=12); gate = ((mid - 3.2, mid + 3.2),)
     fence(s, [(x0, y0), (mid - 3.2, y0)]); fence(s, [(mid + 3.2, y0), (x1, y0)]); fence(s, [(x0, y0), (x0, y1)]); fence(s, [(x0, y1), (mid - 3, y1)]); fence(s, [(mid + 3, y1), (x1, y1)]); fence(s, [(x1, y0), (x1, 47.6)]); fence(s, [(x1, 53.4), (x1, y1)])
     for x in (mid - 2.2, mid - .75, mid + .75, mid + 2.2): s.turn((x, y0, 0), [(.09, 0), (.09, .66), (.06, .74), (0, .76)], 'ou_conc', 16, size=.8, solid=0)
     for a in (-1, 1): s.box((mid + a * 3.2, y0, .85), (.5, .5, 1.7), 'ou_brick', .02, solid=0); s.box((mid + a * 3.2, y0, 1.74), (.6, .6, .08), 'ou_conc', .02)
@@ -234,20 +234,20 @@ def river(s):
         f(11, 17, 'ou_asph', 0, .3, 1); f(9.0, 11, 'ou_walk', .12, .4, 1); f(17, 19.0, 'ou_walk', .12, .4, 1); f(11.69, 11.81, 'ou_line', .007, .004); f(16.19, 16.31, 'ou_line', .007, .004)
         if a >= 118 and b <= 162: f(8.8, 9.0, 'ou_conc', .35, .9); f(19.0, 19.2, 'ou_conc', .35, .9); rail(s, [(a, 8.95, za + .35), (b, 8.95, zb + .35)], .85, 'ou_green'); rail(s, [(a, 19.05, za + .35), (b, 19.05, zb + .35)], .85, 'ou_green')
         else:
-            for yy, sg in ((9.0, -1), (19.0, 1)): s.grid(np.array([[(a, yy, za + .1), (b, yy, zb + .1)], [(a, yy + sg * 3.0 * max(za, .01) / 1.2, 0), (b, yy + sg * 3.0 * max(zb, .01) / 1.2, 0)]]), 'ou_lawn', 12, flat=True, flip=sg > 0)
+            for yy, sg in ((9.0, -1), (19.0, 1)): s.grid(np.array([[(a, yy, za + .1), (b, yy, zb + .1)], [(a, yy + sg * 3.0 * max(za, .01) / 1.2, 0), (b, yy + sg * 3.0 * max(zb, .01) / 1.2, 0)]]), 'ou_lawn', 12, flat=True, flip=sg < 0)
     for x in (134.0, 146.0): s.box((x, 14, .3), (1.0, 9.0, 4.0), 'ou_conc', .05)
 def fields(s):
     """west of the ring road: rice stubble, rows of vegetables, a hut"""
     r = np.random.RandomState(3)
     for i, (y0, y1) in enumerate(((-64, -40), (-38, -14), (-12, 9), (20, 44), (46, 70), (72, 92))):
-        x0, x1 = -182.0, -146.0; m = ('ou_straw', 'ou_soil', 'ou_soil', 'ou_straw', 'ou_soil', 'ou_lawn')[i]; slab(s, x0, x1, y0, y1, m, -.08, .1); [s.box(((a + b) / 2, (c + d) / 2, .0), (b - a, d - c, .30), 'ou_lawn', .06, solid=1) for a, b, c, d in ((x0 - .4, x1 + .4, y0 - .5, y0), (x0 - .4, x1 + .4, y1, y1 + .5), (x1, x1 + .5, y0, y1))]
+        x0, x1 = -182.0, -146.0; m = ('ou_straw', 'ou_soil', 'ou_soil', 'ou_straw', 'ou_soil', 'ou_lawn')[i]; slab(s, x0, x1, y0, y1, m, .0, .1); [s.box(((a + b) / 2, (c + d) / 2, .0), (b - a, d - c, .30), 'ou_lawn', .06, solid=1) for a, b, c, d in ((x0 - .4, x1 + .4, y0 - .5, y0), (x0 - .4, x1 + .4, y1, y1 + .5), (x1, x1 + .5, y0, y1))]
         if m == 'ou_soil':
             for k in range(int((y1 - y0) / 1.1)):
-                y = y0 + .8 + k * 1.1; s.box(((x0 + x1) / 2, y, -.03), (x1 - x0 - 1.5, .55, .14), 'ou_soil', .05)
+                y = y0 + .8 + k * 1.1; s.box(((x0 + x1) / 2, y, .03), (x1 - x0 - 1.5, .55, .14), 'ou_soil', .05)
                 for x in np.arange(x0 + 1.5, x1 - 1, .62):
-                    if r.rand() < .85: c = np.array([x + r.uniform(-.06, .06), y, .04]); h = r.uniform(.16, .34); [s.sheet([c - d_, c + d_, c + d_ * 1.9 + [0, 0, h], c - d_ * 1.9 + [0, 0, h]], ('ou_leaf', 'ou_reed')[k % 2], two=True, lit=False, size=.45) for d_ in (np.array([.06, .03, 0]), np.array([-.03, .06, 0]))]
+                    if r.rand() < .85: c = np.array([x + r.uniform(-.06, .06), y, .09]); h = r.uniform(.16, .34); [s.sheet([c - d_, c + d_, c + d_ * 1.9 + [0, 0, h], c - d_ * 1.9 + [0, 0, h]], ('ou_leaf', 'ou_reed')[k % 2], two=True, lit=False, size=.45) for d_ in (np.array([.06, .03, 0]), np.array([-.03, .06, 0]))]
         if m == 'ou_straw':
-            for k in range(5): c = np.array([x0 + 5 + k * 6, (y0 + y1) / 2 + r.uniform(-4, 4), -.05]); s.turn(c, [(.75, 0), (.7, .7), (.42, 1.35), (.10, 1.75), (0, 1.8)], 'ou_straw', 14, size=1.8, solid=4)
+            for k in range(5): c = np.array([x0 + 5 + k * 6, (y0 + y1) / 2 + r.uniform(-4, 4), -.01]); s.turn(c, [(.75, 0), (.7, .7), (.42, 1.35), (.10, 1.75), (0, 1.8)], 'ou_straw', 14, size=1.8, solid=4)
     s.box((-150.5, 15 + 1.0, 1.15), (3.2, 2.4, 2.3), 'ou_wood', .01, solid=3) if False else None
 # ------------------------------------------------------------------------------------------------ all of it
 LOTS = [(-47.0, 26.6, 0), (-36.2, 26.6, 0), (-1.2, 26.6, 0), (9.8, 26.6, 0), (20.6, 26.6, 0), (31.6, 26.6, 0), (41.4, 26.6, 0), (-46.6, -19.8, 180), (-35.6, -19.8, 180), (-24.8, -19.8, 180), (-14.0, -19.8, 180), (-3.2, -19.8, 180), (7.6, -19.8, 180), (18.6, -19.8, 180), (29.8, -19.8, 180), (-71.3, -7.2, 90), (-71.3, -18.2, 90), (-71.3, -29.4, 90), (-71.3, -40.4, 90)]

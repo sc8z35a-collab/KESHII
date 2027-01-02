@@ -24,7 +24,9 @@ def strip(w):
     keep |= (np.abs(z + 50.55) < .25) & (np.abs(y + .68) < .12) & (s[:, 0] > 20); keep |= (z < -50.4) & (np.abs(y + .78) < .3) & (s.max(1) < .5) & (x > -104)   # the tray along the back wall with its brackets
     keep |= (z < -50.2) & (x > -88.0) & (x < -85.2) & (y < -1.1) & (y > -3.72)                                                                       # the workbench and the tools over it
     keep &= ~(isin('pl_rubber', 'pl_sleeve') & (y > -3.72) & ~near); keep &= ~(under & isin('pl_rubber', 'pl_sleeve') & (s.max(1) < .1))                # no eraser anywhere that is not alive
-    keep &= ~np.isin(np.arange(n), NAMES['also_gone']); keep &= ~cellar.clear(w, lo, hi, c, s, m); w.keep(keep[b]); return b[keep[b]]
+    keep &= ~np.isin(np.arange(n), NAMES['also_gone']); keep &= ~cellar.clear(w, lo, hi, c, s, m)
+    keep |= isin('pl_floor') | (M == 97) & (hi[:, 1] < -3.6) & (lo[:, 1] > -3.72); t = keep[b] & ~((m[b] == 'pl_floor') & (w.P[:, :, 1].min(1) < -3.95))          # the floor they all stand on, with its stains
+    w.keep(t); return b[t]
 def solids(w):
     S = w.solids; c = S['c']; R = S['r'].reshape(-1, 3, 3); e = (np.abs(R) * S['h'][:, :, None]).sum(1); i = np.arange(len(S)); top = c[:, 1] + e[:, 1]
     keep = (i < 93) | (top < -3.70) | (np.abs(c[:, 0] + 90) < 1.95) & (c[:, 2] < -39.5) & (c[:, 2] > -42.7); keep |= (c[:, 0] > -94.7) & (c[:, 0] < -89.7) & (c[:, 2] < -35.2) & (c[:, 2] > -36.9); keep |= (c[:, 2] > -31.9) & (e.max(1) < 1.1); keep |= ((c[:, 0] < -103.5) | (c[:, 0] > -76.5)) & (c[:, 2] > -43.2) & (e.max(1) < .5); keep |= (c[:, 2] < -50.2) & (c[:, 0] > -88) & (c[:, 0] < -85.2)
@@ -39,6 +41,12 @@ def charts(w):
         if (new == up).all(): break
         up = new
     _, c = np.unique(up[v[:, 0]], return_inverse=True); out = np.full(len(w.P), -1); out[idx] = c.ravel(); return out
+def thin(w, size=4096):
+    """a twig narrower than a texel finds only the dark between the pieces there: it takes its light from the room instead"""
+    c = charts(w); on = c >= 0; n = c.max() + 1; lo = np.full((n, 2), 9e9); hi = -lo
+    for k in range(3): np.minimum.at(lo, c[on], w.L[on, k]); np.maximum.at(hi, c[on], w.L[on, k])
+    bad = on.copy(); bad[on] = ((hi - lo).min(1) * size < 1.7)[c[on]]; A = np.linalg.norm(np.cross(w.P[:, 1] - w.P[:, 0], w.P[:, 2] - w.P[:, 0]), axis=1); b = w.bodies(); m = b.max() + 1
+    most = np.bincount(b, A * bad, m) > .4 * np.bincount(b, A * on, m); bad |= on & most[b]; w.L[bad] = -1; print('without a place in the light map: %d of %d triangles' % (bad.sum(), on.sum()))
 def page(w, first, card, Q, size=4096, old=1.25, dens=None):
     """every piece a rectangle, all rectangles on shelves; the old ones keep their shape, the new ones get `dens` texels to the metre"""
     c = charts(w); nold = c.max() + 1; c[first:] = np.where(card >= 0, card + nold, -1); used = np.unique(c[c >= 0]); place = np.zeros(c.max() + 1, int); place[used] = np.arange(len(used)); c = np.where(c >= 0, place[c], -1); N = len(used); isnew = used >= nold
@@ -52,7 +60,7 @@ def page(w, first, card, Q, size=4096, old=1.25, dens=None):
             at[i] = x + 1, y + 1; x += W[i]; sh = max(sh, H[i])
         if ok and y + sh <= size: break
         g = math.sqrt(size / (y + sh)) * .995; dens *= g; old *= g
-    L = np.full_like(T, -1.0); d = (T[on] - lo[c[on]][:, None]) * f[c[on]][:, None, None]; t = turn[c[on]]; d = np.where(t[:, None, None], d[..., ::-1], d); L[on] = (d + at[c[on]][:, None]) / size; w.L = L; print('light map:', N, 'pieces, new', int(isnew.sum()), 'texels/m %.1f' % dens, 'old x %.2f' % old, 'filled %.2f' % ((y + sh) / size)); return dens
+    L = np.full_like(T, -1.0); d = (T[on] - lo[c[on]][:, None]) * f[c[on]][:, None, None]; t = turn[c[on]]; d = np.where(t[:, None, None], d[..., ::-1], d); L[on] = (d + at[c[on]][:, None]) / size; w.L = L; thin(w, size); print('light map:', N, 'pieces, new', int(isnew.sum()), 'texels/m %.1f' % dens, 'old x %.2f' % old, 'filled %.2f' % ((y + sh) / size)); return dens
 # lamps that only the light map knows (plant.py: tubes(), stairs): what the game itself has is in the sector
 TUBES = [dict(kind='rect', c=(-89.7, y, -3.695 + 5.6 - .66), ux=(12.5, 0, 0), uz=(0, .15, 0), n=(0, 0, -1), power=760.0, group='key', name='tubes%d' % y) for y in (33.5, 38.4, 43.4, 48.2)]
 def for_bake(w, d):

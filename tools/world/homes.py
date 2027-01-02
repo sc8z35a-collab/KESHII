@@ -119,12 +119,14 @@ if __name__ == '__main__':
     for x, wd, k in HOUSES:
         m = -1 if k % 2 else 1; dx = x - m * .22 * wd; z = G + .12; c = hole(w, dx - .46, dx + .46, z + .18, z + 2.33, front, np.ones(len(w.P), bool)); print('cut', c)
     s = Work(w, names, {'tn_ctr': .6}); paint(s); s.scale.update({v: .6 for v in s.at if v in ('ho_floor', 'ho_wood', 'ho_pale')})
-    for x, wd, k in HOUSES:
+    for x, wd, k in HOUSES:                                              # every house has a light of its own for what moves in it
+        m = -1 if k % 2 else 1; q = np.zeros(1, w.probes.dtype); q['at'] = [x + m * .5, G + .12 + 1.55, -26.9]; q['lo'] = [x - wd / 2 + .1, G + .2, -26.6 - D / 2 + .1]; q['hi'] = [x + wd / 2 - .1, G + 2.8, -26.6 + D / 2 - .1]; q['name'] = b't_home%d' % k; w.probes = np.concatenate([w.probes, q])
         home(s, x, wd, k); z = G + .12
         for sx in (-1, 1): s.put(); s.block((x + sx * (wd / 2 - .06), 26.6, z + 2.9), (.12, D, 5.4), 0)
         s.block((x, 26.6 + D / 2 - .06, z + 2.9), (wd, .12, 5.4), 0); s.block((x, 26.6, z + 4.2), (wd, D, 2.9), 0); dx = x - (-1 if k % 2 else 1) * .22 * wd
         for a, c in ((x - wd / 2, dx - .46), (dx + .46, x + wd / 2)): s.block(((a + c) / 2, front + .06, z + 1.4), (c - a, .12, 2.8), 0)
     first, card, Q, body = s.done()
+    for i, (x, wd, k) in enumerate(HOUSES): w.room[first:][np.abs(w.P[first:, :, 0].mean(1) - x) < wd / 2] = len(w.probes) - len(HOUSES) + i
     w.far[first:] = np.minimum(w.far[first:], 1)                       # nobody looks at a bed from across the street
     for h in HOUSES: lamps(w, *h)
     again.page(w, first, card, Q, dens=34.0); w.save(sys.argv[1] if len(sys.argv) > 1 else None); print(len(w.P), 'triangles,', len(w.P) - first, 'of them in the houses,', len(w.solids), 'solids')
