@@ -71,12 +71,12 @@ static void plate(std::vector<Static>& to, Static s, size_t from = 0) {
 
 void Earth::build() {
     w_.statics.clear();
-    for (int k : {int(world::FLAT), int(world::TOWN), int(world::PLANT)}) for (const world::Solid& q : world::place(world::Sector(k)).solids) if (k == world::TOWN) plate(w_.statics, solid(q, {})); else w_.statics.push_back(solid(q, {}));
+    for (int k : {int(world::FLAT), int(world::TOWN), int(world::PLANT), int(world::OUTER)}) for (const world::Solid& q : world::place(world::Sector(k)).solids) if (k == world::TOWN) plate(w_.statics, solid(q, {})); else w_.statics.push_back(solid(q, {}));
     if (w_.statics.empty()) return;
     // the earth itself under everything that has been laid on it, and round the cellar of the works: nobody falls through a seam or walks out into the soil
-    for (const auto& [x0, x1, z0, z1] : {std::array<float, 4>{-130, -94.70f, -80, 30}, {-86.30f, 70, -80, 30}, {-94.70f, -86.30f, -80, -43.50f}, {-94.70f, -86.30f, -35.30f, 30}, {-89.80f, -86.30f, -38.10f, -35.30f}}) {
+    for (const auto& [x0, x1, z0, z1] : {std::array<float, 4>{-187, -94.70f, -123, 95}, {-86.30f, 118, -123, 95}, {118, 187, -123, 95}, {-94.70f, -86.30f, -123, -43.50f}, {-94.70f, -86.30f, -35.30f, 95}, {-89.80f, -86.30f, -38.10f, -35.30f}}) {
         Static g;
-        const float top = STREET_Y - 0.06f, low = CELLAR_Y - 1;
+        const float top = STREET_Y - (x0 == 118 ? 1.9f : 0.06f), low = CELLAR_Y - 1;
         g.c = {(x0 + x1) / 2, (top + low) / 2, (z0 + z1) / 2}, g.h = {(x1 - x0) / 2, (top - low) / 2, (z1 - z0) / 2}, g.mat = phys::M_CONCRETE, g.id = ST_FLOOR, g.ground = true, w_.statics.push_back(g);
     }
     { Static g; g.c = {-90.5f, CELLAR_Y - 0.58f, -39.4f}, g.h = {4.6f, 0.5f, 4.6f}, g.mat = phys::M_CONCRETE, g.id = ST_FLOOR, g.ground = true, w_.statics.push_back(g); }

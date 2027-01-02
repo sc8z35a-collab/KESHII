@@ -7,7 +7,7 @@ on:
     paths: ['.github/run/light']
   workflow_dispatch:
 permissions: { contents: write }
-concurrency: { group: light, cancel-in-progress: true }
+concurrency: { group: 'light-${{ github.sha }}' }
 env:
   KESHII_WORLD: /home/runner/w
   GET: |

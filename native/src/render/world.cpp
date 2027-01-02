@@ -8,7 +8,7 @@
 
 using namespace gfx;
 namespace world {
-static const char* NAMES[SECTORS] = {"flat", "town", "plant"};
+static const char* NAMES[SECTORS] = {"flat", "town", "plant", "outer"};
 struct Head { char tag[4]; uint32_t version, nV, nI, nC, nM, nS, nL, nP, nT, pad[2]; };
 struct Loaded { Place p; Bytes raw; Head h{}; size_t at[4] = {}; bool there = false; };      // raw: vertices, indices, materials until the graphics chip has them
 static Loaded s_all[SECTORS];
@@ -114,7 +114,7 @@ static_assert(sizeof(SectorGpu) == 48 + 16 + 16);
 
 void WorldDraw::init(Device& d) { d_ = &d; }
 
-// Slices: geometry of the three sectors, their light, then textures by eights, then skies.
+// Slices: geometry of the sectors, their light, then textures by eights, then skies.
 bool WorldDraw::load() {
     if (!total_) {
         for (int s = 0; s < SECTORS; s++) {
@@ -210,7 +210,7 @@ void WorldDraw::prepare(const SceneView& s) {
                 mk[g] = (c[0] + c[1] + c[2]) / 3 * 0.282095f;
             }
             q.at = b.at, q.lo = b.lo, q.hi = b.hi;
-            q.boxed = k != TOWN || !strncmp(b.name, "shop", 4) ? 1 : 0;
+            q.boxed = !open(k) || !strncmp(b.name, "shop", 4) ? 1 : 0;
             q.cubeL = cube(Sector(k), int(i), false).id, q.cubeS = cube(Sector(k), int(i), true).id;
             q.mean = 0.2126f * q.sh[0].x + 0.7152f * q.sh[0].y + 0.0722f * q.sh[0].z;
             const float w = mk[0] + mk[2];

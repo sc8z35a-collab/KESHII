@@ -35,6 +35,7 @@ void shine(const Daylight& d, SceneView& v) {
     const float lamps = d.town >= 0 ? d.town : lerp(0.30f, 1.f, smooth(4, -3, el));
     v.lit[FLAT].g[0] = {v.sunCol * into, 0}, v.lit[FLAT].g[1] = {sky, 0}, v.lit[FLAT].g[2] = {vec3{1.06f, 0.90f, 0.72f} * d.home, d.home};
     v.lit[TOWN].g[0] = {vec3{1.05f, 0.94f, 0.80f} * lamps, lamps}, v.lit[TOWN].g[1] = {sky, 0}, v.lit[TOWN].g[2] = {v.sunCol * onto, 1};
+    v.lit[OUTER] = v.lit[TOWN];
     v.lit[PLANT].g[0] = {vec3{0.95f, 1.02f, 0.92f} * d.plant, d.plant}, v.lit[PLANT].g[1] = {sky + v.sunCol * (0.06f * into), 0}, v.lit[PLANT].g[2] = {vec3{1.08f, 0.88f, 0.64f} * d.plant, d.plant};
     // ---- its picture: day 0, dusk 1, night 2, closed 3; every one of them has a mean of one
     SceneView::Sky& k = v.sky;

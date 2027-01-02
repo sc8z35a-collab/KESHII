@@ -31,7 +31,9 @@ def solids(w):
     p = c - [-90.232, -5.675, -40.58]; keep &= ~((np.abs(p[:, 0]) < .8) & (p[:, 2] > -.75) & (p[:, 2] < .35) & (p[:, 1] < .7) & (p[:, 1] > -.6) & (e.max(1) < 1.0)); w.solids = S[keep]
 def charts(w):
     """the pieces of the light map as they lie: triangles that share a place in it belong together"""
-    has = w.L[..., 0].min(1) >= 0; idx = np.where(has)[0]; q = np.round(w.L[idx].reshape(-1, 2) * 65535).astype(np.int64); _, v = np.unique(q, axis=0, return_inverse=True); v = v.ravel().reshape(-1, 3); up = np.arange(v.max() + 1)
+    has = w.L[..., 0].min(1) >= 0; idx = np.where(has)[0]
+    if not len(idx): return np.full(len(w.P), -1)
+    q = np.round(w.L[idx].reshape(-1, 2) * 65535).astype(np.int64); _, v = np.unique(q, axis=0, return_inverse=True); v = v.ravel().reshape(-1, 3); up = np.arange(v.max() + 1)
     while True:
         lo = np.minimum(np.minimum(up[v[:, 0]], up[v[:, 1]]), up[v[:, 2]]); new = up.copy(); [np.minimum.at(new, v[:, k], lo) for k in range(3)]; new = new[new]
         if (new == up).all(): break

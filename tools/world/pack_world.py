@@ -15,8 +15,8 @@ import texio
 W = os.environ.get('KESHII_WORLD', '/tmp/claude-0/s/409333587856/scratchpad/world')
 A = os.path.join(HERE, '..', '..', 'assets')
 SRC = os.environ.get('KESHII_SRC', '/tmp/claude-0/s/409333587856/scratchpad/assets_src')
-SECT = ('flat', 'town', 'plant')
-CELL = dict(flat=2.2, town=13.0, plant=5.5)
+SECT = ('flat', 'town', 'plant', 'outer')
+CELL = dict(flat=2.2, town=13.0, plant=5.5, outer=20.0)
 KIND = dict(wall=0, floor=1, ceiling=2, wood=3, soft=4, metal=5, glass=6, rail=7)
 GR = dict(key=0, env=1, prac=2)
 Image.MAX_IMAGE_PIXELS = None
@@ -367,8 +367,8 @@ def light(sector):
             lo = .28 if sector == 'flat' else .10
             sky = (lo + (1 - lo) * np.clip((el + .06) / .12, 0, 1)) if g == 'env' and sector != 'plant' else 0 * el
             full = oidn_lm.clean3((a + (1 - al) * sky).astype(np.float32))
-            q = full if sector == 'town' else oidn_lm.clean3(a)
-            if sector != 'town':                        # panes and tubes are lamps of their own in the game
+            q = full if sector in ('town', 'outer') else oidn_lm.clean3(a)
+            if sector not in ('town', 'outer'):          # panes and tubes are lamps of their own in the game
                 w = np.sin((np.arange(h) + .5) / h * np.pi)[:, None]
                 m = q.mean(2)
                 t = 3.5 * float((np.minimum(m, np.percentile(m, 80)) * w).sum() / (w.sum() * m.shape[1])) + 1e-4

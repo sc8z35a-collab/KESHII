@@ -8,8 +8,8 @@ import sys
 from kit import *
 import time
 
-ATLAS = dict(flat=4096, town=4096, plant=4096)
-DENS = dict(flat=95.0, town=13.0, plant=34.0)          # texels per metre before fitting
+ATLAS = dict(flat=4096, town=4096, plant=4096, outer=4096)
+DENS = dict(flat=95.0, town=13.0, plant=34.0, outer=10.0)          # texels per metre before fitting
 GROUPS = ('key', 'env', 'prac')
 
 
@@ -402,7 +402,7 @@ def scene(sector, textured=False):
         o = link(bpy.data.objects.new('sun', ld))
         o.rotation_euler = Vector(SUN).to_track_quat('Z', 'Y').to_euler()
         ld.energy = math.pi            # a surface facing it is as bright as under the white sky
-        o['grp'], o['portal'] = ('prac' if sector == 'town' else 'key'), 0          # in the flat no lamp uses 'key'
+        o['grp'], o['portal'] = ('prac' if sector in ('town', 'outer') else 'key'), 0          # in the flat no lamp uses 'key'
     return s, J, obs, ms
 
 
@@ -450,7 +450,7 @@ def light(sector, spp, groups):
         t0 = time.time()
         img.generated_color = (0, 0, 0, 0)
         pf = {'DIRECT', 'INDIRECT'}
-        if (sector, g) in (('town', 'prac'), ('flat', 'key')):
+        if (sector, g) in (('town', 'prac'), ('outer', 'prac'), ('flat', 'key')):
             pf = {'INDIRECT'}                # the sun itself is cast while playing
         bpy.ops.object.bake(type='DIFFUSE', pass_filter=pf, margin=0, use_clear=True)
         a = np.empty(n * n * 4, np.float32)

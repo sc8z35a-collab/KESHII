@@ -1,4 +1,4 @@
-// The world one walks through: the flat, the town, the factory. Built by tools/world, written by tools/world/pack_world.py.
+// The world one walks through: the flat, the town, the factory, the streets and fields round the town. Built by tools/world, written by tools/world/pack_world.py.
 // Coordinates: metres, y up, origin on the table of the flat.
 #pragma once
 #include <string>
@@ -9,7 +9,10 @@
 #include "render/living.h"
 
 namespace world {
-enum Sector { FLAT, TOWN, PLANT, SECTORS };
+enum Sector { FLAT, TOWN, PLANT, OUTER, SECTORS };         // OUTER: what lies round the town (tools/world/outer.py), lit as the town is
+inline bool open(int s) { return s == TOWN || s == OUTER; }
+// the blocks of the town itself; everything farther out belongs to what lies round it
+inline Sector under(vec3 p) { return p.x > -112.6f && p.x < 46.f && p.z > -62.f && p.z < 48.f ? TOWN : OUTER; }
 enum Kind : uint32_t { WALL, FLOOR, CEILING, WOOD, SOFT, METAL, GLASS, RAIL };
 struct Solid { vec3 c; mat3 r; vec3 h; uint32_t kind; };
 struct Light { vec3 c; uint32_t kind; vec3 ux; float hx; vec3 uz; float hy; vec3 n; float rad; vec3 col; uint32_t group; };      // kind 0 rectangle 1 bulb 2 window

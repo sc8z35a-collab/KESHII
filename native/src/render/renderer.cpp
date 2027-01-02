@@ -513,7 +513,8 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
     auto room = [&](vec3 at, int& sec) {
         int best = -1;
         float vol = 1e18f;
-        for (int k : {int(FLAT), int(PLANT), int(TOWN)}) {
+        for (int k : {int(FLAT), int(PLANT), int(TOWN), int(OUTER)}) {
+            if (k == OUTER && under(at) == TOWN) continue;
             const auto& P = place(Sector(k)).probes;
             for (size_t i = 0; i < P.size(); i++) {
                 const vec3 h = P[i].hi - P[i].lo;
@@ -522,8 +523,8 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
             }
             if (best >= 0) return best;
         }
-        sec = TOWN;
-        return probeAt(TOWN, at);
+        sec = under(at);
+        return probeAt(under(at), at);
     };
     int sec = 0, es = 0;
     const int pi = room(w, sec), ei = room(eye, es);
@@ -549,7 +550,7 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
         F->envL = {a + b > 1e-6f ? (lit.g[0].xyz() * a + lit.g[2].xyz() * b) / (a + b) : lit.g[0].xyz(), 0}, F->envS = {lit.g[1].xyz(), 0};
     }
     const Probe& pb = pl.probes[size_t(pi)];
-    F->indoors = sec != TOWN || !strncmp(pb.name, "shop", 4) ? 1.f : 0.f;
+    F->indoors = !open(sec) || !strncmp(pb.name, "shop", 4) ? 1.f : 0.f;
     F->roomAt = pb.at, F->roomLo = pb.lo, F->roomHi = pb.hi;
     // ---- lamps and windows
     struct Lamp { const Light* l; float e; vec3 d; };
@@ -557,8 +558,8 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
     for (const Light& l : pl.lights) {
         const vec3 r = l.c - w;
         const float d2 = std::max(len2(r), 1e-4f);
-        if (d2 > sq(sec == TOWN ? 30.f : 14.f)) continue;
-        if (sec != TOWN) { const vec3 in = l.c + l.n * 0.12f; if (in.x < pb.lo.x - 0.25f || in.y < pb.lo.y - 0.25f || in.z < pb.lo.z - 0.25f || in.x > pb.hi.x + 0.25f || in.y > pb.hi.y + 0.25f || in.z > pb.hi.z + 0.25f) continue; }
+        if (d2 > sq(open(sec) ? 30.f : 14.f)) continue;
+        if (!open(sec)) { const vec3 in = l.c + l.n * 0.12f; if (in.x < pb.lo.x - 0.25f || in.y < pb.lo.y - 0.25f || in.z < pb.lo.z - 0.25f || in.x > pb.hi.x + 0.25f || in.y > pb.hi.y + 0.25f || in.z > pb.hi.z + 0.25f) continue; }
         const vec3 col = l.col * lit.g[l.group].xyz() * l.rad;
         if (l.kind == 1) { bulbs.push_back({&l, lum(col) / d2, r}); continue; }
         const float c = -dot(normalize(r), l.n), e = lum(col) * 4 * l.hx * l.hy * std::max(c, 0.08f) / (d2 + l.hx * l.hy);
@@ -569,7 +570,7 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
     // Lamps hang in housings and windows in reveals, which the baked light knows and the bare rectangles do not: what stands in a room
     // gets no more from them than the room itself has.
     float dim = 1;
-    if (sec != TOWN) {
+    if (!open(sec)) {
         float all = 0;
         for (const Lamp& l : rects) all += l.e;
         if (const float most = (sec == FLAT ? 1.2f : 9.f) * 0.282095f * lum(now[0].xyz()); all > most) dim = most / all;
@@ -613,7 +614,7 @@ void Renderer::light(const SceneView& s, FrameGpu* F) {
     F->keyCol = lum(key) > 1e-6f ? key / lum(key) : vec3{1, 1, 1};
     F->keySoft = lerp(0.24f, 0.02f, smooth(0.4f, 0.6f, sunAt_));
     // ---- the eye settles on how bright it is around it and where it looks
-    const float amb = 0.282095f * (0.6f * lum(here[0].xyz()) + 0.4f * lum(now[0].xyz())), sun = F->sunOn * lum(s.sunCol) * (es == TOWN ? 0.30f : 0.f) + 0.25f * sunAt_ * lum(s.sunCol);
+    const float amb = 0.282095f * (0.6f * lum(here[0].xyz()) + 0.4f * lum(now[0].xyz())), sun = F->sunOn * lum(s.sunCol) * (open(es) ? 0.30f : 0.f) + 0.25f * sunAt_ * lum(s.sunCol);
     const float level = std::max(amb * 1.6f + el * 0.85f + sun, 1e-4f), want = clampf(1.30f / std::pow(level, 0.86f), 0.02f, 6.f);
     exp_ = exp_ <= 0 || s.dt > 0.2f ? want : exp_ * std::exp(std::log(want / exp_) * (1 - std::exp(-s.dt * (want < exp_ ? 2.6f : 1.4f))));
     F->exposure = s.exposure * lerp(1.f, exp_, s.adapt);

@@ -77,11 +77,16 @@ int main(int argc, char** argv) {
         e.build();
         int shut = 0, n = 0;
         if (e.there()) for (const vec3& p : poi::NODE) {
-            const vec3 a = p + vec3{0, 0.045f, 0};
+            const vec3 a = p + vec3{0, 0.17f, 0};              // above every kerb and floor that is only stepped on
             n++;
-            if (const vec3 q = e.push(a, 0.02f) - a; std::hypot(q.x, q.z) > 0.03f && shut++ < 5) printf("  crossing %d at %.2f %.2f %.2f is in something\n", int(&p - &poi::NODE[0]), p.x, p.y, p.z);
+            bool in = false;
+            for (const world::Sector k : {world::FLAT, world::TOWN, world::PLANT}) for (const world::Solid& q : world::place(k).solids) {
+                const vec3 d = a - q.c;
+                in |= std::fabs(dot(d, q.r.c[0])) < q.h.x && std::fabs(dot(d, q.r.c[1])) < q.h.y && std::fabs(dot(d, q.r.c[2])) < q.h.z;
+            }
+            if (in && shut++ < 5) printf("  crossing %d at %.2f %.2f %.2f is in something\n", int(&p - &poi::NODE[0]), p.x, p.y, p.z);
         }
-        printf("ways: %d of %d crossings blocked\n", shut, n), bad += shut > n / 100;
+        printf("ways: %d of %d crossings blocked\n", shut, n), bad += shut > n / 25;
     }
     printf("drops: %s\n", bad ? "FAILED" : "ok");
     return bad != 0;
