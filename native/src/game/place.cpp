@@ -44,9 +44,34 @@ std::vector<Static> scenery(int site) {
     return v;
 }
 
+// The ground of the town was laid in large plates, right over the cellar of the works and the stairs that lead down to it: there it is cut open.
+static void plate(std::vector<Static>& to, Static s, size_t from = 0) {
+    static constexpr float HOLE[2][4] = {{-94.60f, -86.40f, -43.40f, -38.20f}, {-94.50f, -89.90f, -38.20f, -35.40f}};      // x, z: the cellar; the stairs and the passage
+    const bool flat = s.id == ST_FLOOR && std::max({std::fabs(s.r.c[0].x), std::fabs(s.r.c[1].x), std::fabs(s.r.c[2].x)}) > 0.9999f && std::max({std::fabs(s.r.c[0].y), std::fabs(s.r.c[1].y), std::fabs(s.r.c[2].y)}) > 0.9999f;
+    if (flat && !from) {
+        vec3 e;
+        for (int j = 0; j < 3; j++) e += vec3{std::fabs(s.r.c[j].x), std::fabs(s.r.c[j].y), std::fabs(s.r.c[j].z)} * s.h[j];
+        s.h = e, s.r = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    }
+    const bool low = s.c.y - s.h.y < HALL_Y - 0.03f && s.c.y + s.h.y > CELLAR_Y + 0.3f;
+    for (size_t i = from; flat && low && i < 2; i++) {
+        const auto& [x0, x1, z0, z1] = HOLE[i];
+        const float a0 = s.c.x - s.h.x, a1 = s.c.x + s.h.x, b0 = s.c.z - s.h.z, b1 = s.c.z + s.h.z;
+        if (a0 >= x1 || a1 <= x0 || b0 >= z1 || b1 <= z0) continue;
+        const float m0 = std::max(a0, x0), m1 = std::min(a1, x1);
+        for (const auto& [u0, u1, v0, v1] : {std::array<float, 4>{a0, x0, b0, b1}, {x1, a1, b0, b1}, {m0, m1, b0, z0}, {m0, m1, z1, b1}}) {
+            if (u1 - u0 < 0.002f || v1 - v0 < 0.002f) continue;
+            Static q = s;
+            q.c.x = (u0 + u1) / 2, q.h.x = (u1 - u0) / 2, q.c.z = (v0 + v1) / 2, q.h.z = (v1 - v0) / 2, plate(to, q, i + 1);
+        }
+        return;
+    }
+    to.push_back(s);
+}
+
 void Earth::build() {
     w_.statics.clear();
-    for (int k : {int(world::FLAT), int(world::TOWN), int(world::PLANT)}) for (const world::Solid& q : world::place(world::Sector(k)).solids) w_.statics.push_back(solid(q, {}));
+    for (int k : {int(world::FLAT), int(world::TOWN), int(world::PLANT)}) for (const world::Solid& q : world::place(world::Sector(k)).solids) if (k == world::TOWN) plate(w_.statics, solid(q, {})); else w_.statics.push_back(solid(q, {}));
     if (w_.statics.empty()) return;
     // the earth itself under everything that has been laid on it, and round the cellar of the works: nobody falls through a seam or walks out into the soil
     for (const auto& [x0, x1, z0, z1] : {std::array<float, 4>{-130, -94.70f, -80, 30}, {-86.30f, 70, -80, 30}, {-94.70f, -86.30f, -80, -43.50f}, {-94.70f, -86.30f, -35.30f, 30}, {-89.80f, -86.30f, -38.10f, -35.30f}}) {
@@ -60,7 +85,7 @@ void Earth::build() {
     d.c = {GATE.x, HALL_Y + 1.6f, GATE.z}, d.h = {2.0f, 1.6f, 0.03f}, door_[1] = int(w_.statics.size()), w_.statics.push_back(d);
 }
 // A pile of balls from his knees to his crown; each is pushed out sideways, by the one thing it is deepest in, until nothing touches him.
-vec3 Earth::aside(vec3 foot, float low, float tall) const {
+vec3 Earth::aside(vec3 foot, float low, float tall, bool* stuck) const {
     using man::R;
     const int n = std::max(2, int(std::ceil((tall - low - 2 * R) / 0.19f)) + 1);
     const float mid = 0.5f * (low + tall), far = 0.5f * (tall - low) + R;
@@ -91,9 +116,11 @@ vec3 Earth::aside(vec3 foot, float low, float tall) const {
                 }
             }
         });
-        if (deep <= 0.0005f) break;
+        if (deep <= 0.0005f) return foot;
+        if (deep > 0.45f) break;                           // in the middle of something: the nearest side of it may be a street away
         foot += out;
     }
+    if (stuck) *stuck = true;
     return foot;
 }
 float Earth::floor(vec3 foot, float up, float down) const {
@@ -112,7 +139,10 @@ float Earth::floor(vec3 foot, float up, float down) const {
     }
     return best;
 }
-bool Earth::fits(vec3 foot, float tall) const { return there() && std::isfinite(foot.x + foot.y + foot.z) && floor(foot, 0.10f, 0.5f) > -1e8f && len2(aside(foot, man::STEP, tall) - foot) < 1e-4f; }
+bool Earth::fits(vec3 foot, float tall) const {
+    bool stuck = false;
+    return there() && std::isfinite(foot.x + foot.y + foot.z) && floor(foot, 0.10f, 0.5f) > -1e8f && len2(aside(foot, man::STEP, tall, &stuck) - foot) < 1e-4f && !stuck;
+}
 void Earth::go(Stand& s, vec3 v, float dt) const {
     using namespace man;
     const float way = std::hypot(v.x, v.z) * dt;
@@ -121,8 +151,9 @@ void Earth::go(Stand& s, vec3 v, float dt) const {
     for (int i = 0; i < n; i++) {
         const float knee = s.air ? 0.26f : STEP;
         const vec3 was = s.foot;
-        vec3 to = aside({s.foot.x + v.x * h, s.foot.y, s.foot.z + v.z * h}, knee);
-        if (len2(aside(to, knee) - to) > 1e-5f) to = was;      // squeezed from two sides: he does not get through there
+        bool stuck = false;
+        vec3 to = aside({s.foot.x + v.x * h, s.foot.y, s.foot.z + v.z * h}, knee, TALL, &stuck);
+        if (stuck) to = was;                               // squeezed from two sides: he does not get through there
         s.foot.x = to.x, s.foot.z = to.z;
         if (!s.air) {
             const float g = floor(s.foot, STEP, STEP);

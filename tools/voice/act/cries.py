@@ -1,6 +1,6 @@
-# What comes out of a mouth without words: screams, sobs, laughs, groans, in the four voices. python cries.py voices out [n takes]
+# What comes out of a mouth without words: screams, sobs, laughs, groans, in the first voice (first.py). python cries.py references out [n takes]
 # Of every sort there are many, short and long, so that nobody cries out twice in the same way. (kind of audio::Voice, manner, sounds, how it is written in)
-import os, sys, time, zlib
+import collections, os, sys, time, zlib
 CRY = dict(
     Scream=('耐えられない恐怖と激痛に、声を限りに絶叫する。声が割れ、裏返る。', 'terrified scream|agonized shriek|screaming in pain', 'ぎゃああああああっ!|うわああああああっ!!|ああああああああっ!|いぎゃああああっ!|うああああっ、ああああっ!|ひぎゃあああっ!|ぐあああああっ!|や、やああああああっ!|うぎゃああああああああっ!|ああっ、ああああああっ!'),
     Yelp=('不意をつかれて、思わず短い悲鳴を上げる。', 'startled yelp|sharp gasp|startled shriek', 'うわっ!|ひっ!|わあっ!|ひゃあっ!|おわっ!|うおっ!|ひいっ!|ぎゃっ!|あうっ!|わっ、わわっ!'),
@@ -24,20 +24,25 @@ CRY = dict(
     Beg=('泣きながら、助けてもらおうとする。', 'sobbing, begging|tearful wail', 'うわああっ、あああっ……!|ひいっ、ひいいっ……!|ああっ、あああっ、うううっ……!|うううっ、うああっ……'),
     Boast=('得意げに、胸を張って笑う。', 'smug chuckle|boastful laugh', 'ふっふっふ。|へっへーん!|はっはっは!|どうだあ!|えっへん!'),
 )
+FEEL = dict(Scream='Fear', Yelp='Surprise', Whimper='Sad', Sob='Sad', Plead='Fear', Angry='Angry', Taunt='Angry', Laugh='Happy', Happy='Happy', Sigh='Sad', Effort='Angry', Gasp='Fear', Hum='Happy', Disgust='Disgust', Shy='Happy', Moan='Sad', Death='Sad', Beg='Fear', Boast='Happy')
 if __name__ == '__main__':
-    from actor import *; from record import write, trim, feel
-    refs, out = sys.argv[1:3]; n = int(sys.argv[3]) if len(sys.argv) > 3 else 2; os.makedirs(out, exist_ok=True)
+    from actor import *; from record import write, trim, feel, Ear
+    refs, out = sys.argv[1:3]; n = int(sys.argv[3]) if len(sys.argv) > 3 else 4; os.makedirs(out, exist_ok=True); ear = Ear(torch.load(f'{refs}/mid.pt'))
     a = actor(int(os.environ.get('THREADS', 4))); J = []
     for k, (whole, ways, sounds) in CRY.items():
         for i, x in enumerate(sounds.split('|')):
-            for v in 'cwtp':
-                for t in range(n): J.append((k, v, i, t, whole, f"[{ways.split('|')[(i + t) % len(ways.split('|'))]}]{x}"))
-    J = [j for j in J if not os.path.exists(f'{out}/{j[0]}_{j[1]}{j[2]}{j[3]}.ogg')]; J.sort(key=lambda j: len(j[5])); print(len(J), flush=True); t0 = time.time()
+            for t in range(n * 3): J.append((k, i, t, whole, f"[{ways.split('|')[(i + t) % len(ways.split('|'))]}]{x}"))
+    J.sort(key=lambda j: len(j[4])); print(len(J), flush=True); t0 = time.time(); got = collections.defaultdict(list)
+    for b in range(0, len(J), 16):
+        B_ = J[b:b + 16]
+        R = a.synthesize_batch([SamplingRequest(text=x, ref_latent=f"{refs}/{FEEL.get(k, 'Neutral')}.pt", style_caption=whole, seed=zlib.crc32(f'{k}m{i}{t}'.encode()) & 0x7fffffff) for k, i, t, whole, x in B_])
+        for (k, i, t, whole, x), r in zip(B_, R):
+            y = trim(r.audio.squeeze().float().numpy())
+            if 0.12 < len(y) / 48000 < 6: got[k, i].append((ear.like(y) if len(y) > 24000 else 0.8, t, y, x))
+        print(b + 16, len(J), int(time.time() - t0), flush=True)
+    # of every sound those stay that are most like the first voice
     with open(f'{out}/cries.txt', 'a') as log:
-        for b in range(0, len(J), 16):
-            B_ = J[b:b + 16]
-            R = a.synthesize_batch([SamplingRequest(text=x, ref_latent=f'{refs}/{v}.pt', style_caption=whole, seed=zlib.crc32(f'{k}{v}{i}{t}'.encode()) & 0x7fffffff) for k, v, i, t, whole, x in B_])
-            for (k, v, i, t, whole, x), r in zip(B_, R):
-                y = trim(r.audio.squeeze().float().numpy()); f = feel(y); write(f'{out}/{k}_{v}{i}{t}', y, 'scream' if k in ('Scream', 'Angry', 'Beg') else 'talk')
-                log.write('\t'.join([f'{k}_{v}{i}{t}', *(f'{q:.2f}' for q in (len(y) / 48000, *f)), x]) + '\n')
-            log.flush(); print(b + 16, len(J), int(time.time() - t0), flush=True)
+        for (k, i), v in got.items():
+            for like, t, y, x in sorted(v, key=lambda q: -q[0])[:n]:
+                f = feel(y); write(f'{out}/{k}_m{i}{t}', y, 'scream' if k in ('Scream', 'Angry', 'Beg') else 'talk', False)
+                log.write('\t'.join([f'{k}_m{i}{t}', *(f'{q:.2f}' for q in (len(y) / 48000, *f)), f'{like:.3f}', x]) + '\n')

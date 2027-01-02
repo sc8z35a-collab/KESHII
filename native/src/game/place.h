@@ -22,7 +22,7 @@ class Earth {
     bool there() const { return !w_.statics.empty(); }
     void door(int which, bool shut) { if (door_[which] >= 0) w_.statics[size_t(door_[which])].on = shut; }      // 0 the flat, 1 the works
     // A body at `foot`, whatever reaches from `low` to his crown in its way: where it stands when it has been pushed aside, never up or down.
-    vec3 aside(vec3 foot, float low, float tall = man::TALL) const;
+    vec3 aside(vec3 foot, float low, float tall = man::TALL, bool* stuck = nullptr) const;      // stuck: there is no way out near by
     bool fits(vec3 foot, float tall = man::TALL) const;    // does he stand there without being in anything, and on something?
     float floor(vec3 foot, float up, float down) const;    // the highest thing under his soles, no higher than `up` above them; -1e9: none
     struct Stand { vec3 foot; float vy = 0; bool air = false; };

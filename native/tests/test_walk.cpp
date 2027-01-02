@@ -59,9 +59,9 @@ int main() {
     const vec3 BENCH{-90, HALL_Y, -40.4f}, HOME_{0.6f, -0.845f, 2.0f};
     const struct { const char* name; vec3 from, to; } WAYS[] = {
         {"from the bench home", BENCH, HOME_}, {"from home to the bench", HOME_, BENCH}, {"from the bench down to the pit", BENCH, {-90.2f, CELLAR_Y, -39.6f}}, {"up from the pit to the bench", {-90.2f, CELLAR_Y, -39.6f}, BENCH},
-        {"from the street into the shop", {-44, -3.9f, -12}, {-43.5f, -3.85f, -1.5f}},
+        {"from the street into the shop", {-44, -3.9f, -12}, {-43.5f, -3.75f, -0.6f}},
     };
-    for (auto& w : WAYS) bad += way(e, w.name, w.from, w.to) < 0;
+    if (!std::getenv("TRACE")) for (auto& w : WAYS) bad += way(e, w.name, w.from, w.to) < 0;
     // a leap: half a metre up, and down again where he was
     Earth::Stand m{BENCH + vec3{0, 0, 1.5f}};
     e.go(m, {}, 0.01f);
@@ -82,7 +82,7 @@ int main() {
             e.go(q, v, 1.f / 60), steps++;
             if (std::getenv("TRACE") && q.foot.y < -4.6f && (q.foot.z > -35.3f || q.foot.x < -94.7f || q.foot.x > -86.3f || q.foot.z < -43.5f)) { printf("  out at %.3f %.3f %.3f v %.2f %.2f air %d step %d\n", q.foot.x, q.foot.y, q.foot.z, v.x, v.z, q.air, i); static int n = 0; if (++n > 12) return 1; }
             if (q.foot.y < CELLAR_Y - 1) { printf("  fell out of the world at %.2f %.2f\n", q.foot.x, q.foot.z), bad++; break; }
-            in += len2(e.aside(q.foot, man::STEP) - q.foot) > 0.0009f;
+            if (len2(e.aside(q.foot, man::STEP) - q.foot) > 0.0009f && in++ % 40 == 0) printf("  in something at %.2f %.2f %.2f air %d\n", q.foot.x, q.foot.y, q.foot.z, q.air);
         }
         printf("  four minutes of bumping about, ends at %.1f %.2f %.1f\n", q.foot.x, q.foot.y, q.foot.z);
     }
