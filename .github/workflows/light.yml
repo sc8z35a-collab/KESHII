@@ -42,19 +42,8 @@ jobs:
           rm -f $KESHII_WORLD/$S.npz; ls -l $KESHII_WORLD | head -30
       - uses: actions/upload-artifact@v4
         with: { name: 'light-${{ matrix.sector }}-${{ matrix.part }}', path: /home/runner/w, retention-days: 30, compression-level: 1 }
-  pack:
+  lay:
     needs: [what, bake]
-    runs-on: ubuntu-24.04
-    steps:
-      - env: { NOT: "/native/ /data/ /docs/" }
-        run: eval "$GET"
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install -q numpy pillow scipy etcpak OpenEXR 2>&1 | tail -1; sudo apt-get update -qq; sudo apt-get install -y -qq libopenimagedenoise-dev > /dev/null; ldconfig -p | grep -i denoise
-      - uses: actions/download-artifact@v4
-        with: { pattern: 'light-*', path: /home/runner/w, merge-multiple: true }
-      - env: { TOKEN: '${{ github.token }}' }
-        run: |
-          set -o pipefail; for s in $(echo '${{ needs.what.outputs.sectors }}' | tr -d '[]"' | tr , ' '); do python tools/world/pack_world.py light $s 2>&1 | tail -n 5; done
-          git config user.name keshii-light; git config user.email actions@users.noreply.github.com; git add -A assets; git commit -qm "The light of $(echo '${{ needs.what.outputs.sectors }}' | tr -d '[]"'), worked out anew"; C=$(git rev-parse HEAD)
-          for i in 1 2 3 4 5; do git fetch -q --depth 20 --filter=blob:none origin "$GITHUB_REF_NAME"; git checkout -q --detach FETCH_HEAD; git checkout -q $C -- $(git diff-tree --no-commit-id --name-only -r $C); git commit -qm "The light, worked out anew"; git push -q "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/$GITHUB_REF_NAME && break; sleep 7; done; git log -1 --stat | tail -n 12
+    if: ${{ !cancelled() && needs.what.result == 'success' }}
+    uses: ./.github/workflows/lay.yml
+    with: { sectors: '${{ needs.what.outputs.sectors }}' }

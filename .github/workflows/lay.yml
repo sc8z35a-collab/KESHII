@@ -1,0 +1,31 @@
+# Cleans and packs the light that has been worked out (artifacts light-<sector>-<part>) and lays it into the branch. By itself: .github/run/lay, its first word the sectors, a,b.
+name: lay
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/lay']
+  workflow_call: { inputs: { sectors: { type: string, required: true } } }
+permissions: { contents: write, actions: read }
+env:
+  KESHII_WORLD: /home/runner/w
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+jobs:
+  lay:
+    runs-on: ubuntu-24.04
+    steps:
+      - env: { NOT: "/native/ /data/ /docs/" }
+        run: eval "$GET"
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libxrender1 libxfixes3 libxxf86vm1 > /dev/null
+          pip install -q "bpy==4.5.*" --extra-index-url https://download.blender.org/pypi/ 2>&1 | tail -2; pip install -q pillow scipy etcpak OpenEXR 2>&1 | tail -1; find $(python -c "import site; print(site.getsitepackages()[0])")/bpy -name 'libOpenImageDenoise*' | head
+      - env: { TOKEN: '${{ github.token }}', GH_TOKEN: '${{ github.token }}', S: '${{ inputs.sectors }}' }
+        run: |
+          set -o pipefail; [ -n "$S" ] || S=$(awk '{print $1; exit}' .github/run/lay); S=$(echo "$S" | tr -d '[]"' | tr , ' '); mkdir -p $KESHII_WORLD
+          D=$(dirname "$(find $(python -c "import site; print(site.getsitepackages()[0])")/bpy -name 'libOpenImageDenoise.so*' | head -1)"); export LD_LIBRARY_PATH=$D:$LD_LIBRARY_PATH
+          for s in $S; do for p in key env prac probe; do tools/ci/last.sh light-$s-$p $KESHII_WORLD; done; python tools/world/pack_world.py light $s 2>&1 | tail -n 8; done
+          git config user.name keshii-light; git config user.email actions@users.noreply.github.com; git add -A assets; git commit -qm "The light of $S, worked out anew"; C=$(git rev-parse HEAD)
+          for i in 1 2 3 4 5; do git fetch -q --depth 20 --filter=blob:none origin "$GITHUB_REF_NAME"; git checkout -q --detach FETCH_HEAD; git checkout -q $C -- $(git diff-tree --no-commit-id --name-only -r $C); git commit -qm "The light of $S, worked out anew"; git push -q "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/$GITHUB_REF_NAME && break; sleep 7; done; git log -1 --stat | tail -n 12

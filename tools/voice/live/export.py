@@ -19,7 +19,10 @@ print('\n'.join(f'{k} {tuple(v.shape)}' for k, v in T if not any(f'.{i}.' in k f
 old = open(pathlib.Path(__file__).parent / 'read.net', 'rb').read(); tag, n = struct.unpack_from('<II', old); q = 8; bits = []
 for _ in range(n):
     l, = struct.unpack_from('<I', old, q); k = old[q + 4:q + 4 + l].decode(); q += 4 + l; nd, = struct.unpack_from('<I', old, q); sh = struct.unpack_from(f'<{nd}I', old, q + 4); q += 4 + 4 * nd; at, = struct.unpack_from('<I', old, q); q += 4; bits.append((k, sh, old[at:at + 2 * int(np.prod(sh))]))
-bits += [(k, tuple(v.shape), v.numpy().astype('<f2').tobytes()) for k, v in T]
+for k, v in T:
+    if k.startswith('flow.') and v.ndim == 3 and v.numel() > 30000:       # a byte for every number there, and a scale for every row
+        s = v.abs().amax((1, 2)).clamp(min=1e-9) / 127; bits.append((k + '#8', tuple(v.shape), np.round((v / s[:, None, None]).numpy()).astype('i1').tobytes())); v, k = s, k + '#s'
+    bits.append((k, tuple(v.shape), v.numpy().astype('<f2').tobytes() if not k.endswith('#s') else v.numpy().astype('<f4').tobytes()))
 head = struct.pack('<II', tag, len(bits)); size = 8 + sum(4 + len(k) + 4 + 4 * len(sh) + 4 for k, sh, b in bits); at = (size + 63) // 64 * 64; body = []; pos = 0
 for k, sh, b in bits: head += struct.pack('<I', len(k)) + k.encode() + struct.pack(f'<I{len(sh)}I', len(sh), *sh) + struct.pack('<I', at + pos); b += b'\0' * (-len(b) % 64); body.append(b); pos += len(b)
 open(out, 'wb').write(head + b'\0' * (at - size) + b''.join(body)); print(len(bits), 'pieces', (at + pos) / 1e6, 'MB')

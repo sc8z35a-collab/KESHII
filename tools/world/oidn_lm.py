@@ -24,7 +24,8 @@ def _run(rgb, kind):
     """the library itself (Ubuntu: libopenimagedenoise-dev), through its C interface"""
     import ctypes as C, ctypes.util
     global _dev
-    L = C.CDLL(ctypes.util.find_library('OpenImageDenoise'))
+    import glob, os, site
+    q = ctypes.util.find_library('OpenImageDenoise') or next(iter(sorted(glob.glob(os.path.join((site.getsitepackages() or ['.'])[0], 'bpy', '**', 'libOpenImageDenoise.so*'), recursive=True))), None); L = C.CDLL(q)
     P, Z = C.c_void_p, C.c_size_t
     for f, r, t in (('oidnNewDevice', P, [C.c_int]), ('oidnCommitDevice', None, [P]), ('oidnNewFilter', P, [P, C.c_char_p]), ('oidnSetSharedFilterImage', None, [P, C.c_char_p, P, C.c_int, Z, Z, Z, Z, Z]), ('oidnCommitFilter', None, [P]),
                     ('oidnExecuteFilter', None, [P]), ('oidnReleaseFilter', None, [P]), ('oidnGetDeviceError', C.c_int, [P, C.POINTER(C.c_char_p)])):
