@@ -1,0 +1,59 @@
+# A room to try things in with the actor and the first recordings: starts when .github/run/lab changes and runs tools/voice/act/lab.sh; what it
+# writes to out/ can be fetched, sounds (*.mp3) also through the log (tools/ci/look.sh).
+name: lab
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/lab']
+permissions: { contents: read, actions: read }
+env:
+  NDK: 30.0.16248370
+  # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+  IRODORI: /home/runner/iro
+  PIP: torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+  PIP2: transformers>=5.12.1,<6 sentencepiece safetensors soundfile numpy pyyaml tqdm peft gguf scipy openvino huggingface_hub
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: code
+        env: { NOT: "/assets/world/ /native/shaders/ /native/third_party/" }
+        run: eval "$GET"
+      - name: python
+        uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: programs
+        run: pip install -q $PIP && pip install -q $(echo "$PIP2")
+      - name: model kept
+        uses: actions/cache@v4
+        id: model
+        with: { path: ~/iro, key: irodori-v5-pdd4-q8-1 }
+      - name: fetch the model
+        if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p $IRODORI/m; cd $IRODORI
+          python - <<'P'
+          import os, shutil, time
+          from huggingface_hub import hf_hub_download as get, snapshot_download
+          B = os.environ['IRODORI']
+          def again(f):
+              for k in range(8):
+                  try: return f()
+                  except Exception as e: print(repr(e)[:300], flush=True); time.sleep(60 * (k + 1))
+              raise SystemExit('the model cannot be fetched')
+          for r, f, t in (('sakasegawa/Irodori-TTS-v5-Small-PDD-4step-GGUF', 'Irodori-TTS-1.3B-PDD-4step-v5-Q8_0.gguf', 'q8.gguf'), ('dena-ai/Irodori-TTS-v5-Small-PDD-4step', 'model.safetensors', 'pdd4.safetensors')):
+              shutil.move(again(lambda: get(r, f, local_dir=B + '/dl')), f'{B}/m/{t}')
+          again(lambda: snapshot_download('Aratako/Irodori-TTS-v5-Small-Demo', repo_type='space', allow_patterns=['irodori_tts/**', 'docs/tags.csv', 'LICENSE*', 'README.md'], local_dir=B + '/space'))
+          shutil.rmtree(B + '/dl', ignore_errors=True)
+          P
+          ls -lR $IRODORI | head -40
+      - name: try
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: mkdir -p out; bash tools/voice/act/lab.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lab, path: out, retention-days: 90, if-no-files-found: ignore }
