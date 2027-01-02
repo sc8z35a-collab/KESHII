@@ -6,7 +6,7 @@ on:
     branches: [claude/wonderful-shannon-slo2o2]
     paths: ['.github/run/light']
   workflow_dispatch:
-permissions: { contents: write }
+permissions: { contents: write, actions: read }
 concurrency: { group: 'light-${{ github.sha }}' }
 env:
   KESHII_WORLD: /home/runner/w
