@@ -856,6 +856,7 @@ class Stage {
     std::vector<Folk> folk, players;      // on their way through the town; those who are in the park
     Mishap mishap;
     Ball ball;
+    float sunHour = 12;                                                   // the hour out of doors
     vec3 gaze{0, 0, -1};                                                  // where he who looks on is looking, level
     float lights = 0;                               // the clock of the traffic lights, that of the picture
     std::vector<life::Beast> beasts;

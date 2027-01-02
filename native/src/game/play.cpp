@@ -39,7 +39,7 @@ constexpr float CHUTE[][2] = {{34.58f, 2.30f}, {34.20f, 2.18f}, {31.90f, .55f}, 
 
 void Stage::play(float dt, Fx& fx) {
     const vec3 mid = at(62, 45);
-    const bool day = clockOf > 7.5f && clockOf < 18.2f;
+    const bool day = sunHour > 7.5f && sunHour < 18.2f;
     if (players.empty() ? !day || flat2(watcher, mid) > 95 || living::models().empty() : flat2(watcher, mid) > 110 || (!day && flat2(watcher, mid) > 60)) { players.clear(); return; }
     Rng& why = rng;
     if (players.size() != size_t(ROLES_)) {

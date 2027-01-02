@@ -59,7 +59,7 @@ void Stage::mishaps(float dt, Fx& fx) {
                 if (Folk* f = passers(4, 24)) m = {TRIP, 0, index(f), -1, 0, 0, f->w.p}, f->job = FALL, f->step = 0, f->t = 0, f->noise = f->w.v; else m.wait = 2;
                 return;
             case 2: {
-                if (flat2(SHOP, watcher) > 55 || clockOf < 7) { m.wait = 3; return; }
+                if (flat2(SHOP, watcher) > 55 || sunHour < 6) { m.wait = 3; return; }
                 // two who are far away just now: one comes out of the shop, the other one after him
                 int got[2] = {-1, -1}, n = 0;
                 for (size_t i = 0; i < folk.size() && n < 2; i++) if (folk[i].job == PASSER && flat2(folk[i].w.p, watcher) > 30) got[n++] = int(i);

@@ -1,0 +1,20 @@
+# main street, the shop, a car near by
+wait 1
+stand -52 -2.25 -10.4 1.2 -0.02
+wait 4
+shot a
+stand -46.5 -2.2 -12 3.14 -0.05
+wait 2
+shot b
+stand -46 -2.2 0.6 1.9 -0.15
+wait 1
+shot c
+stand -36.5 -2.25 -9.0 0.9 -0.12
+wait 2
+shot d
+stand -56 -2.25 -94 1.57 0.0
+wait 3
+shot e
+stand -62 -2.25 64 -1.4 0.0
+wait 3
+shot f

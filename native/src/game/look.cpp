@@ -221,7 +221,7 @@ void Game::walk(float dt) {
     hero_.hop = clampf(hero_.hop, -0.5f, 0.5f) * std::exp(-11 * dt), hero_.dip = approach(hero_.dip, 0, 9, dt);
     // the edge of what has been built, and nobody falls out of the world
     vec3& q = hero_.s.foot;
-    q.x = clampf(q.x, -118, 52), q.z = clampf(q.z, -62, 12);
+    q.x = clampf(q.x, -178, 184), q.z = clampf(q.z, -102, 74.5f);
     if (q.y < CELLAR_Y - 1.5f || !std::isfinite(q.x + q.y + q.z)) q = safe_, hero_.s.vy = 0, hero_.s.air = false, walkV_ = {};
     else if (!hero_.s.air && (safeT_ -= dt) <= 0) { safeT_ = 0.5f; if (earth.fits(q)) safe_ = q; }
 }
@@ -273,7 +273,7 @@ void Game::drawMyself(SceneView& v) {
     const vec3 mid = me_.p + vec3{0, 0.8f, 0};
     const world::Place& flat_ = world::place(world::FLAT);
     const bool in = mid.x > flat_.lo.x && mid.x < flat_.hi.x && mid.z > flat_.lo.z && mid.z < flat_.hi.z && mid.y > flat_.lo.y;
-    g.model = model, g.sector = site_ != HOME ? world::PLANT : in ? world::FLAT : world::TOWN, g.at = mid, g.r = 1.3f, g.probe = world::probeAt(world::Sector(g.sector), mid);
+    g.model = model, g.sector = site_ != HOME ? world::PLANT : in ? world::FLAT : world::under(mid), g.at = mid, g.r = 1.3f, g.probe = world::probeAt(world::Sector(g.sector), mid);
     stride::pose(me_, rest, 1.63f, g.bones);
     v.figures.push_back(std::move(g));
     for (const stride::Foot& q : me_.foot) {

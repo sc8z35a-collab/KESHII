@@ -1,0 +1,49 @@
+# The real renderer on a machine without a graphics chip: plays the scripts that stand in .github/run/look (tools/dev/plays/<name>.txt) and writes the pictures
+# into the log (tools/ci/look.sh <job> <folder>). Starts only when that file changes.
+name: look
+on:
+  push:
+    branches: [claude/wonderful-shannon-slo2o2]
+    paths: ['.github/run/look']
+permissions: { contents: read, actions: read }
+env:
+  # the names of commits are longer here than actions/checkout knows (SHA-256), so the code is fetched by hand; NOT = what is left out
+  GET: |
+    set -e; git clone -q --filter=blob:none --no-checkout --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" .; git config core.sparseCheckout true
+    { echo '/*'; for x in $NOT; do echo "!$x"; done; } > .git/info/sparse-checkout; git fetch -q --filter=blob:none --depth 1 origin "$GITHUB_SHA"; git checkout -q --detach "$GITHUB_SHA"
+  NDK: 30.0.16248370
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: code
+        env: { NOT: "/data/ /docs/" }
+        run: eval "$GET"
+      - uses: actions/cache@v4
+        id: glslc
+        with: { path: ~/shader-tools, key: 'shader-tools-2-${{ env.NDK }}' }
+      - name: shader tools
+        if: steps.glslc.outputs.cache-hit != 'true'
+        run: |
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;$NDK" < /dev/null | tail -n 2
+          mkdir -p ~/shader-tools && cp -rL $ANDROID_HOME/ndk/$NDK/shader-tools/linux-x86_64 ~/shader-tools/
+          for f in $ANDROID_HOME/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/lib/libc++*.so*; do cp -L $f ~/shader-tools/linux-x86_64/; done
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: 'ccache-host-${{ github.sha }}', restore-keys: ccache-host- }
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache libvulkan-dev libvulkan1 mesa-vulkan-drivers python3-pil > /dev/null
+      - name: build
+        run: |
+          mkdir -p fail; export LD_LIBRARY_PATH=$HOME/shader-tools/linux-x86_64; ccache -M 1500M > /dev/null
+          cmake -S native -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLSLC=$HOME/shader-tools/linux-x86_64/glslc -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache > cmake.log
+          ninja -C b -k 0 keshii_host > build.log 2>&1 || { grep -E 'error|undefined|FAILED' build.log | sort -u | cut -c1-300 | head -40 | tee fail/build.txt; tools/ci/say.sh fail; exit 1; }
+      - name: play the scripts
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tools/ci/last.sh surfaces-living new && cp new/*.ktex assets/world/ 2> /dev/null; tools/ci/last.sh cries-pack packs; cp packs/sounds*.pack assets/ 2> /dev/null; rm -rf new packs; python3 tools/ci/slim.py assets 1024
+          mkdir -p pictures; export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) KESHII_ASSETS=$PWD/assets KESHII_NOVALIDATE=1
+          one() { k=$1; mkdir -p pictures/$k; KESHII_DATA=$(mktemp -d) timeout 2400 b/keshii_host play pictures/$k ${SIZE:-1040} ${HIGH:-480} tools/dev/plays/$k.txt > pictures/$k.log 2>&1 || { echo "ended with $?"; grep -E 'wrong|WRONG' pictures/$k.log | tail -n 14; tail -n 4 pictures/$k.log; } > fail/play-$k.txt; python3 tools/ci/show.py pictures/$k $k 2000 > $k.b64; }
+          export -f one; xargs -P 4 -I{} bash -c 'one {}' < .github/run/look; cat *.b64; tail -n 6 pictures/*.log; tail -n 8 fail/* 2> /dev/null; tools/ci/say.sh fail || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: pictures, retention-days: 15, if-no-files-found: ignore }

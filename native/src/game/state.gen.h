@@ -1,6 +1,6 @@
 // Written by tools/state/gen.py: every field of everything the game consists of. Do not edit.
 #pragma once
-constexpr uint32_t STATE_KEY = 0x41e667d8u;
+constexpr uint32_t STATE_KEY = 0x9f34eec9u;
 namespace state {
 #define F(T, f) if constexpr (A::named) a.name(#T "." #f); a(v.f);
 template <class A> void io(A& a, Heads& v);
@@ -953,16 +953,16 @@ template <class A> void io(A& a, Stage& v) {
     F(Stage, foundT_) F(Stage, agreed_) F(Stage, councils_) F(Stage, broken_) F(Stage, wishes_) F(Stage, settled_) F(Stage, parties_) F(Stage, together_)
     F(Stage, ayes_) F(Stage, promises_) F(Stage, begun_) F(Stage, asked_) F(Stage, toldOf_) F(Stage, admitted_) F(Stage, refused_) F(Stage, thrownOut_)
     F(Stage, outcasts_) F(Stage, meetings_) F(Stage, missedIt_) F(Stage, successions_) F(Stage, dissolved_) F(Stage, spread_) F(Stage, pleads_) F(Stage, takenBack_)
-    F(Stage, rovers) F(Stage, watcher) F(Stage, cars) F(Stage, folk) F(Stage, players) F(Stage, mishap) F(Stage, ball) F(Stage, gaze) F(Stage, lights) F(Stage, beasts)
-    F(Stage, beastId_) F(Stage, beastTurn_) F(Stage, trips_) F(Stage, solo_) F(Stage, detours_) F(Stage, lostHold_) F(Stage, homecomings_) F(Stage, reached_)
-    F(Stage, strayed_) F(Stage, drains_) F(Stage, climbed_) F(Stage, scaled_) F(Stage, fallen_) F(Stage, run_) F(Stage, hunted_) F(Stage, starved_) F(Stage, born_)
-    F(Stage, repelled_) F(Stage, bitten_) F(Stage, ticks_) F(Stage, grabbed_) F(Stage, survived_) F(Stage, attacks_) F(Stage, predators) F(Stage, hunters)
-    F(Stage, hunterT_) F(Stage, uproar) F(Stage, alarms_) F(Stage, stood_) F(Stage, abandoned_) F(Stage, pulled_) F(Stage, slain_) F(Stage, poisoned_) F(Stage, hunts_)
-    F(Stage, shaken_) F(Stage, dragged_) F(Stage, eaten_) F(Stage, blows_) F(Stage, ate_) F(Stage, saved_) F(Stage, server) F(Stage, storm) F(Stage, held_)
-    F(Stage, stings) F(Stage, storms_) F(Stage, rescued_) F(Stage, argued_) F(Stage, refusedHelp_) F(Stage, coups_) F(Stage, conscripts_) F(Stage, applied_)
-    F(Stage, afar_) F(Stage, m_free_) F(Stage, takings_) F(Stage, returned_) F(Stage, guardedDead_) F(Stage, robbedDead_) F(Stage, kept_) F(Stage, tokens_)
-    F(Stage, tookOf_) F(Stage, communions_) F(Stage, rites_) F(Stage, hauled_) F(Stage, crews) F(Stage, teams) F(Stage, crewDue_) F(Stage, votes_) F(Stage, crewT_)
-    F(Stage, teamT_) F(Stage, founded_) F(Stage, doings_) F(Stage, crewBeats_) F(Stage, crowns_) F(Stage, meals_) F(Stage, scolded_) F(Stage, offered_)
+    F(Stage, rovers) F(Stage, watcher) F(Stage, cars) F(Stage, folk) F(Stage, players) F(Stage, mishap) F(Stage, ball) F(Stage, sunHour) F(Stage, gaze)
+    F(Stage, lights) F(Stage, beasts) F(Stage, beastId_) F(Stage, beastTurn_) F(Stage, trips_) F(Stage, solo_) F(Stage, detours_) F(Stage, lostHold_) F(Stage, homecomings_)
+    F(Stage, reached_) F(Stage, strayed_) F(Stage, drains_) F(Stage, climbed_) F(Stage, scaled_) F(Stage, fallen_) F(Stage, run_) F(Stage, hunted_) F(Stage, starved_)
+    F(Stage, born_) F(Stage, repelled_) F(Stage, bitten_) F(Stage, ticks_) F(Stage, grabbed_) F(Stage, survived_) F(Stage, attacks_) F(Stage, predators)
+    F(Stage, hunters) F(Stage, hunterT_) F(Stage, uproar) F(Stage, alarms_) F(Stage, stood_) F(Stage, abandoned_) F(Stage, pulled_) F(Stage, slain_) F(Stage, poisoned_)
+    F(Stage, hunts_) F(Stage, shaken_) F(Stage, dragged_) F(Stage, eaten_) F(Stage, blows_) F(Stage, ate_) F(Stage, saved_) F(Stage, server) F(Stage, storm)
+    F(Stage, held_) F(Stage, stings) F(Stage, storms_) F(Stage, rescued_) F(Stage, argued_) F(Stage, refusedHelp_) F(Stage, coups_) F(Stage, conscripts_)
+    F(Stage, applied_) F(Stage, afar_) F(Stage, m_free_) F(Stage, takings_) F(Stage, returned_) F(Stage, guardedDead_) F(Stage, robbedDead_) F(Stage, kept_)
+    F(Stage, tokens_) F(Stage, tookOf_) F(Stage, communions_) F(Stage, rites_) F(Stage, hauled_) F(Stage, crews) F(Stage, teams) F(Stage, crewDue_) F(Stage, votes_)
+    F(Stage, crewT_) F(Stage, teamT_) F(Stage, founded_) F(Stage, doings_) F(Stage, crewBeats_) F(Stage, crowns_) F(Stage, meals_) F(Stage, scolded_) F(Stage, offered_)
     F(Stage, extorted_) F(Stage, oaths_) F(Stage, honoured_) F(Stage, expelled_) F(Stage, joined_) F(Stage, marches_) F(Stage, musters_) F(Stage, orders_)
     F(Stage, tasksDone_) F(Stage, refusals_) F(Stage, rescues_) F(Stage, failed_) F(Stage, called_) F(Stage, addressT_) F(Stage, clockOf) F(Stage, addressed_)
     F(Stage, reasonsTold_) F(Stage, answeredHim_) F(Stage, turfDue_) F(Stage, lostTurf) F(Stage, retakes_) F(Stage, won_) F(Stage, marked_) F(Stage, guests_)
