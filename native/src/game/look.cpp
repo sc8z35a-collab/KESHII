@@ -42,11 +42,23 @@ static Viewpoint facing(vec3 at, vec3 to) {
 }
 static float turned(float from, float to) { return from + std::remainder(to - from, 2 * PI); }
 
+// The basin: how far its walls reach from its origin, and the nearest place at them to stand at (the back wall is too high and too near to the pipes).
+static constexpr vec2 BRIM{1.68f, 0.99f};
+static vec2 brim(vec3 foot) {
+    const vec3 p = foot - ORIGIN[PIT];
+    constexpr float off = 0.25f;
+    const vec2 front{clampf(p.x, -1.40f, 1.40f), BRIM.y + off}, side{(p.x > 0 ? 1.f : -1.f) * (BRIM.x + off), clampf(p.z, -0.45f, 0.75f)};
+    return length(vec2{p.x, p.z} - front) <= length(vec2{p.x, p.z} - side) ? front : side;
+}
+
 // Where one stands for the bench, the basin, the glass house, the desk.
 Viewpoint Game::pose(View v) const {
     switch (v) {
         case View::Bench: return {ORIGIN[FACTORY] + vec3{0, 0.20f, 0.47f}, 8 * DEG, -13 * DEG};
-        case View::Pit: return {ORIGIN[PIT] + vec3{0, 0.34f, 0.46f}, 0, -21.5f * DEG};
+        case View::Pit: {                                       // over the kerb wherever he stands at it: in front or at one of the sides
+            const vec3 in = std::fabs(rim_.x) > BRIM.x ? vec3{rim_.x > 0 ? -1.f : 1.f, 0, 0} : vec3{0, 0, -1};
+            return {ORIGIN[PIT] + vec3{rim_.x, 0.46f, rim_.y} + in * 0.34f, std::atan2(in.x, -in.z), -29 * DEG};
+        }
         case View::Desk: { const vec3 at{0.05f, DESK_Y + 0.032f, 0.225f}; return facing(at + vec3{0.10f, 0.17f, 0.26f}, at); }
         case View::Street: return {{-14, HALL_Y - 0.15f + man::EYES, -14}, -90 * DEG, 2 * DEG};
         case View::Gate: return {GATE + vec3{1.5f, 0.35f, 9}, -8 * DEG, 2 * DEG};
@@ -187,6 +199,7 @@ void Game::walk(float dt) {
         settle(-1);
     }
     if (hero_.at == FREE) { if (push > 0) putHim(eye_); else return; }
+    if (site_ == PIT) rim_ = brim(hero_.s.foot);
     stride_ = push > 0.94f ? stride_ + dt : std::max(0.f, stride_ - 4 * dt);
     const float v = lerp(WALK, RUN, smooth(0.5f, 1.1f, stride_)) * (push > 0 ? 0.25f + 0.75f * push : 0.f);
     const vec3 f{std::sin(eye_.yaw), 0, -std::cos(eye_.yaw)}, r{std::cos(eye_.yaw), 0, std::sin(eye_.yaw)};

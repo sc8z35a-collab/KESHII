@@ -614,6 +614,7 @@ class Game {
     void reel(float dt, Fx& fx);
     void project(SceneView& v);
     bool ghost_ = false;           // only to look on: nobody and nothing can be touched
+    vec2 rim_{0, 1.24f};           // where at the edge of the basin he leans in, from its origin
     float ghostAsk_ = 0;           // somebody was touched all the same: said so for so long
     float handled_ = 0, rough_ = 0;// how long one of them has been in the hand, and how roughly
     Actor* onHeater() const;

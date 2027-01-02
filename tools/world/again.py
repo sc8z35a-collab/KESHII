@@ -55,19 +55,21 @@ def page(w, first, card, Q, size=4096, old=1.25, dens=None):
 TUBES = [dict(kind='rect', c=(-89.7, y, -3.695 + 5.6 - .66), ux=(12.5, 0, 0), uz=(0, .15, 0), n=(0, 0, -1), power=760.0, group='key', name='tubes%d' % y) for y in (33.5, 38.4, 43.4, 48.2)]
 def for_bake(w, d):
     """the sector as bake.py wants it: arrays and a list of materials, lamps, rooms"""
-    os.makedirs(d, exist_ok=True); b = lambda a: np.stack([a[..., 0], -a[..., 2], a[..., 1]], -1); GR = ('key', 'env', 'prac'); np.savez(d + '/plant.npz', p=b(w.P).reshape(-1, 3).astype(np.float32), n=b(w.N).reshape(-1, 3).astype(np.float32), uv=w.U.reshape(-1, 2).astype(np.float32), luv=w.L.reshape(-1, 2).astype(np.float32), m=w.M, part=w.part, probe=w.room); mats, avg = [], []
+    os.makedirs(d, exist_ok=True); b = lambda a: np.stack([a[..., 0], -a[..., 2], a[..., 1]], -1); GR = ('key', 'env', 'prac'); np.savez(f'{d}/{w.name}.npz', p=b(w.P).reshape(-1, 3).astype(np.float32), n=b(w.N).reshape(-1, 3).astype(np.float32), uv=w.U.reshape(-1, 2).astype(np.float32), luv=w.L.reshape(-1, 2).astype(np.float32), m=w.M, part=w.part, probe=w.room); mats, avg = [], []
     for i, r in enumerate(w.mats):
         t = kw.tex(r); k = ((w.cls[w.M == i][:1].tolist() or [0])[0]); g = int(r[7]) if r[7] >= 0 else -1; e = r[4:7]; tint = np.clip(r[:3] * (r[28] if t[0] >= 0 and r[28] > 0 else 1), 0, .9) * (1 - .35 * r[17])
         mats.append(dict(name=str(i), es=float(e.max()) if g >= 0 else 0, emit=[float(v / max(e.max(), 1e-6)) for v in e], group=GR[max(g, 0)], glass=[.85, .9, .88] if k == 2 else None, cut=k == 1, mul=k == 3, alb=None, tint=[1, 1, 1], scale=1, rot=0, blink=[float(v) for v in r[24:27]])); avg.append([[float(v) for v in tint], .5 if k == 1 else 1.0])
-    L = list(TUBES); ba = lambda v: [float(v[0]), float(-v[2]), float(v[1])]
+    L = list(TUBES) if w.name == 'plant' else []; ba = lambda v: [float(v[0]), float(-v[2]), float(v[1])]
     for i, l in enumerate(w.lights):
         k = int(l['kind']); q = dict(kind=('rect', 'point', 'window')[k], name='l%d' % i, c=ba(l['c']), group=GR[int(l['group'])], n=ba(l['n']))
         if k == 1: q.update(radius=float(l['hx']), power=float(l['rad'] * 4 * math.pi ** 2))
         else: q.update(ux=[v * float(l['hx']) for v in ba(l['ux'])], uz=[v * float(l['hy']) for v in ba(l['uz'])], power=float(l['rad'] * math.pi * 4 * l['hx'] * l['hy']))
         L.append(q)
-    L.append(dict(kind='point', name='passage', c=[-93.8, 37.5, -6.295 + 1.95], radius=.04, power=9.0, group='key')); json.dump(dict(mats=mats, avg=avg, lights=L, atlas=4096, part_names=w.parts, probes=[dict(at=ba(p['at']), name=p['name'].decode(), sector='plant') for p in w.probes]), open(d + '/plant.json', 'w')); print('for baking:', len(w.P), 'triangles', len(L), 'lamps')
+    if w.name == 'plant': L.append(dict(kind='point', name='passage', c=[-93.8, 37.5, -6.295 + 1.95], radius=.04, power=9.0, group='key'))
+    json.dump(dict(mats=mats, avg=avg, lights=L, atlas=4096, part_names=w.parts, probes=[dict(at=ba(p['at']), name=p['name'].decode(), sector=w.name) for p in w.probes]), open(f'{d}/{w.name}.json', 'w')); print('for baking:', len(w.P), 'triangles', len(L), 'lamps')
 def make(src):
     w = kw.World('plant', src + '/plant.kwld'); strip(w); solids(w); at = {v: int(k) for k, v in NAMES['names'].items()}; s = Work(w, at, dict(SCALE)); port = line.build(s); cellar.build(s, w); cellar.lamps(w); first, card, Q, body = s.done(); page(w, first, card, Q); return w, first, body
 if __name__ == '__main__':
+    if sys.argv[1] == 'for_bake': for_bake(kw.World(sys.argv[2]), sys.argv[3]); sys.exit()
     w, first, body = make(sys.argv[1]); used = np.unique(w.M); w.save(os.environ.get('OUT'))
     if '--bake' in sys.argv: for_bake(w, sys.argv[sys.argv.index('--bake') + 1])

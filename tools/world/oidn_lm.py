@@ -21,23 +21,24 @@ _dev = None
 
 
 def _run(rgb, kind):
-    import pyoidn as o
+    """the library itself (Ubuntu: libopenimagedenoise-dev), through its C interface"""
+    import ctypes as C, ctypes.util
     global _dev
+    L = C.CDLL(ctypes.util.find_library('OpenImageDenoise'))
+    P, Z = C.c_void_p, C.c_size_t
+    for f, r, t in (('oidnNewDevice', P, [C.c_int]), ('oidnCommitDevice', None, [P]), ('oidnNewFilter', P, [P, C.c_char_p]), ('oidnSetSharedFilterImage', None, [P, C.c_char_p, P, C.c_int, Z, Z, Z, Z, Z]), ('oidnCommitFilter', None, [P]),
+                    ('oidnExecuteFilter', None, [P]), ('oidnReleaseFilter', None, [P]), ('oidnGetDeviceError', C.c_int, [P, C.POINTER(C.c_char_p)])):
+        q = getattr(L, f); q.restype, q.argtypes = r, t
+    flag = getattr(L, 'oidnSetFilterBool', None) or L.oidnSetFilter1b; flag.restype, flag.argtypes = None, [P, C.c_char_p, C.c_bool]
     h, w = rgb.shape[:2]
-    a = np.ascontiguousarray(rgb.astype(np.float32))
-    out = np.empty_like(a)
+    a = np.ascontiguousarray(rgb.astype(np.float32)); out = np.empty_like(a)
     if _dev is None:                                 # one for all: each of them keeps a hundred megabytes and more
-        _dev = o.Device()
-        _dev.commit()
-    f = o.Filter(_dev, kind)
-    f.set_image('color', a, o.OIDN_FORMAT_FLOAT3, w, h)
-    f.set_image('output', out, o.OIDN_FORMAT_FLOAT3, w, h)
-    if kind == 'RT':
-        f.set_bool('hdr', True)
-    f.commit()
-    f.execute()
-    if hasattr(f, 'release'):
-        f.release()
+        _dev = L.oidnNewDevice(0); L.oidnCommitDevice(_dev)
+    f = L.oidnNewFilter(_dev, kind.encode())
+    for n, q in ((b'color', a), (b'output', out)): L.oidnSetSharedFilterImage(f, n, q.ctypes.data, 3, w, h, 0, 0, 0)
+    if kind == 'RT': flag(f, b'hdr', True)
+    L.oidnCommitFilter(f); L.oidnExecuteFilter(f); m = C.c_char_p(); e = L.oidnGetDeviceError(_dev, C.byref(m)); L.oidnReleaseFilter(f)
+    if e: raise RuntimeError(m.value)
     return out
 
 

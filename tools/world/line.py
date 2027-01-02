@@ -224,7 +224,7 @@ def build(s):
     s.block(((ra + rb) / 2, BY, .42), (rb - ra, .56, .84), 5); s.box((rb + .01, BY, hz(rb) + .12), (.03, .56, .16), 'pl_yellow', .004)
     for x in (-81.35, -79.20, -78.80): carton(s, (x, BY, hz(x) + .055), yaw=0)
     # 11 ---- the dock: full pallets, a rack for the cartons that wait, a truck to move them
-    for (x, y, k) in ((-77.6, 39.9, 3), (-77.6, 38.5, 2), (-79.3, 39.4, 1)):
+    for (x, y, k) in ((-79.25, 40.72, 3), (-77.95, 40.72, 2), (-77.55, 42.62, 1)):
         t = pallet(s, (x, y, 0), 90)
         for l in range(k):
             for i in range(3):

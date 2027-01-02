@@ -155,8 +155,9 @@ vec3 Stage::curio(const Actor& a, int& what) {
     } else if (site == PIT) {
         l.push_back({{0.05f, f.y, -0.20f}, 7});                                             // the drain
         l.push_back({{0.44f, f.y, -0.24f}, 8}), l.push_back({{-0.37f, f.y, -0.20f}, 9});    // the lift; the machine, from a safe distance
-        for (float x : {-0.5f, -0.2f, 0.25f, 0.5f}) l.push_back({{x, f.y, -0.575f}, 1});
-        l.push_back({{0.572f, f.y, -0.05f}, 1}), l.push_back({{-0.572f, f.y, -0.02f}, 1});
+        for (float x : {-0.70f, -0.2f, 0.25f, 0.72f}) l.push_back({{x, f.y, -0.575f}, 1});
+        l.push_back({{1.545f, f.y, 0.05f}, 1}), l.push_back({{-1.545f, f.y, 0.02f}, 1}), l.push_back({{-0.3f, f.y, 0.86f}, 1}), l.push_back({{0.3f, f.y, 0.86f}, 1});
+        for (vec3 p : {vec3{-1.33f, f.y, -0.30f}, vec3{-0.93f, f.y, -0.40f}, vec3{-1.33f, f.y, 0.34f}, vec3{1.16f, f.y, -0.38f}, vec3{-0.87f, f.y, 0.50f}, vec3{0.66f, f.y, 0.55f}, vec3{0.95f, f.y, 0.12f}}) l.push_back({p, 6});      // cartons, the boards, the bricks
         for (const Bit& b : bits) if (b.body >= 0) l.push_back({phys.bodies[size_t(b.body)].p, 10});
     } else {
         for (vec3 p : {vec3{-0.30f, f.y, 0.10f}, vec3{0.17f, f.y, 0.02f}, vec3{0.40f, f.y, 0.06f}, vec3{-0.12f, f.y, 0.15f}, vec3{0.05f, f.y, 0.17f}}) l.push_back({p, 11});

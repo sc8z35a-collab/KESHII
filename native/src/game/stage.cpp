@@ -92,7 +92,7 @@ void Stage::build(int s) {
                           patch({-0.25f, 0.006f, -0.515f}, {1, 0, 0}, 0.60f, {0, 0, 1}, 0.34f, {0, 1, 0}), patch({-0.28f, 0.40f, -0.52f}, {1, 0, 0}, 0.66f, {0, -1, 0}, 0.40f, {0, 0, 1})};
         fluids.patches.push_back(targetPatch({0.435f, 0, -0.300f}, -0.514f));
     } else if (s == PIT) {
-        lo = {-0.60f, -0.02f, -0.60f}, hi = {0.60f, 0.42f, 0.15f};
+        lo = {-1.55f, -0.02f, -0.60f}, hi = {1.55f, 0.42f, 0.89f};          // tools/world/cellar.py: the ground inside the walls
         // the basin is dished toward the drain: four gently tilted slabs and flat margins
         const float th = 0.0238f;
         for (int k = 0; k < 4; k++) {
@@ -104,7 +104,7 @@ void Stage::build(int s) {
             f.c = vec3{0.02f, -0.010f, -0.24f} - n * 0.02f, f.h = {0.42f, 0.02f, 0.42f}, f.mat = M_CONCRETE, f.id = ST_FLOOR, f.friction = 0.8f;
             phys.statics.push_back(f);
         }
-        addStatic({0.55f, -0.02f, -0.22f}, {0.11f, 0.02f, 0.45f}, M_CONCRETE, ST_FLOOR), addStatic({-0.53f, -0.02f, -0.22f}, {0.13f, 0.02f, 0.45f}, M_CONCRETE, ST_FLOOR);
+        addStatic({1.03f, -0.02f, 0.15f}, {0.59f, 0.02f, 0.79f}, M_CONCRETE, ST_FLOOR), addStatic({-1.01f, -0.02f, 0.15f}, {0.61f, 0.02f, 0.79f}, M_CONCRETE, ST_FLOOR), addStatic({0.02f, -0.02f, 0.56f}, {0.42f, 0.02f, 0.38f}, M_CONCRETE, ST_FLOOR);
         addStatic({-0.455f, 0.018f, -0.235f}, {0.095f, 0.018f, 0.085f}, M_METAL, ST_FLOOR), addStatic({-0.455f, 0.041f, -0.235f}, {0.075f, 0.005f, 0.065f}, M_METAL, ST_PRESS);
         for (int k = -1; k <= 1; k += 2) {
             Static c;
@@ -114,10 +114,10 @@ void Stage::build(int s) {
         addStatic({0.470f, 0.004f, -0.300f}, {0.080f, 0.004f, 0.070f}, M_METAL, ST_LIFT);
         for (int k = 0; k < 4; k++) addStatic({0.470f + (k & 1 ? 0.072f : -0.072f), 0.215f, -0.300f + (k & 2 ? 0.062f : -0.062f)}, {0.005f, 0.22f, 0.005f}, M_METAL, ST_WALL);
         // the walls of the basin: high at the back and at the sides, a kerb in front
-        addStatic({0, 0.19f, -0.665f}, {0.70f, 0.21f, 0.04f}, M_CONCRETE, ST_WALL), addStatic({0, 0.02f, 0.215f}, {0.70f, 0.05f, 0.035f}, M_CONCRETE, ST_WALL);
-        for (int k = -1; k <= 1; k += 2) addStatic({0.675f * float(k), 0.19f, -0.20f}, {0.04f, 0.21f, 0.475f}, M_CONCRETE, ST_WALL);
+        addStatic({0, 0.19f, -0.665f}, {1.68f, 0.21f, 0.04f}, M_CONCRETE, ST_WALL), addStatic({0, 0.02f, 0.955f}, {1.68f, 0.05f, 0.035f}, M_CONCRETE, ST_WALL);
+        for (int k = -1; k <= 1; k += 2) addStatic({1.64f * float(k), 0.19f, 0.1475f}, {0.04f, 0.21f, 0.7725f}, M_CONCRETE, ST_WALL);
         exitDir = {0.8f, 0.4f, -0.3f};
-        fluids.patches = {patch({-0.635f, 0, -0.62f}, {1, 0, 0}, 1.27f, {0, 0, 1}, 0.82f, {0, 1, 0}), patch({-0.635f, 0.34f, -0.625f}, {1, 0, 0}, 1.27f, {0, -1, 0}, 0.34f, {0, 0, 1})};
+        fluids.patches = {patch({-1.60f, 0, -0.625f}, {1, 0, 0}, 3.20f, {0, 0, 1}, 1.545f, {0, 1, 0}), patch({-1.60f, 0.40f, -0.625f}, {1, 0, 0}, 3.20f, {0, -1, 0}, 0.40f, {0, 0, 1})};
     }
     for (Static& g : scenery(s)) phys.statics.push_back(g);
     podStatics();

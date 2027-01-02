@@ -124,7 +124,7 @@ int Stage::placeName(vec3 p, int but) const {
         if (flat(p - vec3{-0.455f, 0, -0.235f}) < 0.15f) return PRESS;
         for (auto& a : actors) if (a->e.dead && a->e.id != but && flat(foot(*a) - p) < 0.06f) return DEAD;
         for (auto& a : actors) if (owns(*a, p, 0.05f)) return TURF;
-        if (std::fabs(p.x) > 0.5f || p.z < -0.5f) return WALL;
+        if (std::fabs(p.x) > 1.46f || p.z < -0.5f) return WALL;
     } else {
         if (boxR > 0 && flat(p - boxAt) < 0.10f) return BOX;
         if (flat(p) < 0.08f && p.y > 0.02f) return TABLE;

@@ -21,7 +21,7 @@ namespace T_ = says::Tide;
 namespace {
 float flat(vec3 d) { return std::sqrt(d.x * d.x + d.z * d.z); }
 constexpr float WALL_TOP = 0.07f, CELLAR = -0.58f;                    // the pit stands on the floor of the cellar like a box
-const vec3 WALL{0.22f, 0, 0.215f}, OUT{0, 0, 1};                     // where they come over it: the kerb in front, 7 cm thick and as high
+const vec3 WALL{0.22f, 0, 0.955f}, OUT{0, 0, 1};                     // where they come over it: the kerb in front, 7 cm thick and as high
 const vec3 GAP_{0.465f, 0.001f, -0.540f};                            // between the crates, as in nights.cpp
 constexpr float JAM = 75;                                             // s until the belt runs again by itself
 constexpr int DRESSING = 800;                                        // yen, for a hand that has been cut to pieces

@@ -475,7 +475,7 @@ vec3 Stage::refuge(const Actor& a, vec3 from) const {
                 }
         } else for (vec3 p : {vec3{-0.33f, lo.y, 0.24f}, vec3{0.36f, lo.y, 0.10f}, vec3{0.38f, lo.y, 0.32f}, vec3{-0.10f, lo.y, -0.14f}, vec3{0.12f, lo.y, -0.16f}, vec3{-0.36f, lo.y, -0.10f}}) test(p, p.z < 0 ? 0.2f : 0);
     } else if (site == PIT) {
-        for (vec3 p : {vec3{-0.55f, 0, -0.55f}, vec3{0.55f, 0, -0.50f}, vec3{-0.55f, 0, 0.09f}, vec3{0.55f, 0, 0.09f}, vec3{-0.24f, 0, -0.56f}, vec3{0.26f, 0, -0.56f}, vec3{0.02f, 0, 0.11f}, vec3{-0.33f, 0, -0.24f}}) test(p, 0);
+        for (vec3 p : {vec3{-1.33f, 0, -0.38f}, vec3{-0.93f, 0, -0.46f}, vec3{-1.36f, 0, 0.34f}, vec3{1.50f, 0, -0.05f}, vec3{-1.50f, 0, 0.84f}, vec3{1.50f, 0, 0.84f}, vec3{-0.24f, 0, -0.56f}, vec3{0.26f, 0, -0.56f}, vec3{0.02f, 0, 0.84f}, vec3{-0.70f, 0, -0.10f}, vec3{1.16f, 0, -0.38f}, vec3{0.66f, 0, 0.84f}}) test(p, p.y == 0 && std::fabs(p.x) > 0.9f && p.z < 0.4f ? 0.15f : 0);
     } else {
         for (vec3 p : {vec3{-0.36f, 0, 0.10f}, vec3{-0.55f, 0, 0.08f}, vec3{0.34f, 0, 0.13f}, vec3{0.12f, 0, 0.17f}, vec3{0.54f, 0, 0.17f}, vec3{-0.40f, 0, -0.10f}, vec3{0.33f, 0, -0.06f}}) test(p, 0);
     }
@@ -770,7 +770,7 @@ void Stage::offers(Actor& a, std::vector<Offer>& out) {
         } else if (hands) offer(D_KNOCK, {f.x, f.y, tp.d / 2 - 0.004f}, 0.030f, 0);
     } else if (site == PIT && hands) {
         offer(D_ESCAPE, a.e.mind.why.due(0.5f) ? vec3{0, 0, -0.585f} : vec3{0.47f, 0, -0.30f}, 0.05f, 0.1f, -1, -1, 0.15f);
-        vec3 w = std::fabs(f.x) > 0.42f ? vec3{sgn(f.x) * 0.612f, f.y, f.z} : vec3{f.x, f.y, -0.605f};
+        vec3 w = 1.60f - std::fabs(f.x) < f.z + 0.625f ? vec3{sgn(f.x) * 1.577f, f.y, f.z} : vec3{f.x, f.y, -0.605f};
         offer(D_LICK, w, 0.030f, 0), offer(D_WALL, w, 0.034f, 0);
         vec2 uv;
         if (fluids.patches[0].at(f, 0.05f, uv)) offer(D_SCRUB, f, 1, fluids.patches[0].soiled(uv));
