@@ -656,6 +656,20 @@ struct Player {
             if (c == "wait") s >> t, wait(t);
             else if (c == "shot") s >> x, shot(dir + "/" + x + ".png");
             else if (c == "state") state();
+            else if (c == "gauge") {                                          // what the picture costs, part by part, as on the pause screen
+                static constexpr const char* WHAT[] = {"town and works", "erasers", "faces", "things", "sun", "shade", "glow", "wet", "the rest"};
+                constexpr int N = Game::Gauge::N;
+                s >> x, step(true), G.gauge.start(), G.gauge.run = 4 * (N + 1);
+                while (G.gauge.run > 0) {
+                    const int k = --G.gauge.run % (N + 1);
+                    R.without = k ? 1u << (k - 1) : 0, dev.tag = uint32_t(k) + 1, draw(true), dev.waitIdle();
+                    if (const uint32_t n = dev.gpuTag) G.gauge.ms[n - 1] += dev.gpuMs, G.gauge.n[n - 1]++;
+                }
+                R.without = 0, dev.tag = 0, G.gauge.end(0, 0);
+                std::string l;
+                for (int i = 0; i <= N; i++) l += std::string(WHAT[i]) + " " + std::to_string(lround(G.gauge.share[i])) + ", ";
+                logf("COST %s: %.0f ms; %s", x.c_str(), double(G.gauge.whole), l.c_str());
+            }
             else if (c == "jitter") {
                 float fps = 120;
                 s >> t;

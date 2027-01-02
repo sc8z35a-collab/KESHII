@@ -44,6 +44,7 @@ class Mixer {
     // How the speaking goes: sentences heard, those that never were, seconds of sound in them, seconds it took to get them, the longest wait for one.
     struct Throat { std::atomic<int> said{0}, dropped{0}, waiting{0}; std::atomic<float> sound{0}, spent{0}, late{0}; };
     const Throat& throat() const { return throat_; }
+    float voicing() const { return throat_.sound > 0 ? throat_.spent / throat_.sound : 0; }      // seconds of work for a second of speech
     void render(float* out, int frames);
 
   private:

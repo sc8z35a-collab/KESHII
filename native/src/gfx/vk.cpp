@@ -557,7 +557,7 @@ bool Device::begin() {
             double k = props.limits.timestampPeriod * 1e-6;
             gpuTimes.clear();
             for (uint32_t i = 1; i < f.queryCount; i++) gpuTimes.push_back({f.queryNames[i], double(t[i] - t[i - 1]) * k});
-            gpuMs = 0;
+            gpuMs = 0, gpuTag = f.tag;
             for (auto& [name, ms] : gpuTimes)
                 if (name == "end" && swap) lastMs = std::min(lastMs * 1.02 + 0.002, ms), gpuMs += lastMs;       // may contain a wait for the display
                 else if (name != "late") gpuMs += ms;
@@ -615,6 +615,7 @@ void Device::split() {
 }
 bool Device::end() {
     Frame& f = cur();
+    f.tag = tag;
     timestamp("end");
     VK(vkEndCommandBuffer(f.cmd));
     VkCommandBufferSubmitInfo cs{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};

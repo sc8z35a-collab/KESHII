@@ -223,13 +223,27 @@ void Game::hud(SceneView& v, float dt) {
     long shownMoney = lround(moneyShown_);
     float up = 1 - fade_;
     if (paused) {
-        quad(v, 1, 0, 0, W, H, {0, 0, 0, 0.62f}, {0, 0, 0, 0});
+        quad(v, 1, 0, 0, W, H, {0, 0, 0, gauge.run ? 1.f : 0.62f}, {0, 0, 0, 0});
         button(v, B_RESUME, Icon::Play, W / 2, H / 2, 190);
         button(v, B_SOUND, soundOn ? Icon::Sound : Icon::Mute, W / 2 - 250, H / 2, 124);
         button(v, B_BUZZ, Icon::Shake, W / 2 + 250, H / 2, 124, false, buzzOn ? 1 : 0.4f);
         // how far a finger's way turns his head
         button(v, B_LESS, Icon::Minus, W / 2 - 170, H / 2 + 200, 84, false, sense > 0.21f ? 1 : 0.35f), button(v, B_MORE, Icon::Plus, W / 2 + 170, H / 2 + 200, 84, false, sense < 3.99f ? 1 : 0.35f);
         icon(v, Icon::Finger, W / 2 - 52, H / 2 + 200, 56, PAPER_), number(v, lround(sense * 100), W / 2 - 8, H / 2 + 200, 44, PAPER_, 0, 8);
+        // what a picture costs, part by part
+        button(v, B_GAUGE, Icon::Trend, W - 130, H - 130, 92, gauge.run > 0);
+        if (gauge.whole > 0) {
+            static constexpr Icon WHAT[Gauge::N + 1] = {Icon::House, Icon::Rubber, Icon::Eye, Icon::Carton, Icon::Sun, Icon::Shape, Icon::Lantern, Icon::Drop, Icon::Phone};
+            float big = 1;
+            for (float q : gauge.share) big = std::max(big, q);
+            for (int i = 0; i <= Gauge::N; i++) {
+                const float y = 150 + 62 * float(i), x = W - 430;
+                icon(v, WHAT[i], x, y, 40, PAPER_);
+                quad(v, 1, x + 34, y - 9, 190 * gauge.share[i] / big, 18, i && gauge.share[i] < big ? AMBER : RED, {0, 0, 0, 0});
+                number(v, lround(gauge.share[i]), x + 240, y, 30, PAPER_, 0, 8);
+            }
+            number(v, lround(gauge.whole * 10), W - 430, 150 + 62 * 9 + 6, 26, fade(DIM, 0.8f), 0, 0), number(v, lround(gauge.cpu * 10), W - 320, 150 + 62 * 9 + 6, 26, fade(DIM, 0.8f), 0, 0), number(v, lround(gauge.voice * 100), W - 210, 150 + 62 * 9 + 6, 26, fade(DIM, 0.8f), 0, 8);
+        }
         // from the first morning again: only when held
         float hold = 0;
         for (const Touch& t : touches) if (t.role == Touch::Button && t.button == B_RESTART) hold = sat(t.t / RESTART_HOLD);

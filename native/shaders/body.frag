@@ -154,7 +154,8 @@ void main() {
     thin *= 0.55 * smoothstep(0.42, 0.75, 0.6 * lo + 0.4 * fn);
     alb = mix(alb, alb * vec3(0.66, 0.655, 0.67), thin);
     s.rough = mix(s.rough, 0.78, thin);
-    float smear = fbm(vec3(rest.x * 0.30, rest.y * 0.085, rest.z * 0.30) + seed * 21.0), grit = vnoise(rest * 1.9 + seed * 3.0);
+    vec3 sm = vec3(rest.x * 0.30, rest.y * 0.085, rest.z * 0.30) + seed * 21.0;
+    float smear = vnoise(sm) * 0.58 + vnoise(sm * 2.03 + 17.1) * 0.295, grit = vnoise(rest * 1.9 + seed * 3.0);
     float dirt = sat(smear * 1.15 - 0.42 + 0.30 * (1.0 - smoothstep(0.0, 2.2, rimD)) + 0.32 * (1.0 - smoothstep(0.0, 16.0, rest.y)) + 0.16 * (grit - 0.5)) * sat(dk * 1.9) * (1.0 - eyeMask);
     alb = mix(alb, alb * mix(vec3(0.70, 0.62, 0.50), vec3(0.33, 0.27, 0.20), sat(dirt * 1.4)), sat(dirt * 1.8) * (0.35 + 0.65 * dk));
     alb = mix(alb, vec3(0.13, 0.105, 0.08), 0.34 * dk * smoothstep(0.62, 0.86, grit) * smoothstep(0.40, 0.72, smear) * sat(dirt * 2.0));

@@ -1,0 +1,19 @@
+# what a picture costs, part by part: at the table, as near to a face as it goes, in the basin, in the street, in the park
+wait 1
+gauge table
+by 0 0.085 0 0.012
+wait 0.5
+shot a
+gauge nearest
+by 0 0.2 20 0.03
+wait 0.5
+gauge near
+stand -90.2 -4.05 -42.6 0 -0.1
+wait 1
+gauge basin
+stand -20 -2.2 -13 1.57 0
+wait 1
+gauge street
+stand 60 -2.2 -30 0.5 0
+wait 1
+gauge park

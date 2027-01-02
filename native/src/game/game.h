@@ -18,7 +18,7 @@ enum Btn : int {
     B_BUY, B_EAT, B_SIP, B_SLEEP, B_SHOP, B_DESK, B_COATS, B_JAR_WHITE, B_JAR_BLACK,
     B_DOOR, B_WINDOW, B_COVER, B_MIX_MORE, B_MIX_LESS, B_WATCH, B_NEEDLE, B_BLADE, B_GUN, B_SWEEP, B_BIN, B_SHELF, B_WORK, B_LEAVE, B_SQUEEZE = 39, B_PLUS = 40, B_MINUS = 200, B_PICK = 80, B_HOUSE = 91, B_BALE = 94, B_MIKAN, B_SPECTATE, B_LIFE, B_REPLAY = 100, B_PLUG,  B_LEAD = 92, B_PUTTY = 93, B_WASH = 90,
     B_TAKE = 300, B_BACK = 340, B_PAY = 370,           // the shop in the street: off the shelf, back again, pay
-    B_LEAP = 102, B_STOOP, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP, B_GPS, B_MAP, B_SPRAY
+    B_LEAP = 102, B_STOOP, B_LESS, B_MORE, B_WALK, B_BAGS, B_HOME, B_MOP, B_GPS, B_MAP, B_SPRAY, B_GAUGE
 };
 // Where the finger points while something is held.
 enum Zone : int { Z_AIR, Z_TABLE, Z_TRAY, Z_CHUTE, Z_SCRAP, Z_CARTON, Z_PRESS, Z_LIFT, Z_TANK, Z_PAPER, Z_FEEDER, Z_JAR, Z_POCKET, Z_GLASS, Z_BOARD, Z_HEATER, Z_POD };
@@ -265,6 +265,24 @@ class Game {
     Held held;
     Snip snip;
     bool paused = false;
+    // What a picture costs, part by part, in hundredths (A-74: "a list of what causes the lag, in per cent"); asked for on the pause screen. The
+    // platform draws pictures with one part left out (Renderer::without, in this order) between whole ones and hands in how long each took.
+    struct Gauge {
+        static constexpr int N = 8;              // town and works, erasers, their faces, things, sun, shade close by, glow, blood and water
+        int run = 0, n[N + 1] = {};
+        double ms[N + 1] = {};
+        float share[N + 1] = {}, whole = 0, cpu = 0, voice = 0;      // the last share: what is left over
+        void start() { *this = Gauge{}, run = 16 * (N + 1); }
+        void end(float c, float v) {
+            const auto mean = [&](int i) { return n[i] ? float(ms[i] / n[i]) : 0.f; };
+            whole = mean(0), cpu = c, voice = v;
+            float sum = 0;
+            for (int i = 0; i < N; i++) share[i] = std::max(0.f, whole - mean(i + 1)), sum += share[i];
+            share[N] = std::max(0.f, whole - sum);
+            const float k = 100 / std::max(sum + share[N], 1e-3f);
+            for (float& q : share) q *= k;
+        }
+    } gauge;
     struct { float fps = 0, gpu = 0, scale = 1, cpu = 0, worst = 0, heat = 0, mb = 0; int low[16] = {}; } speed;   // measured by the platform, shown small on the pause screen
     Renderer* R = nullptr;
 

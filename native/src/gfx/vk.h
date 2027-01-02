@@ -67,6 +67,7 @@ struct Frame {
     VkDeviceSize ringPos = 0;
     std::vector<std::function<void()>> trash;
     VkQueryPool queries = VK_NULL_HANDLE;
+    uint32_t tag = 0;
     uint32_t queryCount = 0;
     std::vector<std::string> queryNames;
 };
@@ -102,6 +103,7 @@ struct Device {
     std::vector<VkSemaphore> swapDone;
     uint32_t swapIndex = 0;
     double gpuMs = 0, lastMs = 1;
+    uint32_t tag = 0, gpuTag = 0;          // a note to this picture; that of the picture whose time gpuMs is
     std::vector<std::pair<std::string, double>> gpuTimes;
 
     void init(bool headless, bool validate);

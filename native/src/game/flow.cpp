@@ -547,6 +547,7 @@ void Game::press(int id, Fx& fx) {
         case B_HOME: go(View::Tank), fx.play(Snd::Step, ear, 0.5f, 1); break;
         case B_LEAP: leap(fx); break;
         case B_STOOP: if (const int w = workNear(1.3f); w >= 0) settle(w), fx.play(Snd::Swish, ear, 0.25f, 0.9f); break;
+        case B_GAUGE: gauge.start(); break;
         case B_LESS: sense = std::max(0.2f, sense - (sense > 1.05f ? 0.2f : 0.1f)); break;
         case B_MORE: sense = std::min(4.f, sense + (sense >= 0.95f ? 0.2f : 0.1f)); break;
         case B_BAGS: bags_ = !bags_; break;

@@ -830,7 +830,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     size_t ne = vis.size();
     auto* E = static_cast<EraserGpu*>(d_->alloc(std::max<size_t>(1, ne) * sizeof(EraserGpu), ea));
     auto* FG = static_cast<FaceGpu*>(d_->alloc(std::max<size_t>(1, ne) * sizeof(FaceGpu), faceAddr));
-    struct FaceTile { uint32_t idx; vec4 rect; };
+    struct FaceTile { uint32_t idx; vec4 rect; VkRect2D part; };
     std::vector<FaceTile> tiles;
     float sx = 0, sy = 0, rowH = 0;
     size_t nHi = 0;
@@ -847,16 +847,31 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         FG[k] = fg;
         e.faceRect = {0, 0, 0, 0};
         if (src.showFace && src.showBody) {
-            // texels ~ 1.25 per pixel, in powers of two
-            float want = vis[k].px * 1.25f;
-            float tw = want > 620 && k == 0 ? 1024.f : want > 300 ? 512.f : want > 130 ? 256.f : 128.f;      // only one can be that close and sharp
+            // a little less than a texel per pixel: the grain of the skin comes on top of it
+            static constexpr float STEP[9] = {768, 512, 384, 256, 192, 128, 96, 64, 48};
+            const float want = vis[k].px * 0.90f;
+            float tw = STEP[0];
+            for (int i = 1; i < 9 && want <= STEP[i]; i++) tw = STEP[i];
             float th = std::floor(tw * 28.f / 30.f);
             if (sx + tw > FACE_ATLAS) sx = 0, sy += rowH, rowH = 0;
-            while (tw > 64 && sy + th > FACE_ATLAS) tw *= 0.5f, th = std::floor(tw * 28.f / 30.f);
+            while (tw > 48 && sy + th > FACE_ATLAS) tw *= 0.5f, th = std::floor(tw * 28.f / 30.f);
             if (sy + th <= FACE_ATLAS) {
                 e.faceRect = {sx / FACE_ATLAS, sy / FACE_ATLAS, tw / FACE_ATLAS, th / FACE_ATLAS};
                 e.faceTexel = 1.f / FACE_ATLAS;
-                tiles.push_back({uint32_t(k), e.faceRect});
+                // which part of it will be seen: the corners of a net over the face, with room for how far a body bends
+                float lo[2] = {1, 1}, hi[2] = {0, 0};
+                if (fg.view.z > -0.012f)
+                    for (int j = 0; j <= 8; j++) for (int i = 0; i <= 8; i++) {
+                        const float u = float(i) / 8, t = float(j) / 8;
+                        const vec4 q = F->vp * vec4(vec3{src.g.tx, src.g.ty, src.g.tz} + (src.g.r0 * (-15 + 30 * u) + src.g.r1 * (70 - 28 * t) + src.g.r2 * 8) * 0.001f, 1);
+                        if (q.w > 0.004f && (std::fabs(q.x) > 1.25f * q.w || std::fabs(q.y) > 1.25f * q.w)) continue;
+                        lo[0] = std::min(lo[0], u), hi[0] = std::max(hi[0], u), lo[1] = std::min(lo[1], t), hi[1] = std::max(hi[1], t);
+                    }
+                if (hi[0] >= lo[0]) {
+                    const float x0 = std::floor(sx + tw * std::max(0.f, lo[0] - 0.17f)), x1 = std::ceil(sx + tw * std::min(1.f, hi[0] + 0.17f));
+                    const float y0 = std::floor(sy + th * std::max(0.f, lo[1] - 0.17f)), y1 = std::ceil(sy + th * std::min(1.f, hi[1] + 0.17f));
+                    tiles.push_back({uint32_t(k), e.faceRect, {{int32_t(x0), int32_t(y0)}, {uint32_t(x1 - x0), uint32_t(y1 - y0)}}});
+                }
                 sx += tw, rowH = std::max(rowH, th);
             }
         }
@@ -953,19 +968,21 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     auto pc = [&](const void* p, uint32_t n, uint32_t off = 0) { vkCmdPushConstants(c, d_->layout, VK_SHADER_STAGE_ALL, off, n, p); };
     auto bind = [&](VkPipeline p) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p); };
 
-    drawFilm(c, s, fa);
+    if (!(without & W_WET) || s.filmOnly) drawFilm(c, s, fa);
     d_->timestamp("film");
     if (s.filmOnly) return;
-    drawSun(c, s, F, fa);
+    if (!(without & W_SUN)) drawSun(c, s, F, fa);
+    else F->sunOn = 0;
     light(s, F);
     d_->timestamp("sun");
 
     // ---- faces
     toColor(c, faceA_, false), toColor(c, faceB_, false);
-    if (!tiles.empty()) {
+    if (!tiles.empty() && !(without & W_FACE)) {
         auto p = beginPass(c, FACE_ATLAS, FACE_ATLAS, {{&faceA_, VK_ATTACHMENT_LOAD_OP_DONT_CARE}, {&faceB_, VK_ATTACHMENT_LOAD_OP_DONT_CARE}});
         bind(pFace_);
         for (auto& t : tiles) {
+            vkCmdSetScissor(c, 0, 1, &t.part);
             struct { VkDeviceAddress f, r; vec4 rect; uint32_t idx, pad; } k{fa, faceAddr, t.rect, t.idx, 0};
             pc(&k, sizeof k);
             vkCmdDraw(c, 4, 1, 0, 0);
@@ -981,7 +998,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     toColor(c, preN_), toDepth(c, preD_);
     {
         auto p = beginPass(c, preN_.w, preN_.hgt, {{&preN_, VK_ATTACHMENT_LOAD_OP_CLEAR}}, {&preD_, VK_ATTACHMENT_LOAD_OP_CLEAR});
-        if (reach > 0) {
+        if (reach > 0 && !(without & W_SHADE)) {
             bind(pPre_);
             world_.cull(F->vp, s.origin, eye, 1, reach, false, low_);
             world_.draw(c, fa, low_, 0), world_.drawLiving(c, fa, s.figures, F->vp, s.origin, F->cam + s.origin, 0);
@@ -993,7 +1010,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         VkClearValue one{};
         one.color = {{1, 1, 1, 1}};
         auto p = beginPass(c, occ_.w, occ_.hgt, {{&occ_, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, one}});
-        if (nb) {
+        if (nb && !(without & W_SHADE)) {
             bind(pOcc_);
             struct { VkDeviceAddress f, b; uint32_t d, n; } k{fa, ba, preD_.id, preN_.id};
             pc(&k, sizeof k);
@@ -1039,11 +1056,10 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
                 vkCmdDrawIndexed(c, m.nI, r.n, m.firstI, int32_t(m.firstV), r.at);
             }
         };
-        drawSet(pBody_, body_, bodyHi, bodyLo);
-        drawSet(pWound_, body_, woundHi, woundLo);
-        drawSet(pSleeve_, sleeve_, sleeveHi, sleeveLo);
-        drawProps(pProp_, solid);
-        if (!ag.empty()) {
+        const bool things = !(without & W_THINGS), wet = !(without & W_WET);
+        if (!(without & W_BODY)) drawSet(pBody_, body_, bodyHi, bodyLo), drawSet(pWound_, body_, woundHi, woundLo), drawSet(pSleeve_, sleeve_, sleeveHi, sleeveLo);
+        if (things) drawProps(pProp_, solid);
+        if (!ag.empty() && !(without & W_BODY)) {
             bind(pArm_);
             int l = ag.size() > 24 ? 1 : 0;
             bindIndex(c, arm_[l]);
@@ -1051,13 +1067,14 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
             pc(&k, sizeof k);
             vkCmdDrawIndexed(c, arm_[l].count, uint32_t(ag.size()), 0, 0, 0);
         }
-        if (!s.strands.empty()) {
+        if (!s.strands.empty() && wet) {
             bind(pDrop_);
             VkDeviceAddress k[2] = {fa, d_->push(s.strands.data(), s.strands.size() * sizeof(Strand))};
             pc(k, sizeof k);
             vkCmdDraw(c, 4, uint32_t(s.strands.size()), 0, 0);
         }
         // the world last: most of its pixels are then rejected early where something stands in front
+        if (!(without & W_WORLD)) {
         world_.cull(F->vp, s.origin, eye, 15, 1e9f, false, seen_);
         bind(pWorld_), world_.drawLiving(c, fa, s.figures, F->vp, s.origin, eye, 0), world_.draw(c, fa, seen_, 0);
         bind(pCut_), world_.draw(c, fa, seen_, 1), world_.drawLiving(c, fa, s.figures, F->vp, s.origin, eye, 1);
@@ -1066,8 +1083,9 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         vkCmdDraw(c, 3, 1, 0, 0);
         bind(pMark_), world_.draw(c, fa, seen_, 3);
         bind(pPane_), world_.drawLiving(c, fa, s.figures, F->vp, s.origin, eye, 2), world_.draw(c, fa, seen_, 2);
-        drawProps(pGlass_, clear);
-        if (!s.puffs.empty()) {
+        }
+        if (things) drawProps(pGlass_, clear);
+        if (!s.puffs.empty() && wet) {
             bind(pPuff_);
             VkDeviceAddress q[2] = {fa, d_->push(s.puffs.data(), s.puffs.size() * sizeof(Strand))};
             pc(q, sizeof q);
@@ -1075,7 +1093,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         }
     }
     toRead(c, color_), toRead(c, depth_);
-    for (int i = 0; i < 3; i++) {                          // what stands close around every place: once around, then smoothed across and down
+    for (int i = 0; i < 3 && !(without & W_SHADE); i++) {  // what stands close around every place: once around, then smoothed across and down
         Image& to = near_[i & 1];
         toColor(c, to, false);
         {
@@ -1091,7 +1109,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     d_->timestamp("main");
 
     // ---- bloom
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 6 && !(without & W_GLOW); i++) {
         toColor(c, bloom_[i]);
         {
             auto p = beginPass(c, bloom_[i].w, bloom_[i].hgt, {{&bloom_[i]}});
@@ -1103,7 +1121,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
         }
         toRead(c, bloom_[i]);
     }
-    for (int i = 4; i >= 0; i--) {
+    for (int i = 4; i >= 0 && !(without & W_GLOW); i--) {
         toColor(c, bloom_[i], false);
         {
             auto p = beginPass(c, bloom_[i].w, bloom_[i].hgt, {{&bloom_[i], VK_ATTACHMENT_LOAD_OP_LOAD}});

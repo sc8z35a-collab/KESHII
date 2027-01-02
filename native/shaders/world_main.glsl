@@ -100,7 +100,8 @@ void main() {
     // ---- what the years have done
     float old = sat(m.base + S.age + film.a * 0.9);
     if (m.rust + m.grime + m.dust + m.mold + m.stain > 0.0 || film.a > 0.01) {
-        float a = fbm(w * 7.0 + m.seed), b = fbm(w * 31.0 + m.seed * 1.7), up = sat(ng.y);
+        vec3 wa = w * 7.0 + m.seed, wb = w * 31.0 + m.seed * 1.7;
+        float fine = sat(3.0 - dist * 0.4), a = vnoise(wa) * 0.58 + vnoise(wa * 2.03 + 17.1) * 0.295, b = fine > 0.0 ? mix(0.4375, vnoise(wb) * 0.58 + vnoise(wb * 2.03 + 17.1) * 0.295, fine) : 0.4375, up = sat(ng.y);
         float gr = sat((m.grime + max(film.a, 0.0)) * old) * smoothstep(0.62 - 0.45 * old, 0.95 - 0.35 * old, a * 0.75 + b * 0.5 + 0.12 * (1.0 - up));
         alb = mix(alb, vec3(0.055, 0.044, 0.032), gr * 0.82);
         rough = mix(rough, 0.72, gr * 0.7);

@@ -46,13 +46,13 @@ struct App {
 // It goes by pictures that come too late, not by how long the chip was at work: the chip slows its clock until it is four fifths busy with
 // whatever it is given, so by its own time it never looks idle, and a picture once made coarser would stay coarse for good.
 struct Governor {
-    // Always as fine as the screen is. When it is too much, there are fewer pictures a second first; only a phone that cannot keep up forty
-    // of them gets a slightly coarser one, and that never for good.
+    // Sixty pictures a second come first (A-80: made for the POCO F7, the pictures need not be as fine as the glass); the room is drawn as fine as
+    // that allows and sharpened, signs and numbers are always as fine as the screen. Only when half the size is still too much, fewer pictures.
     struct Rung { float size, fps; };
-    static constexpr Rung RUNG[] = {{1, 120}, {1, 60}, {1, 40}, {0.92f, 40}, {0.85f, 40}};
-    static constexpr int LAST = 4;
-    int level = 0;
-    float best = 120, fps = 120;                // what the panel can do, what we aim for
+    static constexpr Rung RUNG[] = {{0.80f, 60}, {0.71f, 60}, {0.63f, 60}, {0.56f, 60}, {0.50f, 60}, {0.50f, 40}};
+    static constexpr int LAST = 5;
+    int level = 1;
+    float best = 120, fps = 60;                 // what the panel can do, what we aim for
     double late = 0, span = 0, calm = 0;        // share of late pictures of the last seconds, seconds watched, seconds without trouble
     double wait = 6, tried = -1;                // seconds of calm before the next finer step; when the last one was taken
     double heatAt = 0;
@@ -105,7 +105,7 @@ void App::run() {
     double last = 0, step = 1.0 / 120, owed = 0, buzzedAt = 0, beat = 0, fpsT = 0;
     float buzzed = 0;
     int fpsN = 0, cpuN = 0;
-    double cpuSum = 0, longest = 0;
+    double cpuSum = 0, longest = 0, cpu0 = 0;
     APerformanceHintSession* hint = nullptr;
     AWorkDuration* work = AWorkDuration_create();
     std::vector<Finger> in;
@@ -194,6 +194,14 @@ void App::run() {
         G->aside();
         if (G->bank.ready()) speaker.start(now), speaker.keep(now);
 
+        // ---- asked on the pause screen what costs how much: pictures with one thing left out take turns with whole ones
+        if (G->gauge.run > 0) {
+            constexpr int N = Game::Gauge::N;
+            const int k = --G->gauge.run % (N + 1);
+            R.without = k ? 1u << (k - 1) : 0, dev.tag = uint32_t(k) + 1;
+            if (const uint32_t t = dev.gpuTag) G->gauge.ms[t - 1] += dev.gpuMs, G->gauge.n[t - 1]++;
+            if (!G->gauge.run) G->gauge.end(float(cpuN ? cpuSum / cpuN : cpu0), mixer.voicing()), R.without = 0;
+        } else R.without = 0, dev.tag = 0;
         R.draw(v, dev.swapViews[dev.swapIndex], dev.swapImages[dev.swapIndex], dev.swapExtent, rot, dev.swapFmt);
         double cpu = nowSeconds() - now;
         dev.end();
@@ -216,7 +224,7 @@ void App::run() {
         // ---- keeping pace
         G->spare(float(cpu * double(gov.fps)), gov.head);
         fpsT += real, fpsN++;
-        if (!G->paused) cpuSum += cpu * 1e3, cpuN++, longest = std::max(longest, real * 1e3);
+        if (!G->paused) cpu0 = cpu * 1e3, cpuSum += cpu * 1e3, cpuN++, longest = std::max(longest, real * 1e3);
         if (fpsT > 5) {                                        // what has been measured while he played stays to be read when he pauses
             if (cpuN > 60) {
                 long pages = 0, own = 0;

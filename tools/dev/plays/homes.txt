@@ -1,0 +1,20 @@
+# in and out of a house on main street
+wait 1
+stand -2.9 -2.1 -20.5 0 -0.05
+wait 1
+shot a
+stand 1.6 -1.82 -24.0 -0.9 -0.15
+wait 1
+shot b
+stand -2.9 -1.82 -24.5 0.3 -0.1
+wait 1
+shot c
+stand 11.5 -1.82 -24.2 -0.6 -0.15
+wait 1
+shot d
+stand -4.0 -1.82 -28.6 2.4 -0.2
+wait 1
+shot e
+stand 38.2 -2.25 -7.0 0.9 -0.2
+wait 1
+shot f

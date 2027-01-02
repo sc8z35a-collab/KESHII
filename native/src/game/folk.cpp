@@ -354,7 +354,7 @@ static void drawCar(std::vector<living::Figure>& out, vec3 eye, const char* kind
     const float d = length(p - eye);
     if (d > 130) return;
     char name[24];
-    snprintf(name, sizeof name, d > 13 ? "%s_far" : "%s", kind);
+    snprintf(name, sizeof name, d > 18 ? "%s_far" : "%s", kind);
     living::Figure g;
     if ((g.model = living::model(name)) < 0) return;
     const std::vector<living::Bone>& b = living::models()[size_t(g.model)].bones;
@@ -414,12 +414,12 @@ void Stage::drawFolk(std::vector<living::Figure>& out, vec3 eye) const {
         out.push_back(std::move(g));
     }
     drawPlay(out, eye);
-    static constexpr vec3 PAINT[9] = {{.80f, .80f, .78f}, {.045f, .060f, .095f}, {.36f, .030f, .028f}, {.30f, .36f, .41f}, {.62f, .55f, .40f}, {.10f, .19f, .17f}, {.46f, .46f, .47f}, {.030f, .030f, .033f}, {.72f, .74f, .76f}};
+    static constexpr vec3 PAINT[12] = {{.80f, .80f, .78f}, {.030f, .070f, .190f}, {.42f, .022f, .020f}, {.52f, .55f, .58f}, {.56f, .46f, .30f}, {.030f, .130f, .085f}, {.22f, .23f, .25f}, {.026f, .026f, .030f}, {.20f, .42f, .58f}, {.68f, .46f, .06f}, {.50f, .24f, .13f}, {.86f, .84f, .78f}};
     static constexpr const char* KINDS[3] = {"van", "hatch", "wagon"};
     for (const Car& c : cars) {
         const vec3 f{std::cos(c.h), 0, -std::sin(c.h)};
         const float up = std::atan((road::rise(c.p.x + 1.2f * f.x, c.p.z) - road::rise(c.p.x - 1.2f * f.x, c.p.z)) / 2.4f);
-        drawCar(out, eye, KINDS[c.kind % 3], c.p, c.h + PI / 2, PAINT[c.paint % 9], c.roll, c.steer, c.nod, c.wait < 20 || c.hurt <= 0, up);
+        drawCar(out, eye, KINDS[c.kind % 3], c.p, c.h + PI / 2, PAINT[c.paint % 12], c.roll, c.steer, c.nod, c.wait < 20 || c.hurt <= 0, up);
     }
-    for (const Parked& c : PARKED) drawCar(out, eye, c.kind, c.at, c.yaw, PAINT[(c.id * 5 + 3) % 9], 0.7f * float(c.id), c.id % 3 ? 0.f : 0.18f, 0, false);
+    for (const Parked& c : PARKED) drawCar(out, eye, c.kind, c.at, c.yaw, PAINT[(c.id * 7 + 1) % 12], 0.7f * float(c.id), c.id % 3 ? 0.f : 0.18f, 0, false);
 }

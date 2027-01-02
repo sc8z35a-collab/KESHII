@@ -119,6 +119,7 @@ struct Mesh {
     uint32_t count = 0;
 };
 struct PropMesh { std::string name; uint32_t firstV, nV, firstI, nI; vec3 lo, hi; };
+enum : uint32_t { W_WORLD = 1, W_BODY = 2, W_FACE = 4, W_THINGS = 8, W_SUN = 16, W_SHADE = 32, W_GLOW = 64, W_WET = 128 };
 class Renderer {
   public:
     void init(gfx::Device& dev);
@@ -146,6 +147,8 @@ class Renderer {
     void settle();
     static inline int least = 0;               // for looking at the simpler versions: none better than this one
     std::vector<int> lowered() const;
+    // What is left out of a picture, to learn what it costs (Game::gauge): see W_ below.
+    uint32_t without = 0;
     // Translates one more program for this graphics chip; true when none is left. The first start takes a few seconds.
     bool prepare(VkFormat out);
     void drawProgress(VkImageView target, VkImage image, VkExtent2D ext, const float rot[4], VkFormat fmt);
