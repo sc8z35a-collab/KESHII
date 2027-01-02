@@ -45,8 +45,20 @@ def bare(d):
     skip, n, P = packets(d); assert len(P) < 65536 and max(map(len, P)) < 32768
     return n / 48000, struct.pack('<HHI', skip, len(P), n) + b''.join(bytes([len(p)]) if len(p) < 128 else bytes([128 | len(p) >> 8, len(p) & 255]) for p in P) + b''.join(P)
 
+def small(p):
+    """A-80: a small, plain sound is enough; once more through the coder, a third of the size"""
+    import soundfile as sf
+    x, sr = sf.read(p, dtype='float32')
+    if sr != 24000:
+        from scipy.signal import resample_poly
+        x = resample_poly(x, 1, sr // 24000).astype('float32')
+    sf.write(p + '.s', x, 24000, format='OGG', subtype='OPUS', compression_level=1 - (float(os.environ.get('KBPS', 12)) * 1000 - 6000) / 250000); os.replace(p + '.s', p)
 if __name__ == '__main__':
-    raw, out = sys.argv[1:3]; seen, now, files, size, lost = set(), [], [], 0, 0
+    raw, out = sys.argv[1:3]
+    if os.environ.get('KBPS'):
+        from multiprocessing import Pool
+        with Pool(4) as q: q.map(small, sorted(glob.glob(f'{raw}/*.ogg')), 64)
+    seen, now, files, size, lost = set(), [], [], 0, 0
     # what the second pair of ears cannot make out even the third time stays out (check.py): the game then takes another sentence
     kind, w = {}, {}
     for p in glob.glob(f'{raw}/*.txt'):
@@ -55,12 +67,12 @@ if __name__ == '__main__':
             for l in open(p): c = l.split('\t'); kind[c[0]] = c[1]
         elif part.endswith('_heard'):
             for l in open(p): c = l.split('\t'); w[c[0]] = float(c[1])
-    bare = {n for n, x in w.items() if x > 0.8 and kind.get(n) not in LOOSE}; mute = set()
+    unclear = {n for n, x in w.items() if x > 0.8 and kind.get(n) not in LOOSE}; mute = set()
     for rank, n, v, text, *_ in record.jobs():
         q = (*key(text), VOICES.index(v))
         if q in seen: continue
         if not os.path.exists(f'{raw}/{n}.ogg'): lost += 1; continue
-        if n in bare: mute.add(n); continue
+        if n in unclear: mute.add(n); continue
         try: sec, d = bare(open(f'{raw}/{n}.ogg', 'rb').read()); assert len(d) > 200
         except (IndexError, AssertionError, struct.error): lost += 1; print('broken:', n); continue                  # cut off while it was being written
         if not 0.12 <= sec <= 2.9 + 0.16 * len(text.encode()): mute.add(n); continue              # it ran away, or broke off at once

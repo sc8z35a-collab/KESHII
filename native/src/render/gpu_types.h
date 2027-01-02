@@ -25,7 +25,7 @@ struct FrameGpu {
     vec4 envL, envS;
     uint32_t cubeL, cubeS, occTex, filmTex;
     uint32_t faceA, faceB, bodyFilm, detailTex;
-    uint32_t sleeveTex, wearTex, miscTex, pad0;
+    uint32_t sleeveTex, wearTex, miscTex, scarTex;
     float age, fear, keySoft, seed;
     vec4 focus;
     vec4 ring;

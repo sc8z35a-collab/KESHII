@@ -57,7 +57,7 @@ layout(buffer_reference, scalar) readonly buffer FrameRef {
     vec4 envL, envS;       // what the two reflection cubes (lamps, sky) are multiplied by
     uint cubeL, cubeS, occTex, filmTex;
     uint faceA, faceB, bodyFilm, detailTex;
-    uint sleeveTex, wearTex, miscTex, pad0;
+    uint sleeveTex, wearTex, miscTex, scarTex;
     float age, fear, keySoft, seed;
     vec4 focus;            // x: focus distance, y: aperture, z: vignette, w: grain
     vec4 ring;             // where a drop has just fallen into standing water, and how many seconds ago

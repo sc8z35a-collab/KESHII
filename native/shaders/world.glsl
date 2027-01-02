@@ -8,7 +8,7 @@ struct WM {
     float ra, metal, nstr, sat;
     uint texA, texB, texE, flags;     //      // 1 cut 2 two-sided 4 glass 8 metal map 16 relief 32 roughness map
     vec3 blink; float scroll;
-    float mean, coat, tile, pad;           // mean brightness of the colour picture, varnish, metres per repeat
+    float mean, coat, tile, scar;          // mean brightness of the colour picture, varnish, metres per repeat, how battered (tools/world/scars.py): stone > 0 > metal
 };
 struct WC { uint probe, part; };
 struct WP { vec4 sh[4]; vec3 at; float gl; vec3 lo; float gs; vec3 hi; uint boxed; uint cubeL, cubeS; float mean, pad; vec3 colL; float p1; vec3 colS; float p2; };

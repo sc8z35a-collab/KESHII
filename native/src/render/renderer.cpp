@@ -793,7 +793,7 @@ void Renderer::draw(const SceneView& s, VkImageView target, VkImage targetImage,
     F->bodyFilm = bodyFilm_[0].id, F->filmTex = film_[0].id;
     F->miscTex = miscTex_;
     F->detailTex = texture("detail"), F->wearTex = texture("wear");
-    F->sleeveTex = texture("sleeves");
+    F->sleeveTex = texture("sleeves"), F->scarTex = texture("scars");
     F->age = s.age, F->fear = s.fear;
     F->focus = {0, 0, s.vignette, s.grain}, F->ring = s.ring;
     F->sunDir = s.sunDir, F->sunCol = s.sunCol;

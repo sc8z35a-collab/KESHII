@@ -70,7 +70,7 @@ def for_bake(w, d):
     if w.name == 'plant': L.append(dict(kind='point', name='passage', c=[-93.8, 37.5, -6.295 + 1.95], radius=.04, power=9.0, group='key'))
     json.dump(dict(mats=mats, avg=avg, lights=L, atlas=4096, part_names=w.parts, probes=[dict(at=ba(p['at']), name=p['name'].decode(), sector=w.name) for p in w.probes]), open(f'{d}/{w.name}.json', 'w')); print('for baking:', len(w.P), 'triangles', len(L), 'lamps')
 def make(src):
-    w = kw.World('plant', src + '/plant.kwld'); strip(w); solids(w); at = {v: int(k) for k, v in NAMES['names'].items()}; s = Work(w, at, dict(SCALE)); port = line.build(s); cellar.build(s, w); cellar.lamps(w); first, card, Q, body = s.done(); page(w, first, card, Q); return w, first, body
+    w = kw.World('plant', src + '/plant.kwld'); strip(w); solids(w); at = {v: int(k) for k, v in NAMES['names'].items()}; s = Work(w, at, dict(SCALE)); port = line.build(s); cellar.build(s, w); cellar.lamps(w); first, card, Q, body = s.done(); page(w, first, card, Q); import scars; scars.mark(w, {**{n: [i for i in range(len(w.mats)) if NAMES['names'].get(str(i)) == n] for n in scars.HOW}, **{n: i for n, i in at.items() if n not in NAMES['names'].values()}}); return w, first, body
 if __name__ == '__main__':
     if sys.argv[1] == 'for_bake': for_bake(kw.World(sys.argv[2]), sys.argv[3]); sys.exit()
     w, first, body = make(sys.argv[1]); used = np.unique(w.M); w.save(os.environ.get('OUT'))

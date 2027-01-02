@@ -128,7 +128,7 @@ jobs:
         with: { pattern: 'fail-*', path: fail }
       - name: pack and count
         run: |
-          mkdir -p packs fail; python tools/voice/act/pack_takes.py raw packs > pack.log 2>&1 || tail -n 5 pack.log > fail/pack.txt; cat pack.log
+          mkdir -p packs fail; KBPS=12 python tools/voice/act/pack_takes.py raw packs > pack.log 2>&1 || tail -n 5 pack.log > fail/pack.txt; cat pack.log
           python tools/voice/act/pack_cries.py cries assets packs || echo 'the cries could not be packed' > fail/cries.txt
           ls raw/*_heard.txt > /dev/null 2>&1 && awk -F'\t' '{l[$1]=$2} END{for(k in l){n++; w+=(l[k]>1?1:l[k]); b+=(l[k]>0.55); c+=(l[k]>0.8)} printf "%d heard, %.0f%% of the sounds wrong, %d hard to understand, %d not at all\n", n, 100*w/n, b, c}' raw/*_heard.txt >> pack.log
           ls raw/[0-9]*.txt | grep -v _ | xargs cat | awk -F'\t' '{n[$2]++; d[$2]+=$3; m[$2]+=$5; f[$2]+=($5<2.0); o[$2]+=$8; l[$2]+=$9; u[$2]+=($9<0.75)} END{for(s in n) printf "%s\t%d takes\t%.1f h\tmelody %.1f\tflat %.0f%%\todd %d\tlike the first voice %.2f, hardly %.0f%%\n", s, n[s], d[s]/3600, m[s]/n[s], 100*f[s]/n[s], o[s], l[s]/n[s], 100*u[s]/n[s]}' | sort | tee counts.txt

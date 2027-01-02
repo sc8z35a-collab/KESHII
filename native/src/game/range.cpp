@@ -295,21 +295,24 @@ void Game::drawRange(SceneView& v) {
 }
 
 // --------------------------------------------------------------------------------- the hose that empties the pit
-// Two hundred yen. A mouth on a ribbed hose comes down from the ceiling and takes everybody who is there, dead or alive.
+// It is part of the room and always there (REQUIREMENTS 700): a suction duct under the ceiling, a trolley that runs along it, and a ribbed hose whose
+// mouth hangs on its hook. Two hundred yen, and it comes down and takes everybody who is there, dead or alive. (Duct, drum and motor: tools/world/cellar.py)
 // Blood and dirt are none of its business.
+static constexpr vec3 HOOK{1.30f, 1.16f, -0.085f};                                     // where the mouth hangs when it has nothing to do
+static constexpr float DUCT = 1.475f;                                                // how high the hose leaves the trolley
 void Game::sweep(float dt, Fx& fx) {
     auto& w = sweep_;
-    const vec3 HOME_{0.02f, 0.84f, -0.24f};
-    if (w.t <= 0) w.at = HOME_;
+    if (w.t <= 0) w.at = HOOK;
     if (!w.on) {
         pit.menaceR = 0;
         if (w.t <= 0) return;
-        const vec3 up{w.at.x, HOME_.y, w.at.z};
-        w.at = w.at + (up - w.at) * (1 - std::exp(-2.6f * dt)), w.low = approach(w.low, 0, 3, dt);
-        if (w.at.y > 0.80f) w.t = 0;
+        // up first, then along the duct back to its hook
+        const vec3 up = w.at.y < 0.95f ? vec3{w.at.x, 1.1f, w.at.z} : HOOK, d = up - w.at;
+        w.at += d * (std::min(1.1f * dt, length(d)) / std::max(length(d), 1e-4f)), w.low = approach(w.low, 0, 3, dt);
+        if (length(HOOK - w.at) < 0.004f) w.t = 0, fx.play(Snd::Clank, HOOK, 0.5f, 1.25f);
         return;
     }
-    if (w.t <= 0) pit.tell(S_SWEEP, {0, 0.1f, -0.24f}, 2, 0.8f), fx.play(Snd::Steam, {0, 0.6f, -0.24f}, 0.6f, 0.7f), fx.play(Snd::Clank, {0, 0.6f, -0.24f}, 0.6f, 0.8f), fx.haptic(0.7f, 2);
+    if (w.t <= 0) pit.tell(S_SWEEP, {0, 0.1f, -0.24f}, 2, 0.8f), fx.play(Snd::Steam, HOOK, 0.6f, 0.7f), fx.play(Snd::Clank, HOOK, 0.6f, 0.8f), fx.haptic(0.7f, 2);
     w.t += dt;
     auto spared = [&](const Actor& a) { return a.held || a.hidden || a.place == AT_GATE || a.e.id == inLift_ || (a.place == AT_PRESS && ram_ < 0.7f); };
     // ---- the nearest one is next
@@ -338,7 +341,7 @@ void Game::sweep(float dt, Fx& fx) {
     const float y = far > 0.075f ? std::max(top + 0.035f, 0.115f) : top;
     const float v = 1.25f * smooth(0, 0.6f, w.t);
     w.at += d * (std::min(far, v * dt) / std::max(far, 1e-4f));
-    w.at.x = clampf(w.at.x, -0.54f, 0.54f), w.at.z = clampf(w.at.z, -0.55f, 0.12f);
+    w.at.x = clampf(w.at.x, -1.50f, 1.50f), w.at.z = clampf(w.at.z, -0.53f, 0.85f);
     w.at.y += clampf(y - w.at.y, -1.5f * dt, 1.3f * dt);
     w.low = approach(w.low, w.at.y < 0.22f ? 1.f : 0.3f, 5, dt);
     pit.menace = {w.at.x, 0, w.at.z}, pit.menaceR = 0.42f;
@@ -389,25 +392,32 @@ void Game::sweep(float dt, Fx& fx) {
 }
 void Game::drawSweep(SceneView& v) {
     const auto& w = sweep_;
-    if (w.t <= 0 || w.at.y > 0.78f) return;
+    if (site_ != PIT) return;
     const float T = v.time;
+    const vec3 mouth = w.t <= 0 ? HOOK : w.at;
     const vec3 rattle = vec3{noise1(T * 31, 1), noise1(T * 31, 2), noise1(T * 31, 3)} * (0.0014f * w.low);
-    const vec3 at = w.at + rattle;
+    const vec3 at = mouth + rattle;
     prop(v, M_NOZZLE, trs(at, axisAngle({0, 1, 0}, 0.3f) * axisAngle({1, 0, 0}, 0.05f * noise1(T * 2, 4)))).par.x = 0.25f;
-    // the hose hangs from the middle of the ceiling and bends on its way down
-    const vec3 root{0.02f, at.y + 0.75f, -0.24f}, a = at + vec3{0, 0.060f, 0};
+    // the trolley under the duct follows the mouth; what is left over of two metres of hose hangs down in a loop
+    const float run = clampf(mouth.x + (w.t <= 0 ? 0.16f : 0.f), -1.62f, 1.62f);
+    const vec3 root{run, DUCT, HOOK.z}, a = at + vec3{0, 0.060f, 0};
+    const auto box = [&](vec3 c, vec3 h, vec4 tint) { prop(v, M_SLAB, trs(c, {}, h)).tint = tint; };
+    box({run, 1.510f, HOOK.z}, {0.075f, 0.022f, 0.040f}, {0.05f, 0.05f, 0.05f, 0}), box({run, 1.484f, HOOK.z}, {0.034f, 0.012f, 0.034f}, {0.55f, 0.42f, 0.03f, 0});
+    for (float sx : {-0.055f, 0.055f}) for (float sz : {-0.046f, 0.046f}) prop(v, M_ROD, trs({run + sx, 1.535f, HOOK.z + sz}, axisAngle({1, 0, 0}, sz > 0 ? PI / 2 : -PI / 2), {0.014f, 0.008f, 0.014f})).tint = {0.25f, 0.25f, 0.26f, 0};
+    box({HOOK.x, 1.34f, HOOK.z - 0.045f}, {0.006f, 0.15f, 0.003f}, {0.5f, 0.5f, 0.5f, 0}), box({HOOK.x, 1.222f, HOOK.z - 0.035f}, {0.022f, 0.004f, 0.016f}, {0.5f, 0.5f, 0.5f, 0});
+    const float slack = clampf(1.80f - length(root - a), 0.f, 1.5f), loop = 0.62f * slack;
+    const vec3 c1 = a + vec3{0.10f * slack, 0.10f + 0.10f * slack, 0.03f * slack}, c2 = root - vec3{-0.22f * slack, 0.20f + 2.1f * loop, 0.05f * slack};
     auto bend = [&](float t) {
-        const vec3 c1 = a + vec3{0, 0.26f, 0}, c2 = root - vec3{0, 0.30f, 0};
         const float s = 1 - t;
-        return a * (s * s * s) + c1 * (3 * s * s * t) + c2 * (3 * s * t * t) + root * (t * t * t) + vec3{noise1(T * 3 - t * 5, 5), 0, noise1(T * 3 - t * 5, 6)} * (0.006f * w.low * t);
+        return a * (s * s * s) + c1 * (3 * s * s * t) + c2 * (3 * s * t * t) + root * (t * t * t) + vec3{noise1(T * 3 - t * 5, 5), 0, noise1(T * 3 - t * 5, 6)} * (0.006f * w.low * t * (1 - t) * 4);
     };
     vec3 p = a;
-    for (float t = 0; t < 0.96f && p.y < 0.95f;) {
-        float n = t + 0.030f / 0.72f;
-        vec3 q = bend(n);
-        q = p + normalize(q - p) * 0.0295f;
-        prop(v, M_HOSE, trs(p, fromTo({0, 1, 0}, normalize(q - p))));
-        p = q, t = n;
+    float t = 0;
+    for (int n = 0; n < 90 && t < 1; n++) {
+        while (t < 1 && length(bend(t) - p) < 0.0295f) t += 0.004f;
+        const vec3 q = bend(std::min(t, 1.f)), d = normalize(q - p);
+        prop(v, M_HOSE, trs(p, fromTo({0, 1, 0}, d)));
+        p += d * 0.0295f;
     }
     BoxGpu g;
     g.c = at + vec3{0, 0.03f, 0}, g.hx = 0.055f, g.hy = 0.034f, g.hz = 0.055f, g.pad = 0;

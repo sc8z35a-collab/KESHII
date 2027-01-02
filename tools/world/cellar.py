@@ -34,6 +34,16 @@ def build(s, w):
     c = -3.835 - O[2]
     for x in (-1.08, 1.08):
         s.tube([(x, -.05, 1.02), (x, -.05, c)], .005, 'pl_black', 6, 1, lit=False); s.turn((x, -.05, .84), [(.16, .0), (.155, .012), (.06, .10), (.035, .16), (.03, .19), (0, .19)], 'pl_green', 28, size=.5, lit=False); s.turn((x, -.05, .842), [(.0, .03), (.05, .09), (.15, .003)], 'pl_white', 28, size=.5, lit=False); s.turn((x, -.05, .86), [(0, 0), (.022, .008), (.03, .03), (.022, .052), (.012, .07), (0, .07)], 'pl_bulb', 18, size=.3, lit=False); s.turn((x, -.05, c - .03), [(.045, 0), (.045, .03), (0, .03)][:2], 'pl_dark', 16, lit=False)
+    # what empties the basin hangs under the ceiling for good: a duct with a slit that the trolley of the hose runs along (range.cpp), a drum, its motor, a pipe out through the wall
+    zc = c; YD, ZD = .085, 1.585; s.box((0, YD, ZD), (3.56, .11, .085), 'pl_galv', .006, solid=5); s.box((0, YD, ZD - .0435), (3.50, .022, .004), 'pl_black', 0, lit=False)
+    for x in (-1.78, 1.78): s.box((x, YD, ZD), (.012, .135, .11), 'pl_steel', .003)
+    for x in np.arange(-1.5, 1.6, .75): s.box((x, YD, ZD + .0475), (.05, .15, .010), 'pl_dark', .002); [s.tube([(x, YD + e, ZD + .05), (x, YD + e, zc)], .006, 'pl_steel', 8, .4, lit=False) for e in (-.065, .065)]; [s.drum((x, YD + e, ZD + .053), (x, YD + e, ZD + .063), .011, 'pl_steel', 6, .001, lit=False) for e in (-.065, .065)]; s.box((x, YD, ZD), (.04, .118, .093), 'pl_steel', .002, lit=False)
+    s.pipe([(-1.79, YD, ZD), (-2.02, YD, ZD), (-2.02, .30, ZD), (-2.02, .30, 1.40)], .052, 'pl_galv', .12); s.turn((-2.02, .30, .52), [(0, 0), (.05, 0), (.085, .05), (.19, .34), (.19, .84), (.185, .865), (.055, .885), (.055, .90), (0, .90)], 'pl_blue', 32, size=1.4, solid=5)
+    for z in (.88, 1.30): s.turn((-2.02, .30, z), [(.191, 0), (.198, .004), (.198, .024), (.191, .028)], 'pl_steel', 32, size=.4, lit=False)
+    s.turn((-2.02, .30, F), [(0, 0), (.16, 0), (.165, .006), (.165, .40), (.172, .41), (.172, .43), (.15, .44), (0, .44)], 'pl_galv', 28, size=1.0, solid=5); s.tube([(-2.02, .30, F + .43), (-2.02, .30, .53)], .05, 'pl_black', 18, .8, lit=False)
+    for a in (40, 160, 280): e = np.array([math.cos(math.radians(a)), math.sin(math.radians(a))]) * .20; s.tube([(-2.02 + e[0], .30 + e[1], F), (-2.02 + e[0], .30 + e[1], 1.0)], .016, 'pl_dark', 10, 1.4, lit=False); s.box((-2.02 + e[0], .30 + e[1], F + .006), (.07, .07, .012), 'pl_dark', .002, a)
+    s.pipe([(-2.02, .50, 1.20), (-2.02, .95, 1.20), (-2.02, .95, .30)], .045, 'pl_galv', .10); motor(s, (-2.02, .95, -.08), .34, .11); s.box((-2.02, .95, -.30), (.40, .34, .05), 'pl_dark', .006, solid=5); [s.box((-2.02 + a, .95 + b_, (F - .32) / 2 + 0), (.05, .05, -F - .32), 'pl_dark', .004) for a in (-.16, .16) for b_ in (-.13, .13)]; s.pipe([(-2.02, 1.10, -.08), (-2.02, wy - .002, -.08)], .045, 'pl_galv', .1)
+    s.box((-2.02, .07, 1.05), (.16, .05, .22), 'ln_grey', .006); s.drum((-2.05, .04, 1.09), (-2.05, .032, 1.09), .012, 'pl_green', 14, .001, lit=False); s.drum((-1.99, .04, 1.09), (-1.99, .030, 1.09), .014, 'pl_red', 14, .002, lit=False) if 'pl_red' in s.at else None
     live(s); s.room = room; s.T, s.R = T, R
 def lamps(w):
     """the same two for the game's own list"""

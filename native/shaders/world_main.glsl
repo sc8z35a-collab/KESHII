@@ -81,6 +81,22 @@ void main() {
         float far = length(off), front = far - 0.23 * F.ring.w;
         slope += off * (1.0 / max(far, 1e-4)) * (0.40 * sin(front * 785.0 + 1.5708) * exp(-front * front * 8200.0) * exp(-F.ring.w * 2.4) * sat((film.g - 0.12) * 3.0) * smoothstep(0.0, 0.004, far));
     }
+    // ---- what has been broken out of it, cracked, dented; paint that has come off
+    if (m.scar != 0.0 && dist < 9.0) {
+        vec3 an = abs(ng);
+        bool lies = an.y > max(an.x, an.z), ew = an.x > an.z;
+        vec2 sp = (lies ? w.xz : ew ? w.zy : w.xy) * 0.5;
+        float hit = sat((vnoise(sp * 2.3 + m.seed) - 1.0 + abs(m.scar)) * 5.0) * sat(1.8 - dist * 0.2);
+        if (hit > 0.0) {
+            vec4 sc = m.scar > 0.0 ? texR(F.scarTex, sp) : texture(sampler2D(T2[nonuniformEXT(F.scarTex)], SM[1]), sp * 1.7, 2.0);
+            vec2 lean = (sc.rg * 2.0 - 1.0) * (hit * (m.scar > 0.0 ? 1.1 : 1.9));
+            n = normalize(n + (lies ? vec3(lean.x, 0.0, lean.y) : ew ? vec3(0.0, lean.y, lean.x) : vec3(lean, 0.0)));
+            float out_ = smoothstep(0.30, 0.55, sc.b * hit);
+            alb = mix(alb, (m.scar > 0.0 ? vec3(0.27, 0.26, 0.245) : mix(vec3(0.17, 0.085, 0.055), vec3(0.30, 0.30, 0.30), sat(sc.b * 2.0 - 1.0))) * (0.55 + 0.45 * pores), out_ * 0.85);
+            rough = mix(rough, m.scar > 0.0 ? 0.95 : 0.6, out_), metal *= 1.0 - out_;
+            if (m.scar > 0.0) alb *= 1.0 - 0.80 * sc.a * hit;
+        }
+    }
     // ---- what the years have done
     float old = sat(m.base + S.age + film.a * 0.9);
     if (m.rust + m.grime + m.dust + m.mold + m.stain > 0.0 || film.a > 0.01) {
